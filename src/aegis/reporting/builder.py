@@ -1,0 +1,160 @@
+"""`events.jsonl` → `Report` — TDD-1 §16.2, ADR 0003.
+
+Rapor YALNIZCA olay günlüğünden (ve duvar saati için run.json'dan) türetilir; böylece
+`aegis report <run_dir>` aynı raporu her zaman yeniden üretebilir.
+"""
+
+from __future__ import annotations
+
+import json
+from collections import Counter
+from typing import Any
+
+from aegis.core.events import EventReader, RunEvent
+from aegis.core.findings import Finding, Severity
+from aegis.core.models import AppInfo, DeviceInfo
+from aegis.core.report import Report, ReportRun, ReportSummary
+from aegis.core.rundir import RunDir
+
+RUN_DIR_PLACEHOLDER = "<run_dir>"
+SEVERITY_ORDER = (Severity.CRITICAL, Severity.HIGH, Severity.MEDIUM, Severity.LOW, Severity.INFO)
+_CRASH_TYPES = {"crash_managed", "crash_native"}
+
+LIMITATION_FAKE = (
+    "Sahte (fake) platform: bulgular modeldeki enjekte hatalardır, gerçek cihaz davranışı değildir."
+)
+LIMITATION_NO_NETWORK = "Ağ yakalama kapalıydı: ağ, gizlilik (3. taraf) ve yetkilendirme bulguları aranmadı."
+LIMITATION_EXPLORE_ONLY = (
+    "Fuzz, stres ve bileşen fazları henüz kendi motorlarıyla çalışmıyor; "
+    "tüm fazlar keşif stratejisiyle yürüdü."
+)
+
+
+def build_report(run_dir: RunDir) -> Report:
+    events = list(EventReader(run_dir.events_path))
+    manifest = _manifest(run_dir)
+    started = _first(events, "run_started")
+    finished = _first(events, "run_finished")
+    app, device = _app_device(events)
+
+    findings = _findings(events, run_dir)
+    by_severity = Counter(f.severity for f in findings)
+    device_events = [e.data.get("event", {}) for e in events if e.kind == "device_event"]
+    crash_rule_findings = [f for f in findings if f.rule_id.startswith("STAB-CRASH")]
+    memory = [
+        e.data["snapshot"]["memory_kb"]
+        for e in events
+        if e.kind == "telemetry" and e.data.get("snapshot", {}).get("memory_kb") is not None
+    ]
+    screens = {
+        e.data["screen_hash"] for e in events if e.kind == "screen_observed" and e.data.get("is_target_app")
+    }
+    windows = {
+        e.data.get("window_name")
+        for e in events
+        if e.kind == "screen_observed" and e.data.get("is_target_app")
+    }
+    declared = app.declared_screens if app else ()
+    coverage = len(windows & set(declared)) / len(declared) if declared else None
+
+    return Report(
+        run=ReportRun(
+            run_id=run_dir.run_id,
+            app=app,
+            device=device,
+            started_at=str(manifest.get("started_at", "")),
+            duration_s=finished.ts if finished else (events[-1].ts if events else 0.0),
+            mode=str(started.data.get("mode", "")) if started else "",
+            master_seed=int(started.data.get("master_seed", 0)) if started else 0,
+            tool_version=str(started.data.get("tool_version", "")) if started else "",
+            config_sha256=started.data.get("config_sha256") if started else None,
+        ),
+        summary=ReportSummary(
+            screens_discovered=len(screens),
+            declared_screens=len(declared),
+            screen_coverage=round(coverage, 4) if coverage is not None else None,
+            actions=sum(1 for e in events if e.kind == "action_performed"),
+            findings_by_severity={s: by_severity[s] for s in SEVERITY_ORDER if by_severity[s]},
+            peak_memory_kb=max(memory) if memory else None,
+            crashes=sum(1 for d in device_events if d.get("type") in _CRASH_TYPES),
+            unique_crashes=len(crash_rule_findings),
+        ),
+        findings=tuple(sorted(findings, key=lambda f: (SEVERITY_ORDER.index(f.severity), f.finding_id))),
+        coverage={"visited_windows": sorted(w for w in windows if w)},
+        limitations=tuple(_limitations(events, started, finished)),
+    )
+
+
+def _findings(events: list[RunEvent], run_dir: RunDir) -> list[Finding]:
+    found: dict[str, Finding] = {}
+    occurrences: dict[str, int] = {}
+    for event in events:
+        if event.kind != "finding":
+            continue
+        if event.data.get("new"):
+            finding = Finding.model_validate(event.data["finding"])
+            if finding.repro is not None:
+                command = finding.repro.replay_command.replace(RUN_DIR_PLACEHOLDER, str(run_dir.root))
+                finding = finding.model_copy(
+                    update={"repro": finding.repro.model_copy(update={"replay_command": command})}
+                )
+            found[finding.finding_id] = finding
+        else:
+            occurrences[event.data["finding_id"]] = int(event.data["occurrences"])
+    return [
+        f.model_copy(update={"occurrences": occurrences.get(fid, f.occurrences)}) for fid, f in found.items()
+    ]
+
+
+def _limitations(events: list[RunEvent], started: RunEvent | None, finished: RunEvent | None) -> list[str]:
+    notes: list[str] = []
+    if started and started.data.get("platform") == "fake":
+        notes.append(LIMITATION_FAKE)
+    notes.append(LIMITATION_NO_NETWORK)
+    notes.append(LIMITATION_EXPLORE_ONLY)
+    for event in events:
+        if event.kind != "technical":
+            continue
+        name = event.data.get("name")
+        if name == "max_findings_reached":
+            notes.append(
+                f"Bulgu üst sınırına ulaşıldı ({event.data.get('limit')}); "
+                "sonraki yeni bulgular kaydedilmedi."
+            )
+        elif name == "strategy_fallback":
+            notes.append(
+                f"İstenen strateji {event.data.get('requested')!r} henüz yok; "
+                f"{event.data.get('used')!r} kullanıldı."
+            )
+        elif name == "oracles_disabled":
+            notes.append(
+                f"Sürücü yeteneği eksik olduğu için kapalı oracle'lar: {', '.join(event.data['oracles'])}."
+            )
+        elif name == "engine_error":
+            notes.append(f"Koşu motor hatasıyla bitti: {event.data.get('error')}")
+    if finished is None:
+        notes.append("Koşu tamamlanmadı (run_finished olayı yok); rapor eksik olabilir.")
+    elif finished.data.get("reason") not in {"budget_exhausted"}:
+        notes.append(f"Koşu erken bitti: {finished.data.get('reason')}.")
+    return notes
+
+
+def _first(events: list[RunEvent], kind: str) -> RunEvent | None:
+    return next((e for e in events if e.kind == kind), None)
+
+
+def _app_device(events: list[RunEvent]) -> tuple[AppInfo | None, DeviceInfo | None]:
+    for event in events:
+        if event.kind == "phase_changed" and "app" in event.data:
+            device = event.data.get("device")
+            return AppInfo.model_validate(event.data["app"]), DeviceInfo.model_validate(
+                device
+            ) if device else None
+    return None, None
+
+
+def _manifest(run_dir: RunDir) -> dict[str, Any]:
+    if not run_dir.manifest_path.is_file():
+        return {}
+    data = json.loads(run_dir.manifest_path.read_text(encoding="utf-8"))
+    return data if isinstance(data, dict) else {}

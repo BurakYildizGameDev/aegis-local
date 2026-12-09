@@ -1,0 +1,363 @@
+from __future__ import annotations
+
+import itertools
+import random
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from aegis.core.clock import FakeClock
+from aegis.core.models import (
+    Action,
+    ActionType,
+    Capability,
+    PreflightCheck,
+    PreflightReport,
+    ScreenState,
+)
+from aegis.drivers.fake.app_model import FakeAppModel
+from aegis.drivers.fake.driver import FakeDriver
+from aegis.engine.strategies.base import BudgetView, ExplorationStrategy, ScreenGraphView
+
+from .helpers import config, run_fake
+
+ALWAYS_CRASH: dict[str, Any] = {
+    "app_id": "com.t",
+    "start": "home",
+    "screens": {"home": {"elements": [{"id": "boom", "type": "button"}]}},
+    "bugs": [
+        {
+            "when": {"screen": "home", "tap": "boom"},
+            "then": "crash_managed",
+            "exception": "java.lang.NullPointerException",
+        }
+    ],
+}
+CALM: dict[str, Any] = {
+    "app_id": "com.t",
+    "start": "home",
+    "screens": {
+        "home": {"elements": [{"id": "go", "type": "button", "goto": "two"}]},
+        "two": {"elements": [{"id": "x", "type": "button"}]},
+    },
+}
+
+
+class TapFirst(ExplorationStrategy):
+    name = "tap_first"
+
+    def next_action(
+        self, screen: ScreenState, graph: ScreenGraphView, rng: random.Random, budget: BudgetView
+    ) -> Action | None:
+        return Action(action_id="", type=ActionType.TAP, target=screen.elements[0].locator, origin="explorer")
+
+
+def kinds(events: list[Any]) -> list[str]:
+    return [e.kind for e in events]
+
+
+def test_repeated_crash_is_one_finding_with_occurrences(tmp_path: Path) -> None:
+    cfg = config(max_recoveries=100)
+    result, events, _ = run_fake(tmp_path, ALWAYS_CRASH, strategy=TapFirst(), cfg=cfg)
+    crashes = [e for e in events if e.kind == "device_event"]
+    assert len(crashes) >= 10
+    assert len(result.findings) == 1
+    finding = result.findings[0]
+    assert finding.rule_id == "STAB-CRASH-001"
+    assert finding.occurrences == len(crashes)
+    assert finding.repro is not None
+    assert finding.repro.action_ids == ("A000001",)  # son başlatmadan beri tek aksiyon
+    recoveries = [e.data for e in events if e.kind == "recovery"]
+    assert recoveries
+    assert all(r["step"] == "launch" for r in recoveries)
+
+
+def test_exactly_ten_crashes_counts_ten(tmp_path: Path) -> None:
+    # 10 kez tekrarlanan çökme → 1 bulgu, occurrences=10 (yol haritası A2 kabul kriteri)
+    class TenTaps(TapFirst):
+        def __init__(self) -> None:
+            self.calls = 0
+            self.orch: Any = None
+
+        def next_action(
+            self, screen: ScreenState, graph: ScreenGraphView, rng: random.Random, budget: BudgetView
+        ) -> Action | None:
+            self.calls += 1
+            if self.calls == 10:
+                self.orch.request_stop()  # 10. dokunuş yapılır, sonra döngü durur
+            return super().next_action(screen, graph, rng, budget)
+
+    strategy = TenTaps()
+    result, events, _ = run_fake(
+        tmp_path,
+        ALWAYS_CRASH,
+        strategy=strategy,
+        cfg=config(duration_s=600, max_recoveries=100),
+        on_orchestrator=lambda o: setattr(strategy, "orch", o),
+    )
+    assert result.reason == "interrupted"
+    assert sum(1 for e in events if e.kind == "device_event") == 10
+    assert len(result.findings) == 1
+    assert result.findings[0].occurrences == 10
+
+
+def test_max_recoveries_stops_run(tmp_path: Path) -> None:
+    result, events, _ = run_fake(tmp_path, ALWAYS_CRASH, strategy=TapFirst(), cfg=config(max_recoveries=3))
+    assert result.reason == "max_recoveries"
+    assert events[-1].kind == "run_finished"
+    assert events[-1].data["reason"] == "max_recoveries"
+    assert [e.data["step"] for e in events if e.kind == "recovery"][-1] == "give_up"
+
+
+def test_event_order_and_phases(tmp_path: Path) -> None:
+    result, events, orch = run_fake(tmp_path, CALM)
+    assert result.reason == "budget_exhausted"
+    assert events[0].kind == "run_started"
+    assert events[-1].kind == "run_finished"
+    transitions = [(e.data["from"], e.data["to"]) for e in events if e.kind == "phase_changed"]
+    assert transitions[:4] == [
+        ("init", "preflight"),
+        ("preflight", "setup"),
+        ("setup", "launch"),
+        ("launch", "explore"),
+    ]
+    assert ("explore", "fuzz") in transitions
+    assert ("fuzz", "stress") in transitions
+    assert transitions[-1] == ("stress", "teardown")
+    assert events[-1].ts >= 30
+    assert orch.driver.torn_down  # type: ignore[attr-defined]
+    planned = [e.data["action"]["action_id"] for e in events if e.kind == "action_planned"]
+    assert planned == [f"A{i:06d}" for i in range(1, len(planned) + 1)]
+    assert result.actions == len(planned)
+    assert any(e.kind == "telemetry" for e in events)
+    observed = [e.data["screen_hash"] for e in events if e.kind == "screen_observed"]
+    assert all(a != b for a, b in itertools.pairwise(observed))  # yalnızca değişimde yazılır
+
+
+def test_same_seed_same_events_different_seed_differs(tmp_path: Path) -> None:
+    _, a, _ = run_fake(tmp_path, CALM, seed=5, name="a.jsonl")
+    _, b, _ = run_fake(tmp_path, CALM, seed=5, name="b.jsonl")
+    _, _c, _ = run_fake(tmp_path, CALM, seed=6, name="c.jsonl")
+    assert (tmp_path / "a.jsonl").read_bytes() == (tmp_path / "b.jsonl").read_bytes()
+    assert (tmp_path / "a.jsonl").read_bytes() != (tmp_path / "c.jsonl").read_bytes()
+    assert a == b
+
+
+def test_left_app_is_brought_to_foreground(tmp_path: Path) -> None:
+    class AlwaysBack(ExplorationStrategy):
+        name = "back"
+
+        def next_action(
+            self, screen: ScreenState, graph: ScreenGraphView, rng: random.Random, budget: BudgetView
+        ) -> Action | None:
+            return Action(action_id="", type=ActionType.BACK, origin="explorer")
+
+    result, events, _ = run_fake(tmp_path, CALM, strategy=AlwaysBack(), cfg=config(duration_s=5))
+    steps = [e.data["step"] for e in events if e.kind == "recovery"]
+    assert steps
+    assert set(steps) == {"foreground"}
+    origins = {e.data["action"]["origin"] for e in events if e.kind == "action_planned"}
+    assert origins == {"explorer", "recovery"}
+    assert result.reason == "budget_exhausted"  # başarılı aksiyonlar ardışık sayacı sıfırlar
+
+
+def test_none_action_falls_back_to_back_and_screen_cap(tmp_path: Path) -> None:
+    class Nothing(ExplorationStrategy):
+        name = "nothing"
+
+        def next_action(
+            self, screen: ScreenState, graph: ScreenGraphView, rng: random.Random, budget: BudgetView
+        ) -> Action | None:
+            return None
+
+    _, events, _ = run_fake(tmp_path, CALM, strategy=Nothing(), cfg=config(duration_s=3))
+    assert {e.data["action"]["type"] for e in events if e.kind == "action_planned"} <= {"back", "foreground"}
+    capped = config(duration_s=10).model_copy(
+        update={"explore": config().explore.model_copy(update={"max_actions_per_screen": 1})}
+    )
+    _, events, _ = run_fake(tmp_path, CALM, strategy=TapFirst(), cfg=capped, name="cap.jsonl")
+    types = [e.data["action"]["type"] for e in events if e.kind == "action_planned"]
+    assert "back" in types
+
+
+def test_stop_request_interrupts_and_reports(tmp_path: Path) -> None:
+    reports: list[int] = []
+    result_holder: dict[str, Any] = {}
+
+    class StopAfter(TapFirst):
+        calls = 0
+
+        def next_action(
+            self, screen: ScreenState, graph: ScreenGraphView, rng: random.Random, budget: BudgetView
+        ) -> Action | None:
+            StopAfter.calls += 1
+            if StopAfter.calls == 3:
+                result_holder["orch"].request_stop()
+            return super().next_action(screen, graph, rng, budget)
+
+    model = FakeAppModel.model_validate(CALM)
+    clock = FakeClock()
+    driver = FakeDriver(model, clock)
+
+    from aegis.core.events import EventWriter
+    from aegis.core.models import Platform, TargetSpec
+    from aegis.core.seeds import RunContext
+    from aegis.engine.orchestrator import Orchestrator
+    from aegis.oracles.crash import CrashOracle
+
+    from .helpers import RULES
+
+    with EventWriter(tmp_path / "e.jsonl", clock) as writer:
+        orch = Orchestrator(
+            driver,
+            [CrashOracle()],
+            StopAfter(),
+            RunContext(1, clock),
+            writer,
+            config(),
+            RULES,
+            TargetSpec(artifact_path=Path("m"), platform=Platform.FAKE),
+            report_hook=lambda: reports.append(1),
+        )
+        result_holder["orch"] = orch
+        result = orch.run()
+    assert result.reason == "interrupted"
+    assert result.actions == 3
+    assert reports == [1]
+    assert result.report_written
+    assert driver.torn_down
+
+
+def test_second_stop_skips_report(tmp_path: Path) -> None:
+    reports: list[int] = []
+
+    class StopTwice(TapFirst):
+        def __init__(self) -> None:
+            self.orch: Any = None
+
+        def next_action(
+            self, screen: ScreenState, graph: ScreenGraphView, rng: random.Random, budget: BudgetView
+        ) -> Action | None:
+            self.orch.request_stop()
+            self.orch.request_stop()
+            return super().next_action(screen, graph, rng, budget)
+
+    strategy = StopTwice()
+    model = FakeAppModel.model_validate(CALM)
+
+    class Hooked(FakeDriver):
+        pass
+
+    clock = FakeClock()
+    from aegis.core.events import EventWriter
+    from aegis.core.models import Platform, TargetSpec
+    from aegis.core.seeds import RunContext
+    from aegis.engine.orchestrator import Orchestrator
+
+    from .helpers import RULES
+
+    with EventWriter(tmp_path / "e.jsonl", clock) as writer:
+        orch = Orchestrator(
+            Hooked(model, clock),
+            [],
+            strategy,
+            RunContext(1, clock),
+            writer,
+            config(),
+            RULES,
+            TargetSpec(artifact_path=Path("m"), platform=Platform.FAKE),
+            report_hook=lambda: reports.append(1),
+        )
+        strategy.orch = orch
+        result = orch.run()
+    assert reports == []
+    assert not result.report_written
+
+
+def test_preflight_blocked(tmp_path: Path) -> None:
+    class Blocked(FakeDriver):
+        def preflight(self) -> PreflightReport:
+            return PreflightReport(
+                checks=(PreflightCheck(name="device", ok=False, severity="blocker", detail="yok"),)
+            )
+
+    model = FakeAppModel.model_validate(CALM)
+    result, events, _ = run_fake(tmp_path, model, driver=Blocked(model, FakeClock()))
+    assert result.preflight_blocked
+    assert result.actions == 0
+    transitions = [e.data["to"] for e in events if e.kind == "phase_changed"]
+    assert transitions == ["preflight", "aborted", "teardown"]
+
+
+def test_engine_error_still_tears_down(tmp_path: Path) -> None:
+    class Broken(FakeDriver):
+        def get_screen(self) -> ScreenState:
+            raise RuntimeError("ağaç okunamadı")
+
+    model = FakeAppModel.model_validate(CALM)
+    driver = Broken(model, FakeClock())
+    result, events, _ = run_fake(tmp_path, model, driver=driver)
+    assert result.reason == "error"
+    assert result.error == "RuntimeError: ağaç okunamadı"
+    assert driver.torn_down
+    assert events[-1].kind == "run_finished"
+    assert any(e.kind == "technical" and e.data["name"] == "engine_error" for e in events)
+
+
+def test_teardown_failure_is_recorded(tmp_path: Path) -> None:
+    class BadTeardown(FakeDriver):
+        def teardown(self) -> None:
+            raise OSError("cihaz koptu")
+
+    model = FakeAppModel.model_validate(CALM)
+    result, events, _ = run_fake(
+        tmp_path, model, driver=BadTeardown(model, FakeClock()), cfg=config(duration_s=2)
+    )
+    assert result.reason == "budget_exhausted"
+    assert any(e.kind == "technical" and e.data["name"] == "teardown_failed" for e in events)
+    assert events[-1].kind == "run_finished"
+
+
+def test_oracle_disabled_without_capability(tmp_path: Path) -> None:
+    class NoCrashEvents(FakeDriver):
+        def capabilities(self) -> frozenset[Capability]:
+            return super().capabilities() - {Capability.CRASH_EVENTS}
+
+    model = FakeAppModel.model_validate(ALWAYS_CRASH)
+    result, events, _ = run_fake(
+        tmp_path,
+        model,
+        driver=NoCrashEvents(model, FakeClock()),
+        strategy=TapFirst(),
+        cfg=config(duration_s=5, max_recoveries=100),
+    )
+    assert result.findings == ()
+    assert any(e.kind == "technical" and e.data.get("oracles") == ["CrashOracle"] for e in events)
+
+
+def test_crash_on_launch_is_stab_crash_003(tmp_path: Path) -> None:
+    model = {
+        "app_id": "com.t",
+        "start": "home",
+        "screens": {"home": {"elements": [{"id": "x", "type": "button"}]}},
+        "bugs": [{"when": {"screen": "home", "launch": True}, "then": "crash_managed"}],
+    }
+    result, _, _ = run_fake(tmp_path, model, cfg=config(duration_s=5, max_recoveries=4))
+    assert [f.rule_id for f in result.findings] == ["STAB-CRASH-003"]
+    assert result.reason == "max_recoveries"
+
+
+@pytest.mark.parametrize("reason", ["budget_exhausted"])
+def test_oracle_context_views(tmp_path: Path, reason: str) -> None:
+    result, _events, orch = run_fake(tmp_path, CALM, cfg=config(duration_s=3))
+    ctx = orch._oracle_ctx
+    assert ctx.app_id == "com.t"
+    assert ctx.config is orch.config
+    assert ctx.clock is orch.ctx.clock
+    assert len(ctx.recent_actions(2)) == 2
+    assert ctx.recent_actions(0) == []
+    assert all(e.kind == "telemetry" for e in ctx.recent_events({"telemetry"}, 100))
+    assert ctx.canary_registry().find("AGC-1") == []
+    assert ctx.canary_registry().info("AGC-1") is None
+    assert result.reason == reason

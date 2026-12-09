@@ -411,10 +411,14 @@ def load_config(
 
 
 def config_sha256(config: RunConfig) -> str:
-    """Birleşmiş yapılandırmanın kanonik JSON'unun sha256'sı (run_started olayına yazılır)."""
-    canonical = json.dumps(
-        config.model_dump(mode="json"), sort_keys=True, separators=(",", ":"), ensure_ascii=False
-    )
+    """Birleşmiş yapılandırmanın kanonik JSON'unun sha256'sı (run_started olayına yazılır).
+
+    Koşunun DAVRANIŞINI etkilemeyen alanlar (`run.output_dir`) özete girmez: aynı yapılandırma
+    farklı bir rapor dizinine yazıldığında da aynı özeti (ve aynı events.jsonl'ı) verir.
+    """
+    data = config.model_dump(mode="json")
+    data["run"].pop("output_dir", None)
+    canonical = json.dumps(data, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     return hashlib.sha256(canonical.encode()).hexdigest()
 
 

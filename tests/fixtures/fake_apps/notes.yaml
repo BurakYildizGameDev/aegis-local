@@ -1,0 +1,44 @@
+# AegisTarget'ın sahte ikizi — yol haritası A-Faz 2. Hatalar expected_findings.yaml'daki
+# Txx maddelerinin cihazsız benzerleridir (motor/oracle/rapor testleri için).
+app_id: com.aegis.fake.notes
+version_name: "1.0"
+start: home
+screens:
+  home:
+    window: .MainActivity
+    elements:
+      - {id: notes_list, type: list}
+      - {id: add, type: button, text: "New note", goto: editor}
+      - {id: settings, type: button, text: "Settings", goto: settings}
+      - {id: leaky, type: button, text: "Gallery", goto: leaky}
+      - {id: heavy, type: button, text: "Sync now"}
+  editor:
+    window: .EditorActivity
+    elements:
+      - {id: title, type: input, hint: "Title"}
+      - {id: body, type: input, hint: "Body"}
+      - {id: save, type: button, text: "Save", goto: home}
+  settings:
+    window: .SettingsActivity
+    elements:
+      - {id: dark_mode, type: switch, text: "Dark mode"}
+      - {id: password, type: input, hint: "PIN", password: true}
+      - {id: about, type: text, text: "AegisTarget fake 1.0"}
+  leaky:
+    window: .LeakyActivity
+    leak_kb: 4096
+    elements:
+      - {id: image, type: image}
+bugs:
+  # T01 benzeri: çok uzun başlık
+  - {id: T01, when: {screen: editor, input: {element: title, length_gt: 5000}}, then: crash_managed,
+     exception: java.lang.IllegalArgumentException, message: "title too long"}
+  # T03 benzeri: editörde döndürme → fragment ayrılmış
+  - {id: T03, when: {screen: editor, rotate: true}, then: crash_managed,
+     exception: java.lang.IllegalStateException, message: "Fragment EditorFragment not attached to a context"}
+  # T06 benzeri: kaydet'e hızlı dokunma → çift POST (ağ katmanı A13'te doğrular)
+  - {id: T06, when: {screen: editor, rapid_tap: {element: save, count_gt: 3}}, then: duplicate_request,
+     endpoint: "POST /notes"}
+  # T02 benzeri: ana thread'de uzun iş
+  - {id: T02, when: {screen: home, tap: heavy}, then: anr}
+telemetry: {base_kb: 52000, per_action_kb: 8}

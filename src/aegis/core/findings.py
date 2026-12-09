@@ -94,7 +94,9 @@ class FindingCandidate(ContractModel):
     title: str
     category: FindingCategory
     confidence: Confidence
-    fingerprint_key: str  # normalize edilmemiş ham anahtar; fingerprint.py normalize eder
+    fingerprint_key: (
+        str  # core/fingerprint.py normalize fonksiyonlarıyla üretilmiş anahtar; bulgu yöneticisi hash'ler
+    )
     description: str
     related_seqs: tuple[int, ...]
     evidence_requests: tuple[str, ...] = ()  # "screenshot_now", "log_window:-5s:+2s", "ui_tree_now"
