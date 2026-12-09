@@ -131,3 +131,19 @@ def test_unrestored_guard_edge_cases(tmp_path: Path) -> None:
     assert unrestored_guard(path)
     path.write_text('{"entries": [], "restored": false}', encoding="utf-8")
     assert not unrestored_guard(path)  # hiçbir şey değişmemiş
+
+
+def test_rotation_keys_tracked_even_when_already_at_test_value(tmp_path: Path) -> None:
+    adb = FakeAdb()
+    adb.settings[("system", "accelerometer_rotation")] = "0"
+    adb.settings[("system", "user_rotation")] = "0"
+    guard = make(tmp_path, adb)
+    prepare_device(guard, AndroidSection(disable_animations=False))
+    keys = [e.key for e in guard.data.entries]
+    assert keys.count("accelerometer_rotation") == 1
+    assert keys.count("user_rotation") == 1
+    adb.settings[("system", "accelerometer_rotation")] = "1"  # koşu sırasında dışarıdan değişti
+    assert not guard.is_clean()
+    assert guard.restore_all() == []
+    assert adb.settings[("system", "accelerometer_rotation")] == "0"
+    assert guard.is_clean()

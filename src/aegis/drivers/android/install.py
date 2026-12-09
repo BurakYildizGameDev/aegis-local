@@ -87,7 +87,12 @@ def read_apk_meta(path: Path) -> ApkMeta:
     from loguru import logger
 
     logger.disable("androguard")  # androguard DEBUG gürültüsünü kapat
-    apk = APK(str(path))
+    if detect_artifact_kind(path) is not ArtifactKind.APK:
+        path = apk_paths(path)[0]  # split klasörü: temel APK (base.apk ilk sıradadır)
+    try:
+        apk = APK(str(path))
+    except Exception as exc:  # androguard kendi istisna türlerini kullanır
+        raise ConfigError(f"{path}: APK okunamadı: {type(exc).__name__}: {exc}") from exc
     if not apk.is_valid_APK():
         raise ConfigError(f"{path}: geçerli bir APK değil")
     abis = sorted({m.group(1) for name in apk.get_files() if (m := _ABI_DIR.match(name))})

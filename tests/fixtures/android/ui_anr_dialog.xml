@@ -1,0 +1,9 @@
+<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>
+<!-- Elle yazıldı: AOSP AppNotRespondingDialog (API 34) düzeni. -->
+<hierarchy rotation="0">
+  <node index="0" text="" resource-id="" class="android.widget.FrameLayout" package="android" content-desc="" clickable="false" enabled="true" checkable="false" checked="false" focusable="false" focused="false" scrollable="false" long-clickable="false" password="false" selected="false" visible-to-user="true" bounds="[77,935][1003,1465]">
+    <node index="0" text="AegisTarget isn't responding" resource-id="android:id/alertTitle" class="android.widget.TextView" package="android" content-desc="" clickable="false" enabled="true" checkable="false" checked="false" focusable="false" focused="false" scrollable="false" long-clickable="false" password="false" selected="false" visible-to-user="true" bounds="[140,998][940,1080]" />
+    <node index="1" text="Close app" resource-id="android:id/aerr_close" class="android.widget.Button" package="android" content-desc="" clickable="true" enabled="true" checkable="false" checked="false" focusable="false" focused="false" scrollable="false" long-clickable="false" password="false" selected="false" visible-to-user="true" bounds="[77,1122][1003,1227]" />
+    <node index="2" text="Wait" resource-id="android:id/aerr_wait" class="android.widget.Button" package="android" content-desc="" clickable="true" enabled="true" checkable="false" checked="false" focusable="false" focused="false" scrollable="false" long-clickable="false" password="false" selected="false" visible-to-user="true" bounds="[77,1227][1003,1332]" />
+  </node>
+</hierarchy>

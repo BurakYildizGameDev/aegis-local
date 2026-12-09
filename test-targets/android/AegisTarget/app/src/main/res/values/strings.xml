@@ -1,4 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">AegisTarget</string>
+    <string name="login_title">Giriş yap</string>
+    <string name="email_hint">E-posta</string>
+    <string name="password_hint">Parola</string>
+    <string name="login_button">Giriş</string>
+    <string name="title_hint">Başlık</string>
+    <string name="body_hint">İçerik</string>
+    <string name="save_button">Kaydet</string>
+    <string name="saved">Kaydedildi</string>
+    <string name="settings_title">Ayarlar</string>
+    <string name="delete_account">Hesabı sil</string>
+    <string name="delete_confirm">Tüm notlar silinsin mi?</string>
+    <string name="delete_yes">Sil</string>
+    <string name="cancel">Vazgeç</string>
+    <string name="logout">Çıkış</string>
 </resources>
