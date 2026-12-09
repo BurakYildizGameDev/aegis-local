@@ -3,10 +3,21 @@
 | Alan | Değer |
 |---|---|
 | **Doküman** | 4 / 4 — Android yol haritası |
-| **Sürüm** | 2.0 |
-| **Tarih** | 8 Aralık 2026 |
+| **Sürüm** | 2.1 (araştırma revizyonu) |
+| **Tarih** | 9 Aralık 2026 (v2.0: 8 Aralık 2026) |
 | **Dayandığı tasarım** | Doküman 2: Android TDD (atıflar "TDD-2 §6.7" biçimindedir) |
 | **Hedef** | Android v1.0: APK için statik + keşif + fuzz + stres + bileşen fuzz + ağ + kaos + IDOR + CI |
+| **Teslim biçimi** | Her faz = bir PR (`phase/aN-...` dalı → `main`) |
+
+> **Sürüm 2.1 (9 Aralık 2026) — araştırma revizyonu.** Bağımlılık ve platform varsayımları güncel sürümlerle karşılaştırıldı. Değişenler:
+> 1. **Python alt sınırı 3.12.** mitmproxy 11.1'den beri `requires-python >=3.12`; 3.11'de `network` ekstrası kurulamıyordu. CI matrisi 3.12/3.13 (+ Windows).
+> 2. **Katmanlar arası paylaşılan modeller `core`'a taşındı (ADR 0015):** `FindingCandidate` → `core/findings.py`, `RunEvent` → `core/events.py`, `DynamicHints`/`ComponentHint`/`IntentFilterHint` → `core/hints.py`. Eski yerleşim kendi import kurallarını çiğniyordu (`static → oracles`, `engine → static` yasak).
+> 3. **Olay türleri (ADR 0016):** `RunEvent.kind` kapalı `Literal` yerine `EVENT_KINDS` kaydı; aracın kendi durum olayları için `technical` türü (`data.name`: `log_stream_restarted`, `ui_dump_failed`, `proxy_died`, `tls_failed_client`…) ve `finding_minimized` eklendi.
+> 4. **`ActionResult.achieved`** alanı eklendi: RAPID_TAP'in gerçekleşen aralıkları sürücüden motora ancak bu yolla taşınabilir.
+> 5. **`BaseDriver.watch_strings()`** eklendi (ADR 0017): canary eşlemesi sürücü içinde yapılır, sürücü motora bağımlı olmaz, RPC'ye uygundur.
+> 6. **uiautomator2 3.x:** FastInputIME/`set_fastinput_ime` kullanımdan kalktı (`set_input_ime`), atx-agent kaldırıldı, `current_app` yerine `app_current`.
+> 7. **Android API seviyeleri:** Google Play 31 Ağustos 2026'dan beri targetSdk 36 istiyor. Birincil test imajı API 34 olarak kalır; `aegis36` opsiyonel AVD eklendi; `STATIC-AND-011` eşiği yapılandırmadan okunur.
+> 8. **Windows host:** WHPX (AEHD alternatif, Hyper-V kapalıyken), `gradlew.bat`, `multiprocessing` `spawn` notları.
 
 ---
 
@@ -105,20 +116,24 @@ Bitirirken: kabul kriterlerinin her birini nasıl doğruladığını göster; bi
 **Amaç:** Geliştirme ortamını (Python + Android SDK + emülatör) ve proje iskeletini kurmak.
 
 **Görevler:**
-- [ ] Depo ve TDD-2 §4.1 dizin yapısı (boş paketler).
-- [ ] `pyproject.toml` (TDD-2 §3.3 bağımlılık aralıkları), `uv` kilidi, konsol betiği `aegis`.
-- [ ] Kalite: `ruff`, `mypy`, `pytest`, `pytest-timeout`, `import-linter` (modül sınırları), `pre-commit`.
-- [ ] CI: lint + type + unit (Python 3.11/3.12). Cihaz testleri bu aşamada CI'da yok.
-- [ ] Android SDK kurulumu belgesi (`docs/dev-setup-android.md`): `sdkmanager` paketleri, `avdmanager create avd -n aegis34 ...` (TDD-2 §3.2), KVM/WHPX/HVF kontrolü, `emulator -accel-check`.
-- [ ] AVD standardı: `aegis34` (API 34 google_apis x86_64/arm64, 4 GB RAM, pixel_6, dil İngilizce) ve `aegis30` (API 30).
+- [ ] Depo ve TDD-2 §4.1 dizin yapısı (boş paketler); tasarım dokümanları `docs/tdd/` altında.
+- [ ] `pyproject.toml` (TDD-2 §3.3 bağımlılık aralıkları, **Python ≥ 3.12**), `uv` kilidi, `.python-version`, konsol betiği `aegis` (`aegis --version`).
+- [ ] Kalite: `ruff`, `mypy`, `pytest`, `pytest-timeout`, `import-linter` (modül sınırları + K9 dış kütüphane sınırları), `pre-commit`.
+- [ ] Ek B kırmızı çizgilerinin otomatik kontrolü (`tests/unit/test_red_lines.py`): boş depoda yeşil, ileride ihlali yakalar.
+- [ ] CI: lint + type + import + unit; Ubuntu × Python 3.12/3.13 ve Windows × 3.12. Cihaz testleri bu aşamada CI'da yok.
+- [ ] Android SDK kurulumu belgesi (`docs/dev-setup-android.md`) + Windows kurulum betiği (`scripts/setup-android-sdk.ps1`): cmdline-tools, `sdkmanager` paketleri, `avdmanager create avd -n aegis34 ...` (TDD-2 §3.2), KVM/WHPX/HVF kontrolü, `emulator -accel-check`.
+- [ ] AVD standardı: `aegis34` (API 34 google_apis x86_64/arm64, 4 GB RAM, pixel_6, dil İngilizce — birincil), `aegis30` (API 30 — en düşük destek), `aegis36` (API 36 — opsiyonel, Play'in güncel zorunlu seviyesi).
 - [ ] ADR 0001–0005 + **ADR 0014** (Android CA stratejisi: debug-overrides birincil).
-- [ ] `test-targets/android/AegisTarget/` boş Android Studio projesi (Kotlin, Compose, `minSdk 26`, `targetSdk 34`), `debug` source set'i ayrılmış; `test-targets/backend/` boş FastAPI projesi.
+- [ ] `test-targets/android/AegisTarget/` boş Android projesi (Kotlin, Compose, `minSdk 26`, `targetSdk 34`, `compileSdk 36`, AGP 9.x yerleşik Kotlin, Gradle wrapper), `debug` source set'i ayrılmış; `test-targets/backend/` boş FastAPI projesi.
 - [ ] `expected_findings.yaml` iskeleti (TDD-2 §15.2, maddeler henüz "planned").
 
 **Kabul kriterleri:**
-- `uv sync --extra dev --extra android && pytest` yeşil.
+- `uv sync --extra dev --extra android && uv run pytest` yeşil; `aegis --version` sürüm yazdırıyor.
+- `import-linter` bilinçli bir ihlali yakalıyor (kuralların çalıştığının kanıtı).
 - `emulator -avd aegis34` açılıyor; `adb devices` görüyor; `adb shell getprop ro.build.version.sdk` = 34.
-- AegisTarget boş haliyle derleniyor ve emülatöre kurulabiliyor (`./gradlew installDebug`).
+- AegisTarget boş haliyle derleniyor ve emülatöre kurulabiliyor (`./gradlew installDebug`; Windows'ta `gradlew.bat installDebug`).
+
+**Windows host notları (v2.1):** Hızlandırma için WHPX önerilir (Hyper-V ile birlikte çalışır); AEHD alternatiftir ama Hyper-V kapalı olmalıdır. `ANDROID_HOME` yoksa `%LOCALAPPDATA%\Android\Sdk` denenir. Gradle `JAVA_HOME`'daki JDK 17+'yı kullanır.
 
 ---
 
@@ -127,9 +142,9 @@ Bitirirken: kabul kriterlerinin her birini nasıl doğruladığını göster; bi
 **Amaç:** TDD-2 §5'in tamamı: modeller, arayüzler, olay günlüğü, yapılandırma, yardımcılar.
 
 **Görevler (dosya bazında):**
-- [ ] `core/models.py` — tüm modeller; `Bounds.center/area/is_valid`; `PreflightReport.blocked`.
-- [ ] `core/findings.py` — Severity, Confidence, FindingCategory, EvidenceKind, EvidenceRef, ReproInfo, Finding.
-- [ ] `core/events.py` — `RunEvent`; `EventWriter(path, fsync_every=50)`: `write(kind, data) -> seq`; `EventReader(path)`: `iter() -> Iterator[RunEvent]`, yarım son satır toleransı, bilinmeyen `kind` → uyarı.
+- [ ] `core/models.py` — tüm modeller; `Bounds.center/area/is_valid`; `PreflightReport.blocked`; `ActionResult.achieved` (v2.1).
+- [ ] `core/findings.py` — Severity, Confidence, FindingCategory, EvidenceKind, EvidenceRef, ReproInfo, Finding, **FindingCandidate** (v2.1, ADR 0015).
+- [ ] `core/events.py` — `RunEvent`, `EVENT_KINDS` (`technical`, `finding_minimized` dahil; ADR 0016); `EventWriter(path, fsync_every=50)` (bilinmeyen `kind` → `ValueError`): `write(kind, data) -> seq`; `EventReader(path)`: `iter() -> Iterator[RunEvent]`, yarım son satır toleransı, bilinmeyen `kind` → uyarı.
 - [ ] `core/errors.py` — hiyerarşi + `exit_code_for(exc) -> int`.
 - [ ] `core/seeds.py` — `derive_seed`, `RunContext(master_seed, clock)` + `rng(*labels)`.
 - [ ] `core/clock.py` — `Clock` protokolü (`now() -> float`, `sleep(s)`), `SystemClock` (`time.monotonic` tabanlı), `FakeClock(start=0.0)` + `advance(s)`.
@@ -139,7 +154,9 @@ Bitirirken: kabul kriterlerinin her birini nasıl doğruladığını göster; bi
 - [ ] `core/fingerprint.py` — `normalize_java_stack`, `normalize_native_backtrace`, `normalize_anr`, `path_template`, `fingerprint(rule_id, key) -> str`; `FINGERPRINT_VERSION = 1`.
 - [ ] `core/rundir.py` — `create_run_dir(base, app_id, now) -> RunDir`; `RunDir.manifest_path/events_path/...`; `find_unfinished_runs(base)`.
 - [ ] `core/registry.py` — basit ad → sınıf kaydı.
-- [ ] `drivers/base.py`, `oracles/base.py`, `engine/strategies/base.py` — arayüzler.
+- [ ] `core/hints.py` — `DynamicHints`, `ComponentHint`, `IntentFilterHint` (v2.1, ADR 0015; statik üretir, motor tüketir).
+- [ ] `drivers/base.py` (+ `watch_strings`, varsayılan no-op — ADR 0017), `oracles/base.py` (`Oracle`, `OracleContext`, `CanaryLookup`), `engine/strategies/base.py` — arayüzler.
+- [ ] ADR 0006 (oracle şiddet belirlemez), 0013 (parmak izi), 0015 (paylaşılan modeller core'da), 0016 (olay türü kaydı), 0017 (`watch_strings`).
 - [ ] `aegis schema export` → `docs/schemas/{report,events,config}.schema.json`.
 - [ ] Yapılandırma dosyaları: `default_profile.yaml`, `profiles/{quick,standard,aggressive}.yaml`, `severity_rules.yaml` (TDD-1 §10 tablosu), `scope.example.yaml`.
 
@@ -149,7 +166,7 @@ Bitirirken: kabul kriterlerinin her birini nasıl doğruladığını göster; bi
 - `test_config_layers.py`: 5 katman öncelik; geçersiz enum değerinde hata mesajı alan yolunu gösteriyor.
 - `test_scope_guard.py`: izinli/izinsiz/joker/denied önceliği/boş yetki beyanı.
 - `test_redaction.py`: idempotent; JSON gövdesinde parola alanı; bearer token.
-- `test_event_reader.py`: yarım satır, boş dosya, ileri sürüm alanları.
+- `test_event_reader.py`: yarım satır, boş dosya, ileri sürüm alanları, bilinmeyen `kind` (uyarı + atla); `test_event_writer.py`: bilinmeyen `kind` reddediliyor.
 
 **Kabul kriterleri:** `core/` kapsamı ≥ %90; `mypy --strict` temiz; şema dosyaları üretilmiş ve CI'da "şema değişti → ADR dosyası da değişmeli" kontrolü.
 
@@ -218,7 +235,7 @@ Bitirirken: kabul kriterlerinin her birini nasıl doğruladığını göster; bi
 - Gerçek cihazda zararlı payload listesinin tamamı literal kalıyor.
 - AegisTarget APK kurulup doğrulanıyor; `aegis doctor --restore` çökme simülasyonu sonrası cihazı temizliyor.
 
-**Riskler:** Emülatör açılış süresi değişkenliği → zaman aşımları yapılandırılabilir; Windows host'ta `adb` yol sorunları → `ANDROID_HOME` çözümleme mantığı.
+**Riskler:** Emülatör açılış süresi değişkenliği → zaman aşımları yapılandırılabilir; Windows host'ta `adb` yol sorunları → `ANDROID_HOME` / `ANDROID_SDK_ROOT` / `%LOCALAPPDATA%\Android\Sdk` çözümleme mantığı; hızlandırma kontrolü Windows'ta WHPX/AEHD.
 
 ---
 
@@ -237,8 +254,8 @@ Bitirirken: kabul kriterlerinin her birini nasıl doğruladığını göster; bi
   - Watchdog: dump çağrısı `dump_timeout_s` aşarsa iptal + `DriverTimeout`.
 - [ ] `drivers/android/input.py` (TDD-2 §6.6):
   - `LocatorResolver.resolve(locator, screen) -> (Bounds, resolved_by)`.
-  - Her `ActionType` için işleyici; `set_text` → `send_keys` yedeği; uzun metin parçalama; `text_after` geri okuma.
-  - RAPID_TAP: u2 `click` döngüsü + gerçek zaman damgaları → `params_achieved.intervals_ms` (bkz. not).
+  - Her `ActionType` için işleyici; `set_text` → `send_keys` yedeği (uiautomator2 3.x: `set_input_ime(True)`, FastInputIME kullanımdan kalktı); uzun metin parçalama; `text_after` geri okuma.
+  - RAPID_TAP: u2 `click` döngüsü + gerçek zaman damgaları → `ActionResult.achieved["intervals_ms"]` (bkz. not).
   - ROTATE (`set_orientation` + yedek `user_rotation` — yedek yol guard üzerinden `device_state.py`'yi çağırır), BACKGROUND (HOME), FOREGROUND (`monkey -p ... 1`), LAUNCH (`am start -W`, `TotalTime` ayrıştırma).
   - `hide_keyboard_after_input`.
 - [ ] `drivers/android/system_dialogs.py` (TDD-2 §6.10): `classify(screen) -> SystemDialog | None`; `handle(dialog, policy, rng) -> Action`.
@@ -247,7 +264,7 @@ Bitirirken: kabul kriterlerinin her birini nasıl doğruladığını göster; bi
 - [ ] **AegisTarget v1:** `LoginActivity` (View), `MainActivity` (Compose, `testTagsAsResourceId = true`), `EditorFragment` (View), `SettingsActivity`; T01 (uzun başlık → istisna), T03 (kaydetme sırasında rotate → fragment detached).
 - [ ] Fixture'lar: TDD-2 §16.1 UI XML listesi (`ui_view_login.xml`, `ui_compose_main.xml`, `ui_flutter_empty.xml`, `ui_permission_dialog.xml`, `ui_crash_dialog.xml`, `ui_webview.xml`).
 
-> **Not — `ActionResult` ve gerçekleşen parametreler:** RAPID_TAP'in gerçek aralıkları sözleşmede ayrı bir alanda değil, `action_performed` olayının `data` sözlüğünde `params_achieved` anahtarıyla tutulur. `ActionResult`'a yeni alan eklemek gerekirse (ör. `achieved: dict`), bu **eklemeli** bir değişikliktir ve ADR ile yapılır.
+> **Not — `ActionResult` ve gerçekleşen parametreler (v2.1):** Sürücü orkestratöre yalnızca `ActionResult` döndürdüğü için gerçekleşen değerler başka yoldan taşınamaz. Bu yüzden `ActionResult.achieved: dict` alanı A1'de (sözleşmeler donmadan) eklenir; sürücü RAPID_TAP'in gerçek aralıklarını buraya yazar, orkestratör `action_performed` olayına olduğu gibi aktarır.
 
 **Testler:**
 - Birim: `parse_hierarchy` fixture'larla (öğe sayısı, tipler, editable, password, tree_available=False Flutter fixture'ında); `system_dialogs.classify` (çökme/ANR/izin); `LocatorResolver` öncelik sırası.
@@ -267,7 +284,7 @@ Bitirirken: kabul kriterlerinin her birini nasıl doğruladığını göster; bi
 
 **Görevler:**
 - [ ] `drivers/android/logcat.py` (TDD-2 §6.7):
-  - `LogcatHub(adb, queue)`: başlangıçta `-b all -c` ve `-G 16M`; üç okuyucu thread; yeniden başlatma (üstel geri çekilme); `log_stream_restarted` teknik olayı.
+  - `LogcatHub(adb, queue)`: başlangıçta `-b all -c` ve `-G 16M`; üç okuyucu thread; yeniden başlatma (üstel geri çekilme); `technical` olayı (`name=log_stream_restarted`).
   - `PidTracker`: `am_proc_start` + periyodik `pidof`; araç kaynaklı `force-stop`/`kill` PID'lerini işaretler.
   - Ayrıştırıcılar (saf): `parse_crash_buffer(lines) -> list[DeviceEvent]` (Java + native), `parse_events_buffer(lines)`, `parse_anr_main(lines)`.
   - Birleştirici: `(pid, istisna, ±2 s)` ile çift sayım önleme.
@@ -278,7 +295,7 @@ Bitirirken: kabul kriterlerinin her birini nasıl doğruladığını göster; bi
 - [ ] Oracle'lar: `crash.py` (STAB-CRASH-001/002/003), `anr.py`, `process_death.py` (STAB-DEATH-001, STAB-OOM-001), `memory_trend.py` (PERF-MEM-001/002), `cpu_hang.py`.
 - [ ] Zaman korelasyonu (`correlation_window_s`).
 - [ ] **AegisTarget:** `HeavyScreen` (T02 ANR), `NativeScreen` + JNI `abort()` (T04), `LeakyActivity` (T05).
-- [ ] Fixture'lar: TDD-2 §16.1 logcat/exit-info/meminfo listesi (API 30/33/34).
+- [ ] Fixture'lar: TDD-2 §16.1 logcat/exit-info/meminfo listesi (API 30/33/34; `aegis36` kullanılıyorsa API 36).
 
 **Testler:**
 - Birim: her ayrıştırıcı fixture'la; iki PID'in iç içe geçtiği log; `Caused by` zinciri; native frame ayrıştırma; meminfo API farkları.
@@ -332,7 +349,7 @@ Bitirirken: kabul kriterlerinin her birini nasıl doğruladığını göster; bi
 - [ ] `engine/field_inference.py`: Android `inputType` (attributes'tan; uiautomator2 bazı sürümlerde vermez → hint/ID/etiket yedekleri), TR+EN anahtar kelime sözlüğü.
 - [ ] `engine/fuzzer.py`: alan×payload planı (seçim tohumlu), gönderim adayı tespiti, geçerli değer doldurma, `submit_after_input`, `inline_fuzz`, ekrana geri dönüş (`path_to`).
 - [ ] `engine/canary.py`: `CanaryFactory(run_id)` → `AGC-<run6>-<seq4>-<crc2>`; parola varyantı; `CanaryRegistry` + Aho-Corasick (`pyahocorasick` veya saf Python uygulaması — bağımlılık kararı ADR).
-- [ ] Logcat `main` okuyucusuna canary eşleme kancası → `LOG_MATCH`.
+- [ ] Motor canary listesini `BaseDriver.watch_strings()` ile sürücüye bildirir (ADR 0017); logcat `main` okuyucusu eşleşmede `LOG_MATCH` üretir.
 - [ ] `drivers/android/storage.py`: `list_files`, `read_file` (exec-out), sqlite tarama (host'ta geçici dosya, tüm TEXT/BLOB), boyut sınırı 1 MB (db için 50 MB), tarama zamanlaması.
 - [ ] Oracle'lar: `input_length.py` (INP-LEN-001), `canary_leak.py` (PRIV-LOG-001/002/003), `storage_plaintext.py` (PRIV-STORE-001/002).
 - [ ] **AegisTarget:** T07 (`Log.d` parola), T08 (prefs'e parola), negatif kontrol (`EncryptedSharedPreferences` "secure_prefs").
@@ -414,7 +431,8 @@ Bitirirken: kabul kriterlerinin her birini nasıl doğruladığını göster; bi
 - [ ] `static/base.py`: `StaticAnalyzer`, `StaticResult`, `DynamicHints`, `ComponentHint`, `IntentFilterHint`; güvenli ZIP açma (üye sayısı, toplam boyut, yol geçişi).
 - [ ] `static/secrets.py` + `payloads/secret_patterns.yaml`: desenler, Shannon entropisi, placeholder listesi, tekrar sayısı sezgisi, kısmi değer gösterimi.
 - [ ] `static/android_apk.py` + `static/android_rules/{manifest,nsc,code,signature,secrets}.py`: TDD-2 §8.2 kural kataloğu; exported tespiti mantığı (TDD-2 §8.2 sözde kod — **birim testleri her dalı kapsar**); NSC XML ayrıştırma (base-config / domain-config / debug-overrides ayrımı); `depth: manifest|full`; `timeout_s`; `ignore_packages`.
-- [ ] `DynamicHints` üretimi: exported bileşenler, intent filtreleri, deep link desenleri, `declared_screens`, koddaki URL'ler/hostlar, `getStringExtra` sabit anahtarları (full derinlikte).
+- [ ] `STATIC-AND-011` eşiği `static.required_target_sdk` yapılandırmasından (varsayılan 36).
+- [ ] `DynamicHints` üretimi (`core/hints.py` modelleri): exported bileşenler, intent filtreleri, deep link desenleri, `declared_screens`, koddaki URL'ler/hostlar, `getStringExtra` sabit anahtarları (full derinlikte).
 - [ ] Orkestratörde `STATIC` fazı; statik bulguların `static_finding` olayları; `scope.yaml` taslak önerisi (`aegis static --suggest-scope`).
 - [ ] `aegis static --artifact X [--depth full] [--format json,sarif]`; SARIF ilk sürüm.
 - [ ] **AegisTarget:** T13 (allowBackup), T14 (ExportedDebugActivity), T15 (sahte AWS anahtarı `strings.xml`'de), exported provider.
@@ -448,11 +466,11 @@ Bitirirken: kabul kriterlerinin her birini nasıl doğruladığını göster; bi
 ### A-Faz 13 — Ağ: Pasif Yakalama, Sertifika ve Ağ Oracle'ları
 
 **Görevler:**
-- [ ] `network/proxy_manager.py`: `multiprocessing` ile mitmproxy `DumpMaster`; boş port (`port` doluysa artır); `~/.aegis/mitm-ca/` confdir; hazır olma kontrolü; flows kuyruğu; kapanış merdiveni (5 s / 10 s); süreç çökerse ana koşu devam + `proxy_died` olayı.
+- [ ] `network/proxy_manager.py`: `multiprocessing` ile mitmproxy `DumpMaster`; boş port (`port` doluysa artır); `~/.aegis/mitm-ca/` confdir; hazır olma kontrolü; flows kuyruğu; kapanış merdiveni (5 s / 10 s); süreç çökerse ana koşu devam + `technical` olayı (`name=proxy_died`). Windows'ta `multiprocessing` `spawn` kullanır: sürece aktarılan her nesne picklable olmalı.
 - [ ] `network/addon_recorder.py`: `FlowSummary` (TDD-1 §14.2); maskeleme; gövde kesitleri (4 KB); canary arama; `flows.jsonl` + `flows.mitm` (döndürme 200 MB); `tls_failed_client` → teknik olay.
 - [ ] `network/flow_model.py`, `endpoint_map.py` (yol şablonlama kuralları + 5+ farklı değer kuralı), `schema_infer.py` (genson → OpenAPI 3.1), `SessionStore` ilk sürüm (kimlik materyali yakalama, maskeli).
 - [ ] Android ağ kurulumu: `system_proxy` (guard'lı `adb reverse` + `http_proxy`; geri yüklemede `:0`), `wireguard` (mitmproxy WireGuard modu; istemci yapılandırması dosyası + QR'sız metin; kurulum yönergesi; VPN izni bir kez → snapshot).
-- [ ] `drivers/android/cert.py` + `aegis cert export --format android-res|pem|der`; `system_store_root` (API ≤ 33, `-writable-system`, `adb root/remount`, hash adı, yeniden başlatma); `apex_inject` deneysel (bayrak + açık uyarı).
+- [ ] `drivers/android/cert.py` + `aegis cert export --format android-res|pem|der`; `system_store_root` (API ≤ 33, `-writable-system`, `adb root/remount`, hash adı, yeniden başlatma); `apex_inject` deneysel (bayrak + açık uyarı; API 35'te topluluk kaynaklarıyla doğrulanmış, API 36 doğrulanmamış).
 - [ ] Çalışma zamanı doğrulama (TDD-2 §7.4) → rapor rozeti + `limitations`.
 - [ ] Oracle'lar: `network/cleartext.py` (NET-CLEAR-001/002), `duplicate_request.py` (NET-DUP-001; rapid tap penceresi ile korelasyon), `server_error.py` (NET-5XX-001/002), `reflection.py` (NET-REFL-001), `tls_failure.py` (NET-TLS-001), `canary_leak` ağ kanalı (PRIV-3P-001; üçüncü taraf = scope'taki uygulama hostları dışı).
 - [ ] UI–ağ korelasyonu: her akışa en yakın önceki aksiyon kimliği (`triggered_by_action`), stres hedef önceliği için.

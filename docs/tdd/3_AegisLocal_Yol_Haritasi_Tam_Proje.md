@@ -3,10 +3,20 @@
 | Alan | Değer |
 |---|---|
 | **Doküman** | 3 / 4 — Tam proje yol haritası |
-| **Sürüm** | 2.0 |
-| **Tarih** | 8 Aralık 2026 |
+| **Sürüm** | 2.1 (araştırma revizyonu) |
+| **Tarih** | 9 Aralık 2026 (v2.0: 8 Aralık 2026) |
 | **Dayandığı tasarım** | Doküman 1: Tam proje TDD (bölüm numaraları ona atıftır: "TDD-1 §7") |
 | **Android'e özel ayrıntılı plan** | Doküman 4 (Faz 0–14'ün daha ince bölünmüş hali) |
+
+> **Sürüm 2.1 (9 Aralık 2026) — araştırma revizyonu.** Bağımlılık ve platform varsayımları güncel sürümlerle karşılaştırıldı. Değişenler:
+> 1. **Python alt sınırı 3.12.** mitmproxy 11.1'den beri `requires-python >=3.12`; 3.11'de `network` ekstrası kurulamıyordu. CI matrisi 3.12/3.13 (+ Windows).
+> 2. **Katmanlar arası paylaşılan modeller `core`'a taşındı (ADR 0015):** `FindingCandidate` → `core/findings.py`, `RunEvent` → `core/events.py`, `DynamicHints`/`ComponentHint`/`IntentFilterHint` → `core/hints.py`. Eski yerleşim kendi import kurallarını çiğniyordu (`static → oracles`, `engine → static` yasak).
+> 3. **Olay türleri (ADR 0016):** `RunEvent.kind` kapalı `Literal` yerine `EVENT_KINDS` kaydı; aracın kendi durum olayları için `technical` türü (`data.name`: `log_stream_restarted`, `ui_dump_failed`, `proxy_died`, `tls_failed_client`…) ve `finding_minimized` eklendi.
+> 4. **`ActionResult.achieved`** alanı eklendi: RAPID_TAP'in gerçekleşen aralıkları sürücüden motora ancak bu yolla taşınabilir.
+> 5. **`BaseDriver.watch_strings()`** eklendi (ADR 0017): canary eşlemesi sürücü içinde yapılır, sürücü motora bağımlı olmaz, RPC'ye uygundur.
+> 6. **uiautomator2 3.x:** FastInputIME/`set_fastinput_ime` kullanımdan kalktı (`set_input_ime`), atx-agent kaldırıldı, `current_app` yerine `app_current`.
+> 7. **Android API seviyeleri:** Google Play 31 Ağustos 2026'dan beri targetSdk 36 istiyor. Birincil test imajı API 34 olarak kalır; `aegis36` opsiyonel AVD eklendi; `STATIC-AND-011` eşiği yapılandırmadan okunur.
+> 8. **Windows host:** WHPX (AEHD alternatif, Hyper-V kapalıyken), `gradlew.bat`, `multiprocessing` `spawn` notları.
 
 ---
 
@@ -102,11 +112,11 @@ Büyük fazlarda (F3, F5, F10, F11, F16) fazı Doküman 4'teki alt fazlara böle
 
 **Görevler:**
 - [ ] Depo oluştur; TDD-1 §4.4 dizin yapısını boş paketlerle (`__init__.py`) kur.
-- [ ] `pyproject.toml`: Python ≥ 3.11, bağımlılık grupları (`android`, `network`, `windows`, `ios`, `llm`, `dev`), konsol betiği `aegis = "aegis.cli.app:main"`.
+- [ ] `pyproject.toml`: Python ≥ 3.12, bağımlılık grupları (`android`, `network`, `windows`, `ios`, `llm`, `dev`), konsol betiği `aegis = "aegis.cli.app:main"`.
 - [ ] `uv` ile kilit dosyası; `uv sync --extra dev` tek komutla geliştirme ortamı.
 - [ ] `ruff` (lint+format), `mypy` yapılandırması (core/engine/drivers.base için strict), `pytest` + `pytest-timeout`, `import-linter` sözleşmeleri (TDD-1 §5 modül sınırları).
 - [ ] `pre-commit` kancaları.
-- [ ] CI iş akışı (GitHub Actions veya eşdeğeri): lint + type + unit test, Python 3.11 ve 3.12 matrisi.
+- [ ] CI iş akışı (GitHub Actions veya eşdeğeri): lint + type + unit test, Python 3.12 ve 3.13 matrisi (+ Windows).
 - [ ] `docs/adr/` altında ADR şablonu ve ADR 0001–0005 (Python/Pydantic, serileştirilebilir sürücü arayüzü, events.jsonl tek kaynak, tek thread ana döngü, yetenek bayrakları).
 - [ ] `README.md`: amaç, etik kullanım notu, kurulum (henüz "geliştirme aşamasında").
 - [ ] `LICENSE` seçimi (bağımlılıklarla uyumlu: mitmproxy MIT, androguard Apache-2.0, uiautomator2 MIT, pywinauto BSD-3).
@@ -132,8 +142,9 @@ Büyük fazlarda (F3, F5, F10, F11, F16) fazı Doküman 4'teki alt fazlara böle
 
 **Görevler:**
 - [ ] `core/models.py`: Platform, Capability, Bounds, ElementType, Locator, UIElement, ScreenState, ActionType, Action, ActionResult, TelemetrySnapshot, DeviceEventType, DeviceEvent, TargetSpec, NetworkMode, NetworkSpec, AppInfo, DeviceInfo, ResetLevel, PreflightCheck, PreflightReport.
-- [ ] `core/findings.py`: Severity, Confidence, FindingCategory, EvidenceKind, EvidenceRef, ReproInfo, Finding.
-- [ ] `core/events.py`: RunEvent, `EventWriter` (append-only, flush/fsync politikası), `EventReader` (yarım son satırı tolere eder, sürüm kontrolü).
+- [ ] `core/findings.py`: Severity, Confidence, FindingCategory, EvidenceKind, EvidenceRef, ReproInfo, Finding, FindingCandidate (v2.1, ADR 0015).
+- [ ] `core/hints.py`: DynamicHints, ComponentHint, IntentFilterHint (v2.1, ADR 0015).
+- [ ] `core/events.py`: RunEvent + `EVENT_KINDS` (`technical`, `finding_minimized` dahil; ADR 0016), `EventWriter` (append-only, flush/fsync politikası), `EventReader` (yarım son satırı tolere eder, sürüm kontrolü).
 - [ ] `core/errors.py`: hata hiyerarşisi + çıkış kodu eşlemesi.
 - [ ] `core/seeds.py`: `derive_seed`, `RunContext.rng(*labels)`.
 - [ ] `core/clock.py`: `Clock` protokolü, `SystemClock` (monoton), `FakeClock` (elle ilerletilen).
@@ -143,8 +154,9 @@ Büyük fazlarda (F3, F5, F10, F11, F16) fazı Doküman 4'teki alt fazlara böle
 - [ ] `core/fingerprint.py`: TDD-1 §5 "Bulgu Parmak İzi" tablosundaki normalizasyonlar; `FINGERPRINT_VERSION = 1`.
 - [ ] `core/rundir.py`: koşu dizini oluşturma, adlandırma, `run.json` yazma, yarım koşu tespiti.
 - [ ] `core/registry.py`: sürücü/oracle/strateji kaydı (entry point tabanlı, ileride eklenti için).
-- [ ] `drivers/base.py`: `BaseDriver` (TDD-1 §5).
-- [ ] `oracles/base.py`: `Oracle`, `OracleContext`, `FindingCandidate`.
+- [ ] `drivers/base.py`: `BaseDriver` (TDD-1 §5) + `watch_strings` (varsayılan no-op, ADR 0017).
+- [ ] `oracles/base.py`: `Oracle`, `OracleContext`, `CanaryLookup` (FindingCandidate artık core'da).
+- [ ] ADR 0006, 0013, 0015, 0016, 0017.
 - [ ] `engine/strategies/base.py`: `ExplorationStrategy`.
 - [ ] JSON Schema dışa aktarımı: `aegis schema export` → `docs/schemas/*.json` (report, events, config) — dış araçlar için ve sözleşme değişikliğini diff'te görünür kılmak için.
 - [ ] `config/default_profile.yaml`, `config/severity_rules.yaml`, `config/scope.example.yaml` ilk sürümleri.
