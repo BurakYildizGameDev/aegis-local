@@ -291,7 +291,7 @@ class InputPerformer:
         return {**self._resolved(found), "achieved": achieved}
 
     # ------------------------------------------------------------ metin
-    def _text_target(self, found: Resolution, screen: ScreenState) -> Any:
+    def _text_target(self, found: Resolution, screen: ScreenState) -> Any | None:
         """Metin alanının seçicisi. Birincil: resource-id + paket + sıra (dokunmadan, klavye açılmaz;
         yatay modda IME'nin tam ekran "extract" alanı da devreye girmez). Yedek: dokun + odaklı öğe."""
         element = found.element
@@ -300,12 +300,14 @@ class InputPerformer:
             same = [e for e in screen.elements if e.locator.resource_id == rid]
             instance = same.index(element) if element in same else 0
             selector = self.d(resourceId=rid, packageName=self.app.package, instance=instance)
-            if selector.exists:
+            # Yatayda tam ekran IME ("extract" modu) alanı ağaçtan gizler: klavyeyi kapatıp yeniden dene.
+            if selector.exists or (self.hide_keyboard() and selector.exists):
                 return selector
         x, y = found.bounds.center
         self.d.click(x, y)
         self.clock.sleep(0.15)
-        return self.d(focused=True, packageName=self.app.package)
+        focused = self.d(focused=True, packageName=self.app.package)
+        return focused if focused.exists else None  # yoksa beklemeden IME yedeğine
 
     def _input_text(self, action: Action, screen: ScreenState) -> dict[str, Any]:
         payload = action.payload or ""
@@ -313,6 +315,8 @@ class InputPerformer:
         target = self._text_target(found, screen)
         method = "set_text"
         try:
+            if target is None:
+                raise LookupError("odaklı metin alanı yok")
             target.set_text(payload, timeout=15)
         except Exception:
             method = "send_keys"
@@ -324,11 +328,12 @@ class InputPerformer:
             chunk = self.cfg.long_text_chunk
             for start in range(0, len(payload), chunk):
                 self.d.send_keys(payload[start : start + chunk], clear=False)
-        text_after: str | None
-        try:
-            text_after = str(target.get_text(timeout=5) or "")
-        except Exception:
-            text_after = None
+        text_after: str | None = None
+        if target is not None:
+            try:
+                text_after = str(target.get_text(timeout=5) or "")
+            except Exception:
+                text_after = None
         if self.cfg.hide_keyboard_after_input:
             self.hide_keyboard()
         extra: dict[str, Any] = {
@@ -343,7 +348,10 @@ class InputPerformer:
     def _clear_text(self, action: Action, screen: ScreenState) -> dict[str, Any]:
         found = self._resolve(action, screen)
         try:
-            self._text_target(found, screen).clear_text(timeout=5)
+            target = self._text_target(found, screen)
+            if target is None:
+                raise LookupError("odaklı metin alanı yok")
+            target.clear_text(timeout=5)
         except Exception:
             x, y = found.bounds.center
             self.d.click(x, y)

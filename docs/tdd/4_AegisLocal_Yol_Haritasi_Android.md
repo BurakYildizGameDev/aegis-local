@@ -244,7 +244,7 @@ Bitirirken: kabul kriterlerinin her birini nasıl doğruladığını göster; bi
 **Amaç:** Ekranı `ScreenState` olarak okumak, tüm aksiyonları uygulamak, sistem diyaloglarını tanımak; `AndroidDriver`'ı tamamlamak.
 
 **Görevler:**
-- [ ] `drivers/android/ui.py` (TDD-2 §6.5):
+- [x] `drivers/android/ui.py` (TDD-2 §6.5):
   - `UiReader(device_u2, adb, cfg)`: `read() -> ScreenState`.
   - `parse_hierarchy(xml, target_pkg, allowed_foreign) -> list[UIElement]` — **saf fonksiyon**.
   - Öznitelik/tip eşleme tabloları; `structural_path`; `element_id`; görünmez öğe filtresi.
@@ -252,17 +252,17 @@ Bitirirken: kabul kriterlerinin her birini nasıl doğruladığını göster; bi
   - `tree_available` sezgisi; güvenli pencere (ekran görüntüsü varyansı).
   - Yedek dump: `uiautomator dump` + `exec-out cat`.
   - Watchdog: dump çağrısı `dump_timeout_s` aşarsa iptal + `DriverTimeout`.
-- [ ] `drivers/android/input.py` (TDD-2 §6.6):
+- [x] `drivers/android/input.py` (TDD-2 §6.6):
   - `LocatorResolver.resolve(locator, screen) -> (Bounds, resolved_by)`.
   - Her `ActionType` için işleyici; `set_text` → `send_keys` yedeği (uiautomator2 3.x: `set_input_ime(True)`, FastInputIME kullanımdan kalktı); uzun metin parçalama; `text_after` geri okuma.
   - RAPID_TAP: u2 `click` döngüsü + gerçek zaman damgaları → `ActionResult.achieved["intervals_ms"]` (bkz. not).
   - ROTATE (`set_orientation` + yedek `user_rotation` — yedek yol guard üzerinden `device_state.py`'yi çağırır), BACKGROUND (HOME), FOREGROUND (`monkey -p ... 1`), LAUNCH (`am start -W`, `TotalTime` ayrıştırma).
   - `hide_keyboard_after_input`.
-- [ ] `drivers/android/system_dialogs.py` (TDD-2 §6.10): `classify(screen) -> SystemDialog | None`; `handle(dialog, policy, rng) -> Action`.
-- [ ] `drivers/android/driver.py`: `AndroidDriver` — `capabilities()`, `preflight()` (TDD-2 §6.13 tablosu), `device_info()` (API, ABI, ekran boyutu, emülatör mü, root mu), `setup()`, `launch()`, `get_screen()`, `capture_screenshot()` (u2 → yedek `screencap`), `perform()`, `teardown()` (idempotent), `drain_events()` (bu fazda boş liste), `collect_telemetry()` (bu fazda yalnızca canlılık + PID).
-- [ ] `cli run --platform android` bağlantısı; `--device`, `--avd`.
-- [ ] **AegisTarget v1:** `LoginActivity` (View), `MainActivity` (Compose, `testTagsAsResourceId = true`), `EditorFragment` (View), `SettingsActivity`; T01 (uzun başlık → istisna), T03 (kaydetme sırasında rotate → fragment detached).
-- [ ] Fixture'lar: TDD-2 §16.1 UI XML listesi (`ui_view_login.xml`, `ui_compose_main.xml`, `ui_flutter_empty.xml`, `ui_permission_dialog.xml`, `ui_crash_dialog.xml`, `ui_webview.xml`).
+- [x] `drivers/android/system_dialogs.py` (TDD-2 §6.10): `classify(screen) -> SystemDialog | None`; `handle(dialog, policy, rng) -> Action`.
+- [x] `drivers/android/driver.py`: `AndroidDriver` — `capabilities()`, `preflight()` (TDD-2 §6.13 tablosu), `device_info()` (API, ABI, ekran boyutu, emülatör mü, root mu), `setup()`, `launch()`, `get_screen()`, `capture_screenshot()` (u2 → yedek `screencap`), `perform()`, `teardown()` (idempotent), `drain_events()` (bu fazda boş liste), `collect_telemetry()` (bu fazda yalnızca canlılık + PID).
+- [x] `cli run --platform android` bağlantısı; `--device`, `--avd`.
+- [x] **AegisTarget v1:** `LoginActivity` (View), `MainActivity` (Compose, `testTagsAsResourceId = true`), `EditorFragment` (View), `SettingsActivity`; T01 (uzun başlık → istisna), T03 (kaydetme sırasında rotate → fragment detached).
+- [x] Fixture'lar: TDD-2 §16.1 UI XML listesi (`ui_view_login.xml`, `ui_compose_main.xml`, `ui_flutter_empty.xml`, `ui_permission_dialog.xml`, `ui_crash_dialog.xml`, `ui_webview.xml`).
 
 > **Not — `ActionResult` ve gerçekleşen parametreler (v2.1):** Sürücü orkestratöre yalnızca `ActionResult` döndürdüğü için gerçekleşen değerler başka yoldan taşınamaz. Bu yüzden `ActionResult.achieved: dict` alanı A1'de (sözleşmeler donmadan) eklenir; sürücü RAPID_TAP'in gerçek aralıklarını buraya yazar, orkestratör `action_performed` olayına olduğu gibi aktarır.
 
