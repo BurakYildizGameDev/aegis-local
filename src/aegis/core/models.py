@@ -1,0 +1,296 @@
+"""Çekirdek sözleşme modelleri — TDD-2 §5 "Çekirdek Veri Modelleri".
+
+Bu dosyadaki modeller platformdan bağımsızdır ve sürücü arayüzünden geçen her şeyi tanımlar
+(ADR 0002). Alan EKLEMEK serbesttir; silmek, yeniden adlandırmak veya anlamını değiştirmek
+ADR + SCHEMA_VERSION artışı gerektirir.
+"""
+
+from __future__ import annotations
+
+from enum import StrEnum
+from pathlib import Path
+from typing import Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+SCHEMA_VERSION = "1.0"
+
+
+class ContractModel(BaseModel):
+    """Tüm sözleşme modellerinin tabanı: bilinmeyen alanları reddeder, değişmezdir."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+# Geriye dönük takma ad: TDD metnindeki kod örnekleri `_Model` adını kullanır.
+_Model = ContractModel
+
+
+# ---------------------------------------------------------------- Platform & Yetenek
+class Platform(StrEnum):
+    ANDROID = "android"
+    WINDOWS = "windows"
+    IOS = "ios"
+    FAKE = "fake"  # testler için bellek içi sahte uygulama
+
+
+class Capability(StrEnum):
+    UI_TREE = "ui_tree"  # erişilebilirlik ağacı okunabiliyor
+    SCREENSHOT = "screenshot"
+    TAP = "tap"
+    LONG_PRESS = "long_press"
+    INPUT_TEXT = "input_text"
+    CLEAR_TEXT = "clear_text"
+    SWIPE = "swipe"
+    SCROLL = "scroll"
+    BACK = "back"
+    KEY_EVENT = "key_event"
+    ROTATE = "rotate"
+    BACKGROUND_FOREGROUND = "background_foreground"
+    RAPID_TAP = "rapid_tap"  # sürücü içinde zamanlamalı ardışık dokunma
+    RESET_RESTART = "reset_restart"
+    RESET_CLEAR_DATA = "reset_clear_data"
+    RESET_REINSTALL = "reset_reinstall"
+    RESET_SNAPSHOT = "reset_snapshot"  # emülatör / VM anlık görüntüsü
+    NETWORK_PROXY = "network_proxy"
+    MEMORY_METRICS = "memory_metrics"
+    CPU_METRICS = "cpu_metrics"
+    CRASH_EVENTS = "crash_events"
+    EXIT_REASON = "exit_reason"  # Android ApplicationExitInfo, Windows exit code/WER
+    DEEP_LINK = "deep_link"
+    COMPONENT_LAUNCH = "component_launch"  # Android exported Activity/Service/Receiver
+    APP_STORAGE_READ = "app_storage_read"  # Android run-as, Windows AppData
+    HANDLE_METRICS = "handle_metrics"  # Windows handle/GDI sayaçları
+
+
+# ---------------------------------------------------------------- UI
+class Bounds(ContractModel):
+    x1: int
+    y1: int
+    x2: int
+    y2: int
+
+    @property
+    def center(self) -> tuple[int, int]:
+        return ((self.x1 + self.x2) // 2, (self.y1 + self.y2) // 2)
+
+    @property
+    def area(self) -> int:
+        return max(0, self.x2 - self.x1) * max(0, self.y2 - self.y1)
+
+    @property
+    def is_valid(self) -> bool:
+        return self.x2 > self.x1 and self.y2 > self.y1
+
+
+class ElementType(StrEnum):
+    BUTTON = "button"
+    INPUT = "input"
+    TEXT = "text"
+    IMAGE = "image"
+    LIST = "list"
+    CHECKBOX = "checkbox"
+    SWITCH = "switch"
+    WEBVIEW = "webview"
+    CONTAINER = "container"
+    UNKNOWN = "unknown"
+
+
+class Locator(ContractModel):
+    """Bir öğeyi FARKLI koşularda yeniden bulmak için gereken bilgi.
+
+    Çözümleme önceliği: resource_id → content_desc → (class_name + text) → structural_path → bounds.
+    """
+
+    resource_id: str | None = None  # Android: resource-id, Windows: AutomationId
+    content_desc: str | None = None  # Android: content-desc, Windows: Name (yardımcı)
+    text: str | None = None
+    class_name: str  # Android: android.widget.Button, Windows: ControlType
+    structural_path: str  # kökten indeks yolu, örn. "0/1/3/0"
+    bounds: Bounds  # SON çare; ekran boyutu değişince güvenilmez
+
+
+class UIElement(ContractModel):
+    element_id: str  # ekran içinde kararlı kimlik = hash(locator alanları)
+    element_type: ElementType
+    text: str = ""
+    hint: str = ""  # placeholder / hint text
+    content_desc: str = ""
+    bounds: Bounds
+    clickable: bool = False
+    long_clickable: bool = False
+    editable: bool = False
+    scrollable: bool = False
+    checkable: bool = False
+    checked: bool = False
+    enabled: bool = True
+    focused: bool = False
+    password: bool = False
+    locator: Locator
+    attributes: dict[str, Any] = Field(default_factory=dict)  # platforma özel ham alanlar
+
+
+class ScreenState(ContractModel):
+    screen_hash: str  # yapısal soyutlama hash'i
+    abstraction_level: int  # hash hangi soyutlama seviyesiyle üretildi
+    foreground_app: str  # Android: paket adı, Windows: süreç adı
+    window_name: str = ""  # Android: Activity, Windows: pencere başlığı
+    is_target_app: bool  # ön plandaki uygulama hedef mi?
+    elements: tuple[UIElement, ...]
+    tree_available: bool = True  # False → canvas/oyun; koordinat moduna geç
+    secure_window: bool = False  # FLAG_SECURE vb. nedeniyle ekran görüntüsü siyah
+    captured_at: float  # RunContext.clock zamanı
+    raw_tree_ref: str | None = None  # kanıt deposundaki ham XML/JSON kimliği
+
+
+# ---------------------------------------------------------------- Aksiyon
+class ActionType(StrEnum):
+    TAP = "tap"
+    LONG_PRESS = "long_press"
+    INPUT_TEXT = "input_text"
+    CLEAR_TEXT = "clear_text"
+    SWIPE = "swipe"
+    SCROLL = "scroll"
+    BACK = "back"
+    KEY = "key"
+    ROTATE = "rotate"
+    BACKGROUND = "background"
+    FOREGROUND = "foreground"
+    RAPID_TAP = "rapid_tap"
+    LAUNCH = "launch"
+    RESET = "reset"
+    WAIT = "wait"
+    OPEN_DEEP_LINK = "open_deep_link"
+    START_COMPONENT = "start_component"
+
+
+ActionOrigin = Literal["explorer", "fuzzer", "stress", "static", "llm", "replay", "recovery", "setup_flow"]
+
+
+class Action(ContractModel):
+    action_id: str  # "A000123" — koşu içinde sıralı
+    type: ActionType
+    target: Locator | None = None
+    payload: str | None = None  # metin girdisi, deep link URI vb.
+    payload_id: str | None = None  # payload kütüphanesindeki kimlik (replay için)
+    params: dict[str, Any] = Field(default_factory=dict)
+    # örn. rapid_tap: {"count": 20, "interval_ms": 50}; swipe: {"direction": "up", "duration_ms": 300}
+    origin: ActionOrigin
+    screen_hash_before: str | None = None
+
+
+class ActionResult(ContractModel):
+    action_id: str
+    ok: bool
+    error_code: str | None = None  # "ELEMENT_NOT_FOUND", "TIMEOUT", "APP_NOT_RUNNING", "UNSUPPORTED", ...
+    error_detail: str | None = None
+    resolved_bounds: Bounds | None = None  # locator gerçekte nereye çözüldü
+    resolved_by: str | None = None  # "resource_id" | "text" | "structural_path" | "bounds"
+    text_after: str | None = None  # INPUT_TEXT sonrası alanın geri okunan değeri
+    achieved: dict[str, Any] = Field(default_factory=dict)
+    # (v2.1) gerçekleşen parametreler; örn. rapid_tap {"intervals_ms": [52, 48, 61, ...]}
+    started_at: float
+    ended_at: float
+
+
+# ---------------------------------------------------------------- Telemetri & Cihaz Olayları
+class TelemetrySnapshot(ContractModel):
+    timestamp: float
+    process_alive: bool
+    pid: int | None
+    in_foreground: bool
+    cpu_percent: float | None = None
+    memory_kb: int | None = None  # Android: TOTAL PSS, Windows: Private Bytes / RSS
+    metrics: dict[str, float] = Field(default_factory=dict)
+    # örn. {"java_heap_kb":..., "native_heap_kb":..., "threads":..., "activities":...}
+
+
+class DeviceEventType(StrEnum):
+    CRASH_MANAGED = "crash_managed"  # Java/Kotlin/.NET yakalanmamış istisna
+    CRASH_NATIVE = "crash_native"  # SIGSEGV, SIGABRT, access violation
+    ANR = "anr"  # Android ANR / Windows "Not Responding"
+    PROCESS_DIED = "process_died"  # sebebi bilinmeyen ölüm, PID değişimi
+    OOM_KILL = "oom_kill"
+    EXIT_INFO = "exit_info"  # sistemden okunan resmi çıkış sebebi
+    SYSTEM_DIALOG = "system_dialog"  # "uygulama durdu", izin diyaloğu vb.
+    LEFT_TARGET_APP = "left_target_app"  # uygulama dışına çıkıldı (tarayıcı, ayarlar)
+    LOG_MATCH = "log_match"  # canary veya hassas desen log'da görüldü
+    STRICT_MODE = "strict_mode"  # (opsiyonel) StrictMode ihlali
+
+
+class DeviceEvent(ContractModel):
+    type: DeviceEventType
+    timestamp: float  # host saatine çevrilmiş zaman
+    pid: int | None = None
+    summary: str  # tek satır özet
+    raw: str = ""  # ham metin (en fazla 64 KB, kesilirse not düşülür)
+    metadata: dict[str, Any] = Field(default_factory=dict)
+
+
+# ---------------------------------------------------------------- Hedef & Ortam
+class TargetSpec(ContractModel):
+    artifact_path: Path
+    platform: Platform
+    app_id: str | None = None  # Android paket adı; None → statikten çıkar
+    extra_artifacts: tuple[Path, ...] = ()  # split APK'lar
+    launch_args: tuple[str, ...] = ()
+
+
+class NetworkMode(StrEnum):
+    NONE = "none"
+    SYSTEM_PROXY = "system_proxy"  # Android global http_proxy
+    WIREGUARD = "wireguard"  # mitmproxy WireGuard modu (proxy'yi yok sayan uygulamalar)
+    LOCAL_CAPTURE = "local_capture"  # mitmproxy local capture (Windows masaüstü)
+
+
+class NetworkSpec(ContractModel):
+    mode: NetworkMode
+    proxy_host: str
+    proxy_port: int
+    ca_cert_path: Path | None = None
+
+
+class AppInfo(ContractModel):
+    app_id: str
+    version_name: str | None = None
+    version_code: str | None = None
+    launcher_entry: str | None = None  # Android launcher Activity
+    declared_screens: tuple[str, ...] = ()  # Android: manifest Activity listesi (kapsama ölçümü)
+    debuggable: bool | None = None
+
+
+class DeviceInfo(ContractModel):
+    platform: Platform
+    device_id: str
+    os_version: str
+    api_level: int | None = None
+    model: str = ""
+    abi: str = ""
+    screen_width: int
+    screen_height: int
+    is_emulator: bool
+    is_rooted: bool | None = None
+    clock_offset_ms: float = 0.0  # cihaz_saati - host_saati
+
+
+class ResetLevel(StrEnum):
+    RESTART = "restart"  # süreci öldür + başlat
+    CLEAR_DATA = "clear_data"  # uygulama verisini sil (giriş durumu kaybolur)
+    REINSTALL = "reinstall"
+    SNAPSHOT = "snapshot"  # emülatör/VM anlık görüntüsüne dön
+
+
+class PreflightCheck(ContractModel):
+    name: str
+    ok: bool
+    severity: Literal["blocker", "warning", "info"]
+    detail: str
+    fix_hint: str | None = None
+
+
+class PreflightReport(ContractModel):
+    checks: tuple[PreflightCheck, ...]
+
+    @property
+    def blocked(self) -> bool:
+        return any(c.severity == "blocker" and not c.ok for c in self.checks)

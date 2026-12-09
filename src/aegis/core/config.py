@@ -1,0 +1,534 @@
+"""Koşu yapılandırması — TDD-1 §18.1, TDD-2 §14.1.
+
+Öncelik (düşükten yükseğe): kod varsayılanları < `config/default_profile.yaml` <
+`config/profiles/<mode>.yaml` < `--config dosya.yaml` < `AEGIS_<BÖLÜM>__<ANAHTAR>` ortam
+değişkenleri < CLI bayrakları. Birleşmiş yapılandırmadaki `${env:VAR}` başvuruları en son
+çözülür; çözülen değerler sır kabul edilir (`RunConfig.secret_values()`), rapora/loglara
+maskelenerek yazılır.
+
+Not: Bu sürüm yalnızca Android'i kapsar; `platform.windows` / `platform.ios` bölümleri ilgili
+sürücülerle birlikte eklenecek (eklemeli değişiklik).
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+from collections.abc import Mapping
+from enum import StrEnum
+from importlib import resources
+from pathlib import Path
+from typing import Any, Literal
+from urllib.parse import urlsplit
+
+import yaml
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    PrivateAttr,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
+
+from aegis.core.errors import ConfigError
+from aegis.core.models import NetworkMode
+
+CONFIG_SCHEMA_VERSION = 1
+ENV_PREFIX = "AEGIS_"
+ENV_CONFIG_DIR = "AEGIS_CONFIG_DIR"
+_ENV_REF = re.compile(r"\$\{env:([A-Za-z_][A-Za-z0-9_]*)\}")
+
+Phase = Literal["explore", "fuzz", "stress", "net_chaos"]
+ComponentKind = Literal["activity", "service", "receiver", "provider"]
+DEFAULT_PHASE_RATIOS: dict[Phase, float] = {"explore": 0.40, "fuzz": 0.35, "stress": 0.15, "net_chaos": 0.10}
+ALL_COMPONENT_KINDS: tuple[ComponentKind, ...] = ("activity", "service", "receiver", "provider")
+
+
+class Mode(StrEnum):
+    QUICK = "quick"
+    STANDARD = "standard"
+    AGGRESSIVE = "aggressive"
+
+
+class ConfigModel(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, validate_default=True)
+
+
+# ---------------------------------------------------------------- bölümler
+class RunSection(ConfigModel):
+    duration_s: int = Field(default=300, gt=0)
+    mode: Mode = Mode.STANDARD
+    master_seed: int | None = None  # None → rastgele, run.json'a yazılır
+    phases: Literal["auto"] | list[Phase] = "auto"
+    phase_ratios: dict[Phase, float] = Field(default_factory=lambda: dict(DEFAULT_PHASE_RATIOS))
+    max_findings: int = Field(default=200, gt=0)
+    max_recoveries: int = Field(default=15, ge=0)
+    settle_ms: int = Field(default=300, ge=0)
+    adaptive_settle: bool = True
+    correlation_window_s: float = Field(default=5.0, gt=0)
+    output_dir: str = "reports"
+
+    @field_validator("phase_ratios")
+    @classmethod
+    def _ratios_sum_to_one(cls, v: dict[Phase, float]) -> dict[Phase, float]:
+        if any(r < 0 for r in v.values()):
+            raise ValueError("oranlar negatif olamaz")
+        if v and abs(sum(v.values()) - 1.0) > 1e-6:
+            raise ValueError(f"oranların toplamı 1 olmalı (şu an {sum(v.values()):.3f})")
+        return v
+
+
+class ExploreSection(ConfigModel):
+    strategy: str = "unvisited_first"
+    abstraction_level: Literal["auto", 1, 2, 3] = "auto"
+    max_actions_per_screen: int = Field(default=40, gt=0)
+    dangerous_patterns: list[str] = Field(
+        default_factory=lambda: [
+            "(?i)log ?out|sign ?out|çıkış|oturumu kapat",
+            "(?i)delete account|hesabı sil",
+        ]
+    )
+    avoid_patterns: list[str] = Field(default_factory=list)
+    allowed_foreign_apps: list[str] = Field(
+        default_factory=lambda: [
+            "com.google.android.permissioncontroller",
+            "com.android.permissioncontroller",
+            "com.android.documentsui",
+        ]
+    )
+    inline_fuzz: bool = True
+
+    @field_validator("dangerous_patterns", "avoid_patterns")
+    @classmethod
+    def _valid_regex(cls, v: list[str]) -> list[str]:
+        for pattern in v:
+            try:
+                re.compile(pattern)
+            except re.error as exc:
+                raise ValueError(f"geçersiz düzenli ifade {pattern!r}: {exc}") from exc
+        return v
+
+
+class FuzzSection(ConfigModel):
+    payload_file: str = "payloads/fuzz_payloads.yaml"
+    categories: list[str] = Field(
+        default_factory=lambda: [
+            "boundary",
+            "encoding",
+            "type_mismatch",
+            "injection",
+            "format_string",
+            "canary",
+        ]
+    )
+    max_payloads_per_field: int = Field(default=12, gt=0)
+    submit_after_input: bool = True
+    valid_values: dict[str, str] = Field(
+        default_factory=lambda: {
+            "email": "aegis+{canary}@example.com",
+            "phone": "+905551112233",
+            "number": "42",
+            "free_text": "Aegis {canary}",
+        }
+    )
+
+
+class RapidTapConfig(ConfigModel):
+    count: int = Field(default=20, gt=0)
+    interval_ms: int = Field(default=50, gt=0)
+
+
+class StressSection(ConfigModel):
+    rapid_tap: RapidTapConfig = Field(default_factory=RapidTapConfig)
+    rotate_probability: float = Field(default=0.15, ge=0, le=1)
+    background_probability: float = Field(default=0.10, ge=0, le=1)
+    background_duration_ms: tuple[int, int] = (200, 5000)
+
+    @field_validator("background_duration_ms")
+    @classmethod
+    def _ordered(cls, v: tuple[int, int]) -> tuple[int, int]:
+        if not 0 <= v[0] <= v[1]:
+            raise ValueError("[en az, en çok] ve 0 <= en az <= en çok olmalı")
+        return v
+
+
+class MemoryTrendConfig(ConfigModel):
+    min_samples: int = Field(default=12, ge=2)
+    slope_kb_per_min: float = Field(default=2048, gt=0)
+    r2: float = Field(default=0.8, ge=0, le=1)
+
+
+class TelemetrySection(ConfigModel):
+    sample_every_n_actions: int = Field(default=5, gt=0)
+    memory_trend: MemoryTrendConfig = Field(default_factory=MemoryTrendConfig)
+
+
+class EvidenceSection(ConfigModel):
+    screenshot_on_new_screen: bool = True
+    ring_size: int = Field(default=10, ge=0)
+    max_mb: int = Field(default=500, gt=0)
+
+
+class ChaosConfig(ConfigModel):
+    enabled: bool = False
+    rules_file: str = "payloads/chaos_rules.yaml"
+    window_s: float = Field(default=8.0, gt=0)
+
+
+class NetworkSection(ConfigModel):
+    enabled: bool = False
+    mode: NetworkMode = NetworkMode.SYSTEM_PROXY
+    port: int = Field(default=8080, ge=1, le=65535)  # doluysa otomatik boş port
+    ca_strategy: Literal["auto", "debug_overrides", "system_store_root", "apex_inject", "none"] = "auto"
+    verify_window_s: float = Field(default=30.0, gt=0)
+    chaos: ChaosConfig = Field(default_factory=ChaosConfig)
+    record_offline_mock: bool = True
+
+
+class AuthzSection(ConfigModel):
+    enabled: bool = False  # scope.yaml olmadan açılamaz
+    scope_file: str = "config/scope.yaml"
+
+
+class LlmSection(ConfigModel):
+    enabled: bool = False
+    base_url: str = "http://127.0.0.1:11434"
+    model: str = ""
+    timeout_s: float = Field(default=30.0, gt=0)
+
+    @field_validator("base_url")
+    @classmethod
+    def _loopback_only(cls, v: str) -> str:
+        host = (urlsplit(v).hostname or "").lower()
+        if host not in {"127.0.0.1", "::1", "localhost"}:
+            raise ValueError(
+                f"LLM yalnızca loopback adresine bağlanabilir (127.0.0.1, ::1, localhost); verilen: {v!r}"
+            )
+        return v
+
+
+class RedactionSection(ConfigModel):
+    # `secret` adlı grup varsa yalnızca o kısım maskelenir; yoksa eşleşmenin tamamı.
+    patterns: list[str] = Field(
+        default_factory=lambda: [
+            r"(?i)bearer\s+(?P<secret>[a-z0-9._~+/=-]+)",
+            r'(?i)"(?:password|passwd|pwd|secret|token|access_token|refresh_token|id_token)"\s*:\s*"(?P<secret>[^"]*)"',
+        ]
+    )
+
+    @field_validator("patterns")
+    @classmethod
+    def _valid_regex(cls, v: list[str]) -> list[str]:
+        for pattern in v:
+            try:
+                re.compile(pattern)
+            except re.error as exc:
+                raise ValueError(f"geçersiz düzenli ifade {pattern!r}: {exc}") from exc
+        return v
+
+
+class StaticSection(ConfigModel):
+    depth: Literal["manifest", "full"] = "manifest"
+    timeout_s: float = Field(default=300.0, gt=0)
+    required_target_sdk: int = Field(default=36, gt=0)  # STATIC-AND-011 (Play zorunlu seviyesi, 2026-12)
+    ignore_packages: list[str] = Field(
+        default_factory=lambda: [
+            "androidx.",
+            "android.support.",
+            "com.google.",
+            "kotlin.",
+            "kotlinx.",
+            "okhttp3.",
+            "okio.",
+            "retrofit2.",
+            "com.squareup.",
+        ]
+    )
+
+
+# ---------------------------------------------------------------- platform.android (TDD-2 §14.1)
+class PermissionDialogPolicy(ConfigModel):
+    allow: float = Field(default=0.8, ge=0, le=1)
+    deny: float = Field(default=0.2, ge=0, le=1)
+
+    @model_validator(mode="after")
+    def _sum_to_one(self) -> PermissionDialogPolicy:
+        if abs(self.allow + self.deny - 1.0) > 1e-6:
+            raise ValueError("allow + deny = 1 olmalı")
+        return self
+
+
+class AndroidUiConfig(ConfigModel):
+    dump_timeout_s: float = Field(default=10.0, gt=0)
+    fallback_uiautomator_cli: bool = True
+    allowed_foreign_apps: list[str] = Field(
+        default_factory=lambda: [
+            "com.google.android.permissioncontroller",
+            "com.android.permissioncontroller",
+            "com.android.documentsui",
+        ]
+    )
+
+
+class AndroidInputConfig(ConfigModel):
+    long_text_chunk: int = Field(default=1000, gt=0)
+    hide_keyboard_after_input: bool = True
+
+
+class AndroidTelemetryConfig(ConfigModel):
+    meminfo_every_n_actions: int = Field(default=5, gt=0)
+    fd_metrics: bool | Literal["auto"] = "auto"  # auto → debuggable ise açık
+
+
+class AndroidStorageConfig(ConfigModel):
+    scan: bool | Literal["auto"] = "auto"  # auto → debuggable ise açık
+    scan_interval_s: float = Field(default=120.0, gt=0)
+
+
+class AndroidComponentsConfig(ConfigModel):
+    enabled: bool = True
+    budget_ratio: float = Field(default=0.10, ge=0, le=1)
+    include: list[ComponentKind] = Field(default_factory=lambda: list(ALL_COMPONENT_KINDS))
+    deep_links: bool = True
+
+
+class AndroidStressConfig(ConfigModel):
+    process_death_restore: bool = True  # am kill senaryosu
+
+
+class AndroidSection(ConfigModel):
+    device_serial: str | None = None  # birden çok cihaz varsa zorunlu
+    avd_name: str | None = None  # verilirse ve cihaz yoksa emülatör başlatılır (ör. aegis34)
+    headless: bool = False
+    boot_timeout_s: float = Field(default=180.0, gt=0)
+    use_snapshot: bool = True
+    snapshot_name: str = "auto"  # auto → aegis_<pkg>_<port>_<apkhash8>
+    disable_animations: bool = True
+    grant_runtime_permissions: bool = True  # install -g
+    allow_uninstall_existing: bool = False
+    permission_dialog_policy: PermissionDialogPolicy = Field(default_factory=PermissionDialogPolicy)
+    ui: AndroidUiConfig = Field(default_factory=AndroidUiConfig)
+    input: AndroidInputConfig = Field(default_factory=AndroidInputConfig)
+    telemetry: AndroidTelemetryConfig = Field(default_factory=AndroidTelemetryConfig)
+    storage: AndroidStorageConfig = Field(default_factory=AndroidStorageConfig)
+    components: AndroidComponentsConfig = Field(default_factory=AndroidComponentsConfig)
+    stress: AndroidStressConfig = Field(default_factory=AndroidStressConfig)
+
+
+class PlatformSection(ConfigModel):
+    android: AndroidSection = Field(default_factory=AndroidSection)
+
+
+# ---------------------------------------------------------------- kök
+class RunConfig(ConfigModel):
+    schema_version: Literal[1] = 1  # = CONFIG_SCHEMA_VERSION
+    run: RunSection = Field(default_factory=RunSection)
+    explore: ExploreSection = Field(default_factory=ExploreSection)
+    fuzz: FuzzSection = Field(default_factory=FuzzSection)
+    stress: StressSection = Field(default_factory=StressSection)
+    telemetry: TelemetrySection = Field(default_factory=TelemetrySection)
+    evidence: EvidenceSection = Field(default_factory=EvidenceSection)
+    network: NetworkSection = Field(default_factory=NetworkSection)
+    authz: AuthzSection = Field(default_factory=AuthzSection)
+    llm: LlmSection = Field(default_factory=LlmSection)
+    redaction: RedactionSection = Field(default_factory=RedactionSection)
+    static: StaticSection = Field(default_factory=StaticSection)
+    platform: PlatformSection = Field(default_factory=PlatformSection)
+
+    _secret_values: tuple[str, ...] = PrivateAttr(default=())
+
+    def secret_values(self) -> tuple[str, ...]:
+        """`${env:VAR}` ile çözülen değerler — Redactor'a sır olarak verilir."""
+        return self._secret_values
+
+
+# ---------------------------------------------------------------- yükleme
+def default_config_dir() -> Path:
+    """Varsayılan yapılandırma dizini: `AEGIS_CONFIG_DIR` > pakete gömülü kopya > depo kökü `config/`."""
+    override = os.environ.get(ENV_CONFIG_DIR)
+    if override:
+        return Path(override)
+    packaged = Path(str(resources.files("aegis"))) / "_data" / "config"
+    if (packaged / "default_profile.yaml").is_file():
+        return packaged
+    return Path(__file__).resolve().parents[3] / "config"
+
+
+def load_config(
+    cli_overrides: Mapping[str, Any] | None = None,
+    config_file: Path | None = None,
+    mode: str | None = None,
+    *,
+    env: Mapping[str, str] | None = None,
+    config_dir: Path | None = None,
+) -> RunConfig:
+    """Katmanları birleştirip doğrulanmış `RunConfig` döndürür; hata → `ConfigError` (alan yoluyla)."""
+    env = os.environ if env is None else env
+    cfg_dir = config_dir or default_config_dir()
+
+    base = _read_yaml(cfg_dir / "default_profile.yaml", required=True)
+    file_layer = _read_yaml(config_file, required=True) if config_file else {}
+    env_layer = _env_layer(env)
+    cli_layer = _expand_dotted(cli_overrides or {})
+
+    chosen = mode or next(
+        (
+            str(m)
+            for layer in (cli_layer, env_layer, file_layer, base)
+            if (m := _get(layer, ("run", "mode"))) is not None
+        ),
+        Mode.STANDARD.value,
+    )
+    valid_modes = [m.value for m in Mode]
+    if chosen not in valid_modes:
+        raise ConfigError(f"run.mode: geçersiz mod {chosen!r}; geçerli değerler: {', '.join(valid_modes)}")
+    profile = _read_yaml(cfg_dir / "profiles" / f"{chosen}.yaml", required=True)
+
+    merged = _deep_merge(base, profile, file_layer, env_layer, cli_layer)
+    merged.setdefault("run", {})["mode"] = chosen
+    resolved, secrets = _resolve_env_refs(merged, env, ())
+
+    try:
+        config = RunConfig.model_validate(resolved)
+    except ValidationError as exc:
+        raise ConfigError(_format_validation_error(exc)) from exc
+    config._secret_values = tuple(sorted(set(secrets)))
+    return config
+
+
+def config_sha256(config: RunConfig) -> str:
+    """Birleşmiş yapılandırmanın kanonik JSON'unun sha256'sı (run_started olayına yazılır)."""
+    canonical = json.dumps(
+        config.model_dump(mode="json"), sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    )
+    return hashlib.sha256(canonical.encode()).hexdigest()
+
+
+# ---------------------------------------------------------------- yardımcılar
+def _read_yaml(path: Path | None, *, required: bool) -> dict[str, Any]:
+    if path is None:
+        return {}
+    if not path.is_file():
+        if required:
+            raise ConfigError(f"yapılandırma dosyası bulunamadı: {path}")
+        return {}
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except yaml.YAMLError as exc:
+        raise ConfigError(f"{path}: YAML ayrıştırılamadı: {exc}") from exc
+    if data is None:
+        return {}
+    if not isinstance(data, dict):
+        raise ConfigError(f"{path}: kök bir eşleme (mapping) olmalı")
+    return data
+
+
+def _env_layer(env: Mapping[str, str]) -> dict[str, Any]:
+    """`AEGIS_RUN__DURATION_S=600` → `{"run": {"duration_s": 600}}`. Değerler YAML olarak yorumlanır."""
+    layer: dict[str, Any] = {}
+    for name, raw in env.items():
+        if not name.startswith(ENV_PREFIX) or "__" not in name:
+            continue
+        keys = tuple(part.lower() for part in name[len(ENV_PREFIX) :].split("__"))
+        if any(not k for k in keys):
+            raise ConfigError(f"geçersiz ortam değişkeni adı: {name}")
+        try:
+            value = yaml.safe_load(raw) if raw != "" else ""
+        except yaml.YAMLError as exc:
+            raise ConfigError(f"{name}: değer ayrıştırılamadı: {exc}") from exc
+        _set(layer, keys, value)
+    return layer
+
+
+def _expand_dotted(overrides: Mapping[str, Any]) -> dict[str, Any]:
+    """`{"run.duration_s": 60}` ve iç içe sözlükleri aynı biçime getirir."""
+    out: dict[str, Any] = {}
+    for key, value in overrides.items():
+        if value is None:
+            continue  # verilmemiş CLI bayrağı
+        expanded = _expand_dotted(value) if isinstance(value, Mapping) else value
+        _set(out, tuple(key.split(".")), expanded)
+    return out
+
+
+def _get(data: Mapping[str, Any], keys: tuple[str, ...]) -> Any:
+    node: Any = data
+    for key in keys:
+        if not isinstance(node, Mapping) or key not in node:
+            return None
+        node = node[key]
+    return node
+
+
+def _set(data: dict[str, Any], keys: tuple[str, ...], value: Any) -> None:
+    node = data
+    for key in keys[:-1]:
+        child = node.get(key)
+        if not isinstance(child, dict):
+            child = {}
+            node[key] = child
+        node = child
+    last = keys[-1]
+    if isinstance(value, dict) and isinstance(node.get(last), dict):
+        node[last] = _deep_merge(node[last], value)
+    else:
+        node[last] = value
+
+
+def _deep_merge(*layers: Mapping[str, Any]) -> dict[str, Any]:
+    """Sözlükler iç içe birleşir; listeler ve skalerler üst katmanla tamamen değişir."""
+    result: dict[str, Any] = {}
+    for layer in layers:
+        for key, value in layer.items():
+            if isinstance(value, Mapping) and isinstance(result.get(key), dict):
+                result[key] = _deep_merge(result[key], value)
+            elif isinstance(value, Mapping):
+                result[key] = _deep_merge(value)
+            else:
+                result[key] = value
+    return result
+
+
+def _resolve_env_refs(node: Any, env: Mapping[str, str], path: tuple[str, ...]) -> tuple[Any, list[str]]:
+    if isinstance(node, str):
+        secrets: list[str] = []
+
+        def replace(match: re.Match[str]) -> str:
+            name = match.group(1)
+            if name not in env:
+                where = ".".join(path) or "<kök>"
+                raise ConfigError(f"{where}: ortam değişkeni tanımlı değil: {name} (${{env:{name}}})")
+            secrets.append(env[name])
+            return env[name]
+
+        return _ENV_REF.sub(replace, node), secrets
+    if isinstance(node, dict):
+        out: dict[str, Any] = {}
+        collected: list[str] = []
+        for key, value in node.items():
+            out[key], found = _resolve_env_refs(value, env, (*path, str(key)))
+            collected.extend(found)
+        return out, collected
+    if isinstance(node, list):
+        items: list[Any] = []
+        collected = []
+        for index, value in enumerate(node):
+            item, found = _resolve_env_refs(value, env, (*path, str(index)))
+            items.append(item)
+            collected.extend(found)
+        return items, collected
+    return node, []
+
+
+def _format_validation_error(exc: ValidationError) -> str:
+    lines = ["geçersiz yapılandırma:"]
+    for err in exc.errors():
+        loc = ".".join(str(part) for part in err["loc"]) or "<kök>"
+        given = err.get("input")
+        suffix = "" if isinstance(given, (dict, list)) else f" (girilen: {given!r})"
+        lines.append(f"  {loc}: {err['msg']}{suffix}")
+    return "\n".join(lines)
