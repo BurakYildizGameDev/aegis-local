@@ -6,6 +6,20 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 ## [Unreleased]
 
 ### Eklendi
+- **A-Faz 2 — Motor İskeleti ve Fake Sürücü**
+  - `drivers/fake`: YAML sahte uygulama modeli (ekranlar, geçişler, `tap`/`input`/`rapid_tap`/`rotate`/
+    `background`/`visit_count_gt`/`launch` tetikleyicili enjekte hatalar, bellek eğrisi, sızıntı) ve
+    deterministik `FakeDriver` (sanal saat, sıralı PID, modelden türetilen stack trace'ler).
+  - `tests/fixtures/fake_apps/notes.yaml`: AegisTarget'ın sahte ikizi (T01, T02, T03, T05, T06 benzeri).
+  - Motor: durum makinesi (izinsiz geçiş hata verir), faz planı + bütçe, orkestratör (tek thread döngü,
+    oracle dağıtımı, yeniden başlatma/ön plana getirme kurtarması, Ctrl+C 1/2/3 davranışı, her koşulda
+    teardown), bulgu yöneticisi (parmak izi → tekilleştirme → şiddet tablosu), `random_walk` stratejisi.
+  - `oracles/crash.py`: STAB-CRASH-001/002/003.
+  - `reporting`: `events.jsonl`'dan `report.json` + `findings.json` (sınırlamalar listesiyle).
+  - `aegis run --platform fake` (`--duration`, `--seed`, `--mode`, `--config`, `--out`, `--strategy`,
+    `--fail-on`); sürücü sözleşme testleri (`tests/contract`).
+  - Kabul: 60 sn'lik koşu < 0,5 sn'de bitiyor ve döndürme çökmesini buluyor; aynı tohumla `events.jsonl`
+    bayt bayt aynı; 10 tekrarlanan çökme → 1 bulgu, `occurrences=10`.
 - **A-Faz 1 — Çekirdek Sözleşmeler**
   - `core/`: modeller (`ActionResult.achieved`), bulgular (+ `FindingCandidate`), ipuçları, canary
     modelleri, `report.json` şeması; olay günlüğü (`EVENT_KINDS`, katı yazıcı / hoşgörülü okuyucu);
