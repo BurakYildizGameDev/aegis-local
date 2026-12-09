@@ -1,0 +1,60 @@
+package com.aegis.target
+
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Button
+import android.widget.EditText
+import android.widget.Toast
+import androidx.fragment.app.Fragment
+
+/**
+ * View tabanlı not düzenleyici. BİLEREK HATALI (expected_findings.yaml):
+ * - T01: başlık 5000 karakteri geçerse Kaydet → IllegalArgumentException.
+ * - T03: Kaydet 1,5 sn süren "eşzamansız" bir iş başlatır; bu sürede ekran döndürülürse fragment
+ *   yeniden yaratılır, eski örnek bağlamını kaybeder ve geri çağırma `requireContext()` ile
+ *   IllegalStateException fırlatır.
+ */
+class EditorFragment : Fragment() {
+    private val handler = Handler(Looper.getMainLooper())
+
+    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
+        inflater.inflate(R.layout.fragment_editor, container, false)
+
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        val noteId = arguments?.getInt(ARG_ID, -1)?.takeIf { it >= 0 }
+        val title = view.findViewById<EditText>(R.id.note_title)
+        val body = view.findViewById<EditText>(R.id.note_body)
+        val save = view.findViewById<Button>(R.id.save_button)
+        if (savedInstanceState == null) {
+            NotesRepo.find(noteId ?: -1)?.let {
+                title.setText(it.title)
+                body.setText(it.body)
+            }
+        }
+        save.setOnClickListener {
+            val text = title.text.toString()
+            require(text.length <= MAX_TITLE) { "title too long: ${text.length}" } // T01
+            save.isEnabled = false
+            handler.postDelayed({
+                // T03: dönüşten sonra bu örnek artık bağlı değil → requireContext() fırlatır.
+                Toast.makeText(requireContext(), R.string.saved, Toast.LENGTH_SHORT).show()
+                NotesRepo.save(noteId, text, body.text.toString())
+                parentFragmentManager.popBackStack()
+            }, SAVE_DELAY_MS)
+        }
+    }
+
+    companion object {
+        private const val ARG_ID = "note_id"
+        private const val MAX_TITLE = 5000
+        private const val SAVE_DELAY_MS = 1500L
+
+        fun newInstance(noteId: Int?) = EditorFragment().apply {
+            arguments = Bundle().apply { putInt(ARG_ID, noteId ?: -1) }
+        }
+    }
+}

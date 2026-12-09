@@ -96,6 +96,23 @@ class DeviceStateGuard:
         )
         self.adb.shell("settings", "put", namespace, key, value)
 
+    def track_setting(self, namespace: Namespace, key: str, applied: str) -> None:
+        """Değişikliği başka bir araç yapacaksa (ör. uiautomator2'nin `ime set`'i): özgün değer ÖNCE
+        guard'a yazılır, geri yükleme yine `settings put` ile olur. Aynı anahtar bir kez kaydedilir."""
+        if any(e.kind == "setting" and e.namespace == namespace and e.key == key for e in self.data.entries):
+            return
+        original = self.get_setting(namespace, key)
+        self._record(
+            GuardEntry(
+                seq=self._next_seq(),
+                kind="setting",
+                namespace=namespace,
+                key=key,
+                original=original,
+                applied=applied,
+            )
+        )
+
     def add_reverse(self, spec: str) -> None:
         """`adb reverse <yerel> <uzak>`; ör. "tcp:8080 tcp:8080"."""
         local, remote = spec.split()
