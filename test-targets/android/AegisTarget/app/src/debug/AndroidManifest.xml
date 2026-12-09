@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Ayrı debug source set'i: bu manifest YALNIZCA debug build'e birleşir.
+  A-Faz 13'te buraya ağ güvenlik yapılandırması eklenecek (ADR 0014, TDD-2 §7.3):
+
+    <application android:networkSecurityConfig="@xml/network_security_config" />
+
+  ve app/src/debug/res/xml/network_security_config.xml (debug-overrides) +
+  app/src/debug/res/raw/aegis_debug_ca.pem (aegis cert export ile üretilir).
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" />
