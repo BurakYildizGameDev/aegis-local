@@ -1,0 +1,13 @@
+# Elle türetildi: gerçek ANR bloğu, sebep broadcast olarak değiştirildi
+         1796848210.243   543  4636 E ActivityManager: ANR in com.aegis.target
+         1796848210.243   543  4636 E ActivityManager: PID: 4586
+         1796848210.243   543  4636 E ActivityManager: Reason: Broadcast of Intent { act=android.intent.action.SCREEN_ON flg=0x50200010 cmp=com.aegis.target/.BootReceiver }
+         1796848210.243   543  4636 E ActivityManager: Parent: com.aegis.target/.HeavyActivity
+         1796848210.243   543  4636 E ActivityManager: ErrorId: fb2d9f37-5cc3-40ac-8644-df0499dbf822
+         1796848210.243   543  4636 E ActivityManager: Frozen: false
+         1796848210.243   543  4636 E ActivityManager: Load: 5.02 / 2.52 / 0.96
+         1796848210.243   543  4636 E ActivityManager: ----- Output from /proc/pressure/memory -----
+         1796848210.243   543  4636 E ActivityManager: some avg10=0.00 avg60=0.00 avg300=0.00 total=151977
+         1796848210.243   543  4636 E ActivityManager: full avg10=0.00 avg60=0.00 avg300=0.00 total=25199
+         1796848210.243   543  4636 E ActivityManager: ----- End output from /proc/pressure/memory -----
+         1796848210.243   543  4636 E ActivityManager: ----- Output from /proc/pressure/cpu -----

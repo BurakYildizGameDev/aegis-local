@@ -44,6 +44,7 @@ from aegis.engine.strategies.base import ExplorationStrategy
 from aegis.oracles.base import CanaryLookup, Oracle
 
 RECENT_EVENTS = 500
+ANR_LOOKBACK_S = 10.0
 # Oracle'lara verilen olay türleri; `finding` gibi motorun kendi ürettikleri geri beslenmez.
 _ORACLE_KINDS = frozenset(
     {"device_event", "telemetry", "action_performed", "screen_observed", "network_flow"}
@@ -309,10 +310,11 @@ class Orchestrator:
         )
         self._next_action += 1
         self._emit("action_planned", {"action": action.model_dump(mode="json", exclude_none=True)})
+        started = self.ctx.clock.now()  # korelasyon başlangıca göre: donmuş uygulamada eylem uzun sürer
         result = self.driver.perform(action)
         self._emit("action_performed", {"result": result.model_dump(mode="json", exclude_none=True)})
         self.budget.record_action(screen.screen_hash)
-        self.action_log.append((self.ctx.clock.now(), action))
+        self.action_log.append((started, action))
         self._since_reset.append(action.action_id)
         if action.target is not None:
             key = (screen.screen_hash, action.target.resource_id or action.target.structural_path)
@@ -326,6 +328,8 @@ class Orchestrator:
             self._emit("telemetry", {"snapshot": snapshot.model_dump(mode="json")})
 
     def _launch(self) -> None:
+        # Önceki süreçten kalan olaylar (ör. gecikmeli gelen çökme bloğu) "launch" sayılmasın.
+        self._drain(context=None)
         self.driver.launch()
         self._since_reset = []
         self._drain(context="launch")
@@ -358,6 +362,8 @@ class Orchestrator:
     def _drain(self, context: str | None) -> bool:
         """Cihaz olaylarını yazar ve oracle'lara verir; çökme olduysa True."""
         crashed = False
+        for notice in self.driver.drain_notices():
+            self._emit("technical", {**notice, "source": "driver"})
         for device_event in self.driver.drain_events():
             data: dict[str, Any] = {"event": device_event.model_dump(mode="json")}
             if context:
@@ -377,12 +383,29 @@ class Orchestrator:
     def _dispatch(self, event: RunEvent) -> None:
         for oracle in self.oracles:
             for candidate in oracle.on_event(self._oracle_ctx, event):
-                window = self.config.run.correlation_window_s
-                now = self.ctx.clock.now()
-                related = [a.action_id for t, a in self.action_log if now - t <= window]
+                window = self.config.run.correlation_window_s + self._lookback(event)
+                anchor = self._anchor(event)
+                related = [a.action_id for t, a in self.action_log if anchor - window <= t <= anchor]
                 finding = self.findings.submit(candidate, event.seq, related, list(self._since_reset))
                 if finding is not None:
                     self.budget.record_finding()
+
+    @staticmethod
+    def _lookback(event: RunEvent) -> float:
+        """ANR, tetikleyen girdiden en az 5 sn (yayın/servis 10+ sn) sonra ilan edilir: pencere genişler."""
+        if event.kind == "device_event" and (event.data.get("event") or {}).get("type") == "anr":
+            return ANR_LOOKBACK_S
+        return 0.0
+
+    def _anchor(self, event: RunEvent) -> float:
+        """Korelasyon penceresinin sonu: cihaz olayının kendi zamanı (çökme asenkron olabilir; drain
+        sonra gelir), yoksa şimdi. Gelecekteki bir zaman kabul edilmez."""
+        now = self.ctx.clock.now()
+        if event.kind == "device_event":
+            stamp = (event.data.get("event") or {}).get("timestamp")
+            if isinstance(stamp, int | float):
+                return min(float(stamp), now)
+        return now
 
     # ------------------------------------------------------------ durum
     def _go(self, target: RunState, **extra: Any) -> None:

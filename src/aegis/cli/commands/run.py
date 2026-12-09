@@ -42,11 +42,21 @@ from aegis.drivers.fake.app_model import load_app_model
 from aegis.drivers.fake.driver import FakeDriver
 from aegis.engine.orchestrator import Orchestrator, RunResult
 from aegis.engine.strategies.registry import STRATEGIES
+from aegis.oracles.anr import AnrOracle
+from aegis.oracles.base import Oracle
+from aegis.oracles.cpu_hang import CpuHangOracle
 from aegis.oracles.crash import CrashOracle
+from aegis.oracles.memory_trend import MemoryTrendOracle
+from aegis.oracles.process_death import ProcessDeathOracle
 from aegis.reporting.builder import SEVERITY_ORDER, build_report
 from aegis.reporting.json_report import write_json_report
 
 FALLBACK_STRATEGY = "random_walk"
+
+
+def default_oracles() -> list[Oracle]:
+    """Koşu başına taze oracle örnekleri; yeteneği eksik olanları motor kapatır (ADR 0005)."""
+    return [CrashOracle(), AnrOracle(), ProcessDeathOracle(), MemoryTrendOracle(), CpuHangOracle()]
 
 
 class FailOn(StrEnum):
@@ -186,7 +196,7 @@ def _orchestrate(
     with EventWriter(run_dir.events_path, ctx.clock) as writer:
         orchestrator = Orchestrator(
             driver=driver,
-            oracles=[CrashOracle()],
+            oracles=default_oracles(),
             strategy=STRATEGIES.get(chosen)(driver.capabilities()),
             ctx=ctx,
             writer=writer,

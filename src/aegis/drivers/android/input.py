@@ -135,7 +135,12 @@ def parse_total_time(am_start_output: str) -> int | None:
 
 
 def keyboard_shown(dumpsys_input_method: str) -> bool:
-    return "mInputShown=true" in dumpsys_input_method or "mIsInputViewShown=true" in dumpsys_input_method
+    """`InputMethodManagerService.mInputShown` esas alınır. IME servisinin `mIsInputViewShown`
+    bayrağı klavye kapandıktan sonra da `true` kalabiliyor (API 30'da ölçüldü) → yalnızca
+    `mInputShown` hiç yoksa yedek olarak kullanılır; yanlış BACK uygulamadan çıkarır."""
+    if "mInputShown=" in dumpsys_input_method:
+        return "mInputShown=true" in dumpsys_input_method
+    return "mIsInputViewShown=true" in dumpsys_input_method
 
 
 def summarize_text(text: str) -> str:

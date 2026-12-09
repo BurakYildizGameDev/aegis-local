@@ -283,19 +283,19 @@ Bitirirken: kabul kriterlerinin her birini nasıl doğruladığını göster; bi
 **Amaç:** Çökme/native çökme/ANR/süreç ölümü/bellek trendi tespiti.
 
 **Görevler:**
-- [ ] `drivers/android/logcat.py` (TDD-2 §6.7):
+- [x] `drivers/android/logcat.py` (TDD-2 §6.7):
   - `LogcatHub(adb, queue)`: başlangıçta `-b all -c` ve `-G 16M`; üç okuyucu thread; yeniden başlatma (üstel geri çekilme); `technical` olayı (`name=log_stream_restarted`).
   - `PidTracker`: `am_proc_start` + periyodik `pidof`; araç kaynaklı `force-stop`/`kill` PID'lerini işaretler.
   - Ayrıştırıcılar (saf): `parse_crash_buffer(lines) -> list[DeviceEvent]` (Java + native), `parse_events_buffer(lines)`, `parse_anr_main(lines)`.
   - Birleştirici: `(pid, istisna, ±2 s)` ile çift sayım önleme.
-- [ ] `drivers/android/exit_info.py` (TDD-2 §6.8): `fetch(adb, pkg) -> list[ExitRecord]`, toleranslı ayrıştırıcı; `enrich_process_death(event, records)`.
-- [ ] `drivers/android/telemetry.py` (TDD-2 §6.9): `parse_meminfo(text) -> MemInfo` (PSS, Java/Native heap, Activities, Views), `CpuSampler` (`/proc/<pid>/stat` farkı), thread sayısı, fd (debuggable).
-- [ ] `AndroidDriver.drain_events()` ve `collect_telemetry()` tamamlanır.
-- [ ] Cihaz saat ofseti: `setup` sırasında `date +%s%N` 3 ölçüm medyanı → `DeviceInfo.clock_offset_ms`; olay zamanları host saatine.
-- [ ] Oracle'lar: `crash.py` (STAB-CRASH-001/002/003), `anr.py`, `process_death.py` (STAB-DEATH-001, STAB-OOM-001), `memory_trend.py` (PERF-MEM-001/002), `cpu_hang.py`.
-- [ ] Zaman korelasyonu (`correlation_window_s`).
-- [ ] **AegisTarget:** `HeavyScreen` (T02 ANR), `NativeScreen` + JNI `abort()` (T04), `LeakyActivity` (T05).
-- [ ] Fixture'lar: TDD-2 §16.1 logcat/exit-info/meminfo listesi (API 30/33/34; `aegis36` kullanılıyorsa API 36).
+- [x] `drivers/android/exit_info.py` (TDD-2 §6.8): `fetch(adb, pkg) -> list[ExitRecord]`, toleranslı ayrıştırıcı; `enrich_process_death(event, records)`.
+- [x] `drivers/android/telemetry.py` (TDD-2 §6.9): `parse_meminfo(text) -> MemInfo` (PSS, Java/Native heap, Activities, Views), `CpuSampler` (`/proc/<pid>/stat` farkı), thread sayısı, fd (debuggable).
+- [x] `AndroidDriver.drain_events()` ve `collect_telemetry()` tamamlanır.
+- [x] Cihaz saat ofseti: `setup` sırasında `date +%s%N` 3 ölçüm medyanı → `DeviceInfo.clock_offset_ms`; olay zamanları host saatine.
+- [x] Oracle'lar: `crash.py` (STAB-CRASH-001/002/003), `anr.py`, `process_death.py` (STAB-DEATH-001, STAB-OOM-001), `memory_trend.py` (PERF-MEM-001/002), `cpu_hang.py`.
+- [x] Zaman korelasyonu (`correlation_window_s`).
+- [x] **AegisTarget:** `HeavyScreen` (T02 ANR), `NativeScreen` + JNI `abort()` (T04), `LeakyActivity` (T05).
+- [x] Fixture'lar: TDD-2 §16.1 logcat/exit-info/meminfo listesi (API 30/33/34; `aegis36` kullanılıyorsa API 36).
 
 **Testler:**
 - Birim: her ayrıştırıcı fixture'la; iki PID'in iç içe geçtiği log; `Caused by` zinciri; native frame ayrıştırma; meminfo API farkları.

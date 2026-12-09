@@ -1,0 +1,253 @@
+"""A5 oracle'ları: ANR, süreç ölümü/OOM, bellek trendi, CPU kilidi, çökme anahtar yedekleri."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+
+from aegis.core.events import RunEvent
+from aegis.core.findings import Confidence
+from aegis.oracles.anr import DIALOG_GRACE_S, AnrOracle
+from aegis.oracles.cpu_hang import CpuHangOracle
+from aegis.oracles.crash import CrashOracle
+from aegis.oracles.memory_trend import MemoryTrendOracle, linear_fit
+from aegis.oracles.process_death import ProcessDeathOracle
+
+from .test_crash import Ctx
+
+_seq = 0
+
+
+def ev(kind: str, ts: float = 1.0, **data: Any) -> RunEvent:
+    global _seq
+    _seq += 1
+    return RunEvent(seq=_seq, ts=ts, kind=kind, data=data)
+
+
+def dev(type_: str, ts: float = 1.0, raw: str = "", summary: str = "s", **meta: Any) -> RunEvent:
+    return ev(
+        "device_event",
+        ts,
+        event={"type": type_, "raw": raw, "summary": summary, "pid": 7, "timestamp": ts, "metadata": meta},
+    )
+
+
+def screen(window: str, hash_: str = "s:1", target: bool = True, ts: float = 1.0) -> RunEvent:
+    return ev("screen_observed", ts, screen_hash=hash_, window_name=window, is_target_app=target)
+
+
+def tele(
+    ts: float, memory: int | None = None, pid: int = 1, alive: bool = True, **metrics: float
+) -> RunEvent:
+    snapshot = {
+        "timestamp": ts,
+        "process_alive": alive,
+        "pid": pid,
+        "in_foreground": True,
+        "memory_kb": memory,
+        "cpu_percent": metrics.pop("cpu", None),
+        "metrics": metrics,
+    }
+    return ev("telemetry", ts, snapshot=snapshot)
+
+
+# ---------------------------------------------------------------- ANR
+def test_anr_event_and_activity_key() -> None:
+    oracle = AnrOracle()
+    [c] = oracle.on_event(
+        Ctx(),
+        dev(
+            "anr",
+            reason="Input dispatching timed out (… Waited 5003ms for MotionEvent)",
+            activity="com.t/.HeavyActivity",
+            source="activity_manager",
+        ),
+    )
+    assert c.rule_id == "STAB-ANR-001"
+    assert c.fingerprint_key == "input|com.t/.HeavyActivity"
+    assert c.confidence is Confidence.CONFIRMED
+    assert "ANR, input" in c.title
+
+
+def test_anr_fake_driver_stack_key() -> None:
+    raw = (
+        '"main" prio=5 tid=1 Sleeping\n'
+        "  at java.lang.Thread.sleep(Native method)\n  at com.t.HomeScreen.onTap(F.kt:1)\n"
+    )
+    [c] = AnrOracle().on_event(Ctx(), dev("anr", raw=raw, summary="ANR in com.t (Home)"))
+    assert c.fingerprint_key == "other|java.lang.Thread.sleep|com.t.HomeScreen.onTap"
+
+
+def test_anr_dialog_suppressed_when_log_event_seen() -> None:
+    oracle = AnrOracle()
+    ctx = Ctx()
+    assert len(oracle.on_event(ctx, dev("anr", ts=10.0, reason="Input dispatching timed out"))) == 1
+    assert oracle.on_event(ctx, dev("system_dialog", ts=12.0, dialog="app_anr", package="com.t")) == []
+    assert oracle.on_event(ctx, ev("action_performed", ts=40.0)) == []
+    assert oracle.finalize(ctx) == []
+
+
+def test_anr_dialog_alone_emits_after_grace_or_at_finalize() -> None:
+    oracle = AnrOracle()
+    ctx = Ctx()
+    assert oracle.on_event(ctx, dev("system_dialog", ts=5.0, dialog="app_anr", package="com.t")) == []
+    assert oracle.on_event(ctx, dev("system_dialog", ts=6.0, dialog="app_anr", package="com.t")) == []
+    [c] = oracle.on_event(ctx, ev("action_performed", ts=5.0 + DIALOG_GRACE_S))
+    assert c.fingerprint_key == "other|com.t"
+    assert c.extra["source"] == "system_dialog"
+    second = AnrOracle()
+    second.on_event(ctx, dev("system_dialog", ts=1.0, dialog="app_anr", package="com.t"))
+    assert [c.rule_id for c in second.finalize(ctx)] == ["STAB-ANR-001"]
+    # Diyalogdan sonra log olayı gelirse diyalog düşer, olay bulgusu kalır.
+    third = AnrOracle()
+    third.on_event(ctx, dev("system_dialog", ts=1.0, dialog="app_anr", package="com.t"))
+    assert len(third.on_event(ctx, dev("anr", ts=2.0, reason="Input dispatching timed out"))) == 1
+    assert third.finalize(ctx) == []
+    assert AnrOracle().on_event(ctx, dev("system_dialog", dialog="permission")) == []
+
+
+# ---------------------------------------------------------------- süreç ölümü
+def test_unexplained_death_uses_last_window() -> None:
+    oracle = ProcessDeathOracle()
+    ctx = Ctx()
+    oracle.on_event(ctx, screen(".EditorActivity"))
+    oracle.on_event(ctx, screen("com.android.launcher", target=False))  # hedef dışı: pencere değişmez
+    [c] = oracle.on_event(
+        ctx, dev("process_died", source="am_proc_died", exit_reason="SIGNALED", exit_status=9)
+    )
+    assert (c.rule_id, c.confidence, c.fingerprint_key) == (
+        "STAB-DEATH-001",
+        Confidence.LIKELY,
+        "SIGNALED|.EditorActivity",
+    )
+    assert "exit-info: SIGNALED" in c.description
+    [bare] = ProcessDeathOracle().on_event(ctx, dev("process_died", source="pidof"))
+    assert bare.fingerprint_key == "UNKNOWN|?"
+    assert "exit-info yok" in bare.description
+
+
+def test_oom_from_event_or_exit_reason() -> None:
+    ctx = Ctx()
+    [a] = ProcessDeathOracle().on_event(ctx, dev("oom_kill", source="am_kill", reason="lmk"))
+    assert (a.rule_id, a.confidence, a.fingerprint_key) == ("STAB-OOM-001", Confidence.CONFIRMED, "oom|?")
+    [b] = ProcessDeathOracle().on_event(ctx, dev("process_died", exit_reason="LOW_MEMORY"))
+    assert b.rule_id == "STAB-OOM-001"
+    assert ProcessDeathOracle().on_event(ctx, dev("crash_managed")) == []
+    assert ProcessDeathOracle().on_event(ctx, ev("telemetry")) == []
+
+
+# ---------------------------------------------------------------- çökme yedek anahtarları
+def test_crash_key_fallbacks_without_stack() -> None:
+    ctx = Ctx()
+    [managed] = CrashOracle().on_event(
+        ctx, dev("crash_managed", raw="", exception="java.lang.IllegalStateException", source="am_crash")
+    )
+    assert managed.fingerprint_key == "java.lang.IllegalStateException"
+    assert managed.extra["source"] == "am_crash"
+    [native] = CrashOracle().on_event(ctx, dev("crash_native", raw="timestamp=…", signal="SIGABRT"))
+    assert native.fingerprint_key == "SIGABRT"
+    [unknown] = CrashOracle().on_event(ctx, dev("crash_managed", raw=""))
+    assert unknown.fingerprint_key == "unknown"
+
+
+# ---------------------------------------------------------------- bellek
+def test_linear_fit() -> None:
+    slope, r2 = linear_fit([(0, 0), (1, 2), (2, 4)])
+    assert (slope, r2) == (pytest.approx(2.0), pytest.approx(1.0))
+    assert linear_fit([(1, 5), (1, 6)]) == (0.0, 0.0)
+    assert linear_fit([(0, 3), (1, 3)]) == (0.0, 0.0)
+
+
+def test_memory_trend_after_min_samples() -> None:
+    oracle = MemoryTrendOracle()
+    ctx = Ctx()
+    out = []
+    for i in range(12):  # dakikada 4 MB
+        out += oracle.on_event(ctx, tele(i * 15.0, 100_000 + i * 1024))
+    [c] = out
+    assert (c.rule_id, c.confidence, c.fingerprint_key) == (
+        "PERF-MEM-001",
+        Confidence.POSSIBLE,
+        "memory_trend",
+    )
+    assert c.extra["samples"] == 12
+    assert c.extra["slope_kb_per_min"] == pytest.approx(4096, rel=1e-3)
+    assert len(c.related_seqs) == 12
+    assert oracle.on_event(ctx, tele(200.0, 200_000)) == []  # bir kez
+
+
+def test_memory_trend_ignores_flat_noisy_restart_and_old_samples() -> None:
+    ctx = Ctx()
+    flat = MemoryTrendOracle()
+    assert not [c for i in range(20) for c in flat.on_event(ctx, tele(i * 15.0, 100_000 + (i % 2) * 5000))]
+    restart = MemoryTrendOracle()
+    out = []
+    for i in range(20):  # her 6 örnekte süreç yeniden başlıyor: pencere hiç 12'ye ulaşmaz
+        out += restart.on_event(ctx, tele(i * 15.0, 100_000 + i * 2048, pid=i // 6))
+    assert out == []
+    sparse = MemoryTrendOracle()
+    out = []
+    for i in range(14):  # 11 dakika aralık: pencere hep 1 örnek
+        out += sparse.on_event(ctx, tele(i * 660.0, 100_000 + i * 50_000))
+    assert out == []
+    assert MemoryTrendOracle().on_event(ctx, tele(1.0, None, alive=False)) == []
+
+
+def test_activity_leak_same_window() -> None:
+    oracle = MemoryTrendOracle()
+    ctx = Ctx()
+    out = []
+    for count in (2, 3):
+        out += oracle.on_event(ctx, screen(".MainActivity"))
+        out += oracle.on_event(ctx, tele(1.0, activities=count))
+        out += oracle.on_event(ctx, screen(".LeakyActivity"))
+        out += oracle.on_event(ctx, tele(2.0, activities=count + 1))
+    assert out == []
+    oracle.on_event(ctx, screen(".MainActivity"))
+    [c] = oracle.on_event(ctx, tele(3.0, activities=4))
+    assert (c.rule_id, c.confidence) == ("PERF-MEM-002", Confidence.LIKELY)
+    assert c.fingerprint_key == "activity_leak|.MainActivity"
+    assert c.extra["activities"] == [2, 3, 4]
+    assert oracle.on_event(ctx, tele(4.0, activities=9)) == []
+
+
+def test_activity_count_stable_is_fine() -> None:
+    oracle = MemoryTrendOracle()
+    ctx = Ctx()
+    oracle.on_event(ctx, screen(".MainActivity"))
+    assert not [c for n in (2, 3, 3, 4) for c in oracle.on_event(ctx, tele(1.0, activities=n))]
+    slow = MemoryTrendOracle()
+    slow.on_event(ctx, screen(".MainActivity"))
+    assert not [c for n in (2, 2, 3) for c in slow.on_event(ctx, tele(1.0, activities=n))]
+
+
+# ---------------------------------------------------------------- CPU
+def test_cpu_hang_three_samples_same_screen() -> None:
+    oracle = CpuHangOracle()
+    ctx = Ctx()
+    oracle.on_event(ctx, screen(".Heavy", "s:a"))
+    out = []
+    for _ in range(3):
+        out += oracle.on_event(ctx, tele(1.0, cpu=24.0, main_thread_cpu_percent=99.0))
+    [c] = out
+    assert (c.rule_id, c.fingerprint_key, c.extra["cpu_percent"]) == (
+        "PERF-CPU-001",
+        "cpu_hang|.Heavy",
+        [99, 99, 99],
+    )
+    assert oracle.on_event(ctx, tele(1.0, main_thread_cpu_percent=99.0)) == []  # bir kez
+
+
+def test_cpu_hang_resets_on_screen_change_or_low_cpu() -> None:
+    ctx = Ctx()
+    oracle = CpuHangOracle()
+    oracle.on_event(ctx, screen(".A", "s:a"))
+    oracle.on_event(ctx, tele(1.0, cpu=95.0))
+    oracle.on_event(ctx, tele(1.0, cpu=95.0))
+    oracle.on_event(ctx, screen(".A", "s:b"))  # UI değişti
+    assert oracle.on_event(ctx, tele(1.0, cpu=95.0)) == []
+    oracle.on_event(ctx, tele(1.0, cpu=10.0))
+    assert oracle.on_event(ctx, tele(1.0, cpu=95.0)) == []
+    assert oracle.on_event(ctx, tele(1.0, cpu=95.0)) == []
+    assert oracle.on_event(ctx, tele(1.0)) == []  # CPU yok

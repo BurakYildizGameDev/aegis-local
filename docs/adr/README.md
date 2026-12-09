@@ -23,3 +23,5 @@ hiçbir ADR değişmezse CI başarısız olur (`scripts/check_schema_adr.py`).
 | [0015](0015-paylasilan-modeller-core.md) | Paylaşılan sözleşme modelleri core'da | Kabul edildi | A1 |
 | [0016](0016-olay-turu-kaydi.md) | Olay türü kaydı (`EVENT_KINDS`) + `technical` olay türü | Kabul edildi | A1 |
 | [0017](0017-watch-strings.md) | Canary eşlemesi için `BaseDriver.watch_strings` | Kabul edildi | A1 |
+| [0018](0018-surucu-teknik-bildirimleri.md) | Sürücü teknik bildirimleri: `BaseDriver.drain_notices` | Kabul edildi | A5 |
+| [0019](0019-parmak-izi-v2-apk-gomulu-native.md) | Parmak izi sürüm 2: APK'ya gömülü native frame'ler, D8/R8 lambda köprüleri | Kabul edildi | A5 |

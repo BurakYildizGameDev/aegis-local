@@ -1,0 +1,116 @@
+ACTIVITY MANAGER PROCESS EXIT INFO (dumpsys activity exit-info)
+Last Timestamp of Persistence Into Persistent Storage: 1970-01-01 00:00:00.000
+  package: com.aegis.target
+    Historical Process Exit for userId=10167
+        ApplicationExitInfo #0:
+          timestamp=2026-12-09 21:15:30.128
+          pid=5984
+          realUid=10167
+          packageUid=10167
+          definingUid=10167
+          user=0
+          process=com.aegis.target
+          reason=10 (USER REQUESTED)
+          status=0
+          importance=100
+          pss=0.00
+          rss=0.00
+          description=stop com.aegis.target due to from pid 6059
+          state=empty
+          trace=null
+        ApplicationExitInfo #1:
+          timestamp=2026-12-09 21:15:26.627
+          pid=5871
+          realUid=10167
+          packageUid=10167
+          definingUid=10167
+          user=0
+          process=com.aegis.target
+          reason=10 (USER REQUESTED)
+          status=0
+          importance=100
+          pss=48MB
+          rss=154MB
+          description=stop com.aegis.target due to from pid 5971
+          state=empty
+          trace=null
+        ApplicationExitInfo #2:
+          timestamp=2026-12-09 21:15:11.170
+          pid=5751
+          realUid=10167
+          packageUid=10167
+          definingUid=10167
+          user=0
+          process=com.aegis.target
+          reason=6 (ANR)
+          status=0
+          importance=100
+          pss=54MB
+          rss=163MB
+          description=user request after error
+          state=empty
+          trace=/data/system/procexitstore/anr_2026-12-09-21-15-05-812.gz
+        ApplicationExitInfo #3:
+          timestamp=2026-12-09 21:14:54.921
+          pid=5683
+          realUid=10167
+          packageUid=10167
+          definingUid=10167
+          user=0
+          process=com.aegis.target
+          reason=10 (USER REQUESTED)
+          status=0
+          importance=100
+          pss=0.00
+          rss=0.00
+          description=stop com.aegis.target due to from pid 5737
+          state=empty
+          trace=null
+        ApplicationExitInfo #4:
+          timestamp=2026-12-09 21:14:49.830
+          pid=5602
+          realUid=10167
+          packageUid=10167
+          definingUid=10167
+          user=0
+          process=com.aegis.target
+          reason=5 (APP CRASH(NATIVE))
+          status=6
+          importance=100
+          pss=0.00
+          rss=0.00
+          description=crash
+          state=empty
+          trace=null
+        ApplicationExitInfo #5:
+          timestamp=2026-12-09 21:14:41.765
+          pid=5478
+          realUid=10167
+          packageUid=10167
+          definingUid=10167
+          user=0
+          process=com.aegis.target
+          reason=10 (USER REQUESTED)
+          status=0
+          importance=100
+          pss=0.00
+          rss=0.00
+          description=stop com.aegis.target due to from pid 5587
+          state=empty
+          trace=null
+        ApplicationExitInfo #6:
+          timestamp=2026-12-09 21:14:28.758
+          pid=3327
+          realUid=10167
+          packageUid=10167
+          definingUid=10167
+          user=0
+          process=com.aegis.target
+          reason=4 (APP CRASH(EXCEPTION))
+          status=0
+          importance=100
+          pss=69MB
+          rss=179MB
+          description=crash
+          state=empty
+          trace=null

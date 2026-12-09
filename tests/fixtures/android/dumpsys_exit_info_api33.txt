@@ -1,0 +1,27 @@
+# Elle türetildi (API 33 biçimi = API 34): LOW_MEMORY, ANR, bilinmeyen alan/sebep, başka paket
+ACTIVITY MANAGER PROCESS EXIT INFO (dumpsys activity exit-info)
+Last Timestamp of Persistence Into Persistent Storage: 2026-12-09 19:02:11.004
+  package: com.aegis.target
+    Historical Process Exit for uid=10187
+        ApplicationExitInfo #0:
+          timestamp=2026-12-09 19:05:40.118 pid=7311 realUid=10187 packageUid=10187 definingUid=10187 user=0
+          process=com.aegis.target reason=3 (LOW MEMORY) subreason=0 (UNKNOWN) status=0
+          importance=400 pss=412MB rss=498MB description=lmkd state=empty trace=null
+        ApplicationExitInfo #1:
+          timestamp=2026-12-09 19:04:02.551 pid=7204 realUid=10187 packageUid=10187 definingUid=10187 user=0
+          process=com.aegis.target reason=6 (ANR) subreason=0 (UNKNOWN) status=0
+          importance=100 pss=81MB rss=190MB description=user request after error: Input dispatching timed out state=empty trace=null
+        ApplicationExitInfo #2:
+          timestamp=2026-12-09 19:03:10.900 pid=7150 realUid=10187 packageUid=10187 definingUid=10187 user=0
+          process=com.aegis.target:remote reason=13 (OTHER) subreason=7 (SOMETHING NEW) status=0
+          importance=300 pss=12.50 rss=0.00 description=null state=empty trace=null newField=42
+        ApplicationExitInfo #3:
+          timestamp=2026-12-09 19:02:59.000 pid=7101 realUid=10187 packageUid=10187 definingUid=10187 user=0
+          process=com.aegis.target reason=99 (FUTURE REASON) subreason=0 (UNKNOWN) status=0
+          importance=100 pss=0.00 rss=0.00 description=null state=empty trace=null
+  package: com.other.app
+    Historical Process Exit for uid=10200
+        ApplicationExitInfo #0:
+          timestamp=2026-12-09 19:01:00.000 pid=6000 realUid=10200 packageUid=10200 definingUid=10200 user=0
+          process=com.other.app reason=4 (APP CRASH(EXCEPTION)) subreason=0 (UNKNOWN) status=0
+          importance=100 pss=0.00 rss=0.00 description=crash state=empty trace=null

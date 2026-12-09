@@ -1,0 +1,16 @@
+--------- beginning of system
+         1796848210.217   215   215 W tombstoned: skipping tombstone file creation due to intercept
+         1796848210.228   543  4636 I system_server: libdebuggerd_client: done dumping process 756
+         1796848209.035   543   637 I WindowManager: ANR in Window{c02bb1e u0 com.aegis.target/com.aegis.target.HeavyActivity}. Reason:Input dispatching timed out (c02bb1e com.aegis.target/com.aegis.target.HeavyActivity (server) is not responding. Waited 5003ms for MotionEvent(deviceId=-1, eventTime=110028000000, source=TOUCHSCREEN, displayId=0, action=UP, actionButton=0x00000000, flags=0x00000000, metaState=0x00000000, buttonState=0x00000000, classification=NONE, edgeFlags=0x00000000, xPrecision=1.0, yPrecision=1.0, xCursorPosition=nan, yCursorPosition=nan, pointers=[0: (827.0, 337.0)]), policyFlags=0x6b000000)
+         1796848210.243   543  4636 E ActivityManager: ANR in com.aegis.target (com.aegis.target/.HeavyActivity)
+         1796848210.243   543  4636 E ActivityManager: PID: 4586
+         1796848210.243   543  4636 E ActivityManager: Reason: Input dispatching timed out (c02bb1e com.aegis.target/com.aegis.target.HeavyActivity (server) is not responding. Waited 5003ms for MotionEvent(deviceId=-1, eventTime=110028000000, source=TOUCHSCREEN, displayId=0, action=UP, actionButton=0x00000000, flags=0x00000000, metaState=0x00000000, buttonState=0x00000000, classification=NONE, edgeFlags=0x00000000, xPrecision=1.0, yPrecision=1.0, xCursorPosition=nan, yCursorPosition=nan, pointers=[0: (827.0, 337.0)]), policyFlags=0x6b000000)
+         1796848210.243   543  4636 E ActivityManager: Parent: com.aegis.target/.HeavyActivity
+         1796848210.243   543  4636 E ActivityManager: ErrorId: fb2d9f37-5cc3-40ac-8644-df0499dbf822
+         1796848210.243   543  4636 E ActivityManager: Frozen: false
+         1796848210.243   543  4636 E ActivityManager: Load: 5.02 / 2.52 / 0.96
+         1796848210.243   543  4636 E ActivityManager: ----- Output from /proc/pressure/memory -----
+         1796848210.243   543  4636 E ActivityManager: some avg10=0.00 avg60=0.00 avg300=0.00 total=151977
+         1796848210.243   543  4636 E ActivityManager: full avg10=0.00 avg60=0.00 avg300=0.00 total=25199
+         1796848210.243   543  4636 E ActivityManager: ----- End output from /proc/pressure/memory -----
+         1796848210.243   543  4636 E ActivityManager: ----- Output from /proc/pressure/cpu -----

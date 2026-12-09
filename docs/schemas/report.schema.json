@@ -580,7 +580,7 @@
       "type": "array"
     },
     "fingerprint_version": {
-      "default": 1,
+      "default": 2,
       "title": "Fingerprint Version",
       "type": "integer"
     },

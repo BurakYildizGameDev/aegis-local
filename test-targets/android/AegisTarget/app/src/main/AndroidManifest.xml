@@ -25,6 +25,18 @@
             android:name=".SettingsActivity"
             android:exported="false" />
 
+        <activity
+            android:name=".HeavyActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".NativeActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".LeakyActivity"
+            android:exported="false" />
+
     </application>
 
 </manifest>

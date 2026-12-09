@@ -181,3 +181,33 @@ class FakeU2:
     def __call__(self, **query: Any) -> FakeSelector:
         self.selectors.append(query)
         return FakeSelector(self, query)
+
+
+class FakeHub:
+    """`LogcatHub` yerine: thread/süreç açmaz; testler satırları `push` ile verir."""
+
+    def __init__(self, adb: Any = None) -> None:
+        self.adb = adb
+        self.watch: tuple[str, ...] = ()
+        self.lines: list[tuple[str, str]] = []
+        self.notices: list[dict[str, Any]] = []
+        self.started = False
+        self.cleared = False
+        self.stopped = False
+
+    def start(self, clear: bool = True) -> None:
+        self.started, self.cleared = True, clear
+
+    def stop(self, timeout_s: float = 3.0) -> None:
+        self.stopped = True
+
+    def push(self, stream: str, text: str) -> None:
+        self.lines += [(stream, line) for line in text.splitlines()]
+
+    def drain_lines(self) -> list[tuple[str, str]]:
+        lines, self.lines = self.lines, []
+        return lines
+
+    def drain_notices(self) -> list[dict[str, Any]]:
+        notices, self.notices = self.notices, []
+        return notices
