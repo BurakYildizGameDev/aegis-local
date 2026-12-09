@@ -1,0 +1,3 @@
+# standard — gecelik koşu (TDD-1 §6.2). Varsayılanlarla aynıdır; ağ kaosu yalnızca proxy açıksa çalışır.
+run:
+  phase_ratios: {explore: 0.40, fuzz: 0.35, stress: 0.15, net_chaos: 0.10}

@@ -1,0 +1,113 @@
+# AegisLocal varsayılan yapılandırması — TDD-1 §18.1, TDD-2 §14.1.
+# Değerler koddaki varsayılanlarla aynıdır (tests/unit/test_config_layers.py bunu denetler).
+# Öncelik: bu dosya < profiles/<mode>.yaml < --config dosyası < AEGIS_<BÖLÜM>__<ANAHTAR> < CLI bayrakları.
+schema_version: 1
+run:
+  duration_s: 300
+  mode: standard                 # quick | standard | aggressive
+  master_seed: null              # null → rastgele, run.json'a yazılır
+  phases: auto                   # veya [explore, fuzz, stress, net_chaos]
+  phase_ratios: {explore: 0.40, fuzz: 0.35, stress: 0.15, net_chaos: 0.10}
+  max_findings: 200
+  max_recoveries: 15
+  settle_ms: 300
+  adaptive_settle: true          # UI ağacı iki ardışık okumada aynıysa beklemeyi kısalt
+  correlation_window_s: 5
+  output_dir: reports
+explore:
+  strategy: unvisited_first
+  abstraction_level: auto        # 1 | 2 | 3 | auto
+  max_actions_per_screen: 40
+  dangerous_patterns: ['(?i)log ?out|sign ?out|çıkış|oturumu kapat', '(?i)delete account|hesabı sil']
+  avoid_patterns: []
+  allowed_foreign_apps:
+    - com.google.android.permissioncontroller
+    - com.android.permissioncontroller
+    - com.android.documentsui
+  inline_fuzz: true
+fuzz:
+  payload_file: payloads/fuzz_payloads.yaml
+  categories: [boundary, encoding, type_mismatch, injection, format_string, canary]
+  max_payloads_per_field: 12
+  submit_after_input: true
+  valid_values:
+    email: "aegis+{canary}@example.com"
+    phone: "+905551112233"
+    number: "42"
+    free_text: "Aegis {canary}"
+stress:
+  rapid_tap: {count: 20, interval_ms: 50}
+  rotate_probability: 0.15
+  background_probability: 0.10
+  background_duration_ms: [200, 5000]
+telemetry:
+  sample_every_n_actions: 5
+  memory_trend: {min_samples: 12, slope_kb_per_min: 2048, r2: 0.8}
+evidence:
+  screenshot_on_new_screen: true
+  ring_size: 10
+  max_mb: 500
+network:
+  enabled: false
+  mode: system_proxy             # system_proxy | wireguard | none
+  port: 8080                     # doluysa otomatik boş port
+  ca_strategy: auto              # auto | debug_overrides | system_store_root | apex_inject | none
+  verify_window_s: 30
+  chaos:
+    enabled: false
+    rules_file: payloads/chaos_rules.yaml
+    window_s: 8
+  record_offline_mock: true
+authz:
+  enabled: false                 # scope.yaml olmadan açılamaz
+  scope_file: config/scope.yaml
+llm:
+  enabled: false
+  base_url: http://127.0.0.1:11434   # yalnızca loopback kabul edilir
+  model: ""
+  timeout_s: 30
+redaction:
+  # `secret` adlı grup varsa yalnızca o kısım maskelenir; yoksa eşleşmenin tamamı.
+  patterns:
+    - '(?i)bearer\s+(?P<secret>[a-z0-9._~+/=-]+)'
+    - '(?i)"(?:password|passwd|pwd|secret|token|access_token|refresh_token|id_token)"\s*:\s*"(?P<secret>[^"]*)"'
+static:
+  depth: manifest                # manifest | full
+  timeout_s: 300
+  required_target_sdk: 36        # STATIC-AND-011 eşiği (Play zorunlu seviyesi, 2026-12)
+  ignore_packages: ["androidx.", "android.support.", "com.google.", "kotlin.", "kotlinx.", "okhttp3.", "okio.", "retrofit2.", "com.squareup."]
+platform:
+  android:
+    device_serial: null          # birden çok cihaz varsa zorunlu
+    avd_name: null               # verilirse ve cihaz yoksa emülatör başlatılır (ör. aegis34)
+    headless: false
+    boot_timeout_s: 180
+    use_snapshot: true
+    snapshot_name: auto          # aegis_<pkg>_<port>_<apkhash8>
+    disable_animations: true
+    grant_runtime_permissions: true   # install -g
+    allow_uninstall_existing: false
+    permission_dialog_policy: {allow: 0.8, deny: 0.2}
+    ui:
+      dump_timeout_s: 10
+      fallback_uiautomator_cli: true
+      allowed_foreign_apps:
+        - com.google.android.permissioncontroller
+        - com.android.permissioncontroller
+        - com.android.documentsui
+    input:
+      long_text_chunk: 1000
+      hide_keyboard_after_input: true
+    telemetry:
+      meminfo_every_n_actions: 5
+      fd_metrics: auto           # debuggable ise açık
+    storage:
+      scan: auto                 # debuggable ise açık
+      scan_interval_s: 120
+    components:
+      enabled: true
+      budget_ratio: 0.10
+      include: [activity, service, receiver, provider]
+      deep_links: true
+    stress:
+      process_death_restore: true   # am kill senaryosu
