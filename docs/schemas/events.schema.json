@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "data": {
+      "additionalProperties": true,
+      "title": "Data",
+      "type": "object"
+    },
+    "kind": {
+      "enum": [
+        "action_performed",
+        "action_planned",
+        "device_event",
+        "finding",
+        "finding_minimized",
+        "llm_call",
+        "network_flow",
+        "phase_changed",
+        "recovery",
+        "run_finished",
+        "run_started",
+        "screen_observed",
+        "static_finding",
+        "technical",
+        "telemetry"
+      ],
+      "title": "Kind",
+      "type": "string"
+    },
+    "seq": {
+      "title": "Seq",
+      "type": "integer"
+    },
+    "ts": {
+      "title": "Ts",
+      "type": "number"
+    },
+    "v": {
+      "default": 1,
+      "title": "V",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "seq",
+    "ts",
+    "kind",
+    "data"
+  ],
+  "title": "AegisLocal events.jsonl satırı",
+  "type": "object",
+  "x-aegis-version": "1"
+}

@@ -1,0 +1,819 @@
+{
+  "$defs": {
+    "AndroidComponentsConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "budget_ratio": {
+          "default": 0.1,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Budget Ratio",
+          "type": "number"
+        },
+        "deep_links": {
+          "default": true,
+          "title": "Deep Links",
+          "type": "boolean"
+        },
+        "enabled": {
+          "default": true,
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "include": {
+          "items": {
+            "enum": [
+              "activity",
+              "service",
+              "receiver",
+              "provider"
+            ],
+            "type": "string"
+          },
+          "title": "Include",
+          "type": "array"
+        }
+      },
+      "title": "AndroidComponentsConfig",
+      "type": "object"
+    },
+    "AndroidInputConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "hide_keyboard_after_input": {
+          "default": true,
+          "title": "Hide Keyboard After Input",
+          "type": "boolean"
+        },
+        "long_text_chunk": {
+          "default": 1000,
+          "exclusiveMinimum": 0,
+          "title": "Long Text Chunk",
+          "type": "integer"
+        }
+      },
+      "title": "AndroidInputConfig",
+      "type": "object"
+    },
+    "AndroidSection": {
+      "additionalProperties": false,
+      "properties": {
+        "allow_uninstall_existing": {
+          "default": false,
+          "title": "Allow Uninstall Existing",
+          "type": "boolean"
+        },
+        "avd_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Avd Name"
+        },
+        "boot_timeout_s": {
+          "default": 180.0,
+          "exclusiveMinimum": 0,
+          "title": "Boot Timeout S",
+          "type": "number"
+        },
+        "components": {
+          "$ref": "#/$defs/AndroidComponentsConfig"
+        },
+        "device_serial": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Device Serial"
+        },
+        "disable_animations": {
+          "default": true,
+          "title": "Disable Animations",
+          "type": "boolean"
+        },
+        "grant_runtime_permissions": {
+          "default": true,
+          "title": "Grant Runtime Permissions",
+          "type": "boolean"
+        },
+        "headless": {
+          "default": false,
+          "title": "Headless",
+          "type": "boolean"
+        },
+        "input": {
+          "$ref": "#/$defs/AndroidInputConfig"
+        },
+        "permission_dialog_policy": {
+          "$ref": "#/$defs/PermissionDialogPolicy"
+        },
+        "snapshot_name": {
+          "default": "auto",
+          "title": "Snapshot Name",
+          "type": "string"
+        },
+        "storage": {
+          "$ref": "#/$defs/AndroidStorageConfig"
+        },
+        "stress": {
+          "$ref": "#/$defs/AndroidStressConfig"
+        },
+        "telemetry": {
+          "$ref": "#/$defs/AndroidTelemetryConfig"
+        },
+        "ui": {
+          "$ref": "#/$defs/AndroidUiConfig"
+        },
+        "use_snapshot": {
+          "default": true,
+          "title": "Use Snapshot",
+          "type": "boolean"
+        }
+      },
+      "title": "AndroidSection",
+      "type": "object"
+    },
+    "AndroidStorageConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "scan": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "const": "auto",
+              "type": "string"
+            }
+          ],
+          "default": "auto",
+          "title": "Scan"
+        },
+        "scan_interval_s": {
+          "default": 120.0,
+          "exclusiveMinimum": 0,
+          "title": "Scan Interval S",
+          "type": "number"
+        }
+      },
+      "title": "AndroidStorageConfig",
+      "type": "object"
+    },
+    "AndroidStressConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "process_death_restore": {
+          "default": true,
+          "title": "Process Death Restore",
+          "type": "boolean"
+        }
+      },
+      "title": "AndroidStressConfig",
+      "type": "object"
+    },
+    "AndroidTelemetryConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "fd_metrics": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "const": "auto",
+              "type": "string"
+            }
+          ],
+          "default": "auto",
+          "title": "Fd Metrics"
+        },
+        "meminfo_every_n_actions": {
+          "default": 5,
+          "exclusiveMinimum": 0,
+          "title": "Meminfo Every N Actions",
+          "type": "integer"
+        }
+      },
+      "title": "AndroidTelemetryConfig",
+      "type": "object"
+    },
+    "AndroidUiConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "allowed_foreign_apps": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Allowed Foreign Apps",
+          "type": "array"
+        },
+        "dump_timeout_s": {
+          "default": 10.0,
+          "exclusiveMinimum": 0,
+          "title": "Dump Timeout S",
+          "type": "number"
+        },
+        "fallback_uiautomator_cli": {
+          "default": true,
+          "title": "Fallback Uiautomator Cli",
+          "type": "boolean"
+        }
+      },
+      "title": "AndroidUiConfig",
+      "type": "object"
+    },
+    "AuthzSection": {
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "default": false,
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "scope_file": {
+          "default": "config/scope.yaml",
+          "title": "Scope File",
+          "type": "string"
+        }
+      },
+      "title": "AuthzSection",
+      "type": "object"
+    },
+    "ChaosConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "default": false,
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "rules_file": {
+          "default": "payloads/chaos_rules.yaml",
+          "title": "Rules File",
+          "type": "string"
+        },
+        "window_s": {
+          "default": 8.0,
+          "exclusiveMinimum": 0,
+          "title": "Window S",
+          "type": "number"
+        }
+      },
+      "title": "ChaosConfig",
+      "type": "object"
+    },
+    "EvidenceSection": {
+      "additionalProperties": false,
+      "properties": {
+        "max_mb": {
+          "default": 500,
+          "exclusiveMinimum": 0,
+          "title": "Max Mb",
+          "type": "integer"
+        },
+        "ring_size": {
+          "default": 10,
+          "minimum": 0,
+          "title": "Ring Size",
+          "type": "integer"
+        },
+        "screenshot_on_new_screen": {
+          "default": true,
+          "title": "Screenshot On New Screen",
+          "type": "boolean"
+        }
+      },
+      "title": "EvidenceSection",
+      "type": "object"
+    },
+    "ExploreSection": {
+      "additionalProperties": false,
+      "properties": {
+        "abstraction_level": {
+          "default": "auto",
+          "enum": [
+            "auto",
+            1,
+            2,
+            3
+          ],
+          "title": "Abstraction Level"
+        },
+        "allowed_foreign_apps": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Allowed Foreign Apps",
+          "type": "array"
+        },
+        "avoid_patterns": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Avoid Patterns",
+          "type": "array"
+        },
+        "dangerous_patterns": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Dangerous Patterns",
+          "type": "array"
+        },
+        "inline_fuzz": {
+          "default": true,
+          "title": "Inline Fuzz",
+          "type": "boolean"
+        },
+        "max_actions_per_screen": {
+          "default": 40,
+          "exclusiveMinimum": 0,
+          "title": "Max Actions Per Screen",
+          "type": "integer"
+        },
+        "strategy": {
+          "default": "unvisited_first",
+          "title": "Strategy",
+          "type": "string"
+        }
+      },
+      "title": "ExploreSection",
+      "type": "object"
+    },
+    "FuzzSection": {
+      "additionalProperties": false,
+      "properties": {
+        "categories": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Categories",
+          "type": "array"
+        },
+        "max_payloads_per_field": {
+          "default": 12,
+          "exclusiveMinimum": 0,
+          "title": "Max Payloads Per Field",
+          "type": "integer"
+        },
+        "payload_file": {
+          "default": "payloads/fuzz_payloads.yaml",
+          "title": "Payload File",
+          "type": "string"
+        },
+        "submit_after_input": {
+          "default": true,
+          "title": "Submit After Input",
+          "type": "boolean"
+        },
+        "valid_values": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Valid Values",
+          "type": "object"
+        }
+      },
+      "title": "FuzzSection",
+      "type": "object"
+    },
+    "LlmSection": {
+      "additionalProperties": false,
+      "properties": {
+        "base_url": {
+          "default": "http://127.0.0.1:11434",
+          "title": "Base Url",
+          "type": "string"
+        },
+        "enabled": {
+          "default": false,
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "model": {
+          "default": "",
+          "title": "Model",
+          "type": "string"
+        },
+        "timeout_s": {
+          "default": 30.0,
+          "exclusiveMinimum": 0,
+          "title": "Timeout S",
+          "type": "number"
+        }
+      },
+      "title": "LlmSection",
+      "type": "object"
+    },
+    "MemoryTrendConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "min_samples": {
+          "default": 12,
+          "minimum": 2,
+          "title": "Min Samples",
+          "type": "integer"
+        },
+        "r2": {
+          "default": 0.8,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "R2",
+          "type": "number"
+        },
+        "slope_kb_per_min": {
+          "default": 2048,
+          "exclusiveMinimum": 0,
+          "title": "Slope Kb Per Min",
+          "type": "number"
+        }
+      },
+      "title": "MemoryTrendConfig",
+      "type": "object"
+    },
+    "Mode": {
+      "enum": [
+        "quick",
+        "standard",
+        "aggressive"
+      ],
+      "title": "Mode",
+      "type": "string"
+    },
+    "NetworkMode": {
+      "enum": [
+        "none",
+        "system_proxy",
+        "wireguard",
+        "local_capture"
+      ],
+      "title": "NetworkMode",
+      "type": "string"
+    },
+    "NetworkSection": {
+      "additionalProperties": false,
+      "properties": {
+        "ca_strategy": {
+          "default": "auto",
+          "enum": [
+            "auto",
+            "debug_overrides",
+            "system_store_root",
+            "apex_inject",
+            "none"
+          ],
+          "title": "Ca Strategy",
+          "type": "string"
+        },
+        "chaos": {
+          "$ref": "#/$defs/ChaosConfig"
+        },
+        "enabled": {
+          "default": false,
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "mode": {
+          "$ref": "#/$defs/NetworkMode",
+          "default": "system_proxy"
+        },
+        "port": {
+          "default": 8080,
+          "maximum": 65535,
+          "minimum": 1,
+          "title": "Port",
+          "type": "integer"
+        },
+        "record_offline_mock": {
+          "default": true,
+          "title": "Record Offline Mock",
+          "type": "boolean"
+        },
+        "verify_window_s": {
+          "default": 30.0,
+          "exclusiveMinimum": 0,
+          "title": "Verify Window S",
+          "type": "number"
+        }
+      },
+      "title": "NetworkSection",
+      "type": "object"
+    },
+    "PermissionDialogPolicy": {
+      "additionalProperties": false,
+      "properties": {
+        "allow": {
+          "default": 0.8,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Allow",
+          "type": "number"
+        },
+        "deny": {
+          "default": 0.2,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Deny",
+          "type": "number"
+        }
+      },
+      "title": "PermissionDialogPolicy",
+      "type": "object"
+    },
+    "PlatformSection": {
+      "additionalProperties": false,
+      "properties": {
+        "android": {
+          "$ref": "#/$defs/AndroidSection"
+        }
+      },
+      "title": "PlatformSection",
+      "type": "object"
+    },
+    "RapidTapConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "count": {
+          "default": 20,
+          "exclusiveMinimum": 0,
+          "title": "Count",
+          "type": "integer"
+        },
+        "interval_ms": {
+          "default": 50,
+          "exclusiveMinimum": 0,
+          "title": "Interval Ms",
+          "type": "integer"
+        }
+      },
+      "title": "RapidTapConfig",
+      "type": "object"
+    },
+    "RedactionSection": {
+      "additionalProperties": false,
+      "properties": {
+        "patterns": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Patterns",
+          "type": "array"
+        }
+      },
+      "title": "RedactionSection",
+      "type": "object"
+    },
+    "RunSection": {
+      "additionalProperties": false,
+      "properties": {
+        "adaptive_settle": {
+          "default": true,
+          "title": "Adaptive Settle",
+          "type": "boolean"
+        },
+        "correlation_window_s": {
+          "default": 5.0,
+          "exclusiveMinimum": 0,
+          "title": "Correlation Window S",
+          "type": "number"
+        },
+        "duration_s": {
+          "default": 300,
+          "exclusiveMinimum": 0,
+          "title": "Duration S",
+          "type": "integer"
+        },
+        "master_seed": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Master Seed"
+        },
+        "max_findings": {
+          "default": 200,
+          "exclusiveMinimum": 0,
+          "title": "Max Findings",
+          "type": "integer"
+        },
+        "max_recoveries": {
+          "default": 15,
+          "minimum": 0,
+          "title": "Max Recoveries",
+          "type": "integer"
+        },
+        "mode": {
+          "$ref": "#/$defs/Mode",
+          "default": "standard"
+        },
+        "output_dir": {
+          "default": "reports",
+          "title": "Output Dir",
+          "type": "string"
+        },
+        "phase_ratios": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "propertyNames": {
+            "enum": [
+              "explore",
+              "fuzz",
+              "stress",
+              "net_chaos"
+            ]
+          },
+          "title": "Phase Ratios",
+          "type": "object"
+        },
+        "phases": {
+          "anyOf": [
+            {
+              "const": "auto",
+              "type": "string"
+            },
+            {
+              "items": {
+                "enum": [
+                  "explore",
+                  "fuzz",
+                  "stress",
+                  "net_chaos"
+                ],
+                "type": "string"
+              },
+              "type": "array"
+            }
+          ],
+          "default": "auto",
+          "title": "Phases"
+        },
+        "settle_ms": {
+          "default": 300,
+          "minimum": 0,
+          "title": "Settle Ms",
+          "type": "integer"
+        }
+      },
+      "title": "RunSection",
+      "type": "object"
+    },
+    "StaticSection": {
+      "additionalProperties": false,
+      "properties": {
+        "depth": {
+          "default": "manifest",
+          "enum": [
+            "manifest",
+            "full"
+          ],
+          "title": "Depth",
+          "type": "string"
+        },
+        "ignore_packages": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Ignore Packages",
+          "type": "array"
+        },
+        "required_target_sdk": {
+          "default": 36,
+          "exclusiveMinimum": 0,
+          "title": "Required Target Sdk",
+          "type": "integer"
+        },
+        "timeout_s": {
+          "default": 300.0,
+          "exclusiveMinimum": 0,
+          "title": "Timeout S",
+          "type": "number"
+        }
+      },
+      "title": "StaticSection",
+      "type": "object"
+    },
+    "StressSection": {
+      "additionalProperties": false,
+      "properties": {
+        "background_duration_ms": {
+          "default": [
+            200,
+            5000
+          ],
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "integer"
+            }
+          ],
+          "title": "Background Duration Ms",
+          "type": "array"
+        },
+        "background_probability": {
+          "default": 0.1,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Background Probability",
+          "type": "number"
+        },
+        "rapid_tap": {
+          "$ref": "#/$defs/RapidTapConfig"
+        },
+        "rotate_probability": {
+          "default": 0.15,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Rotate Probability",
+          "type": "number"
+        }
+      },
+      "title": "StressSection",
+      "type": "object"
+    },
+    "TelemetrySection": {
+      "additionalProperties": false,
+      "properties": {
+        "memory_trend": {
+          "$ref": "#/$defs/MemoryTrendConfig"
+        },
+        "sample_every_n_actions": {
+          "default": 5,
+          "exclusiveMinimum": 0,
+          "title": "Sample Every N Actions",
+          "type": "integer"
+        }
+      },
+      "title": "TelemetrySection",
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "authz": {
+      "$ref": "#/$defs/AuthzSection"
+    },
+    "evidence": {
+      "$ref": "#/$defs/EvidenceSection"
+    },
+    "explore": {
+      "$ref": "#/$defs/ExploreSection"
+    },
+    "fuzz": {
+      "$ref": "#/$defs/FuzzSection"
+    },
+    "llm": {
+      "$ref": "#/$defs/LlmSection"
+    },
+    "network": {
+      "$ref": "#/$defs/NetworkSection"
+    },
+    "platform": {
+      "$ref": "#/$defs/PlatformSection"
+    },
+    "redaction": {
+      "$ref": "#/$defs/RedactionSection"
+    },
+    "run": {
+      "$ref": "#/$defs/RunSection"
+    },
+    "schema_version": {
+      "const": 1,
+      "default": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "static": {
+      "$ref": "#/$defs/StaticSection"
+    },
+    "stress": {
+      "$ref": "#/$defs/StressSection"
+    },
+    "telemetry": {
+      "$ref": "#/$defs/TelemetrySection"
+    }
+  },
+  "title": "AegisLocal yapılandırması",
+  "type": "object",
+  "x-aegis-version": "1"
+}

@@ -1330,7 +1330,7 @@ Preflight kesin karar veremez; bu yüzden **çalışma zamanı doğrulaması** y
 | `STATIC-AND-001` | `android:debuggable="true"` (release imzalıysa) | HIGH | CONFIRMED |
 | `STATIC-AND-002` | `android:allowBackup="true"` veya belirtilmemiş + `targetSdk < 31` (yedekleme kuralları yoksa) | LOW | CONFIRMED |
 | `STATIC-AND-003` | `usesCleartextTraffic="true"` | MEDIUM | CONFIRMED |
-| `STATIC-AND-004` | Exported Activity, izin koruması yok (aşağıdaki exported mantığına göre) | INFO (sayı) / MEDIUM (hassas adlı: `Admin`, `Debug`, `Settings`, `Payment`) | CONFIRMED |
+| `STATIC-AND-004` / `STATIC-AND-004-SENSITIVE` | Exported Activity, izin koruması yok (aşağıdaki exported mantığına göre); hassas adlı (`Admin`, `Debug`, `Settings`, `Payment`) olanlar `-SENSITIVE` kimliğiyle | INFO (sayı) / MEDIUM (hassas adlı) | CONFIRMED |
 | `STATIC-AND-005` | Exported Service izin korumasız | MEDIUM | CONFIRMED |
 | `STATIC-AND-006` | Exported BroadcastReceiver izin korumasız | LOW | CONFIRMED |
 | `STATIC-AND-007` | Exported ContentProvider izin korumasız (`readPermission`/`writePermission` yok) | HIGH | CONFIRMED |
@@ -1346,7 +1346,7 @@ Preflight kesin karar veremez; bu yüzden **çalışma zamanı doğrulaması** y
 | `STATIC-AND-NSC-001` | NSC `base-config cleartextTrafficPermitted="true"` | MEDIUM | CONFIRMED |
 | `STATIC-AND-NSC-002` | NSC `base-config` veya `domain-config` içinde `<certificates src="user"/>` (debug-overrides dışında) | HIGH | CONFIRMED |
 | `STATIC-AND-NSC-003` | Domain bazlı cleartext izni (liste) | LOW | CONFIRMED |
-| `STATIC-AND-NSC-004` | `pin-set` var (bilgi, olumlu) / `pin-set` süresi geçmiş (`expiration`) | INFO / MEDIUM | CONFIRMED |
+| `STATIC-AND-NSC-004` / `STATIC-AND-NSC-004-EXPIRED` | `pin-set` var (bilgi, olumlu) / `pin-set` süresi geçmiş (`expiration`) | INFO / MEDIUM | CONFIRMED |
 | `STATIC-AND-CODE-001` | Boş gövdeli `checkServerTrusted` (X509TrustManager her şeye güveniyor) | HIGH | LIKELY |
 | `STATIC-AND-CODE-002` | `HostnameVerifier` her zaman `true` / `ALLOW_ALL_HOSTNAME_VERIFIER` | HIGH | LIKELY |
 | `STATIC-AND-CODE-003` | `WebView.setJavaScriptEnabled(true)` + `addJavascriptInterface` | MEDIUM | LIKELY |
@@ -1363,6 +1363,8 @@ Preflight kesin karar veremez; bu yüzden **çalışma zamanı doğrulaması** y
 | `STATIC-AND-SIG-002` | Release paketi "Android Debug" sertifikasıyla imzalı | HIGH | CONFIRMED |
 | `STATIC-SECRET-*` | Gömülü sırlar (ortak sır tarayıcı) | Desene göre | POSSIBLE/LIKELY |
 | `STATIC-AND-NATIVE-001` | Native kütüphane listesi + ABI (bilgi) | INFO | CONFIRMED |
+
+> **Şiddet tablosu notu (A1):** Şiddet `config/severity_rules.yaml`'da kural kimliği başına tektir (ADR 0006). Bu yüzden iki şiddetli kurallar alt kimlikle ayrılır: `STATIC-AND-004-SENSITIVE`, `STATIC-AND-NSC-004-EXPIRED`.
 
 **Exported tespiti mantığı (yanlış yapmak çok kolay):**
 
@@ -1647,7 +1649,7 @@ expected:
   - {id: T11, rule_id: CMP-CRASH-001,  hint: "notes://open/abc → NumberFormatException", via: components}
   - {id: T12, rule_id: NET-CHAOS-001,  hint: "GET /notes without 'items' → JsonDataException", via: net_chaos, requires: network}
   - {id: T13, rule_id: STATIC-AND-002, hint: "allowBackup=true", via: static}
-  - {id: T14, rule_id: STATIC-AND-004, hint: "ExportedDebugActivity", via: static}
+  - {id: T14, rule_id: STATIC-AND-004-SENSITIVE, hint: "ExportedDebugActivity", via: static}
   - {id: T15, rule_id: STATIC-SECRET-AWS, hint: "fake AWS key in strings.xml: AKIA + 16 chars", via: static}
   - {id: T16, rule_id: STAB-CRASH-001, hint: "process death restore: EditorFragment draft lateinit not restored", via: stress}
   - {id: T17, rule_id: AUTHZ-IDOR-001, hint: "backend GET /notes/{id} no ownership check", via: authz, requires: [network, scope]}
