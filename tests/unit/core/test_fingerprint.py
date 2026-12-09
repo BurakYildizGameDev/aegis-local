@@ -140,3 +140,25 @@ def test_fingerprint_golden() -> None:
     assert fingerprint("STAB-CRASH-001", "java.lang.NullPointerException|a.b.C.x") == "5681d24e876b0d89"
     assert len(fingerprint("R", "k")) == 16
     assert fingerprint("R1", "k") != fingerprint("R2", "k")
+
+
+def test_suppressed_blocks_are_ignored() -> None:
+    trace = (
+        "java.lang.IllegalStateException: close failed\n"
+        "\tat com.aegis.target.Repo.save(Repo.kt:10)\n"
+        "\tSuppressed: java.io.IOException: stream closed\n"
+        "\t\tat okio.Buffer.close(Buffer.kt:1)\n"
+        "\t\tCaused by: java.net.SocketException: reset\n"
+        "\t\t\tat java.net.Socket.close(Socket.java:5)\n"
+        "Caused by: java.lang.NullPointerException: x\n"
+        "\tat com.aegis.target.Repo.write(Repo.kt:20)\n"
+    )
+    assert (
+        normalize_java_stack(trace, ["com.aegis.target"])
+        == "java.lang.NullPointerException|com.aegis.target.Repo.write"
+    )
+    no_cause = "\n".join(trace.splitlines()[:6]) + "\n"
+    assert (
+        normalize_java_stack(no_cause, ["com.aegis.target"])
+        == "java.lang.IllegalStateException|com.aegis.target.Repo.save"
+    )

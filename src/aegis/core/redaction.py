@@ -11,7 +11,8 @@ from __future__ import annotations
 
 import hashlib
 import re
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
+from functools import partial
 from typing import Any
 
 TOKEN_RE = re.compile(r"\*\*\*REDACTED:[0-9a-f]{8}\*\*\*")
@@ -42,19 +43,35 @@ def redaction_token(value: str) -> str:
     return f"***REDACTED:{hashlib.sha256(value.encode()).hexdigest()[:8]}***"
 
 
+def _outside_tokens(text: str, fn: Callable[[str], str]) -> str:
+    """`fn`'i yalnızca maske olmayan parçalara uygular."""
+    parts: list[str] = []
+    last = 0
+    for token in TOKEN_RE.finditer(text):
+        parts.append(fn(text[last : token.start()]) if token.start() > last else "")
+        parts.append(token.group(0))
+        last = token.end()
+    parts.append(fn(text[last:]) if last < len(text) else "")
+    return "".join(parts)
+
+
 class Redactor:
     def __init__(self, patterns: Sequence[str] = (), secrets: Iterable[str] = ()) -> None:
         self._patterns = [re.compile(p) for p in patterns]
         unique = {s for s in secrets if len(s) >= MIN_SECRET_LENGTH and not TOKEN_RE.fullmatch(s)}
-        # uzun sırlar önce: biri diğerinin alt dizesiyse kısmi maskeleme olmasın
-        self._secrets = sorted(unique, key=len, reverse=True)
+        # Tek alternasyon, uzun sırlar önce: biri diğerinin alt dizesiyse kısmi maskeleme olmaz ve
+        # tek geçişte yapıldığı için yeni üretilen maske bir sonraki sır tarafından taranmaz.
+        ordered = sorted(unique, key=lambda s: (-len(s), s))
+        self._secret_re = re.compile("|".join(re.escape(s) for s in ordered)) if ordered else None
 
     def redact(self, text: str) -> str:
-        for secret in self._secrets:
-            if secret in text:
-                text = text.replace(secret, redaction_token(secret))
+        # Var olan maskeler (***REDACTED:xxxxxxxx***) hiçbir adımda taranmaz; yalnızca aralarındaki
+        # parçalar işlenir. Aksi halde hash'in içinde geçen kısa bir sır maskeyi bozardı.
+        if self._secret_re is not None:
+            secret_re = self._secret_re
+            text = _outside_tokens(text, lambda s: secret_re.sub(lambda m: redaction_token(m.group(0)), s))
         for pattern in self._patterns:
-            text = pattern.sub(self._replace_match, text)
+            text = _outside_tokens(text, partial(pattern.sub, self._replace_match))
         return text
 
     @staticmethod

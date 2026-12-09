@@ -152,3 +152,7 @@ def test_scheme_does_not_change_port_match() -> None:
     g.check("https://api.example.com/")  # https varsayılan portu 443
     with pytest.raises(ScopeViolation):
         g.check("http://api.example.com/")  # http varsayılan portu 80
+
+
+def test_wildcard_with_trailing_dot() -> None:
+    assert HostPattern.parse("*.example.com.").matches("api.example.com", 443)

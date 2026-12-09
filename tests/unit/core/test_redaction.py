@@ -78,3 +78,26 @@ def test_redact_obj_nested_and_sensitive_keys() -> None:
 
 def test_empty_secret_group_left_alone() -> None:
     assert Redactor(DEFAULT_PATTERNS).redact('{"password": ""}') == '{"password": ""}'
+
+
+def test_secret_inside_existing_token_hash_is_left_alone() -> None:
+    # A1 gözden geçirmesinde bulundu: kısa sır, önceki maskenin hash'inde geçince maskeyi bozuyordu.
+    token = redaction_token("parola-1")
+    inner = token[12:16]
+    r = Redactor(secrets=[inner])
+    assert r.redact(token) == token
+    assert r.redact(f"x {inner} {token}") == f"x {redaction_token(inner)} {token}"
+
+
+def test_secret_inside_token_created_in_same_pass() -> None:
+    long_secret = "parola-uzun-1"
+    inner = redaction_token(long_secret)[12:16]
+    r = Redactor(secrets=[long_secret, inner])
+    assert r.redact(long_secret) == redaction_token(long_secret)
+
+
+def test_pattern_does_not_match_inside_tokens() -> None:
+    r = Redactor([r"[0-9a-f]{8}"], secrets=["gizli-deger"])
+    once = r.redact("gizli-deger deadbeef")
+    assert once == f"{redaction_token('gizli-deger')} {redaction_token('deadbeef')}"
+    assert r.redact(once) == once

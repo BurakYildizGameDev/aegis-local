@@ -44,7 +44,18 @@ def normalize_java_stack(trace: str, app_packages: Sequence[str] = ()) -> str:
     - `app_packages` verildiyse önce bu paketlere ait frame'ler; hiç yoksa ilk 5 frame.
     """
     blocks: list[tuple[str, list[str]]] = []
+    suppressed_indent: int | None = None
     for line in trace.splitlines():
+        stripped = line.lstrip()
+        indent = len(line) - len(stripped)
+        # `Suppressed:` blokları (try-with-resources) ve onların içindeki satırlar anahtara girmez.
+        if stripped.startswith("Suppressed:"):
+            suppressed_indent = indent
+            continue
+        if suppressed_indent is not None:
+            if indent > suppressed_indent:
+                continue
+            suppressed_indent = None
         frame = _FRAME.match(line)
         if frame:
             if blocks:

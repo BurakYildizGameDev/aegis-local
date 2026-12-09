@@ -69,3 +69,19 @@ def test_unknown_kind_is_skipped_with_warning(tmp_path: Path) -> None:
     with pytest.warns(EventLogWarning, match="future_kind"):
         events = list(EventReader(path))
     assert [e.seq for e in events] == [1, 3]
+
+
+def test_valid_json_with_wrong_types_reports_line(tmp_path: Path) -> None:
+    path = tmp_path / "e.jsonl"
+    path.write_text(
+        _line(1) + "\n" + json.dumps({"v": 1, "seq": "x", "ts": 0, "kind": "telemetry", "data": {}}) + "\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(EventLogError, match=":2: geçersiz olay"):
+        list(EventReader(path))
+
+
+def test_crlf_lines(tmp_path: Path) -> None:
+    path = tmp_path / "e.jsonl"
+    path.write_bytes((_line(1) + "\r\n" + _line(2) + "\r\n").encode())
+    assert [e.seq for e in EventReader(path)] == [1, 2]

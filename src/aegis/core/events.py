@@ -16,6 +16,8 @@ from pathlib import Path
 from types import TracebackType
 from typing import Any, Self
 
+from pydantic import ValidationError
+
 from aegis.core.clock import Clock
 from aegis.core.models import ContractModel
 
@@ -123,58 +125,64 @@ class EventReader:
         self.path = path
 
     def iter(self) -> Iterator[RunEvent]:
-        raw = self.path.read_bytes()
-        if not raw:
-            return
-        lines = raw.split(b"\n")
-        trailing_partial = not raw.endswith(b"\n")
-        if not trailing_partial:
-            lines = lines[:-1]  # son "\n" sonrası boş parça
-        last_index = len(lines) - 1
+        """Dosyayı satır satır okur (uzun koşuların günlüğü belleğe alınmaz)."""
         warned_fields: set[str] = set()
         warned_version = False
-        for index, line in enumerate(lines):
-            if not line.strip():
-                continue
-            try:
-                obj = json.loads(line)
-            except (json.JSONDecodeError, UnicodeDecodeError) as exc:
-                if index == last_index and trailing_partial:
-                    warnings.warn(
-                        f"{self.path}: yarım son satır yok sayıldı (araç kapanırken yazılıyordu)",
-                        EventLogWarning,
-                        stacklevel=2,
-                    )
-                    return
-                raise EventLogError(f"{self.path}:{index + 1}: bozuk olay satırı: {exc}") from exc
-            if not isinstance(obj, dict):
-                raise EventLogError(f"{self.path}:{index + 1}: olay bir JSON nesnesi değil")
-            version = obj.get("v", EVENT_FORMAT_VERSION)
-            if isinstance(version, int) and version > EVENT_FORMAT_VERSION and not warned_version:
-                warned_version = True
-                warnings.warn(
-                    f"{self.path}: olay biçimi v{version}, bu sürüm v{EVENT_FORMAT_VERSION}'i anlar; "
-                    "bilinen alanlar okunuyor",
-                    EventLogWarning,
-                    stacklevel=2,
-                )
-            extra = set(obj) - _KNOWN_FIELDS
-            if extra - warned_fields:
-                warned_fields |= extra
-                warnings.warn(
-                    f"{self.path}: bilinmeyen olay alanları yok sayıldı: {sorted(extra)}",
-                    EventLogWarning,
-                    stacklevel=2,
-                )
-            kind = obj.get("kind")
-            if kind not in EVENT_KINDS:
-                warnings.warn(
-                    f"{self.path}:{index + 1}: bilinmeyen olay türü atlandı: {kind!r}",
-                    EventLogWarning,
-                    stacklevel=2,
-                )
-                continue
-            yield RunEvent.model_validate({k: v for k, v in obj.items() if k in _KNOWN_FIELDS})
+        with self.path.open("rb") as fh:
+            for index, line in enumerate(fh):
+                lineno = index + 1
+                if not line.strip():
+                    continue
+                try:
+                    obj = json.loads(line)
+                except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+                    if not line.endswith(b"\n"):  # sonu "\n" ile bitmeyen satır yalnızca son satır olabilir
+                        warnings.warn(
+                            f"{self.path}: yarım son satır yok sayıldı (araç kapanırken yazılıyordu)",
+                            EventLogWarning,
+                            stacklevel=2,
+                        )
+                        return
+                    raise EventLogError(f"{self.path}:{lineno}: bozuk olay satırı: {exc}") from exc
+                if not isinstance(obj, dict):
+                    raise EventLogError(f"{self.path}:{lineno}: olay bir JSON nesnesi değil")
+                event = self._parse(obj, lineno, warned_fields, warned_version)
+                warned_version = warned_version or obj.get("v", EVENT_FORMAT_VERSION) != EVENT_FORMAT_VERSION
+                if event is not None:
+                    yield event
+
+    def _parse(
+        self, obj: dict[str, Any], lineno: int, warned_fields: set[str], warned_version: bool
+    ) -> RunEvent | None:
+        """Tek satırı doğrular; bilinmeyen türde None (uyarıyla). `warned_fields` yerinde güncellenir."""
+        version = obj.get("v", EVENT_FORMAT_VERSION)
+        if isinstance(version, int) and version > EVENT_FORMAT_VERSION and not warned_version:
+            warnings.warn(
+                f"{self.path}: olay biçimi v{version}, bu sürüm v{EVENT_FORMAT_VERSION}'i anlar; "
+                "bilinen alanlar okunuyor",
+                EventLogWarning,
+                stacklevel=3,
+            )
+        extra = set(obj) - _KNOWN_FIELDS
+        if extra - warned_fields:
+            warned_fields |= extra
+            warnings.warn(
+                f"{self.path}: bilinmeyen olay alanları yok sayıldı: {sorted(extra)}",
+                EventLogWarning,
+                stacklevel=3,
+            )
+        kind = obj.get("kind")
+        if kind not in EVENT_KINDS:
+            warnings.warn(
+                f"{self.path}:{lineno}: bilinmeyen olay türü atlandı: {kind!r}",
+                EventLogWarning,
+                stacklevel=3,
+            )
+            return None
+        try:
+            return RunEvent.model_validate({k: v for k, v in obj.items() if k in _KNOWN_FIELDS})
+        except ValidationError as exc:
+            raise EventLogError(f"{self.path}:{lineno}: geçersiz olay: {exc}") from exc
 
     def __iter__(self) -> Iterator[RunEvent]:
         return self.iter()
