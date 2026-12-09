@@ -300,13 +300,18 @@
       "additionalProperties": false,
       "properties": {
         "abstraction_level": {
-          "default": "auto",
-          "enum": [
-            "auto",
-            1,
-            2,
-            3
+          "anyOf": [
+            {
+              "const": "auto",
+              "type": "string"
+            },
+            {
+              "maximum": 3,
+              "minimum": 1,
+              "type": "integer"
+            }
           ],
+          "default": "auto",
           "title": "Abstraction Level"
         },
         "allowed_foreign_apps": {

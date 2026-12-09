@@ -20,7 +20,7 @@ from collections.abc import Mapping
 from enum import StrEnum
 from importlib import resources
 from pathlib import Path
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from urllib.parse import urlsplit
 
 import yaml
@@ -43,6 +43,11 @@ ENV_CONFIG_DIR = "AEGIS_CONFIG_DIR"
 _ENV_REF = re.compile(r"\$\{env:([A-Za-z_][A-Za-z0-9_]*)\}")
 
 Phase = Literal["explore", "fuzz", "stress", "net_chaos"]
+# Bu sözlükler katmanlar arasında iç içe birleşmez, üst katman tamamen değiştirir: kısmi değer
+# (ör. yalnızca iki faz oranı) alt katmanın kalan anahtarlarıyla birleşip toplamı bozardı.
+ATOMIC_PATHS: frozenset[tuple[str, ...]] = frozenset(
+    {("run", "phase_ratios"), ("platform", "android", "permission_dialog_policy")}
+)
 ComponentKind = Literal["activity", "service", "receiver", "provider"]
 DEFAULT_PHASE_RATIOS: dict[Phase, float] = {"explore": 0.40, "fuzz": 0.35, "stress": 0.15, "net_chaos": 0.10}
 ALL_COMPONENT_KINDS: tuple[ComponentKind, ...] = ("activity", "service", "receiver", "provider")
@@ -84,7 +89,7 @@ class RunSection(ConfigModel):
 
 class ExploreSection(ConfigModel):
     strategy: str = "unvisited_first"
-    abstraction_level: Literal["auto", 1, 2, 3] = "auto"
+    abstraction_level: Literal["auto"] | Annotated[int, Field(ge=1, le=3)] = "auto"
     max_actions_per_screen: int = Field(default=40, gt=0)
     dangerous_patterns: list[str] = Field(
         default_factory=lambda: [
@@ -389,6 +394,11 @@ def load_config(
     profile = _read_yaml(cfg_dir / "profiles" / f"{chosen}.yaml", required=True)
 
     merged = _deep_merge(base, profile, file_layer, env_layer, cli_layer)
+    for section, value in merged.items():
+        if value is not None and not isinstance(value, dict) and section in RunConfig.model_fields:
+            field = RunConfig.model_fields[section]
+            if isinstance(field.annotation, type) and issubclass(field.annotation, BaseModel):
+                raise ConfigError(f"{section}: bir bölüm (eşleme) olmalı; girilen: {value!r}")
     merged.setdefault("run", {})["mode"] = chosen
     resolved, secrets = _resolve_env_refs(merged, env, ())
 
@@ -428,7 +438,12 @@ def _read_yaml(path: Path | None, *, required: bool) -> dict[str, Any]:
 
 
 def _env_layer(env: Mapping[str, str]) -> dict[str, Any]:
-    """`AEGIS_RUN__DURATION_S=600` → `{"run": {"duration_s": 600}}`. Değerler YAML olarak yorumlanır."""
+    """`AEGIS_RUN__DURATION_S=600` → `{"run": {"duration_s": "600"}}` (tür dönüşümü Pydantic'te).
+
+    Yalnızca `[...]` / `{...}` YAML olarak ayrıştırılır; `null` / `~` boş değerdir; kalan her şey
+    metin kalır. Böylece YAML 1.1 tuzakları (`no` → False, `0123` → 83) cihaz seri numarası veya
+    model adı gibi metin alanlarını bozmaz.
+    """
     layer: dict[str, Any] = {}
     for name, raw in env.items():
         if not name.startswith(ENV_PREFIX) or "__" not in name:
@@ -436,12 +451,20 @@ def _env_layer(env: Mapping[str, str]) -> dict[str, Any]:
         keys = tuple(part.lower() for part in name[len(ENV_PREFIX) :].split("__"))
         if any(not k for k in keys):
             raise ConfigError(f"geçersiz ortam değişkeni adı: {name}")
+        _set(layer, keys, _parse_env_value(name, raw))
+    return layer
+
+
+def _parse_env_value(name: str, raw: str) -> Any:
+    text = raw.strip()
+    if text.lower() in {"null", "~"}:
+        return None
+    if text.startswith(("[", "{")):
         try:
-            value = yaml.safe_load(raw) if raw != "" else ""
+            return yaml.safe_load(text)
         except yaml.YAMLError as exc:
             raise ConfigError(f"{name}: değer ayrıştırılamadı: {exc}") from exc
-        _set(layer, keys, value)
-    return layer
+    return raw
 
 
 def _expand_dotted(overrides: Mapping[str, Any]) -> dict[str, Any]:
@@ -479,15 +502,16 @@ def _set(data: dict[str, Any], keys: tuple[str, ...], value: Any) -> None:
         node[last] = value
 
 
-def _deep_merge(*layers: Mapping[str, Any]) -> dict[str, Any]:
-    """Sözlükler iç içe birleşir; listeler ve skalerler üst katmanla tamamen değişir."""
+def _deep_merge(*layers: Mapping[str, Any], path: tuple[str, ...] = ()) -> dict[str, Any]:
+    """Sözlükler iç içe birleşir; listeler, skalerler ve `ATOMIC_PATHS` üst katmanla tamamen değişir."""
     result: dict[str, Any] = {}
     for layer in layers:
         for key, value in layer.items():
-            if isinstance(value, Mapping) and isinstance(result.get(key), dict):
-                result[key] = _deep_merge(result[key], value)
+            child = (*path, str(key))
+            if isinstance(value, Mapping) and isinstance(result.get(key), dict) and child not in ATOMIC_PATHS:
+                result[key] = _deep_merge(result[key], value, path=child)
             elif isinstance(value, Mapping):
-                result[key] = _deep_merge(value)
+                result[key] = _deep_merge(value, path=child)
             else:
                 result[key] = value
     return result

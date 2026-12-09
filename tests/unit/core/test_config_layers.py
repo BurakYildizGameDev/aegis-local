@@ -168,3 +168,52 @@ def test_default_config_dir(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> 
     assert (default_config_dir() / "default_profile.yaml").is_file()
     monkeypatch.setenv("AEGIS_CONFIG_DIR", str(tmp_path))
     assert default_config_dir() == tmp_path
+
+
+def test_atomic_dicts_are_replaced_not_merged(tmp_path: Path) -> None:
+    # A1 gözden geçirmesinde bulundu: kısmi oran profildeki diğer fazlarla birleşip toplamı bozuyordu.
+    user = tmp_path / "u.yaml"
+    user.write_text(
+        "run: {phase_ratios: {explore: 0.5, fuzz: 0.5}}\n"
+        "platform: {android: {permission_dialog_policy: {allow: 1.0, deny: 0.0}}}\n",
+        encoding="utf-8",
+    )
+    cfg = _load(config_file=user)
+    assert cfg.run.phase_ratios == {"explore": 0.5, "fuzz": 0.5}
+    assert cfg.platform.android.permission_dialog_policy.allow == 1.0
+    assert cfg.stress.rapid_tap.count == 20  # diğer sözlükler hâlâ iç içe birleşir
+
+
+@pytest.mark.parametrize("raw", ["no", "on", "0123", "yes", "1e3"])
+def test_env_strings_are_not_yaml_coerced(raw: str) -> None:
+    cfg = _load(env={"AEGIS_LLM__MODEL": raw, "AEGIS_PLATFORM__ANDROID__DEVICE_SERIAL": raw})
+    assert cfg.llm.model == raw
+    assert cfg.platform.android.device_serial == raw
+
+
+def test_env_values_typed_by_model() -> None:
+    cfg = _load(
+        env={
+            "AEGIS_RUN__DURATION_S": "600",
+            "AEGIS_RUN__ADAPTIVE_SETTLE": "false",
+            "AEGIS_RUN__MASTER_SEED": "null",
+            "AEGIS_EXPLORE__ABSTRACTION_LEVEL": "2",
+            "AEGIS_RUN__PHASES": "[explore, fuzz]",
+            "AEGIS_RUN__PHASE_RATIOS": "{explore: 0.6, fuzz: 0.4}",
+        }
+    )
+    assert cfg.run.duration_s == 600
+    assert cfg.run.adaptive_settle is False
+    assert cfg.run.master_seed is None
+    assert cfg.explore.abstraction_level == 2
+    assert cfg.run.phases == ["explore", "fuzz"]
+    assert cfg.run.phase_ratios == {"explore": 0.6, "fuzz": 0.4}
+    with pytest.raises(ConfigError, match="abstraction_level"):
+        _load(env={"AEGIS_EXPLORE__ABSTRACTION_LEVEL": "4"})
+
+
+def test_scalar_section_is_config_error(tmp_path: Path) -> None:
+    user = tmp_path / "u.yaml"
+    user.write_text("run: 5\n", encoding="utf-8")
+    with pytest.raises(ConfigError, match=r"run: bir bölüm"):
+        _load(config_file=user)

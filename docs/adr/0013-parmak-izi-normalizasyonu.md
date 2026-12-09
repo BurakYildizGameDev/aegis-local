@@ -20,7 +20,7 @@ hata çoğalır; fazla kabaysa farklı hatalar birleşir.
 
 | Tür | Anahtar |
 |---|---|
-| Yönetilen çökme | Kök neden istisna sınıfı (son `Caused by:`) + kök nedenin uygulamaya ait ilk 5 frame'i; frame yoksa (`... N more`) ilk bloğunkiler. Satır no, `$lambda$N`, `lambda$m$N`, `$$ExternalSyntheticLambdaN`, anonim `$N` indeksleri atılır; sentetik `access$NNN` frame'leri tamamen atılır |
+| Yönetilen çökme | Kök neden istisna sınıfı (son `Caused by:`) + kök nedenin uygulamaya ait ilk 5 frame'i; frame yoksa (`... N more`) ilk bloğunkiler. Satır no, `$lambda$N`, `lambda$m$N`, `$$ExternalSyntheticLambdaN`, anonim `$N` indeksleri atılır; sentetik `access$NNN` frame'leri tamamen atılır; `Suppressed:` blokları (ve içlerindeki `Caused by`) yok sayılır |
 | Native çökme | Sinyal adı + ilk 5 `modül!fonksiyon` (yol, adres, `+offset`, `BuildId` atılır) |
 | ANR | Sebep kategorisi (input/broadcast/service/provider/other) + ana thread'in ilk 5 frame'i; yoksa Activity |
 | Ağ | Yöntem + yol şablonu (`/notes/{id}`, `{uuid}`, `{email}`, `{hex}`, `{token}`; sorgu dizesi atılır) |

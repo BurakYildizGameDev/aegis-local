@@ -95,7 +95,7 @@ class HostPattern:
         self.network: ipaddress.IPv4Network | ipaddress.IPv6Network | None = None
         self.exact: str | None = None
         if host.startswith("*."):
-            self.wildcard_suffix = host[1:]  # ".example.com"
+            self.wildcard_suffix = host[1:].rstrip(".")  # ".example.com" (sondaki nokta normalize)
         elif "/" in host:
             self.network = ipaddress.ip_network(host, strict=False)
         else:
