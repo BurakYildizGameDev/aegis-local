@@ -17,7 +17,9 @@ SRC = Path(__file__).resolve().parents[2] / "src" / "aegis"
 
 _ANDROID_WORDS = re.compile(r"\b(adb|logcat|uiautomator2?|androguard)\b", re.IGNORECASE)
 _GLOBAL_NONDETERMINISM = re.compile(
-    r"\buuid4\s*\(|\btime\.time\s*\(|\btime\.monotonic\s*\(|\bdatetime\.now\s*\("
+    r"\buuid[14]\s*\(|\bos\.urandom\s*\(|\bsecrets\.\w+\s*\("
+    r"|\btime\.(time|time_ns|monotonic|monotonic_ns|perf_counter|perf_counter_ns|sleep)\s*\("
+    r"|\bdatetime\.(now|utcnow|today)\s*\(|\bdate\.today\s*\("
     r"|\brandom\.(random|randint|randrange|choice|choices|shuffle|uniform|sample|seed|getrandbits)\s*\("
 )
 _SETTINGS_PUT = re.compile(r"settings[\"',\s]+put\b")
@@ -64,7 +66,7 @@ RULES: tuple[Rule, ...] = (
     ),
     Rule(
         "K3",
-        "motor kodunda global rastgelelik/zaman (RunContext.rng ve Clock kullanılmalı)",
+        "motor kodunda global rastgelelik/zaman/bekleme (RunContext.rng, Clock.now/sleep kullanılmalı)",
         ("engine", "oracles"),
     ),
     Rule(
@@ -73,7 +75,7 @@ RULES: tuple[Rule, ...] = (
         (),
         ("drivers/android/device_state.py",),
     ),
-    Rule("K6", "oracle şiddet (Severity) belirliyor", ("oracles",)),
+    Rule("K6", "oracle veya statik kural şiddet (Severity) belirliyor (ADR 0006)", ("oracles", "static")),
     Rule("K7", "shell=True yasak", ()),
     Rule(
         "ADB",
@@ -139,6 +141,28 @@ def test_rule_allows_permitted_location(tmp_path: Path, rule_id: str) -> None:
     rel, text = _ALLOWED[rule_id]
     _write(tmp_path, rel, text)
     assert find_violations(tmp_path) == []
+
+
+@pytest.mark.parametrize(
+    "snippet",
+    [
+        "time.sleep(0.3)",
+        "t = time.perf_counter()",
+        "datetime.utcnow()",
+        "uuid.uuid1()",
+        "os.urandom(8)",
+        "secrets.token_hex(4)",
+        "date.today()",
+    ],
+)
+def test_k3_catches_hidden_nondeterminism(tmp_path: Path, snippet: str) -> None:
+    _write(tmp_path, "engine/orchestrator.py", snippet + "\n")
+    assert any(v.startswith("K3") for v in find_violations(tmp_path))
+
+
+def test_k6_also_covers_static_rules(tmp_path: Path) -> None:
+    _write(tmp_path, "static/android_rules/manifest.py", "severity = Severity.HIGH\n")
+    assert any(v.startswith("K6: static/") for v in find_violations(tmp_path))
 
 
 def test_rng_from_run_context_is_not_flagged(tmp_path: Path) -> None:
