@@ -87,10 +87,10 @@ Her faz kendi kabul kriterlerine ek olarak:
 |---|---|
 | K1 | Motor/oracle/rapor kodunda `android`, `adb`, `logcat`, `Activity` geçmez; farklılıklar yetenek bayrağı ve `metadata` ile |
 | K2 | Sürücü yalnızca Pydantic modeli alır/verir |
-| K3 | Global rastgelelik/zaman yok |
+| K3 | Global rastgelelik/zaman/bekleme yok (`time.sleep` dahil; `RunContext.rng`, `Clock.now`/`Clock.sleep`) |
 | K4 | Her şey `events.jsonl`'a; rapor oradan türetilir |
 | K5 | Cihaz ayarı değiştirmeden önce guard'a yaz (fsync) |
-| K6 | Oracle şiddet belirlemez |
+| K6 | Oracle ve statik kurallar şiddet belirlemez (ADR 0006) |
 | K7 | `adb shell`'e giden her değer `shlex.quote`'lu; `shell=True` yasak |
 | K8 | Aktif ağ isteği yalnızca ScopeGuard'dan |
 | K9 | uiautomator2 yalnızca `ui.py`/`input.py`'den; androguard yalnızca `static/android_apk.py` ve `install.py`'den; mitmproxy yalnızca `network/`'ten |
@@ -116,16 +116,16 @@ Bitirirken: kabul kriterlerinin her birini nasıl doğruladığını göster; bi
 **Amaç:** Geliştirme ortamını (Python + Android SDK + emülatör) ve proje iskeletini kurmak.
 
 **Görevler:**
-- [ ] Depo ve TDD-2 §4.1 dizin yapısı (boş paketler); tasarım dokümanları `docs/tdd/` altında.
-- [ ] `pyproject.toml` (TDD-2 §3.3 bağımlılık aralıkları, **Python ≥ 3.12**), `uv` kilidi, `.python-version`, konsol betiği `aegis` (`aegis --version`).
-- [ ] Kalite: `ruff`, `mypy`, `pytest`, `pytest-timeout`, `import-linter` (modül sınırları + K9 dış kütüphane sınırları), `pre-commit`.
-- [ ] Ek B kırmızı çizgilerinin otomatik kontrolü (`tests/unit/test_red_lines.py`): boş depoda yeşil, ileride ihlali yakalar.
-- [ ] CI: lint + type + import + unit; Ubuntu × Python 3.12/3.13 ve Windows × 3.12. Cihaz testleri bu aşamada CI'da yok.
-- [ ] Android SDK kurulumu belgesi (`docs/dev-setup-android.md`) + Windows kurulum betiği (`scripts/setup-android-sdk.ps1`): mevcut SDK tespiti, cmdline-tools, eksik paketler (`android sdk` / klasik `sdkmanager`, `--no-metrics`), `avdmanager create avd -n aegis34 ...` (TDD-2 §3.2), KVM/WHPX/HVF kontrolü, `emulator -accel-check`.
-- [ ] AVD standardı: `aegis34` (API 34 google_apis x86_64/arm64, 4 GB RAM, pixel_6, dil İngilizce — birincil), `aegis30` (API 30 — en düşük destek), `aegis36` (API 36 — opsiyonel, Play'in güncel zorunlu seviyesi).
-- [ ] ADR 0001–0005 + **ADR 0014** (Android CA stratejisi: debug-overrides birincil).
-- [ ] `test-targets/android/AegisTarget/` boş Android projesi (Kotlin, Compose, `minSdk 26`, `targetSdk 34`, `compileSdk 37.2`, AGP 9.x yerleşik Kotlin, Gradle wrapper), `debug` source set'i ayrılmış; `test-targets/backend/` boş FastAPI projesi.
-- [ ] `expected_findings.yaml` iskeleti (TDD-2 §15.2, maddeler henüz "planned").
+- [x] Depo ve TDD-2 §4.1 dizin yapısı (boş paketler); tasarım dokümanları `docs/tdd/` altında.
+- [x] `pyproject.toml` (TDD-2 §3.3 bağımlılık aralıkları, **Python ≥ 3.12**), `uv` kilidi, `.python-version`, konsol betiği `aegis` (`aegis --version`).
+- [x] Kalite: `ruff`, `mypy`, `pytest`, `pytest-timeout`, `import-linter` (modül sınırları + K9 dış kütüphane sınırları), `pre-commit`.
+- [x] Ek B kırmızı çizgilerinin otomatik kontrolü (`tests/unit/test_red_lines.py`): boş depoda yeşil, ileride ihlali yakalar.
+- [x] CI: lint + type + import + unit; Ubuntu × Python 3.12/3.13 ve Windows × 3.12. Cihaz testleri bu aşamada CI'da yok.
+- [x] Android SDK kurulumu belgesi (`docs/dev-setup-android.md`) + Windows kurulum betiği (`scripts/setup-android-sdk.ps1`): mevcut SDK tespiti, cmdline-tools, eksik paketler (`android sdk` / klasik `sdkmanager`, `--no-metrics`), `avdmanager create avd -n aegis34 ...` (TDD-2 §3.2), KVM/WHPX/HVF kontrolü, `emulator -accel-check`.
+- [x] AVD standardı: `aegis34` (API 34 google_apis x86_64/arm64, 4 GB RAM, pixel_6, dil İngilizce — birincil), `aegis30` (API 30 — en düşük destek), `aegis36` (API 36 — opsiyonel, Play'in güncel zorunlu seviyesi).
+- [x] ADR 0001–0005 + **ADR 0014** (Android CA stratejisi: debug-overrides birincil).
+- [x] `test-targets/android/AegisTarget/` boş Android projesi (Kotlin, Compose, `minSdk 26`, `targetSdk 34`, `compileSdk 37.2`, AGP 9.x yerleşik Kotlin, Gradle wrapper), `debug` source set'i ayrılmış; `test-targets/backend/` boş FastAPI projesi.
+- [x] `expected_findings.yaml` iskeleti (TDD-2 §15.2, maddeler henüz "planned").
 
 **Kabul kriterleri:**
 - `uv sync --extra dev --extra android && uv run pytest` yeşil; `aegis --version` sürüm yazdırıyor.
