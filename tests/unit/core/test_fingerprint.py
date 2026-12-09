@@ -46,7 +46,7 @@ JAVA_KEY = (
 
 
 def test_version() -> None:
-    assert FINGERPRINT_VERSION == 1
+    assert FINGERPRINT_VERSION == 2
 
 
 def test_java_stack_golden() -> None:
@@ -105,6 +105,19 @@ def test_native_golden_and_offset_insensitive() -> None:
     assert normalize_native_backtrace(shifted) == key
 
 
+def test_native_apk_embedded_library() -> None:
+    """ADR 0019: base.apk!lib… (offset 0x…) frame'leri; ofset değişse de anahtar aynı."""
+    text = (
+        "signal 6 (SIGABRT), code -1 (SI_QUEUE), fault addr --------\n"
+        "      #00 pc 0000000000061610  /apex/com.android.runtime/lib64/bionic/libc.so (abort+192) (BuildId: fa)\n"
+        "      #01 pc 00000000000008e8  /data/app/~~a==/com.aegis.target-b==/base.apk!libaegisnative.so "
+        "(offset 0xc28000) (Java_com_aegis_target_NativeLib_check+152) (BuildId: e8)\n"
+    )
+    key = "SIGABRT|libc.so!abort|libaegisnative.so!Java_com_aegis_target_NativeLib_check"
+    assert normalize_native_backtrace(text) == key
+    assert normalize_native_backtrace(text.replace("0xc28000", "0xd00000")) == key
+
+
 def test_native_limits_and_unknowns() -> None:
     frames = "".join(f"#{i:02d} pc 00{i} /lib/libx.so (f{i}+1)\n" for i in range(9))
     assert normalize_native_backtrace(frames).split("|")[0] == "SIG?"
@@ -161,4 +174,24 @@ def test_suppressed_blocks_are_ignored() -> None:
     assert (
         normalize_java_stack(no_cause, ["com.aegis.target"])
         == "java.lang.IllegalStateException|com.aegis.target.Repo.save"
+    )
+
+
+def test_r8_lambda_bridge_dropped() -> None:
+    """ADR 0019: D8/R8 `$r8$lambda$<karma>` köprü frame'i anahtara girmez (gerçek T03 izi)."""
+    trace = (
+        "java.lang.IllegalStateException: Fragment EditorFragment{d2f44cf} not attached to a context.\n"
+        "\tat androidx.fragment.app.Fragment.requireContext(Fragment.java:976)\n"
+        "\tat com.aegis.target.EditorFragment.onViewCreated$lambda$2$1(EditorFragment.kt:44)\n"
+        "\tat com.aegis.target.EditorFragment.$r8$lambda$QfMwsfY3TKfVsdym0rsTLQf1LOk(Unknown Source:0)\n"
+        "\tat com.aegis.target.EditorFragment$$ExternalSyntheticLambda0.run(D8$$SyntheticClass:0)\n"
+    )
+    key = (
+        "java.lang.IllegalStateException|com.aegis.target.EditorFragment.onViewCreated$lambda$N"
+        "|com.aegis.target.EditorFragment$$ExternalSyntheticLambda.run"
+    )
+    assert normalize_java_stack(trace, ["com.aegis.target"]) == key
+    assert (
+        normalize_java_stack(trace.replace("QfMwsfY3TKfVsdym0rsTLQf1LOk", "Zz9-x"), ["com.aegis.target"])
+        == key
     )

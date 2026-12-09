@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from pathlib import Path
-from typing import ClassVar
+from typing import Any, ClassVar
 
 from aegis.core.models import (
     Action,
@@ -84,6 +84,12 @@ class BaseDriver(ABC):
         tamamen değiştirir. Varsayılan: hiçbir şey yapmaz (log okuyamayan sürücüler için).
         """
         return None
+
+    def drain_notices(self) -> list[dict[str, Any]]:
+        """(ADR 0018) Son çağrıdan bu yana biriken teknik bildirimler, ör.
+        `{"name": "log_stream_restarted", "stream": "crash"}`. Orkestratör bunları `technical` olayı
+        olarak yazar; oracle'lara gitmez. BLOKLAMAZ. Varsayılan: bildirim yok."""
+        return []
 
     # ---- eylem ----
     @abstractmethod

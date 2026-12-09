@@ -1,0 +1,33 @@
+--------- beginning of crash
+         1796848166.529  4125  4125 E AndroidRuntime: FATAL EXCEPTION: main
+         1796848178.350  4315  4315 E AndroidRuntime: FATAL EXCEPTION: main
+         1796848166.529  4125  4125 E AndroidRuntime: Process: com.aegis.target, PID: 4125
+         1796848178.350  4315  4315 E AndroidRuntime: Process: com.aegis.target, PID: 4315
+         1796848166.529  4125  4125 E AndroidRuntime: java.lang.IllegalArgumentException: title too long: 5001
+         1796848178.350  4315  4315 E AndroidRuntime: java.lang.IllegalStateException: Fragment EditorFragment{d2f44cf} (799690fa-d229-435e-b544-a0e013c71bf6) not attached to a context.
+         1796848166.529  4125  4125 E AndroidRuntime: 	at com.aegis.target.EditorFragment.onViewCreated$lambda$2(EditorFragment.kt:40)
+         1796848178.350  4315  4315 E AndroidRuntime: 	at androidx.fragment.app.Fragment.requireContext(Fragment.java:976)
+         1796848166.529  4125  4125 E AndroidRuntime: 	at com.aegis.target.EditorFragment$$ExternalSyntheticLambda1.onClick(D8$$SyntheticClass:0)
+         1796848178.350  4315  4315 E AndroidRuntime: 	at com.aegis.target.EditorFragment.onViewCreated$lambda$2$1(EditorFragment.kt:44)
+         1796848166.529  4125  4125 E AndroidRuntime: 	at android.view.View.performClick(View.java:7659)
+         1796848178.350  4315  4315 E AndroidRuntime: 	at com.aegis.target.EditorFragment.$r8$lambda$QfMwsfY3TKfVsdym0rsTLQf1LOk(Unknown Source:0)
+         1796848166.529  4125  4125 E AndroidRuntime: 	at android.view.View.performClickInternal(View.java:7636)
+         1796848178.350  4315  4315 E AndroidRuntime: 	at com.aegis.target.EditorFragment$$ExternalSyntheticLambda0.run(D8$$SyntheticClass:0)
+         1796848166.529  4125  4125 E AndroidRuntime: 	at android.view.View.-$$Nest$mperformClickInternal(Unknown Source:0)
+         1796848178.350  4315  4315 E AndroidRuntime: 	at android.os.Handler.handleCallback(Handler.java:958)
+         1796848166.529  4125  4125 E AndroidRuntime: 	at android.view.View$PerformClick.run(View.java:30156)
+         1796848178.350  4315  4315 E AndroidRuntime: 	at android.os.Handler.dispatchMessage(Handler.java:99)
+         1796848166.529  4125  4125 E AndroidRuntime: 	at android.os.Handler.handleCallback(Handler.java:958)
+         1796848178.350  4315  4315 E AndroidRuntime: 	at android.os.Looper.loopOnce(Looper.java:205)
+         1796848166.529  4125  4125 E AndroidRuntime: 	at android.os.Handler.dispatchMessage(Handler.java:99)
+         1796848178.350  4315  4315 E AndroidRuntime: 	at android.os.Looper.loop(Looper.java:294)
+         1796848166.529  4125  4125 E AndroidRuntime: 	at android.os.Looper.loopOnce(Looper.java:205)
+         1796848178.350  4315  4315 E AndroidRuntime: 	at android.app.ActivityThread.main(ActivityThread.java:8177)
+         1796848166.529  4125  4125 E AndroidRuntime: 	at android.os.Looper.loop(Looper.java:294)
+         1796848178.350  4315  4315 E AndroidRuntime: 	at java.lang.reflect.Method.invoke(Native Method)
+         1796848166.529  4125  4125 E AndroidRuntime: 	at android.app.ActivityThread.main(ActivityThread.java:8177)
+         1796848178.350  4315  4315 E AndroidRuntime: 	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:552)
+         1796848166.529  4125  4125 E AndroidRuntime: 	at java.lang.reflect.Method.invoke(Native Method)
+         1796848178.350  4315  4315 E AndroidRuntime: 	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:971)
+         1796848166.529  4125  4125 E AndroidRuntime: 	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:552)
+         1796848166.529  4125  4125 E AndroidRuntime: 	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:971)

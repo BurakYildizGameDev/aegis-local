@@ -96,6 +96,15 @@ class ParsedScreen:
     elements: tuple[UIElement, ...]
     tree_available: bool
     packages: frozenset[str]
+    rotation: int = 0  # <hierarchy rotation="…">: 0/2 doğal yön, 1/3 yan
+    screen_size: tuple[int, int] | None = None  # dökümdeki yöne çevrilmiş ekran boyutu
+
+
+def oriented(natural: tuple[int, int] | None, rotation: int) -> tuple[int, int] | None:
+    """Doğal (rotation=0) boyutu dökümün yönüne çevirir: yan dönüşte genişlik/yükseklik yer değiştirir."""
+    if natural is None:
+        return None
+    return (natural[1], natural[0]) if rotation % 2 else natural
 
 
 def _visible(bounds: Bounds, screen: tuple[int, int] | None) -> bool:
@@ -113,11 +122,19 @@ def parse_screen(
     allowed_foreign: Iterable[str] = (),
     screen: tuple[int, int] | None = None,
 ) -> ParsedScreen:
-    """XML → öğeler. Hedef + izinli yabancı + sistem diyaloğu paketleri tutulur; görünmezler atlanır."""
+    """XML → öğeler. Hedef + izinli yabancı + sistem diyaloğu paketleri tutulur; görünmezler atlanır.
+
+    `screen` cihazın DOĞAL yöndeki boyutudur; dökümün `rotation` değerine göre çevrilir. (Önce
+    çevrilmeden kullanılıyordu: cihaz/uygulama yatayken sağdaki öğeler "ekran dışı" sanılıp
+    atılıyordu — A5'te emülatörde ölçüldü.)
+    """
     try:
         root = ElementTree.fromstring(xml)
     except ElementTree.ParseError as exc:
         raise DriverError(f"UI ağacı XML'i ayrıştırılamadı: {exc}") from exc
+    rotation_attr = root.get("rotation", "0")
+    rotation = int(rotation_attr) if rotation_attr.isdigit() else 0
+    screen = oriented(screen, rotation)
     keep = {target_package, *allowed_foreign, *SYSTEM_DIALOG_PACKAGES}
     elements: list[UIElement] = []
     packages: set[str] = set()
@@ -156,7 +173,9 @@ def parse_screen(
         and e.bounds.area > threshold
     ]
     tree_available = bool(interactive) or not canvas_cover
-    return ParsedScreen(tuple(elements), tree_available, frozenset(p for p in packages if p))
+    return ParsedScreen(
+        tuple(elements), tree_available, frozenset(p for p in packages if p), rotation, screen
+    )
 
 
 def parse_hierarchy(

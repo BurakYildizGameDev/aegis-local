@@ -62,6 +62,20 @@ class MainActivity : FragmentActivity() {
                                 modifier = Modifier.testTag("settings_button"),
                             ) { Text("Ayarlar") }
                         }
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+                            TextButton(
+                                onClick = { open(HeavyActivity::class.java) },
+                                modifier = Modifier.testTag("open_heavy"),
+                            ) { Text("Ağır") }
+                            TextButton(
+                                onClick = { open(NativeActivity::class.java) },
+                                modifier = Modifier.testTag("open_native"),
+                            ) { Text("Native") }
+                            TextButton(
+                                onClick = { open(LeakyActivity::class.java) },
+                                modifier = Modifier.testTag("open_leaky"),
+                            ) { Text("Galeri") }
+                        }
                         LazyColumn(Modifier.fillMaxSize().testTag("notes_list")) {
                             items(NotesRepo.notes, key = { it.id }) { note ->
                                 Text(
@@ -95,6 +109,8 @@ class MainActivity : FragmentActivity() {
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
     }
+
+    private fun open(activity: Class<*>) = startActivity(Intent(this, activity))
 
     private fun openEditor(noteId: Int?) {
         supportFragmentManager.beginTransaction()
