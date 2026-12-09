@@ -14,7 +14,7 @@ Son güncelleme: 10 Aralık 2026 (A-Faz 5 sonrası).
 | A2 | Motor iskeleti ve sahte (fake) sürücü | #3 | birleşti |
 | A3 | ADB katmanı, emülatör, cihaz ayarı guard'ı, APK kurulumu, `doctor` | #4 | birleşti |
 | A4 | UI ağacı, girdi, sistem diyalogları, `AndroidDriver`, AegisTarget v1 | #5 | birleşti |
-| A5 | Çökme/ANR olayları, bellek ve CPU, ilgili oracle'lar, AegisTarget v2 | #7 | inceleme bekliyor |
+| A5 | Çökme/ANR olayları, bellek ve CPU, ilgili oracle'lar, AegisTarget v2 | #7 | birleşti |
 | A6 | Keşif, ekran soyutlama, kurtarma, setup flow'lar | — | sırada |
 
 ## Şu an çalışanlar
