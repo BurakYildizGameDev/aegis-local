@@ -122,6 +122,7 @@ def start_avd(
         "-port",
         str(port),
         "-no-boot-anim",
+        "-no-snapshot-save",  # kapanışta quickboot kaydı yok: koşu, AVD'nin açılış durumunu kirletmez
         "-netdelay",
         "none",
         "-netspeed",
@@ -208,7 +209,7 @@ def parse_snapshot_list(text: str) -> list[str]:
 def _emu_ok(adb: AdbClient, *args: str, timeout_s: float) -> str:
     command = adb.run("emu", *args, timeout_s=timeout_s, check=False)
     text = command.output
-    if command.rc != 0 or "KO" in text.split():
+    if command.rc != 0 or any(line.strip().startswith("KO") for line in text.splitlines()):
         raise DriverError(f"emu {' '.join(args)} başarısız: {text[-300:]}")
     return text
 

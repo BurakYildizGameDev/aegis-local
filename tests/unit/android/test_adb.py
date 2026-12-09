@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import shlex
 import subprocess
 from pathlib import Path
@@ -21,31 +22,8 @@ from aegis.drivers.android.adb import (
 from .fakes import fixture
 
 # Fuzz payload'larından seçilmiş, cihaz kabuğunda YORUMLANMAMASI gereken girdiler
-# (cihaz testinde de kullanılır).
-HOSTILE_PAYLOADS = [
-    "'; rm -rf /data/local/tmp/aegis_never; '",
-    "$(echo PWNED)",
-    "`echo PWNED`",
-    "; echo PWNED",
-    "| echo PWNED",
-    "&& echo PWNED",
-    "> /data/local/tmp/aegis_never",
-    "a\nb",
-    "tab\there",
-    "İstanbul ğüşıö 🙂",
-    "%s %n %x",
-    "*",
-    "~",
-    "'",
-    '"',
-    "\\",
-    'a"b\\"c',
-    "",
-    " leading and trailing ",
-    "notes://open/1?x=';reboot;'",
-    "${PATH}",
-    "!!",
-]
+# (cihaz testi de aynı dosyayı kullanır).
+HOSTILE_PAYLOADS: list[str] = json.loads(fixture("hostile_payloads.json"))
 
 
 @pytest.mark.parametrize("payload", HOSTILE_PAYLOADS)
