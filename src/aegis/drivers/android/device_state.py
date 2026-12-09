@@ -96,6 +96,23 @@ class DeviceStateGuard:
         )
         self.adb.shell("settings", "put", namespace, key, value)
 
+    def track_setting(self, namespace: Namespace, key: str, applied: str) -> None:
+        """Değişikliği başka bir araç yapacaksa (ör. uiautomator2'nin `ime set`'i): özgün değer ÖNCE
+        guard'a yazılır, geri yükleme yine `settings put` ile olur. Aynı anahtar bir kez kaydedilir."""
+        if any(e.kind == "setting" and e.namespace == namespace and e.key == key for e in self.data.entries):
+            return
+        original = self.get_setting(namespace, key)
+        self._record(
+            GuardEntry(
+                seq=self._next_seq(),
+                kind="setting",
+                namespace=namespace,
+                key=key,
+                original=original,
+                applied=applied,
+            )
+        )
+
     def add_reverse(self, spec: str) -> None:
         """`adb reverse <yerel> <uzak>`; ör. "tcp:8080 tcp:8080"."""
         local, remote = spec.split()
@@ -205,10 +222,20 @@ ANIMATION_SETTINGS: tuple[tuple[Namespace, str, str], ...] = (
 )
 
 
+# Koşu sırasında araç dışında da değişebilen anahtarlar (u2 set_orientation, sistem): değer zaten
+# test değerinde olsa bile özgün hâli koşu başında kaydedilir; teardown tam başlangıç hâline döner.
+ALWAYS_TRACKED: frozenset[tuple[str, str]] = frozenset(
+    {("system", "accelerometer_rotation"), ("system", "user_rotation")}
+)
+
+
 def prepare_device(guard: DeviceStateGuard, cfg: AndroidSection) -> list[dict[str, Any]]:
     """TDD-2 §6.3 tablosu: animasyonlar, ekran zaman aşımı, açık kalma, döndürme kilidi."""
     settings = (*(ANIMATION_SETTINGS if cfg.disable_animations else ()), *PREPARE_SETTINGS)
     for namespace, key, value in settings:
+        if (namespace, key) in ALWAYS_TRACKED and guard.get_setting(namespace, key) == value:
+            guard.track_setting(namespace, key, value)  # zaten test değerinde: yine de özgünü kaydet
+            continue
         guard.set_setting(namespace, key, value)
     return [e.model_dump() for e in guard.data.entries]
 

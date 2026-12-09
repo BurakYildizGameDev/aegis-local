@@ -1,0 +1,321 @@
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from aegis.core.clock import FakeClock
+from aegis.core.config import AndroidInputConfig
+from aegis.core.models import Action, ActionType, Bounds, Locator, ScreenState
+from aegis.drivers.android.device_state import DeviceStateGuard
+from aegis.drivers.android.input import (
+    AppTarget,
+    InputPerformer,
+    LocatorResolver,
+    keyboard_shown,
+    parse_total_time,
+    summarize_text,
+)
+from aegis.drivers.android.ui import parse_hierarchy
+
+from .fakes import FakeAdb, FakeU2, done, fixture
+
+PKG = "com.aegis.target"
+
+
+def screen(name: str = "ui_view_login.xml") -> ScreenState:
+    elements = tuple(parse_hierarchy(fixture(name), PKG, (), (1080, 2400)))
+    return ScreenState(
+        screen_hash="s:x",
+        abstraction_level=1,
+        foreground_app=PKG,
+        window_name=".X",
+        is_target_app=True,
+        elements=elements,
+        captured_at=0.0,
+    )
+
+
+def element(state: ScreenState, rid: str) -> Any:
+    return next(e for e in state.elements if e.locator.resource_id == rid)
+
+
+def action(
+    type_: ActionType, target: Locator | None = None, payload: str | None = None, **params: Any
+) -> Action:
+    return Action(
+        action_id="A000001", type=type_, target=target, payload=payload, params=params, origin="explorer"
+    )
+
+
+def make(tmp_path: Path | None = None, **kwargs: Any) -> tuple[InputPerformer, FakeU2, FakeAdb]:
+    device, adb = FakeU2(), FakeAdb()
+    guard = None
+    if tmp_path is not None:
+        guard = DeviceStateGuard.create(adb, tmp_path / "g.json", "r", "emulator-5554", "t")
+    performer = InputPerformer(
+        device,
+        adb,
+        FakeClock(),
+        AndroidInputConfig(**kwargs),
+        AppTarget(PKG, ".LoginActivity"),
+        (1080, 2400),
+        guard=guard,
+    )
+    return performer, device, adb
+
+
+# ---------------------------------------------------------------- LocatorResolver
+def test_resolver_priority() -> None:
+    state = screen()
+    button = element(state, "com.aegis.target:id/login_button")
+    resolved = LocatorResolver.resolve(button.locator, state)
+    assert resolved is not None
+    assert (resolved.resolved_by, resolved.bounds) == ("resource_id", button.bounds)
+    moved = button.locator.model_copy(update={"resource_id": None, "content_desc": None})
+    by_text = LocatorResolver.resolve(moved, state)
+    assert by_text is not None
+    assert by_text.resolved_by == "text"
+    by_path = LocatorResolver.resolve(moved.model_copy(update={"text": None}), state)
+    assert by_path is not None
+    assert by_path.resolved_by == "structural_path"
+    ghost = Locator(class_name="X", structural_path="9/9", bounds=Bounds(x1=1, y1=2, x2=3, y2=4))
+    fallback = LocatorResolver.resolve(ghost, state)
+    assert fallback is not None
+    assert fallback.resolved_by == "bounds"
+    assert (
+        LocatorResolver.resolve(ghost.model_copy(update={"bounds": Bounds(x1=0, y1=0, x2=0, y2=0)}), state)
+        is None
+    )
+    desc = Locator(
+        content_desc="d", class_name="X", structural_path="9", bounds=Bounds(x1=0, y1=0, x2=0, y2=0)
+    )
+    assert LocatorResolver.resolve(desc, state) is None
+
+
+def test_resolver_disambiguates_duplicates() -> None:
+    state = screen("ui_compose_main.xml")
+    items = [e for e in state.elements if e.locator.resource_id == "note_item"]
+    second = LocatorResolver.resolve(items[1].locator, state)
+    assert second is not None
+    assert second.element == items[1]
+    nearest = items[1].locator.model_copy(update={"structural_path": "x"})
+    resolved = LocatorResolver.resolve(nearest, state)
+    assert resolved is not None
+    assert resolved.element == items[1]  # en yakın sınır
+
+
+# ---------------------------------------------------------------- performer
+def test_tap_long_press_and_fallbacks() -> None:
+    performer, device, adb = make()
+    state = screen()
+    target = element(state, "com.aegis.target:id/login_button").locator
+    result = performer.perform(action(ActionType.TAP, target), state)
+    assert result.ok
+    assert result.resolved_by == "resource_id"
+    assert device.log[-1][0] == "click"
+    device.fail.update({"click", "long_click"})
+    assert performer.perform(action(ActionType.TAP, target), state).ok
+    assert adb.calls[-1][1].startswith("input tap")
+    assert performer.perform(action(ActionType.LONG_PRESS, target), state).ok
+    assert adb.calls[-1][1].startswith("input swipe")
+    missing = performer.perform(action(ActionType.TAP, None), state)
+    assert (missing.ok, missing.error_code) == (False, "ELEMENT_NOT_FOUND")
+
+
+def test_input_text_direct_selector_unicode_and_long() -> None:
+    performer, device, _adb = make()
+    state = screen()
+    email = element(state, "com.aegis.target:id/email").locator
+    text = "Ünïcödé 🙂👍🏽 " + "x" * 9990
+    result = performer.perform(action(ActionType.INPUT_TEXT, email, text), state)
+    assert result.ok, result.error_detail
+    assert device.selectors[0] == {
+        "resourceId": "com.aegis.target:id/email",
+        "packageName": PKG,
+        "instance": 0,
+    }
+    assert not any(entry[0] == "click" for entry in device.log)  # dokunmadan, klavyesiz
+    assert result.achieved["method"] == "set_text"
+    assert result.achieved["text_after_length"] == len(text)
+    assert result.text_after is not None
+    assert result.text_after.startswith("len=")  # uzun metin: uzunluk + hash
+    device.max_len = 5000
+    truncated = performer.perform(action(ActionType.INPUT_TEXT, email, "y" * 6000), state)
+    assert truncated.achieved["text_after_length"] == 5000  # alanın kestiği görünür
+
+
+def test_input_text_without_id_and_send_keys_fallback() -> None:
+    called: list[bool] = []
+    performer, device, _adb = make(long_text_chunk=4)
+    performer.on_ime_needed = lambda: called.append(True)
+    state = screen("ui_webview.xml".replace("x", "x"))
+    state = ScreenState(
+        **{
+            **state.model_dump(),
+            "elements": tuple(
+                parse_hierarchy(fixture("ui_webview.xml"), "com.example.web", (), (1080, 2400))
+            ),
+        }
+    )
+    field = next(e for e in state.elements if e.editable)
+    device.missing_ids.add("username")  # id var ama seçiciyle bulunamıyor → dokun + odaklı
+    device.set_text_error = RuntimeError("ACTION_SET_TEXT başarısız")
+    result = performer.perform(action(ActionType.INPUT_TEXT, field.locator, "abcdefghij"), state)
+    assert result.ok
+    assert result.achieved["method"] == "send_keys"
+    assert called == [True]
+    assert [e for e in device.log if e[0] == "send_keys"] == [
+        ("send_keys", 4),
+        ("send_keys", 4),
+        ("send_keys", 2),
+    ]
+    assert device.selectors[-1] == {"focused": True, "packageName": PKG}
+    device.get_text_error = RuntimeError("okunamadı")
+    unread = performer.perform(action(ActionType.INPUT_TEXT, field.locator, "z"), state)
+    assert unread.text_after is None
+
+
+def test_keyboard_hidden_after_input() -> None:
+    performer, device, adb = make()
+    adb.shell_handler = lambda argv: (
+        done("mInputShown=true\n") if argv[:2] == ["dumpsys", "input_method"] else None
+    )
+    state = screen()
+    performer.perform(
+        action(ActionType.INPUT_TEXT, element(state, "com.aegis.target:id/email").locator, "a"), state
+    )
+    assert ("press", "back") in device.log
+    quiet, device2, _ = make(hide_keyboard_after_input=False)
+    quiet.perform(
+        action(ActionType.INPUT_TEXT, element(state, "com.aegis.target:id/email").locator, "a"), state
+    )
+    assert ("press", "back") not in device2.log
+
+
+def test_clear_text_and_fallback() -> None:
+    performer, device, adb = make()
+    state = screen()
+    email = element(state, "com.aegis.target:id/email").locator
+    device.text = "dolu"
+    assert performer.perform(action(ActionType.CLEAR_TEXT, email), state).ok
+    assert device.text == ""
+    device.clear_error = RuntimeError("yok")
+    assert performer.perform(action(ActionType.CLEAR_TEXT, email), state).ok
+    assert any("KEYCODE_DEL" in c[-1] for c in adb.calls)
+
+
+def test_swipe_scroll_keys() -> None:
+    performer, device, adb = make()
+    state = screen("ui_compose_main.xml")
+    swiped = performer.perform(action(ActionType.SWIPE, direction="left"), state)
+    assert swiped.achieved["points"] == [972, 1200, 108, 1200]
+    performer.perform(action(ActionType.SWIPE, x1=1, y1=2, x2=3, y2=4), state)
+    assert device.log[-1] == ("swipe", 1, 2, 3, 4)
+    lst = element(state, "notes_list").locator
+    scrolled = performer.perform(action(ActionType.SCROLL, lst, direction="backward"), state)
+    assert scrolled.resolved_by == "resource_id"
+    assert performer.perform(action(ActionType.SCROLL), state).ok
+    assert performer.perform(action(ActionType.KEY, key="ENTER"), state).ok
+    assert device.log[-1] == ("press", "enter")
+    device.fail.update({"press", "swipe"})
+    assert performer.perform(action(ActionType.BACK), state).ok
+    assert adb.calls[-1] == ("shell", "input keyevent KEYCODE_BACK")
+    assert performer.perform(action(ActionType.BACKGROUND), state).ok
+    assert adb.calls[-1] == ("shell", "input keyevent KEYCODE_HOME")
+    assert performer.perform(action(ActionType.SWIPE, direction="up"), state).ok
+    assert adb.calls[-1][1].startswith("input swipe")
+    failed = performer.perform(action(ActionType.SCROLL), state)
+    assert (failed.ok, failed.error_code) == (False, "ACTION_FAILED")
+
+
+def test_rotate_tracks_guard_and_fallback(tmp_path: Path) -> None:
+    performer, device, adb = make(tmp_path)
+    state = screen()
+    result = performer.perform(action(ActionType.ROTATE), state)
+    assert result.achieved == {"orientation": "l", "method": "u2"}
+    assert performer.guard is not None
+    keys = [e.key for e in performer.guard.data.entries]
+    assert keys == ["user_rotation", "accelerometer_rotation"]  # u2 değiştirmeden ÖNCE kayıt
+    device.fail.add("orientation")
+    fallback = performer.perform(action(ActionType.ROTATE, orientation="right"), state)
+    assert fallback.achieved["method"] == "user_rotation"
+    assert adb.settings[("system", "user_rotation")] == "3"
+    no_guard, device2, _ = make()
+    device2.fail.add("orientation")
+    assert not no_guard.perform(action(ActionType.ROTATE), state).ok
+
+
+def test_launch_foreground_deeplink_component() -> None:
+    performer, _device, adb = make()
+    state = screen()
+    adb.shell_handler = lambda argv: (
+        done("Status: ok\nTotalTime: 412\nWaitTime: 420\n") if argv[:2] == ["am", "start"] else None
+    )
+    assert performer.perform(action(ActionType.LAUNCH), state).achieved["total_time_ms"] == 412
+    link = performer.perform(action(ActionType.OPEN_DEEP_LINK, payload="notes://open/1?x=';reboot;'"), state)
+    assert link.ok
+    assert adb.calls[-1][1] == (
+        "am start -W -a android.intent.action.VIEW "
+        "-d 'notes://open/1?x='\"'\"';reboot;'\"'\"'' com.aegis.target"
+    )
+    comp = performer.perform(action(ActionType.START_COMPONENT, payload=".X", extras={"user_id": "1"}), state)
+    assert comp.ok
+    assert adb.calls[-1][1] == "am start -n com.aegis.target/.X --es user_id 1"
+    assert not performer.perform(action(ActionType.START_COMPONENT, kind="nope", component=".X"), state).ok
+    assert not performer.perform(action(ActionType.START_COMPONENT), state).ok
+    assert not performer.perform(action(ActionType.OPEN_DEEP_LINK), state).ok
+    assert performer.perform(action(ActionType.FOREGROUND), state).ok
+    assert adb.calls[-1][1].startswith("monkey -p com.aegis.target")
+    adb.shell_handler = lambda argv: done("No activities found to run") if argv[0] == "monkey" else None
+    assert performer.perform(action(ActionType.FOREGROUND), state).ok
+    assert adb.calls[-1][1] == "am start -n com.aegis.target/.LoginActivity"
+    adb.shell_handler = lambda argv: (
+        done("Error: Activity not started") if argv[:2] == ["am", "start"] else None
+    )
+    assert not performer.perform(action(ActionType.LAUNCH), state).ok
+
+
+def test_launch_without_launcher_and_reset_wait() -> None:
+    performer, _device, adb = make()
+    performer.app = AppTarget(PKG, None)
+    assert performer.launch() == {}
+    assert adb.calls[-1][1].startswith("monkey")
+    adb.shell_handler = lambda argv: done("No activities found") if argv[0] == "monkey" else None
+    assert not performer.perform(action(ActionType.FOREGROUND), screen()).ok
+    assert not performer.perform(action(ActionType.RESET), screen()).ok
+    seen: list[str] = []
+    performer.on_reset = lambda a: seen.append(a.params["level"])
+    assert performer.perform(action(ActionType.RESET, level="restart"), screen()).ok
+    assert seen == ["restart"]
+    clock = performer.clock
+    before = clock.now()
+    performer.perform(action(ActionType.WAIT, ms=1500), screen())
+    assert clock.now() - before == pytest.approx(1.5)
+
+
+def test_rapid_tap_measures_intervals() -> None:
+    performer, device, _adb = make()
+    state = screen()
+    target = element(state, "com.aegis.target:id/login_button").locator
+    result = performer.perform(action(ActionType.RAPID_TAP, target, count=5, interval_ms=10), state)
+    assert result.ok
+    achieved = result.achieved
+    assert achieved["count"] == 5
+    assert len(achieved["intervals_ms"]) == 4
+    assert all(i >= 9 for i in achieved["intervals_ms"])
+    assert achieved["mean_interval_ms"] >= 9
+    assert sum(1 for e in device.log if e[0] == "click") == 5
+
+
+def test_unsupported_and_helpers() -> None:
+    performer, _, _ = make()
+    del performer.handlers[ActionType.WAIT]
+    result = performer.perform(action(ActionType.WAIT), screen())
+    assert result.error_code == "UNSUPPORTED"
+    assert parse_total_time("TotalTime: 77\n") == 77
+    assert parse_total_time("") is None
+    assert keyboard_shown("mInputShown=true")
+    assert not keyboard_shown("mInputShown=false")
+    assert summarize_text("kısa") == "kısa"

@@ -1,8 +1,10 @@
 """`aegis run` — bileşenleri birleştiren kök (composition root), TDD-1 §18.3.
 
-A2: yalnızca `--platform fake`. Sahte platform sanal saatle (`FakeClock`) çalışır: 60 saniyelik
-koşu gerçek zamanda saniyeden kısa sürer ve aynı tohumla `events.jsonl` bayt bayt aynıdır.
-Android sürücüsü A4'te bağlanır.
+- `--platform fake`: sanal saatle (`FakeClock`) çalışır; 60 saniyelik koşu gerçek zamanda saniyeden
+  kısa sürer ve aynı tohumla `events.jsonl` bayt bayt aynıdır.
+- `--platform android` (A4): APK meta verisi → koşu dizini → cihaz seçimi (gerekirse `--avd` ile
+  emülatör başlatılır; `run.json`'a `emulator_owned` yazılır) → `AndroidDriver`. Emülatörü araç
+  başlattıysa koşu sonunda kapatılır; kullanıcının açık emülatörüne dokunulmaz.
 """
 
 from __future__ import annotations
@@ -29,6 +31,12 @@ from aegis.core.redaction import Redactor
 from aegis.core.rundir import RunDir, create_run_dir, find_unfinished_runs
 from aegis.core.seeds import RunContext, new_master_seed
 from aegis.core.severity import load_severity_rules
+from aegis.drivers.android.adb import AdbClient
+from aegis.drivers.android.device_state import unrestored_guard
+from aegis.drivers.android.driver import AndroidDriver
+from aegis.drivers.android.emulator import EmulatorHandle, find_running, kill, start_avd, wait_boot
+from aegis.drivers.android.install import ApkMeta, read_apk_meta
+from aegis.drivers.android.sdk import find_sdk_tools
 from aegis.drivers.base import BaseDriver
 from aegis.drivers.fake.app_model import load_app_model
 from aegis.drivers.fake.driver import FakeDriver
@@ -68,10 +76,16 @@ def run(
     fail_on: Annotated[
         FailOn, typer.Option("--fail-on", help="Bu şiddet ve üstü bulguda çıkış 1.")
     ] = FailOn.HIGH,
+    device: Annotated[str | None, typer.Option("--device", help="Android cihaz seri numarası.")] = None,
+    avd: Annotated[
+        str | None, typer.Option("--avd", help="Cihaz yoksa başlatılacak AVD (ör. aegis34).")
+    ] = None,
 ) -> None:
     """Uygulamayı keşfeder, hataları arar ve rapor üretir."""
     try:
-        code = _run(artifact, platform, duration, seed, mode, config_file, out, strategy, fail_on)
+        code = _run(
+            artifact, platform, duration, seed, mode, config_file, out, strategy, fail_on, device, avd
+        )
     except AegisError as exc:
         typer.echo(f"hata: {exc}", err=True)
         raise typer.Exit(exit_code_for(exc)) from exc
@@ -88,29 +102,72 @@ def _run(
     out: Path | None,
     strategy_name: str | None,
     fail_on: FailOn,
+    device: str | None = None,
+    avd: str | None = None,
 ) -> int:
-    if platform is not Platform.FAKE:
-        raise ConfigError(f"--platform {platform.value} henüz desteklenmiyor (Android sürücüsü A-Faz 4'te)")
+    if platform not in {Platform.FAKE, Platform.ANDROID}:
+        raise ConfigError(f"--platform {platform.value} desteklenmiyor (yalnızca android ve fake)")
     config = load_config(
         {
             "run.duration_s": duration,
             "run.master_seed": seed,
             "run.output_dir": str(out) if out else None,
             "explore.strategy": strategy_name,
+            "platform.android.device_serial": device,
+            "platform.android.avd_name": avd,
         },
         config_file,
         mode,
     )
-    clock: Clock = FakeClock() if platform is Platform.FAKE else SystemClock()
-    model = load_app_model(artifact)
-    driver: BaseDriver = FakeDriver(model, clock)
     master_seed = config.run.master_seed if config.run.master_seed is not None else new_master_seed()
-
     base = Path(config.run.output_dir)
-    for unfinished in find_unfinished_runs(base):
-        typer.echo(f"uyarı: önceki koşu temizlenmeden kapandı: {unfinished.root}", err=True)
-    run_dir = create_run_dir(base, model.app_id, datetime.now(UTC))
-    _write_manifest(run_dir, config, artifact, platform, master_seed)
+    unfinished = find_unfinished_runs(base)
+    for run_dir_old in unfinished:
+        typer.echo(f"uyarı: önceki koşu temizlenmeden kapandı: {run_dir_old.root}", err=True)
+
+    clock: Clock = FakeClock() if platform is Platform.FAKE else SystemClock()
+    ctx = RunContext(master_seed, clock)
+    emulator: EmulatorHandle | None = None
+    manifest_extra: dict[str, Any] = {}
+    driver: BaseDriver
+    if platform is Platform.FAKE:
+        model = load_app_model(artifact)
+        app_id = model.app_id
+        run_dir = create_run_dir(base, app_id, datetime.now(UTC))
+        driver = FakeDriver(model, clock)
+    else:
+        meta = read_apk_meta(artifact)
+        app_id = meta.package
+        run_dir = create_run_dir(base, app_id, datetime.now(UTC))
+        adb, emulator = _android_device(config, run_dir)
+        manifest_extra = {
+            "device": adb.serial,
+            "emulator_owned": bool(emulator and emulator.owned),
+            "avd": emulator.avd if emulator else None,
+        }
+        driver = _android_driver(
+            adb, config, ctx, run_dir, meta, [r.root for r in unfinished if unrestored_guard(r.guard_path)]
+        )
+    _write_manifest(run_dir, config, artifact, platform, master_seed, manifest_extra)
+    try:
+        return _orchestrate(driver, config, ctx, run_dir, artifact, platform, app_id, strategy_name, fail_on)
+    finally:
+        if emulator is not None and emulator.owned:
+            typer.echo(f"emülatör kapatılıyor ({emulator.serial}, araç başlatmıştı)", err=True)
+            kill(AdbClient(_adb_path()).for_serial(emulator.serial), emulator)
+
+
+def _orchestrate(
+    driver: BaseDriver,
+    config: RunConfig,
+    ctx: RunContext,
+    run_dir: RunDir,
+    artifact: Path,
+    platform: Platform,
+    app_id: str,
+    strategy_name: str | None,
+    fail_on: FailOn,
+) -> int:
 
     run_info: dict[str, Any] = {"artifact": artifact.as_posix()}
     requested = config.explore.strategy
@@ -126,16 +183,16 @@ def _run(
         raise AssertionError  # pragma: no cover
 
     severity = load_severity_rules(default_config_dir() / "severity_rules.yaml")
-    with EventWriter(run_dir.events_path, clock) as writer:
+    with EventWriter(run_dir.events_path, ctx.clock) as writer:
         orchestrator = Orchestrator(
             driver=driver,
             oracles=[CrashOracle()],
             strategy=STRATEGIES.get(chosen)(driver.capabilities()),
-            ctx=RunContext(master_seed, clock),
+            ctx=ctx,
             writer=writer,
             config=config,
             severity=severity,
-            target=TargetSpec(artifact_path=artifact, platform=platform, app_id=model.app_id),
+            target=TargetSpec(artifact_path=artifact, platform=platform, app_id=app_id),
             report_hook=lambda: _report(run_dir),
             run_info=run_info,
         )
@@ -152,6 +209,65 @@ def _run(
     return int(ExitCode.FINDINGS) if _over_threshold(result, fail_on) else int(ExitCode.OK)
 
 
+def _adb_path() -> Path:
+    tools = find_sdk_tools()
+    if tools.adb is None:
+        raise ConfigError("adb bulunamadı: `aegis doctor --platform android` ile ayrıntı alın")
+    return tools.adb
+
+
+def _android_device(config: RunConfig, run_dir: RunDir) -> tuple[AdbClient, EmulatorHandle | None]:
+    """Hedef cihazı seçer; cihaz yoksa ve AVD verildiyse emülatörü başlatıp açılışını bekler.
+
+    Seçilemezse seri None kalır: sürücünün preflight'ı ipucuyla engeller (`aegis devices`)."""
+    cfg = config.platform.android
+    adb = AdbClient(_adb_path())
+    online = [d.serial for d in adb.list_devices() if d.online]
+    if cfg.device_serial and (cfg.device_serial in online or not cfg.avd_name):
+        return adb.for_serial(cfg.device_serial), None
+    if cfg.avd_name:
+        running = find_running(adb, cfg.avd_name)
+        if running:
+            return adb.for_serial(running), EmulatorHandle(avd=cfg.avd_name, serial=running, owned=False)
+        emulator_path = find_sdk_tools().emulator
+        if emulator_path is None:
+            raise ConfigError("emulator ikilisi bulunamadı: `aegis doctor --platform android`")
+        typer.echo(f"emülatör başlatılıyor: {cfg.avd_name}", err=True)
+        handle = start_avd(
+            emulator_path, adb, cfg.avd_name, headless=cfg.headless, log_path=run_dir.root / "emulator.log"
+        )
+        device = adb.for_serial(handle.serial)
+        try:
+            wait_boot(device, cfg.boot_timeout_s, handle=handle)
+        except AegisError:
+            kill(device, handle)
+            raise
+        return device, handle
+    if len(online) == 1:
+        return adb.for_serial(online[0]), None
+    return adb, None
+
+
+def _android_driver(
+    adb: AdbClient,
+    config: RunConfig,
+    ctx: RunContext,
+    run_dir: RunDir,
+    meta: ApkMeta,
+    unrestored: list[Path],
+) -> AndroidDriver:
+    return AndroidDriver(
+        adb,
+        config,
+        ctx.clock,
+        ctx.rng("system_dialogs"),
+        run_dir.guard_path,
+        run_dir.run_id,
+        apk_meta=meta,
+        unrestored_runs=unrestored,
+    )
+
+
 def _report(run_dir: RunDir) -> None:
     # Yazıcı her satırdan sonra flush eder; rapor aynı süreçte dosyadan güvenle okunur.
     write_json_report(build_report(run_dir), run_dir)
@@ -165,7 +281,12 @@ def _over_threshold(result: RunResult, fail_on: FailOn) -> bool:
 
 
 def _write_manifest(
-    run_dir: RunDir, config: RunConfig, artifact: Path, platform: Platform, seed: int
+    run_dir: RunDir,
+    config: RunConfig,
+    artifact: Path,
+    platform: Platform,
+    seed: int,
+    extra: dict[str, Any] | None = None,
 ) -> None:
     redactor = Redactor(config.redaction.patterns, config.secret_values())
     run_dir.write_manifest(
@@ -180,6 +301,7 @@ def _write_manifest(
             "master_seed": seed,
             "config_sha256": config_sha256(config),
             "config": redactor.redact_obj(config.model_dump(mode="json")),
+            **(extra or {}),
         }
     )
 

@@ -1,0 +1,14 @@
+<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>
+<!-- Elle yazıldı: Chromium erişilebilirliği açık bir WebView — iç düğümler android.view.View /
+     android.widget.EditText olarak görünür; ekran dışı (y > 2400) ve sıfır alanlı düğümler atlanmalı. -->
+<hierarchy rotation="0">
+  <node index="0" text="" resource-id="" class="android.widget.FrameLayout" package="com.example.web" content-desc="" clickable="false" enabled="true" checkable="false" checked="false" focusable="false" focused="false" scrollable="false" long-clickable="false" password="false" selected="false" visible-to-user="true" bounds="[0,0][1080,2400]">
+    <node index="0" text="" resource-id="com.example.web:id/webview" class="android.webkit.WebView" package="com.example.web" content-desc="" clickable="true" enabled="true" checkable="false" checked="false" focusable="true" focused="false" scrollable="false" long-clickable="false" password="false" selected="false" visible-to-user="true" bounds="[0,128][1080,2337]">
+      <node index="0" text="Sign in" resource-id="" class="android.view.View" package="com.example.web" content-desc="" clickable="false" enabled="true" checkable="false" checked="false" focusable="false" focused="false" scrollable="false" long-clickable="false" password="false" selected="false" visible-to-user="true" bounds="[42,200][600,280]" />
+      <node index="1" text="" resource-id="username" class="android.widget.EditText" package="com.example.web" content-desc="" clickable="true" enabled="true" checkable="false" checked="false" focusable="true" focused="false" scrollable="false" long-clickable="false" password="false" selected="false" visible-to-user="true" bounds="[42,320][1038,440]" hint="Username" />
+      <node index="2" text="Continue" resource-id="" class="android.widget.Button" package="com.example.web" content-desc="" clickable="true" enabled="true" checkable="false" checked="false" focusable="false" focused="false" scrollable="false" long-clickable="false" password="false" selected="false" visible-to-user="true" bounds="[42,480][1038,600]" />
+      <node index="3" text="Footer link" resource-id="" class="android.view.View" package="com.example.web" content-desc="" clickable="true" enabled="true" checkable="false" checked="false" focusable="false" focused="false" scrollable="false" long-clickable="false" password="false" selected="false" visible-to-user="true" bounds="[42,3000][600,3080]" />
+      <node index="4" text="zero" resource-id="" class="android.view.View" package="com.example.web" content-desc="" clickable="true" enabled="true" checkable="false" checked="false" focusable="false" focused="false" scrollable="false" long-clickable="false" password="false" selected="false" visible-to-user="true" bounds="[42,700][42,700]" />
+    </node>
+  </node>
+</hierarchy>

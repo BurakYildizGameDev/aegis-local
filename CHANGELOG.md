@@ -6,6 +6,34 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 ## [Unreleased]
 
 ### Eklendi
+- **A-Faz 4 — UI Ağacı, Girdi ve Android Sürücü Cephesi**
+  - `drivers/android/ui.py`: saf `parse_screen`/`parse_hierarchy` (öznitelik ve tip eşleme tabloları,
+    `structural_path`, kararlı `element_id`, görünmez/ekran dışı öğe ve çerçeve kabı süzme, boş alanın
+    ipucunu metin sanmama, Compose test etiketleri), `tree_available` sezgisi (tek kanvas → Flutter/oyun),
+    L1 ekran hash'i (tam soyutlama A6'da), `UiReader` (u2 → sıkıştırılmış → `uiautomator dump` yedeği,
+    zaman aşımı bekçisi), ön plan tespiti (`app_current` + `dumpsys window` yedeği).
+  - `drivers/android/input.py`: `LocatorResolver` (resource_id → content_desc → sınıf+metin → yapısal yol
+    → sınırlar); her `ActionType` için birincil + yedek yol; metin girişi erişilebilirlik `ACTION_SET_TEXT`
+    ile doğrudan alana yazılır (dokunmadan, klavye açılmaz; yatayda tam ekran IME sorunu yok), olmazsa
+    parçalı `send_keys` (IME değişikliği önce guard'a); `text_after` geri okuma (uzunsa uzunluk + hash);
+    RAPID_TAP gerçek aralıkları `achieved.intervals_ms`'e; döndürme öncesi döndürme ayarları guard'a.
+  - `drivers/android/system_dialogs.py`: çökme / ANR / izin / belge seçici tanıma (EN + TR) ve tohumlu
+    politika (%80 izin ver / %20 reddet; ANR'de bir kez bekle).
+  - `drivers/android/driver.py`: `AndroidDriver` — dürüst yetenek bildirimi (çökme olayları ve
+    bellek/CPU A5, ağ A13 henüz beyan edilmez), preflight (TDD-2 §6.13: adb, cihaz, API, APK uyumu,
+    dil, uiautomator2), kurulum + guard + cihaz hazırlığı, diyalogları `get_screen` içinde kapatıp
+    `system_dialog` olayı, FLAG_SECURE tespiti, telemetri (canlılık/PID/ön plan), idempotent teardown.
+  - Guard: döndürme anahtarları test değerinde olsalar bile koşu başında kaydedilir; `track_setting`
+    başka aracın yaptığı değişikliği önceden kaydeder.
+  - `aegis run --platform android` (`--device`, `--avd`): gerekirse emülatörü başlatır
+    (`run.json`'a `emulator_owned`), yalnızca kendi başlattığını kapatır.
+  - AegisTarget v1: Login (View) → Main (Compose) → EditorFragment (View) → Settings; T01 ve T03.
+  - Fixture'lar: gerçek emülatörden `ui_view_login`, `ui_compose_main`, `ui_view_editor`,
+    `ui_permission_dialog`, `ui_crash_dialog`; elle `ui_anr_dialog`, `ui_flutter_empty`, `ui_webview`.
+  - Sürücü sözleşme testleri Android parametresiyle (`-m device`).
+  - Kabul (aegis34, API 34, WHPX): 120 sn'lik koşu 10 ekran hash'i, izin diyaloğu politikası olaya
+    yazıldı, teardown sonrası `--check-clean` temiz ve ayarlar birebir aynı; ağaç okuma p95 0,20 sn,
+    TAP+settle 0,48 sn; 10.000 karakter + emoji girdisi `text_after` ile doğrulandı.
 - **A-Faz 3 — ADB Katmanı, Emülatör, Cihaz Hazırlığı (Guard) ve Kurulum**
   - `drivers/android/adb.py`: argüman listesiyle çalışan `AdbClient` (`run`/`shell`/`exec_out`/
     `popen_stream`); cihaz tarafındaki her argüman `shlex.quote` ile tırnaklanır; hatalar
