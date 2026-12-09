@@ -6,6 +6,8 @@ import typer
 
 from aegis import __version__
 from aegis.cli.commands import schema
+from aegis.cli.commands.devices import devices
+from aegis.cli.commands.doctor import doctor
 from aegis.cli.commands.run import run
 
 app = typer.Typer(
@@ -16,6 +18,8 @@ app = typer.Typer(
 )
 app.add_typer(schema.app, name="schema")
 app.command("run")(run)
+app.command("devices")(devices)
+app.command("doctor")(doctor)
 
 
 def _version_callback(value: bool) -> None:

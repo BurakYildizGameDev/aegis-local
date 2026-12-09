@@ -1,0 +1,187 @@
+from __future__ import annotations
+
+import zipfile
+from pathlib import Path
+
+import pytest
+
+from aegis.core.errors import ConfigError, InstallFailed
+from aegis.core.models import DeviceInfo, Platform
+from aegis.drivers.android.install import (
+    ApkMeta,
+    ArtifactKind,
+    apk_paths,
+    check_compat,
+    detect_artifact_kind,
+    install,
+    installed_version_code,
+    read_apk_meta,
+    uninstall,
+    verify_installed,
+)
+
+from .fakes import FakeAdb, done, fixture
+
+AEGIS_APK = (
+    Path(__file__).resolve().parents[3]
+    / "test-targets/android/AegisTarget/app/build/outputs/apk/debug/app-debug.apk"
+)
+META = ApkMeta("com.t", "1.0", "3", 26, 34, ("arm64-v8a",), True, "com.t.Main", ("com.t.Main",))
+DEVICE = DeviceInfo(
+    platform=Platform.ANDROID,
+    device_id="emulator-5554",
+    os_version="14",
+    api_level=34,
+    abi="x86_64",
+    screen_width=1,
+    screen_height=1,
+    is_emulator=True,
+)
+
+
+def make_apk(path: Path, manifest: bool = True) -> Path:
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("AndroidManifest.xml" if manifest else "x.txt", b"\x03\x00")
+    return path
+
+
+def test_detect_kinds(tmp_path: Path) -> None:
+    assert detect_artifact_kind(make_apk(tmp_path / "a.apk")) is ArtifactKind.APK
+    (tmp_path / "x.aab").write_bytes(b"")
+    (tmp_path / "x.apks").write_bytes(b"")
+    assert detect_artifact_kind(tmp_path / "x.aab") is ArtifactKind.AAB
+    assert detect_artifact_kind(tmp_path / "x.apks") is ArtifactKind.APKS
+    split = tmp_path / "split"
+    split.mkdir()
+    make_apk(split / "base.apk")
+    make_apk(split / "split_config.x86_64.apk")
+    assert detect_artifact_kind(split) is ArtifactKind.SPLIT_DIR
+    assert [p.name for p in apk_paths(split)] == ["base.apk", "split_config.x86_64.apk"]
+    assert apk_paths(tmp_path / "a.apk") == [tmp_path / "a.apk"]
+    with pytest.raises(ConfigError, match="henüz desteklenmiyor"):
+        apk_paths(tmp_path / "x.aab")
+
+
+@pytest.mark.parametrize(
+    ("setup", "fragment"),
+    [
+        ("missing", "bulunamadı"),
+        ("notzip", "ZIP/APK değil"),
+        ("nomanifest", "AndroidManifest"),
+        ("emptydir", ".apk yok"),
+    ],
+)
+def test_detect_errors(tmp_path: Path, setup: str, fragment: str) -> None:
+    target = tmp_path / "t.apk"
+    if setup == "notzip":
+        target.write_text("hello", encoding="utf-8")
+    elif setup == "nomanifest":
+        make_apk(target, manifest=False)
+    elif setup == "emptydir":
+        target = tmp_path / "d"
+        target.mkdir()
+    with pytest.raises(ConfigError, match=fragment):
+        detect_artifact_kind(target)
+
+
+@pytest.mark.skipif(not AEGIS_APK.is_file(), reason="AegisTarget derlenmemiş (gradlew assembleDebug)")
+def test_read_meta_from_aegis_target() -> None:
+    meta = read_apk_meta(AEGIS_APK)
+    assert meta.package == "com.aegis.target"
+    assert (meta.min_sdk, meta.target_sdk) == (26, 34)
+    assert meta.debuggable
+    assert meta.launcher == "com.aegis.target.MainActivity"
+    assert "x86_64" in meta.abis  # AegisTarget native kütüphane içerir
+
+
+def test_check_compat() -> None:
+    checks = {c.name: c for c in check_compat(META, DEVICE)}
+    assert checks["apk_min_sdk"].ok
+    assert not checks["apk_abi"].ok  # arm64 APK, x86_64 emülatör
+    assert checks["apk_abi"].severity == "warning"
+    assert checks["apk_debuggable"].ok
+    old_device = DEVICE.model_copy(update={"api_level": 24, "abi": "arm64-v8a"})
+    blocked = {c.name: c for c in check_compat(META, old_device)}
+    assert not blocked["apk_min_sdk"].ok
+    assert blocked["apk_min_sdk"].severity == "blocker"
+    assert blocked["apk_abi"].ok
+    release = ApkMeta("com.t", None, None, None, None, (), False, None, ())
+    names = [c.name for c in check_compat(release, DEVICE)]
+    assert names == ["apk_debuggable"]
+
+
+def test_install_success_and_grant() -> None:
+    adb = FakeAdb()
+    adb.responses[("install",)] = [done(fixture("install_success.txt"))]
+    assert install(adb, [Path("a.apk")]) == []
+    assert adb.calls[-1] == ("install", "-r", "-g", "a.apk")
+    adb.responses[("install-multiple",)] = [done("Success\n")]
+    install(adb, [Path("a.apk"), Path("b.apk")], grant=False)
+    assert adb.calls[-1] == ("install-multiple", "-r", "a.apk", "b.apk")
+
+
+def test_install_retries_with_flags() -> None:
+    adb = FakeAdb()
+    adb.responses[("install",)] = [
+        done(fixture("install_failed_test_only.txt"), rc=1),
+        done(fixture("install_failed_version_downgrade.txt"), rc=1),
+        done("Success\n"),
+    ]
+    assert install(adb, [Path("a.apk")]) == ["-t", "-d"]
+    assert adb.calls[-1] == ("install", "-r", "-g", "-t", "-d", "a.apk")
+
+
+def test_update_incompatible_respects_config() -> None:
+    adb = FakeAdb()
+    adb.responses[("install",)] = [done(fixture("install_failed_update_incompatible.txt"), rc=1)]
+    with pytest.raises(InstallFailed, match="verisini silmemek") as exc:
+        install(adb, [Path("a.apk")], package="com.t")
+    assert exc.value.code == "INSTALL_FAILED_UPDATE_INCOMPATIBLE"
+    adb = FakeAdb()
+    adb.responses[("install",)] = [
+        done(fixture("install_failed_update_incompatible.txt"), rc=1),
+        done("Success\n"),
+    ]
+    adb.responses[("uninstall",)] = [done("Success\n")]
+    install(adb, [Path("a.apk")], package="com.t", allow_uninstall_existing=True)
+    assert ("uninstall", "com.t") in adb.calls
+
+
+def test_other_failures_and_empty() -> None:
+    adb = FakeAdb()
+    adb.responses[("install",)] = [done(fixture("install_failed_no_matching_abis.txt"), rc=1)]
+    with pytest.raises(InstallFailed) as exc:
+        install(adb, [Path("a.apk")])
+    assert exc.value.code == "INSTALL_FAILED_NO_MATCHING_ABIS"
+    adb.responses[("install",)] = [done("", rc=1, stderr="adb: device offline")]
+    with pytest.raises(InstallFailed, match="device offline"):
+        install(adb, [Path("a.apk")])
+    adb.responses[("install",)] = [done(fixture("install_failed_test_only.txt"), rc=1)] * 5
+    with pytest.raises(InstallFailed):
+        install(adb, [Path("a.apk")])
+    with pytest.raises(ConfigError):
+        install(adb, [])
+
+
+def test_verify_and_uninstall() -> None:
+    adb = FakeAdb()
+
+    def shell_answer(args: tuple[str, ...]) -> None:
+        return None
+
+    adb.responses[("shell",)] = [
+        done("package:/data/app/~~x/com.t-1/base.apk\n"),
+        done("Packages:\n  Package [com.t]\n    versionCode=3 minSdk=26 targetSdk=34\n"),
+        done("package:/data/app/~~x/com.t-1/base.apk\n"),
+        done("    versionCode=3 minSdk=26\n"),
+        done("", rc=1),
+    ]
+    assert installed_version_code(adb, "com.t") == "3"
+    assert verify_installed(adb, "com.t", "3")
+    assert not verify_installed(adb, "com.t", "4")
+    adb.responses[("uninstall",)] = [
+        done("Success\n"),
+        done("Failure [DELETE_FAILED_INTERNAL_ERROR]\n", rc=1),
+    ]
+    assert uninstall(adb, "com.t")
+    assert not uninstall(adb, "com.t")

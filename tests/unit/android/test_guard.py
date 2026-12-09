@@ -1,0 +1,133 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from aegis.core.config import AndroidSection
+from aegis.core.errors import DriverError
+from aegis.drivers.android.device_state import DeviceStateGuard, prepare_device, unrestored_guard
+
+from .fakes import FakeAdb
+
+
+def make(tmp_path: Path, adb: FakeAdb) -> DeviceStateGuard:
+    return DeviceStateGuard.create(
+        adb, tmp_path / "device_state_guard.json", "run1", "emulator-5554", "2026-12-09T00:00Z"
+    )
+
+
+def test_set_and_restore_in_reverse_order(tmp_path: Path) -> None:
+    adb = FakeAdb()
+    adb.settings[("global", "window_animation_scale")] = "1.0"
+    guard = make(tmp_path, adb)
+    guard.set_setting("global", "window_animation_scale", "0")
+    guard.set_setting("global", "http_proxy", "127.0.0.1:8080")  # özgün: null
+    guard.add_reverse("tcp:8080 tcp:8080")
+    guard.set_setting("global", "window_animation_scale", "0")  # aynı değer → yeni girdi yok
+    assert adb.settings[("global", "http_proxy")] == "127.0.0.1:8080"
+    assert adb.reverse == {"tcp:8080": "tcp:8080"}
+    saved = json.loads(guard.path.read_text(encoding="utf-8"))
+    assert [(e["seq"], e["kind"], e["original"]) for e in saved["entries"]] == [
+        (1, "setting", "1.0"),
+        (2, "setting", None),
+        (3, "reverse", None),
+    ]
+    assert not guard.is_clean()
+    adb.calls.clear()
+    assert guard.restore_all() == []
+    mutations = [c for c in adb.calls if c[0] == "reverse" or " put " in c[-1] or " delete " in c[-1]]
+    assert mutations[0] == ("reverse", "--remove", "tcp:8080")  # ters sıra: son girdi ilk geri alınır
+    assert adb.settings[("global", "window_animation_scale")] == "1.0"
+    assert ("global", "http_proxy") not in adb.settings  # null'a döndü (":0" + delete)
+    assert adb.reverse == {}
+    assert guard.is_clean()
+    assert json.loads(guard.path.read_text(encoding="utf-8"))["restored"] is True
+    assert not unrestored_guard(guard.path)
+
+
+def test_guard_written_before_change_and_crash_is_recoverable(tmp_path: Path) -> None:
+    adb = FakeAdb()
+    adb.settings[("system", "user_rotation")] = "1"
+
+    def crash_on_put(args: tuple[str, ...]) -> Exception | None:
+        return RuntimeError("araç çöktü") if args[0] == "shell" and "put" in args[1] else None
+
+    adb.fail_on = crash_on_put
+    guard = make(tmp_path, adb)
+    with pytest.raises(RuntimeError):
+        guard.set_setting("system", "user_rotation", "0")
+    # Ayar uygulanmadı ama guard girdisi diskte: önce yazılmış olmalı
+    assert unrestored_guard(guard.path)
+    entries = json.loads(guard.path.read_text(encoding="utf-8"))["entries"]
+    assert entries[0]["original"] == "1"
+    adb.fail_on = None
+    restored = DeviceStateGuard.load(adb, guard.path)
+    assert restored.restore_all() == []
+    assert adb.settings[("system", "user_rotation")] == "1"  # geri yükleme güvenli (zaten özgün değer)
+    assert restored.is_clean()
+
+
+def test_crash_after_change_then_doctor_restore(tmp_path: Path) -> None:
+    adb = FakeAdb()
+    guard = make(tmp_path, adb)
+    prepare_device(guard, AndroidSection())
+    assert adb.settings[("global", "animator_duration_scale")] == "0"
+    assert adb.settings[("system", "screen_off_timeout")] == "1800000"
+    # süreç burada "ölür"; yeni bir süreç dosyadan yükleyip geri alır
+    fresh = DeviceStateGuard.load(adb, guard.path)
+    assert len(fresh.data.entries) == 7
+    assert fresh.restore_all() == []
+    assert adb.settings == {}  # hepsi özgünde tanımsızdı → silindi
+    assert fresh.is_clean()
+
+
+def test_prepare_without_animation_changes(tmp_path: Path) -> None:
+    adb = FakeAdb()
+    guard = make(tmp_path, adb)
+    prepare_device(guard, AndroidSection(disable_animations=False))
+    assert ("global", "window_animation_scale") not in adb.settings
+    assert len(guard.data.entries) == 4
+
+
+def test_restore_continues_after_errors(tmp_path: Path) -> None:
+    adb = FakeAdb()
+    adb.reverse["tcp:9000"] = "tcp:1234"
+    guard = make(tmp_path, adb)
+    guard.set_setting("global", "a", "1")
+    guard.add_reverse("tcp:9000 tcp:9000")  # özgün eşleme vardı → geri konmalı
+    guard.set_setting("global", "b", "2")
+
+    def fail_b(args: tuple[str, ...]) -> Exception | None:
+        return DriverError("cihaz reddetti") if args[0] == "shell" and "delete global b" in args[1] else None
+
+    adb.fail_on = fail_b
+    errors = guard.restore_all()
+    assert [e.entry.key for e in errors] == ["b"]
+    assert adb.reverse == {"tcp:9000": "tcp:1234"}
+    assert ("global", "a") not in adb.settings
+    assert not guard.data.restored
+    assert unrestored_guard(guard.path)
+    adb.fail_on = None
+    assert guard.restore_all() == []  # yalnızca kalanlar
+    assert guard.is_clean()
+
+
+def test_is_clean_detects_drift(tmp_path: Path) -> None:
+    adb = FakeAdb()
+    guard = make(tmp_path, adb)
+    guard.add_reverse("tcp:8080 tcp:8080")
+    guard.restore_all()
+    assert guard.is_clean()
+    adb.reverse["tcp:8080"] = "tcp:8080"
+    assert not guard.is_clean()
+
+
+def test_unrestored_guard_edge_cases(tmp_path: Path) -> None:
+    path = tmp_path / "g.json"
+    assert not unrestored_guard(path)
+    path.write_text("{", encoding="utf-8")
+    assert unrestored_guard(path)
+    path.write_text('{"entries": [], "restored": false}', encoding="utf-8")
+    assert not unrestored_guard(path)  # hiçbir şey değişmemiş
