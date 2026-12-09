@@ -1,0 +1,21 @@
+# Sürümler 9 Aralık 2026 itibarıyla güncel kararlı sürümlerdir.
+# AGP 9.x Kotlin desteğini yerleşik getirir: `org.jetbrains.kotlin.android` eklentisi UYGULANMAZ;
+# yalnızca Compose derleyici eklentisi (Kotlin sürümüyle aynı) gerekir.
+[versions]
+agp = "9.5.3"
+kotlin = "2.5.0"
+composeBom = "2026.12.00"
+activityCompose = "1.13.0"
+coreKtx = "1.19.1"
+
+[libraries]
+androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
+androidx-activity-compose = { group = "androidx.activity", name = "activity-compose", version.ref = "activityCompose" }
+androidx-compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "composeBom" }
+androidx-compose-ui = { group = "androidx.compose.ui", name = "ui" }
+androidx-compose-material3 = { group = "androidx.compose.material3", name = "material3" }
+androidx-compose-ui-tooling = { group = "androidx.compose.ui", name = "ui-tooling" }
+
+[plugins]
+android-application = { id = "com.android.application", version.ref = "agp" }
+kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }

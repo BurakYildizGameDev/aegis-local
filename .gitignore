@@ -1,0 +1,33 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.coverage
+coverage.xml
+htmlcov/
+dist/
+build/
+*.egg-info/
+
+# AegisLocal çıktıları
+reports/
+.aegis/
+
+# Android / Gradle (test-targets)
+.gradle/
+**/build/
+local.properties
+*.apk
+*.aab
+.idea/
+*.iml
+.kotlin/
+captures/
+
+# OS / editör
+.DS_Store
+Thumbs.db
+.vscode/

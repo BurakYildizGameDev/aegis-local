@@ -4,11 +4,21 @@
 |---|---|
 | **Proje** | AegisLocal: Yerel-Öncelikli, Çok Platformlu Güvenlik, Stres ve Kaos Testi Orkestratörü |
 | **Doküman** | 1 / 4 — Tam proje teknik tasarımı (TDD) |
-| **Sürüm** | 2.0 (v1.0 taslağının gözden geçirilmiş, genişletilmiş hali) |
-| **Tarih** | 8 Aralık 2026 |
-| **Dil / Ekosistem** | Python 3.11+ (hedef 3.12), Pydantic v2, Typer |
+| **Sürüm** | 2.1 (v2.0 + araştırma revizyonu; v1.0 taslağının gözden geçirilmiş, genişletilmiş hali) |
+| **Tarih** | 9 Aralık 2026 (v2.0: 8 Aralık 2026) |
+| **Dil / Ekosistem** | Python 3.12+ (CI: 3.12 ve 3.13), Pydantic v2, Typer |
 | **Platformlar** | Android (birincil), Windows (ikincil), iOS (statik + macOS simülatör, son faz) |
 | **Bağlı dokümanlar** | Doküman 2: Android TDD · Doküman 3: Tam proje yol haritası · Doküman 4: Android yol haritası |
+
+> **Sürüm 2.1 (9 Aralık 2026) — araştırma revizyonu.** Bağımlılık ve platform varsayımları güncel sürümlerle karşılaştırıldı. Değişenler:
+> 1. **Python alt sınırı 3.12.** mitmproxy 11.1'den beri `requires-python >=3.12`; 3.11'de `network` ekstrası kurulamıyordu. CI matrisi 3.12/3.13 (+ Windows).
+> 2. **Katmanlar arası paylaşılan modeller `core`'a taşındı (ADR 0015):** `FindingCandidate` → `core/findings.py`, `RunEvent` → `core/events.py`, `DynamicHints`/`ComponentHint`/`IntentFilterHint` → `core/hints.py`. Eski yerleşim kendi import kurallarını çiğniyordu (`static → oracles`, `engine → static` yasak).
+> 3. **Olay türleri (ADR 0016):** `RunEvent.kind` kapalı `Literal` yerine `EVENT_KINDS` kaydı; aracın kendi durum olayları için `technical` türü (`data.name`: `log_stream_restarted`, `ui_dump_failed`, `proxy_died`, `tls_failed_client`…) ve `finding_minimized` eklendi.
+> 4. **`ActionResult.achieved`** alanı eklendi: RAPID_TAP'in gerçekleşen aralıkları sürücüden motora ancak bu yolla taşınabilir.
+> 5. **`BaseDriver.watch_strings()`** eklendi (ADR 0017): canary eşlemesi sürücü içinde yapılır, sürücü motora bağımlı olmaz, RPC'ye uygundur.
+> 6. **uiautomator2 3.x:** FastInputIME/`set_fastinput_ime` kullanımdan kalktı (`set_input_ime`), atx-agent kaldırıldı, `current_app` yerine `app_current`.
+> 7. **Android API seviyeleri:** Google Play 31 Ağustos 2026'dan beri targetSdk 36 istiyor. Birincil test imajı API 34 olarak kalır; `aegis36` opsiyonel AVD eklendi; `STATIC-AND-011` eşiği yapılandırmadan okunur.
+> 8. **Windows host:** WHPX (AEHD alternatif, Hyper-V kapalıyken), `gradlew.bat`, `multiprocessing` `spawn` notları.
 
 ---
 
@@ -222,7 +232,7 @@ aegis-local/
 │   ├── core/
 │   │   ├── models.py  findings.py  events.py  errors.py
 │   │   ├── config.py  scope.py  seeds.py  clock.py
-│   │   ├── rundir.py  redaction.py  fingerprint.py  registry.py
+│   │   ├── rundir.py  redaction.py  fingerprint.py  registry.py  hints.py
 │   ├── engine/
 │   │   ├── orchestrator.py  state_machine.py  budget.py  recovery.py
 │   │   ├── screen_abstraction.py  screen_graph.py
@@ -296,6 +306,8 @@ cli       → hepsi (bileşenleri birbirine bağlayan tek yer = composition root
 ```
 
 Bu kurallar `import-linter` ile CI'da zorlanır. Döngüsel bağımlılık oluşursa derleme kırılır.
+
+> **Paylaşılan modeller (v2.1, ADR 0015):** Birden fazla katmanın ürettiği veya tükettiği modeller `core`'da tanımlanır: `FindingCandidate` → `core/findings.py` (statik analizör de üretir; `static → oracles` yasak), `RunEvent` → `core/events.py`, `DynamicHints`/`ComponentHint`/`IntentFilterHint` → `core/hints.py` (statik üretir, motor tüketir; `engine → static` yasak). `oracles/base.py` yalnızca `Oracle`, `OracleContext` ve `CanaryLookup`'ı tanımlar.
 
 > Not: Kod parçalarında kısalık için bazı `import` satırları (`Protocol`, `random`, `hashlib`, `ClassVar` vb.) gösterilmemiştir; gerçek dosyalarda eksiksiz yazılır.
 
@@ -477,6 +489,8 @@ class ActionResult(_Model):
     resolved_bounds: Bounds | None = None    # locator gerçekte nereye çözüldü
     resolved_by: str | None = None           # "resource_id" | "text" | "structural_path" | "bounds"
     text_after: str | None = None            # INPUT_TEXT sonrası alanın geri okunan değeri
+    achieved: dict[str, Any] = Field(default_factory=dict)
+    # (v2.1) gerçekleşen parametreler; örn. rapid_tap {"intervals_ms": [52, 48, 61, ...]}
     started_at: float
     ended_at: float
 
@@ -743,6 +757,12 @@ class BaseDriver(ABC):
     def drain_events(self) -> list[DeviceEvent]:
         """Son çağrıdan bu yana biriken cihaz olaylarını döndürür. BLOKLAMAZ."""
 
+    def watch_strings(self, values: tuple[str, ...]) -> None:
+        """(v2.1, ADR 0017) Cihaz loglarında aranacak dizeleri (canary'ler) bildirir.
+        Eşleşmeler DeviceEvent(LOG_MATCH) olarak drain_events() ile döner.
+        Her çağrı listeyi tamamen değiştirir. Varsayılan: hiçbir şey yapmaz."""
+        return None
+
     # ---- eylem ----
     @abstractmethod
     def perform(self, action: Action) -> ActionResult:
@@ -772,18 +792,27 @@ class ReplayDivergence(AegisError): ...          # replay sırasında ekran bekl
 "Oracle", **neyin bulgu sayılacağına karar veren** bileşendir. Payload göndermek bulgu üretmez; bulguyu oracle üretir.
 
 ```python
+# ---- core/events.py  (v2.1: buraya taşındı — ADR 0015, 0016)
+EVENT_KINDS: frozenset[str] = frozenset({
+    "run_started", "phase_changed", "screen_observed", "action_planned",
+    "action_performed", "telemetry", "device_event", "network_flow",
+    "static_finding", "finding", "finding_minimized", "recovery",
+    "technical", "llm_call", "run_finished",
+})
+
+
 class RunEvent(_Model):
     v: int = 1
     seq: int                      # koşu içinde monoton artan sıra no
     ts: float
-    kind: Literal[
-        "run_started", "phase_changed", "screen_observed", "action_planned",
-        "action_performed", "telemetry", "device_event", "network_flow",
-        "static_finding", "finding", "recovery", "llm_call", "run_finished",
-    ]
+    kind: str                     # EventWriter yalnızca EVENT_KINDS'i kabul eder;
+                                  # EventReader bilinmeyen türü uyarıyla atlar (ileri uyumluluk)
     data: dict[str, Any]
+    # "technical": aracın kendi durumu; data.name ile ayrışır
+    # (log_stream_restarted, ui_dump_failed, proxy_died, tls_failed_client, ...)
 
 
+# ---- core/findings.py  (v2.1: statik analizör de ürettiği için core'a taşındı — ADR 0015)
 class FindingCandidate(_Model):
     rule_id: str
     title: str
@@ -798,12 +827,21 @@ class FindingCandidate(_Model):
     extra: dict[str, Any] = Field(default_factory=dict)
 
 
+# ---- oracles/base.py
+class CanaryLookup(Protocol):
+    """(v2.1) Oracle'ların canary sorgusu için dar arayüz. engine/canary.py'deki
+    CanaryRegistry bunu yapısal olarak karşılar (oracles → engine yasak).
+    CanaryHit/CanaryInfo küçük core modelleridir (A7'de eklenir)."""
+    def find(self, text: str) -> list["CanaryHit"]: ...
+    def info(self, canary: str) -> "CanaryInfo | None": ...
+
+
 class OracleContext(Protocol):
-    config: "RunConfig"
-    clock: "Clock"
+    config: "RunConfig"          # core/config.py
+    clock: "Clock"               # core/clock.py
     def recent_events(self, kinds: set[str], window_s: float) -> list[RunEvent]: ...
     def recent_actions(self, n: int) -> list[Action]: ...
-    def canary_registry(self) -> "CanaryRegistry": ...
+    def canary_registry(self) -> CanaryLookup: ...
 
 
 class Oracle(ABC):
@@ -1344,7 +1382,7 @@ class StaticResult(_Model):
     findings: tuple[FindingCandidate, ...]
     hints: "DynamicHints"        # dinamik fazlara aktarılan ipuçları
 
-class DynamicHints(_Model):
+class DynamicHints(_Model):          # v2.1: core/hints.py'de tanımlıdır (ADR 0015)
     exported_components: tuple[ComponentHint, ...] = ()   # Android
     deep_link_patterns: tuple[str, ...] = ()              # "notes://open/{id}", "https://x.com/app/*"
     declared_screens: tuple[str, ...] = ()
@@ -1784,6 +1822,7 @@ Aracın "çalıştığını" kanıtlamanın tek yolu, **hataları bilinen** bir 
 | Aksiyon hızı (Android, uiautomator2) | 1–2 aksiyon/s (ağaç okuma ~200–800 ms). Stres fazında ağaç her aksiyonda değil, her N aksiyonda okunur. Karşılaştırma için: model tabanlı araçlar (Fastbot gibi) saniyede ~12 aksiyona çıkabiliyor; AegisLocal hızdan çok **gözlem derinliği** için tasarlandı. |
 | `dumpsys meminfo` maliyeti | ~200–600 ms; her 5 aksiyonda bir (yapılandırılabilir) |
 | Bellek (araç) | Olaylar akış halinde diske; bellekte yalnızca son pencere (varsayılan 2.000 olay) + ekran grafiği |
+| Windows host | mitmproxy süreci `multiprocessing` ile Windows'ta `spawn` yöntemiyle başlar: sürece aktarılan her nesne picklable olmalı (kuyruklar, yapılandırma modeli). Emülatör hızlandırması WHPX (Hyper-V ile birlikte çalışır) veya AEHD (Hyper-V kapalıyken). |
 | Zaman aşımları | Her adb/RPC çağrısı `subprocess.run(timeout=...)`; asılı kalan `uiautomator2` çağrısı ayrı watchdog thread'iyle kesilir ve sürücü yeniden başlatılır |
 | Paralel koşu | v2'de tek cihaz/tek koşu. Tasarım hazırlığı: port, koşu dizini ve guard dosyaları koşuya özel; sabit global durum yok. İleride `aegis run --devices a,b` her cihaz için ayrı süreç olarak çalışır. |
 | Disk | Kanıt kotası; `flows.mitm` büyürse (> 200 MB) döndürme |
@@ -1825,7 +1864,7 @@ Her ADR `docs/adr/NNNN-baslik.md` formatında: Bağlam, Karar, Alternatifler, So
 
 | No | Karar |
 |---|---|
-| 0001 | Python 3.11+, Pydantic v2 sözleşme modelleri, `src/` düzeni |
+| 0001 | Python 3.12+ (v2.1), Pydantic v2 sözleşme modelleri, `src/` düzeni |
 | 0002 | Sürücü arayüzü serileştirilebilir; RPC'ye hazır |
 | 0003 | `events.jsonl` tek gerçek kaynağı; raporlar türetilir |
 | 0004 | Ana döngü tek thread; arka plan yalnızca kuyruğa yazar |
@@ -1839,6 +1878,9 @@ Her ADR `docs/adr/NNNN-baslik.md` formatında: Bağlam, Karar, Alternatifler, So
 | 0012 | LLM yalnızca loopback, karar yetkisi yok, yanıtlar kaydedilir |
 | 0013 | Parmak izi normalizasyonu ve `FINGERPRINT_VERSION` |
 | 0014 | Android CA stratejisi: debug-overrides birincil |
+| 0015 | (v2.1) Katmanlar arası paylaşılan modeller core'da (`FindingCandidate`, `RunEvent`, `DynamicHints`) |
+| 0016 | (v2.1) Olay türü kaydı (`EVENT_KINDS`) + `technical` olay türü |
+| 0017 | (v2.1) Canary eşlemesi için `BaseDriver.watch_strings` |
 
 ---
 
