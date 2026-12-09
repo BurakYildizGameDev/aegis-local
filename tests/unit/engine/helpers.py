@@ -1,0 +1,63 @@
+"""Orkestratör testleri için küçük kurulum yardımcıları."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+from aegis.core.clock import FakeClock
+from aegis.core.config import RunConfig
+from aegis.core.events import EventReader, EventWriter, RunEvent
+from aegis.core.findings import Severity
+from aegis.core.models import Platform, TargetSpec
+from aegis.core.seeds import RunContext
+from aegis.core.severity import SeverityRules
+from aegis.drivers.base import BaseDriver
+from aegis.drivers.fake.app_model import FakeAppModel
+from aegis.drivers.fake.driver import FakeDriver
+from aegis.engine.orchestrator import Orchestrator, RunResult
+from aegis.engine.strategies.base import ExplorationStrategy
+from aegis.engine.strategies.random_walk import RandomWalk
+from aegis.oracles.base import Oracle
+from aegis.oracles.crash import CrashOracle
+
+RULES = SeverityRules({"STAB-CRASH-*": Severity.HIGH})
+
+
+def config(**run: Any) -> RunConfig:
+    return RunConfig.model_validate({"run": {"duration_s": 30, "settle_ms": 100, **run}})
+
+
+def run_fake(
+    tmp_path: Path,
+    model: FakeAppModel | dict[str, Any],
+    *,
+    seed: int = 1,
+    cfg: RunConfig | None = None,
+    driver: BaseDriver | None = None,
+    strategy: ExplorationStrategy | None = None,
+    oracles: list[Oracle] | None = None,
+    report_hook: Any = None,
+    name: str = "events.jsonl",
+    on_orchestrator: Any = None,
+) -> tuple[RunResult, list[RunEvent], Orchestrator]:
+    clock = FakeClock()
+    app = model if isinstance(model, FakeAppModel) else FakeAppModel.model_validate(model)
+    drv = driver or FakeDriver(app, clock)
+    path = tmp_path / name
+    with EventWriter(path, clock) as writer:
+        orch = Orchestrator(
+            driver=drv,
+            oracles=oracles if oracles is not None else [CrashOracle()],
+            strategy=strategy or RandomWalk(drv.capabilities()),
+            ctx=RunContext(seed, clock),
+            writer=writer,
+            config=cfg or config(),
+            severity=RULES,
+            target=TargetSpec(artifact_path=Path("model.yaml"), platform=Platform.FAKE),
+            report_hook=report_hook,
+        )
+        if on_orchestrator is not None:
+            on_orchestrator(orch)
+        result = orch.run()
+    return result, list(EventReader(path)), orch

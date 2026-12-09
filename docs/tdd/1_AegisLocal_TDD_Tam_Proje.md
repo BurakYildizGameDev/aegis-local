@@ -878,7 +878,7 @@ class ExplorationStrategy(ABC):
 Her satır bir `RunEvent` JSON nesnesidir. Örnek:
 
 ```json
-{"v":1,"seq":1,"ts":0.000,"kind":"run_started","data":{"run_id":"note_app_20261208T174512","master_seed":424242,"schema_version":"1.0","tool_version":"0.1.0","config_sha256":"9c1e..."}}
+{"v":1,"seq":1,"ts":0.000,"kind":"run_started","data":{"master_seed":424242,"schema_version":"1.0","fingerprint_version":1,"tool_version":"0.1.0","config_sha256":"9c1e...","platform":"android","mode":"standard"}}
 {"v":1,"seq":2,"ts":0.812,"kind":"screen_observed","data":{"screen_hash":"s:7f3a91c2","window_name":".MainActivity","element_count":14,"raw_tree_ref":"E000001"}}
 {"v":1,"seq":3,"ts":0.815,"kind":"action_planned","data":{"action":{"action_id":"A000001","type":"input_text","target":{"resource_id":"com.x:id/title","class_name":"android.widget.EditText","structural_path":"0/0/2/1","bounds":{"x1":40,"y1":300,"x2":1040,"y2":420}},"payload_id":"len.10000","origin":"fuzzer"}}}
 {"v":1,"seq":4,"ts":1.904,"kind":"action_performed","data":{"result":{"action_id":"A000001","ok":true,"resolved_by":"resource_id","text_after_len":5000}}}
@@ -888,7 +888,7 @@ Her satır bir `RunEvent` JSON nesnesidir. Örnek:
 
 Kurallar:
 - Dosya **yalnızca eklenir** (append-only); her satırdan sonra `flush()` yapılır, her 50 satırda bir `fsync`. Araç çökerse son satır yarım kalabilir; okuyucu yarım son satırı yok sayar.
-- `ts`, koşu başlangıcından itibaren saniyedir (monoton saat). Duvar saati yalnızca `run_started` içinde tutulur.
+- `ts`, koşu başlangıcından itibaren saniyedir (monoton saat). **Duvar saati ve koşu kimliği olaylara yazılmaz** (`run.json`'dadır; A2): böylece aynı tohum + aynı uygulama davranışı → bayt bayt aynı `events.jsonl`. `config_sha256` davranışı etkilemeyen `run.output_dir`'i içermez.
 - Büyük veriler (ham UI ağacı, ekran görüntüsü, log kesiti) satıra gömülmez; kanıt deposuna yazılıp `E######` kimliğiyle referans verilir.
 
 ### Koşu Dizini Düzeni

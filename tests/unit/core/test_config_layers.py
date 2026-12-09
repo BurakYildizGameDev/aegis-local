@@ -161,6 +161,7 @@ def test_config_sha256_is_stable_and_sensitive() -> None:
     assert config_sha256(_load()) == config_sha256(_load())
     assert config_sha256(_load()) != config_sha256(_load(cli_overrides={"run.duration_s": 1}))
     assert len(config_sha256(_load())) == 64
+    assert config_sha256(_load()) == config_sha256(_load(cli_overrides={"run.output_dir": "baska"}))
 
 
 def test_default_config_dir(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

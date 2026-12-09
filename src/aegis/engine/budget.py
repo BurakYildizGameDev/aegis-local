@@ -1,0 +1,118 @@
+"""Faz planı ve bütçe — TDD-1 §6.2.
+
+Toplam süre (`run.duration_s`) faz oranlarına (`run.phase_ratios`) göre dağıtılır. Ağ kaosu
+yalnızca ağ yakalama açıksa plana girer; kalan oranlar yeniden normalize edilir. Zaman yalnızca
+`Clock`'tan okunur (ADR 0004, K3).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from aegis.core.clock import Clock
+from aegis.core.config import RunConfig
+from aegis.engine.state_machine import RunState
+
+PHASE_ORDER: tuple[RunState, ...] = (RunState.EXPLORE, RunState.FUZZ, RunState.STRESS, RunState.NET_CHAOS)
+
+
+@dataclass(frozen=True)
+class PhaseSlot:
+    phase: RunState
+    duration_s: float
+
+
+def build_phase_plan(config: RunConfig) -> tuple[PhaseSlot, ...]:
+    run = config.run
+    if run.phases == "auto":
+        ratios = {RunState(p): r for p, r in run.phase_ratios.items() if r > 0}
+    else:
+        ratios = {RunState(p): run.phase_ratios.get(p, 0.0) for p in run.phases}
+        if not any(ratios.values()):
+            ratios = dict.fromkeys(ratios, 1.0)
+    if not config.network.enabled:
+        ratios.pop(RunState.NET_CHAOS, None)
+    total = sum(ratios.values())
+    if total <= 0:
+        return (PhaseSlot(RunState.EXPLORE, float(run.duration_s)),)
+    return tuple(
+        PhaseSlot(phase, run.duration_s * ratios[phase] / total) for phase in PHASE_ORDER if phase in ratios
+    )
+
+
+class Budget:
+    """Süre, aksiyon, ekran başına aksiyon, bulgu ve ardışık kurtarma sınırları."""
+
+    def __init__(self, config: RunConfig, clock: Clock) -> None:
+        self._clock = clock
+        self._config = config
+        self.plan = build_phase_plan(config)
+        self.total_s = float(config.run.duration_s)
+        self._start = clock.now()
+        self._phase_index = 0
+        self._phase_start = self._start
+        self._per_screen: dict[str, int] = {}
+        self._consecutive_recoveries = 0
+        self.actions_done = 0
+        self.findings = 0
+
+    # ---- BudgetView (strateji arayüzü)
+    @property
+    def remaining_s(self) -> float:
+        return max(0.0, self.total_s - self.elapsed_s)
+
+    @property
+    def elapsed_s(self) -> float:
+        return self._clock.now() - self._start
+
+    # ---- faz
+    @property
+    def current_phase(self) -> RunState | None:
+        return self.plan[self._phase_index].phase if self._phase_index < len(self.plan) else None
+
+    def phase_remaining(self) -> float:
+        if self.current_phase is None:
+            return 0.0
+        used = self._clock.now() - self._phase_start
+        return max(0.0, min(self.plan[self._phase_index].duration_s - used, self.remaining_s))
+
+    def advance_phase(self) -> RunState | None:
+        """Faz süresi bittiyse sonraki faza geçer; yeni fazı (veya None = plan bitti) döndürür."""
+        while self.current_phase is not None and self.phase_remaining() <= 0:
+            self._phase_index += 1
+            self._phase_start = self._clock.now()
+            if self.remaining_s <= 0:
+                self._phase_index = len(self.plan)
+        return self.current_phase
+
+    @property
+    def exhausted(self) -> bool:
+        return self.remaining_s <= 0 or self.current_phase is None
+
+    # ---- aksiyon / ekran
+    def allow_action(self, screen_hash: str) -> bool:
+        return self._per_screen.get(screen_hash, 0) < self._config.explore.max_actions_per_screen
+
+    def record_action(self, screen_hash: str) -> None:
+        self.actions_done += 1
+        self._per_screen[screen_hash] = self._per_screen.get(screen_hash, 0) + 1
+
+    # ---- bulgu
+    def allow_new_finding(self) -> bool:
+        return self.findings < self._config.run.max_findings
+
+    def record_finding(self) -> None:
+        self.findings += 1
+
+    # ---- kurtarma
+    def record_recovery(self) -> bool:
+        """Kurtarmayı sayar; ardışık sayı `max_recoveries`'i aştıysa False (koşu bitmeli)."""
+        self._consecutive_recoveries += 1
+        return self._consecutive_recoveries <= self._config.run.max_recoveries
+
+    def reset_recoveries(self) -> None:
+        self._consecutive_recoveries = 0
+
+    @property
+    def consecutive_recoveries(self) -> int:
+        return self._consecutive_recoveries
