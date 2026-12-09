@@ -6,6 +6,28 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 ## [Unreleased]
 
 ### Eklendi
+- **A-Faz 3 — ADB Katmanı, Emülatör, Cihaz Hazırlığı (Guard) ve Kurulum**
+  - `drivers/android/adb.py`: argüman listesiyle çalışan `AdbClient` (`run`/`shell`/`exec_out`/
+    `popen_stream`); cihaz tarafındaki her argüman `shlex.quote` ile tırnaklanır; hatalar
+    `DeviceUnavailable` / `DriverTimeout` / `InstallFailed(code)` olarak sınıflandırılır; `reconnect()`,
+    `list_devices()`, `adb version` ayrıştırma.
+  - `drivers/android/sdk.py`: SDK arama sırası `ANDROID_HOME` → `ANDROID_SDK_ROOT` → `C:ndroid-sdk` →
+    `~/Android/Sdk` → `%LOCALAPPDATA%\Android\Sdk` → `PATH`.
+  - `drivers/android/emulator.py`: `start_avd` (aynı AVD açıksa ona bağlanır, `owned=False`; boş port
+    seçer; `-no-snapshot-save` ile AVD'nin açılış durumu kirlenmez), 4 koşullu `wait_boot`, snapshot
+    kaydet/yükle/listele, yalnızca aracın başlattığı emülatörü kapatan `kill`, `-accel-check`.
+  - `drivers/android/device_state.py`: `DeviceStateGuard` (girdi değişiklikten önce diske yazılır + fsync;
+    ters sırayla geri yükleme, hata olsa da devam; `http_proxy` için `:0`; `is_clean`), `prepare_device`.
+  - `drivers/android/install.py`: girdi tipi tespiti, androguard ile APK meta verisi (ABI'ler dâhil),
+    `check_compat` (minSdk blocker, ABI uyarı, debuggable bilgi), `-t`/`-d` ile yeniden denemeli kurulum,
+    farklı imzalı kurulu paket yalnızca `allow_uninstall_existing: true` ise kaldırılır; `verify_installed`
+    (`pm path` + `versionCode`), `uninstall`.
+  - `aegis devices`; `aegis doctor --platform android` (adb sürümü, hızlandırma, AVD'ler, cihaz durumu,
+    API seviyesi, geri yüklenmemiş guard'lar — her biri için düzeltme ipucu), `--restore <run_dir>`,
+    `--check-clean <run_dir>`.
+  - Cihaz testleri (`-m device`): zararlı payload listesi gerçek cihaz kabuğunda literal kalıyor; guard
+    ile ayar değiştir → geri yükle → temiz; çökme simülasyonu sonrası `aegis doctor --restore`;
+    AegisTarget kurulumu + doğrulama.
 - **A-Faz 2 — Motor İskeleti ve Fake Sürücü**
   - `drivers/fake`: YAML sahte uygulama modeli (ekranlar, geçişler, `tap`/`input`/`rapid_tap`/`rotate`/
     `background`/`visit_count_gt`/`launch` tetikleyicili enjekte hatalar, bellek eğrisi, sızıntı) ve
