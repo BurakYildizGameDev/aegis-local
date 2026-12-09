@@ -9,12 +9,28 @@ TDD-2 §3 (ortam gereksinimleri), §3.2 (AVD önerisi).
 |---|---|---|
 | Python | 3.12+ | `uv` gerekirse kendisi indirir |
 | JDK | 17+ (`JAVA_HOME`) | sdkmanager, avdmanager ve Gradle için. `PATH`'teki `java` farklı olabilir; Gradle `JAVA_HOME`'u kullanır |
-| SDK cmdline-tools | `cmdline-tools;latest` | sdkmanager, avdmanager |
+| SDK cmdline-tools | `cmdline-tools;latest` | avdmanager; paket yönetimi yeni sürümlerde `android sdk` (Android CLI), eskilerde sdkmanager — aşağıdaki nota bakın |
 | platform-tools | güncel | `adb` (preflight: sürüm ≥ 34) |
 | emulator | güncel | |
-| platforms | `platforms;android-36` | AegisTarget `compileSdk 36` |
-| build-tools | `build-tools;36.1.0` | aapt2, apksigner (statik analiz yedeği) |
+| platforms | `platforms;android-37.2` | AegisTarget `compileSdk 37.2` (Compose BOM 2026.12 kütüphaneleri 37.1+ istiyor) |
+| build-tools | 36.x+ (yoksa `build-tools;36.1.0`) | aapt2, apksigner (statik analiz yedeği) |
 | Sistem imajları | `system-images;android-{34,30,36};google_apis;x86_64` | Apple Silicon'da `arm64-v8a` |
+
+> **sdkmanager kullanımdan kalktı (cmdline-tools 17093898+, 2026-12 itibarıyla doğrulandı).**
+> Yeni cmdline-tools paketi `android.exe` (Android CLI) içerir; `sdkmanager` çağrıları `android sdk`'ye yönlendirilir.
+> Kurulum sırasında karşılaşılan farklar:
+>
+> | Konu | Klasik sdkmanager | Android CLI |
+> |---|---|---|
+> | Paket yolu | `system-images;android-34;google_apis;x86_64` | `system-images/android-34/google_apis/x86_64` |
+> | Kurulum | `sdkmanager "<paket>"` | `android --no-metrics --sdk=<SDK> sdk install <paket>...` |
+> | Lisans | `sdkmanager --licenses` | ayrı adım yok |
+> | Kullanım metrikleri | — | **varsayılan açık**; her çağrıda `--no-metrics` verin |
+>
+> Windows'ta yönlendiren `sdkmanager.bat`, `;` içeren paket adlarını `cmd` ayırıcısı olarak böler ("Package platforms not found")
+> ve yine de 0 çıkış koduyla döner. Bu yüzden kurulum betiği yeni CLI varsa `android.exe`'yi doğrudan çağırır ve her paketin
+> diskte olduğunu ayrıca doğrular. `avdmanager` kullanımdan kalkmadı; `android emulator create` yalnızca hazır profil alır
+> (AVD adı/imaj seçilemez), bu yüzden standart AVD'ler `avdmanager` ile oluşturulur.
 
 ## Standart AVD'ler
 
@@ -49,11 +65,12 @@ powershell -ExecutionPolicy Bypass -File scripts\setup-android-sdk.ps1          
 powershell -ExecutionPolicy Bypass -File scripts\setup-android-sdk.ps1 -WithApi36 # + aegis36
 ```
 
-Betik: cmdline-tools'u indirip sha1'ini Google'ın depo dizininden doğrular, SDK lisanslarını
-**sizin onayınıza** sunar, paketleri kurar, var olmayan AVD'leri oluşturur (var olanlara
-dokunmaz), `ANDROID_HOME` ve `PATH`'i kullanıcı ortamına ekler (`-NoEnv` ile atlanır) ve
-`emulator -accel-check` çalıştırır. SDK yeri: `ANDROID_HOME` → `ANDROID_SDK_ROOT` →
-`%LOCALAPPDATA%\Android\Sdk` (`-SdkRoot` ile değiştirilebilir).
+Betik önce **mevcut bir SDK arar**: `ANDROID_HOME` → `ANDROID_SDK_ROOT` → `C:\android-sdk` →
+`%USERPROFILE%\Android\Sdk` → `%LOCALAPPDATA%\Android\Sdk` (`-SdkRoot` ile zorlanabilir). Hiçbiri yoksa
+cmdline-tools'u indirir ve sha1'ini Google'ın depo dizininden doğrular. Ardından yalnızca **eksik**
+paketleri kurar ve diskte olduklarını doğrular, var olmayan AVD'leri oluşturur (var olanlara dokunmaz),
+`ANDROID_HOME` ve `PATH`'i kullanıcı ortamına ekler (`-NoEnv` ile atlanır) ve `emulator -accel-check`
+çalıştırır. Klasik sdkmanager kullanılıyorsa lisanslar size sorulur; `-AcceptLicenses` etkileşimsiz onaylar.
 
 ### 3. Elle kurulum
 
@@ -65,9 +82,14 @@ dokunmaz), `ANDROID_HOME` ve `PATH`'i kullanıcı ortamına ekler (`-NoEnv` ile 
 ```powershell
 $env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
 $bin = "$env:ANDROID_HOME\cmdline-tools\latest\bin"
-& "$bin\sdkmanager.bat" --licenses
-& "$bin\sdkmanager.bat" "platform-tools" "emulator" "platforms;android-36" "build-tools;36.1.0" `
-    "system-images;android-34;google_apis;x86_64" "system-images;android-30;google_apis;x86_64"
+# yeni cmdline-tools (android.exe var) — paket yolları "/" ile, metrikler kapalı:
+& "$bin\android.exe" --no-metrics "--sdk=$env:ANDROID_HOME" sdk install platform-tools emulator `
+    platforms/android-37.2 build-tools/36.1.0 `
+    system-images/android-34/google_apis/x86_64 system-images/android-30/google_apis/x86_64
+# eski cmdline-tools (yalnızca sdkmanager.bat) — paket yolları ";" ile:
+#   & "$bin\sdkmanager.bat" --licenses
+#   & "$bin\sdkmanager.bat" "platform-tools" "emulator" "platforms;android-37.2" "build-tools;36.1.0" `
+#       "system-images;android-34;google_apis;x86_64" "system-images;android-30;google_apis;x86_64"
 'no' | & "$bin\avdmanager.bat" create avd -n aegis34 -k "system-images;android-34;google_apis;x86_64" -d pixel_6
 'no' | & "$bin\avdmanager.bat" create avd -n aegis30 -k "system-images;android-30;google_apis;x86_64" -d pixel_6
 ```
@@ -82,9 +104,9 @@ $bin = "$env:ANDROID_HOME\cmdline-tools\latest\bin"
 ls -l /dev/kvm && groups | grep -q kvm || sudo usermod -aG kvm "$USER"
 
 export ANDROID_HOME="$HOME/Android/Sdk"
-sdkmanager --licenses
-sdkmanager "platform-tools" "emulator" "platforms;android-36" "build-tools;36.1.0" \
-  "system-images;android-34;google_apis;x86_64" "system-images;android-30;google_apis;x86_64"
+android --no-metrics sdk install platform-tools emulator platforms/android-37.2 build-tools/36.1.0 \
+  system-images/android-34/google_apis/x86_64 system-images/android-30/google_apis/x86_64
+# eski cmdline-tools: sdkmanager --licenses; sdkmanager "platforms;android-37.2" ... (";" biçimi)
 echo no | avdmanager create avd -n aegis34 -k "system-images;android-34;google_apis;x86_64" -d pixel_6
 echo no | avdmanager create avd -n aegis30 -k "system-images;android-30;google_apis;x86_64" -d pixel_6
 emulator -accel-check

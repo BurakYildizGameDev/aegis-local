@@ -121,10 +121,10 @@ Bitirirken: kabul kriterlerinin her birini nasıl doğruladığını göster; bi
 - [ ] Kalite: `ruff`, `mypy`, `pytest`, `pytest-timeout`, `import-linter` (modül sınırları + K9 dış kütüphane sınırları), `pre-commit`.
 - [ ] Ek B kırmızı çizgilerinin otomatik kontrolü (`tests/unit/test_red_lines.py`): boş depoda yeşil, ileride ihlali yakalar.
 - [ ] CI: lint + type + import + unit; Ubuntu × Python 3.12/3.13 ve Windows × 3.12. Cihaz testleri bu aşamada CI'da yok.
-- [ ] Android SDK kurulumu belgesi (`docs/dev-setup-android.md`) + Windows kurulum betiği (`scripts/setup-android-sdk.ps1`): cmdline-tools, `sdkmanager` paketleri, `avdmanager create avd -n aegis34 ...` (TDD-2 §3.2), KVM/WHPX/HVF kontrolü, `emulator -accel-check`.
+- [ ] Android SDK kurulumu belgesi (`docs/dev-setup-android.md`) + Windows kurulum betiği (`scripts/setup-android-sdk.ps1`): mevcut SDK tespiti, cmdline-tools, eksik paketler (`android sdk` / klasik `sdkmanager`, `--no-metrics`), `avdmanager create avd -n aegis34 ...` (TDD-2 §3.2), KVM/WHPX/HVF kontrolü, `emulator -accel-check`.
 - [ ] AVD standardı: `aegis34` (API 34 google_apis x86_64/arm64, 4 GB RAM, pixel_6, dil İngilizce — birincil), `aegis30` (API 30 — en düşük destek), `aegis36` (API 36 — opsiyonel, Play'in güncel zorunlu seviyesi).
 - [ ] ADR 0001–0005 + **ADR 0014** (Android CA stratejisi: debug-overrides birincil).
-- [ ] `test-targets/android/AegisTarget/` boş Android projesi (Kotlin, Compose, `minSdk 26`, `targetSdk 34`, `compileSdk 36`, AGP 9.x yerleşik Kotlin, Gradle wrapper), `debug` source set'i ayrılmış; `test-targets/backend/` boş FastAPI projesi.
+- [ ] `test-targets/android/AegisTarget/` boş Android projesi (Kotlin, Compose, `minSdk 26`, `targetSdk 34`, `compileSdk 37.2`, AGP 9.x yerleşik Kotlin, Gradle wrapper), `debug` source set'i ayrılmış; `test-targets/backend/` boş FastAPI projesi.
 - [ ] `expected_findings.yaml` iskeleti (TDD-2 §15.2, maddeler henüz "planned").
 
 **Kabul kriterleri:**
