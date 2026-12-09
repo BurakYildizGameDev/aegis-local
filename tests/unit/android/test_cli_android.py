@@ -85,3 +85,92 @@ def test_devices(monkeypatch: pytest.MonkeyPatch) -> None:
     assert "emulator-5554" in result.output
     assert "unauthorized" in result.output
     assert "aegis34" in result.output
+
+
+# ---------------------------------------------------------------- aegis run: cihaz seçimi
+class _Adb:
+    def __init__(self, devices: str) -> None:
+        from aegis.drivers.android.adb import parse_devices
+
+        self._devices = parse_devices(devices)
+        self.serial: str | None = None
+
+    def list_devices(self) -> list:  # type: ignore[type-arg]
+        return self._devices
+
+    def for_serial(self, serial: str) -> _Adb:
+        child = _Adb("")
+        child._devices = self._devices
+        child.serial = serial
+        return child
+
+
+def _select(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, devices: str, **android: object):  # type: ignore[no-untyped-def]
+    from aegis.cli.commands import run as run_cmd
+    from aegis.core.config import RunConfig
+    from aegis.core.rundir import RunDir
+
+    events: list[str] = []
+    monkeypatch.setattr(run_cmd, "find_sdk_tools", lambda: SdkTools(None, Path("adb"), Path("emu"), ()))
+    monkeypatch.setattr(run_cmd, "AdbClient", lambda *_a, **_k: _Adb(devices))
+    monkeypatch.setattr(
+        run_cmd, "find_running", lambda adb, avd: "emulator-5556" if avd == "running" else None
+    )
+
+    def start(emulator: Path, adb: object, avd: str, **kwargs: object):  # type: ignore[no-untyped-def]
+        from aegis.drivers.android.emulator import EmulatorHandle
+
+        events.append(f"start:{avd}:{kwargs['headless']}")
+        return EmulatorHandle(avd=avd, serial="emulator-5558", owned=True)
+
+    def boot(device: object, timeout: float, handle: object = None) -> None:
+        events.append(f"boot:{timeout}")
+        if android.get("avd_name") == "broken":
+            from aegis.core.errors import DriverTimeout
+
+            raise DriverTimeout("açılmadı")
+
+    monkeypatch.setattr(run_cmd, "start_avd", start)
+    monkeypatch.setattr(run_cmd, "wait_boot", boot)
+    monkeypatch.setattr(run_cmd, "kill", lambda adb, handle: events.append("kill"))
+    config = RunConfig.model_validate({"platform": {"android": android}})
+    adb, handle = run_cmd._android_device(config, RunDir(tmp_path))
+    return adb.serial, handle, events
+
+
+def test_run_device_selection(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    from .fakes import fixture
+
+    one = fixture("adb_devices_l_emulator.txt")
+    mixed = fixture("adb_devices_l_mixed.txt")
+    assert _select(monkeypatch, tmp_path, one)[:2] == ("emulator-5554", None)  # tek cihaz
+    assert _select(monkeypatch, tmp_path, mixed)[0] is None  # çok cihaz: preflight engeller
+    assert _select(monkeypatch, tmp_path, mixed, device_serial="R58M40ABCDE")[0] == "R58M40ABCDE"
+    serial, handle, _ = _select(monkeypatch, tmp_path, mixed, avd_name="running")
+    assert (serial, handle.owned) == ("emulator-5556", False)  # açık AVD'ye dokunulmaz
+    serial, handle, events = _select(monkeypatch, tmp_path, "", avd_name="aegis34", headless=True)
+    assert (serial, handle.owned) == ("emulator-5558", True)
+    assert events == ["start:aegis34:True", "boot:180.0"]
+    serial, handle, _ = _select(monkeypatch, tmp_path, "", device_serial="gone", avd_name="aegis34")
+    assert handle.owned  # istenen seri yok ama AVD verildi → başlat
+    from aegis.core.errors import DriverTimeout
+
+    with pytest.raises(DriverTimeout):
+        _select(monkeypatch, tmp_path, "", avd_name="broken")
+
+
+def test_run_android_requires_tools(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    from aegis.cli.commands import run as run_cmd
+    from aegis.core.config import RunConfig
+    from aegis.core.errors import ConfigError
+    from aegis.core.rundir import RunDir
+
+    monkeypatch.setattr(run_cmd, "find_sdk_tools", lambda: NO_SDK)
+    with pytest.raises(ConfigError, match="adb bulunamadı"):
+        run_cmd._android_device(RunConfig(), RunDir(tmp_path))
+    monkeypatch.setattr(run_cmd, "find_sdk_tools", lambda: SdkTools(None, Path("adb"), None, ()))
+    monkeypatch.setattr(run_cmd, "AdbClient", lambda *_a, **_k: _Adb(""))
+    monkeypatch.setattr(run_cmd, "find_running", lambda adb, avd: None)
+    config = RunConfig.model_validate({"platform": {"android": {"avd_name": "aegis34"}}})
+    with pytest.raises(ConfigError, match="emulator"):
+        run_cmd._android_device(config, RunDir(tmp_path))

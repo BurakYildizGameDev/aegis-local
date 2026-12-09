@@ -7,13 +7,17 @@ aksiyon UNSUPPORTED döner.
 
 from __future__ import annotations
 
+import os
+import random
+import tempfile
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
 from pydantic import BaseModel
 
-from aegis.core.clock import FakeClock
+from aegis.core.clock import FakeClock, SystemClock
+from aegis.core.config import RunConfig
 from aegis.core.models import (
     Action,
     ActionResult,
@@ -28,23 +32,50 @@ from aegis.core.models import (
     TargetSpec,
     TelemetrySnapshot,
 )
+from aegis.drivers.android.adb import AdbClient
+from aegis.drivers.android.driver import AndroidDriver
+from aegis.drivers.android.sdk import find_sdk_tools
 from aegis.drivers.base import UNSUPPORTED, BaseDriver
 from aegis.drivers.fake.app_model import load_app_model
 from aegis.drivers.fake.driver import FakeDriver
 
-NOTES = Path(__file__).resolve().parents[1] / "fixtures" / "fake_apps" / "notes.yaml"
-TARGET = TargetSpec(artifact_path=NOTES, platform=Platform.FAKE)
+ROOT = Path(__file__).resolve().parents[2]
+NOTES = ROOT / "tests" / "fixtures" / "fake_apps" / "notes.yaml"
+AEGIS_APK = ROOT / "test-targets/android/AegisTarget/app/build/outputs/apk/debug/app-debug.apk"
 
-DriverFactory = Callable[[], BaseDriver]
-FACTORIES: dict[str, DriverFactory] = {
-    "fake": lambda: FakeDriver(load_app_model(NOTES), FakeClock()),
-}
+Subject = tuple[BaseDriver, TargetSpec]
 
 
-@pytest.fixture(params=sorted(FACTORIES))
-def driver(request: pytest.FixtureRequest) -> Iterator[BaseDriver]:
-    instance = FACTORIES[request.param]()
-    yield instance
+def _fake() -> Subject:
+    return FakeDriver(load_app_model(NOTES), FakeClock()), TargetSpec(
+        artifact_path=NOTES, platform=Platform.FAKE
+    )
+
+
+def _android() -> Subject:
+    """Gerçek cihaz (`-m device`): tek çevrimiçi cihaz veya AEGIS_DEVICE; AegisTarget APK'sı."""
+    tools = find_sdk_tools()
+    if tools.adb is None or not AEGIS_APK.is_file():
+        pytest.skip("adb veya AegisTarget APK'sı yok")
+    adb = AdbClient(tools.adb)
+    online = [d.serial for d in adb.list_devices() if d.online]
+    serial = os.environ.get("AEGIS_DEVICE") or (online[0] if len(online) == 1 else None)
+    if serial is None:
+        pytest.skip(f"tek çevrimiçi cihaz yok: {online}")
+    guard = Path(tempfile.mkdtemp(prefix="aegis-contract-")) / "device_state_guard.json"
+    driver = AndroidDriver(
+        adb.for_serial(serial), RunConfig(), SystemClock(), random.Random(0), guard, "contract"
+    )
+    return driver, TargetSpec(artifact_path=AEGIS_APK, platform=Platform.ANDROID)
+
+
+FACTORIES: dict[str, Callable[[], Subject]] = {"fake": _fake, "android": _android}
+
+
+@pytest.fixture(params=[pytest.param("fake"), pytest.param("android", marks=pytest.mark.device)])
+def subject(request: pytest.FixtureRequest) -> Iterator[Subject]:
+    instance, target = FACTORIES[request.param]()
+    yield instance, target
     instance.teardown()
 
 
@@ -52,7 +83,8 @@ def roundtrip(model: BaseModel) -> None:
     assert type(model).model_validate_json(model.model_dump_json()) == model
 
 
-def test_static_contract(driver: BaseDriver) -> None:
+def test_static_contract(subject: Subject) -> None:
+    driver, _ = subject
     assert isinstance(driver.platform, Platform)
     caps = driver.capabilities()
     assert isinstance(caps, frozenset)
@@ -65,13 +97,15 @@ def test_static_contract(driver: BaseDriver) -> None:
     roundtrip(info)
 
 
-def test_teardown_before_setup_and_idempotent(driver: BaseDriver) -> None:
+def test_teardown_before_setup_and_idempotent(subject: Subject) -> None:
+    driver, _ = subject
     driver.teardown()
     driver.teardown()
 
 
-def test_lifecycle(driver: BaseDriver) -> None:
-    app = driver.setup(TARGET, None)
+def test_lifecycle(subject: Subject) -> None:
+    driver, target = subject
+    app = driver.setup(target, None)
     assert isinstance(app, AppInfo)
     roundtrip(app)
     driver.launch()
@@ -93,8 +127,9 @@ def test_lifecycle(driver: BaseDriver) -> None:
     driver.teardown()
 
 
-def test_perform_returns_matching_results(driver: BaseDriver) -> None:
-    driver.setup(TARGET, None)
+def test_perform_returns_matching_results(subject: Subject) -> None:
+    driver, target = subject
+    driver.setup(target, None)
     driver.launch()
     screen = driver.get_screen()
     clickable = next(e for e in screen.elements if e.clickable)
@@ -111,8 +146,9 @@ def test_perform_returns_matching_results(driver: BaseDriver) -> None:
         roundtrip(result)
 
 
-def test_unsupported_or_failed_actions_do_not_raise(driver: BaseDriver) -> None:
-    driver.setup(TARGET, None)
+def test_unsupported_or_failed_actions_do_not_raise(subject: Subject) -> None:
+    driver, target = subject
+    driver.setup(target, None)
     driver.launch()
     for kind in ActionType:
         result = driver.perform(Action(action_id="X", type=kind, origin="explorer"))
