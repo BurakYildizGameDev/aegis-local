@@ -6,6 +6,7 @@ import typer
 
 from aegis import __version__
 from aegis.cli.commands import schema
+from aegis.cli.commands.run import run
 
 app = typer.Typer(
     name="aegis",
@@ -14,6 +15,7 @@ app = typer.Typer(
     add_completion=False,
 )
 app.add_typer(schema.app, name="schema")
+app.command("run")(run)
 
 
 def _version_callback(value: bool) -> None:

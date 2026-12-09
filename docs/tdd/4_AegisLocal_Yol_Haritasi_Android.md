@@ -179,18 +179,18 @@ Bitirirken: kabul kriterlerinin her birini nasıl doğruladığını göster; bi
 **Amaç:** Cihazsız uçtan uca döngü.
 
 **Görevler:**
-- [ ] `drivers/fake/app_model.py` — YAML şeması: `screens{elements[], transitions}`, `bugs[{when, then, exception?, endpoint?}]`, `telemetry_curve` (sahte bellek eğrisi).
-- [ ] `drivers/fake/driver.py` — `FakeDriver(model, clock)`; tüm yetenekler; aksiyonları modele uygular; hata tetiklenince `DeviceEvent` kuyruğa.
-- [ ] `tests/fixtures/fake_apps/notes.yaml` — AegisTarget'ın sahte ikizi (T01, T03, T05, T06 benzeri hatalar).
-- [ ] `engine/state_machine.py` — durumlar (TDD-2 §10 faz sırası dahil `COMPONENTS`), izinli geçiş tablosu.
-- [ ] `engine/budget.py` — `Budget(config, clock)`: `phase_remaining()`, `allow_action(screen_hash)`, `record_recovery()`, faz planı.
-- [ ] `engine/orchestrator.py` — `Orchestrator(driver, oracles, strategy, evidence?, ctx, writer)`: `run() -> RunResult`; tick döngüsü; sinyal işleme; `try/finally` teardown.
-- [ ] `engine/findings_manager.py` — aday → parmak izi → tekilleştirme → severity eşleme → `finding` olayı.
-- [ ] `engine/strategies/random_walk.py`.
-- [ ] `oracles/crash.py` (olay tabanlı, temel).
-- [ ] `reporting/builder.py` + `reporting/json_report.py` (minimal).
-- [ ] `cli/app.py`, `cli/commands/run.py` (`--platform fake`).
-- [ ] `tests/contract/test_driver_contract.py` (Fake ile).
+- [x] `drivers/fake/app_model.py` — YAML şeması: `screens{elements[], transitions}`, `bugs[{when, then, exception?, endpoint?}]`, `telemetry_curve` (sahte bellek eğrisi).
+- [x] `drivers/fake/driver.py` — `FakeDriver(model, clock)`; tüm yetenekler; aksiyonları modele uygular; hata tetiklenince `DeviceEvent` kuyruğa.
+- [x] `tests/fixtures/fake_apps/notes.yaml` — AegisTarget'ın sahte ikizi (T01, T03, T05, T06 benzeri hatalar).
+- [x] `engine/state_machine.py` — durumlar (TDD-2 §10 faz sırası dahil `COMPONENTS`), izinli geçiş tablosu.
+- [x] `engine/budget.py` — `Budget(config, clock)`: `phase_remaining()`, `allow_action(screen_hash)`, `record_recovery()`, faz planı.
+- [x] `engine/orchestrator.py` — `Orchestrator(driver, oracles, strategy, evidence?, ctx, writer)`: `run() -> RunResult`; tick döngüsü; sinyal işleme; `try/finally` teardown.
+- [x] `engine/findings_manager.py` — aday → parmak izi → tekilleştirme → severity eşleme → `finding` olayı.
+- [x] `engine/strategies/random_walk.py`.
+- [x] `oracles/crash.py` (olay tabanlı, temel).
+- [x] `reporting/builder.py` + `reporting/json_report.py` (minimal).
+- [x] `cli/app.py`, `cli/commands/run.py` (`--platform fake`).
+- [x] `tests/contract/test_driver_contract.py` (Fake ile).
 
 **Kabul kriterleri:**
 - `aegis run --platform fake --artifact tests/fixtures/fake_apps/notes.yaml --duration 60 --seed 7` < 5 s'de rapor üretiyor ve "rotate → crash" bulgusunu buluyor.
