@@ -12,6 +12,7 @@ from typing import Any
 from pydantic import Field
 
 from aegis.core.findings import Finding, Severity
+from aegis.core.fingerprint import FINGERPRINT_VERSION
 from aegis.core.models import SCHEMA_VERSION, AppInfo, ContractModel, DeviceInfo
 
 
@@ -42,6 +43,7 @@ class ReportSummary(ContractModel):
 
 class Report(ContractModel):
     schema_version: str = SCHEMA_VERSION
+    fingerprint_version: int = FINGERPRINT_VERSION  # aegis diff yalnızca aynı sürümleri karşılaştırır
     run: ReportRun
     summary: ReportSummary = Field(default_factory=ReportSummary)
     findings: tuple[Finding, ...] = ()
