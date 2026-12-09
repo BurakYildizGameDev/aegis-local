@@ -109,6 +109,7 @@ class MiniContext:
     def __init__(self) -> None:
         self.config = RunConfig()
         self.clock: Clock = FakeClock()
+        self.app_id: str | None = "com.aegis.target"
 
     def recent_events(self, kinds: set[str], window_s: float) -> list[RunEvent]:
         return []

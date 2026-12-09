@@ -80,6 +80,10 @@ class EventWriter:
 
     def write(self, kind: str, data: Mapping[str, Any] | None = None) -> int:
         """Bir olay yazar ve sıra numarasını döndürür."""
+        return self.emit(kind, data).seq
+
+    def emit(self, kind: str, data: Mapping[str, Any] | None = None) -> RunEvent:
+        """Bir olay yazar ve dosyaya yazılanın AYNISI olan `RunEvent`'i döndürür (oracle'lara verilir)."""
         if kind not in EVENT_KINDS:
             raise ValueError(f"bilinmeyen olay türü: {kind!r} (EVENT_KINDS'e eklemek ADR gerektirir)")
         if self._fh.closed:
@@ -94,7 +98,7 @@ class EventWriter:
         self._since_fsync += 1
         if self._since_fsync >= self._fsync_every:
             self._fsync()
-        return event.seq
+        return event
 
     def _fsync(self) -> None:
         os.fsync(self._fh.fileno())
