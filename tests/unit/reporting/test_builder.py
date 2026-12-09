@@ -1,0 +1,91 @@
+from __future__ import annotations
+
+import json
+from datetime import datetime
+from pathlib import Path
+
+from aegis.core.clock import FakeClock
+from aegis.core.events import EventWriter
+from aegis.core.findings import Severity
+from aegis.core.rundir import create_run_dir
+from aegis.reporting.builder import LIMITATION_FAKE, LIMITATION_NO_NETWORK, build_report
+from aegis.reporting.json_report import write_json_report
+
+from ..engine.helpers import run_fake
+
+MODEL = {
+    "app_id": "com.t",
+    "start": "home",
+    "screens": {
+        "home": {
+            "window": ".Main",
+            "elements": [{"id": "go", "type": "button", "goto": "two"}, {"id": "boom", "type": "button"}],
+        },
+        "two": {"window": ".Two", "elements": [{"id": "x", "type": "button"}]},
+        "never": {"window": ".Never"},
+    },
+    "bugs": [{"when": {"screen": "home", "tap": "boom"}, "then": "crash_managed"}],
+}
+
+
+def test_report_from_real_run(tmp_path: Path) -> None:
+    run_dir = create_run_dir(tmp_path, "com.t", datetime(2026, 12, 9, 12, 0, 0))
+    run_dir.write_manifest({"started_at": "2026-12-09T12:00:00+00:00"})
+    result, _events, _ = run_fake(
+        run_dir.root, MODEL, report_hook=lambda: write_json_report(build_report(run_dir), run_dir), seed=3
+    )
+    assert result.report_written
+    report = json.loads(run_dir.report_json_path.read_text(encoding="utf-8"))
+    assert report["schema_version"] == "1.0"
+    assert report["fingerprint_version"] == 1
+    assert report["run"]["run_id"] == run_dir.run_id
+    assert report["run"]["started_at"] == "2026-12-09T12:00:00+00:00"
+    assert report["run"]["master_seed"] == 3
+    assert report["run"]["app"]["app_id"] == "com.t"
+    assert report["run"]["device"]["platform"] == "fake"
+    summary = report["summary"]
+    assert summary["actions"] == result.actions
+    assert summary["declared_screens"] == 3
+    assert summary["screen_coverage"] == round(2 / 3, 4)
+    assert summary["crashes"] >= summary["unique_crashes"] == 1
+    assert summary["findings_by_severity"] == {"high": 1}
+    assert summary["peak_memory_kb"] is not None
+    [finding] = report["findings"]
+    assert finding["occurrences"] == summary["crashes"]
+    assert finding["repro"]["replay_command"] == f"aegis replay {run_dir.root} --until F-0001"
+    assert LIMITATION_FAKE in report["limitations"]
+    assert LIMITATION_NO_NETWORK in report["limitations"]
+    assert json.loads(run_dir.findings_path.read_text(encoding="utf-8"))[0]["finding_id"] == "F-0001"
+
+
+def test_report_from_partial_log(tmp_path: Path) -> None:
+    run_dir = create_run_dir(tmp_path, "x", datetime(2026, 12, 9))
+    clock = FakeClock()
+    with EventWriter(run_dir.events_path, clock) as writer:
+        writer.write("run_started", {"master_seed": 1, "platform": "android", "mode": "quick"})
+        writer.write("technical", {"name": "max_findings_reached", "limit": 5})
+        writer.write("technical", {"name": "strategy_fallback", "requested": "a", "used": "b"})
+        writer.write("technical", {"name": "oracles_disabled", "oracles": ["CrashOracle"]})
+        writer.write("technical", {"name": "engine_error", "error": "boom"})
+        clock.advance(2)
+        writer.write("telemetry", {"snapshot": {"memory_kb": None}})
+    report = build_report(run_dir)
+    assert report.run.app is None
+    assert report.run.started_at == ""
+    assert report.run.duration_s == 2
+    assert report.summary.screen_coverage is None
+    notes = " ".join(report.limitations)
+    for fragment in ("üst sınırı", "'a' henüz yok", "CrashOracle", "boom", "tamamlanmadı"):
+        assert fragment in notes
+    assert LIMITATION_FAKE not in report.limitations
+
+
+def test_early_finish_noted(tmp_path: Path) -> None:
+    run_dir = create_run_dir(tmp_path, "x", datetime(2026, 12, 9))
+    with EventWriter(run_dir.events_path, FakeClock()) as writer:
+        writer.write("run_finished", {"reason": "max_recoveries"})
+    run_dir.manifest_path.write_text("[]", encoding="utf-8")
+    report = build_report(run_dir)
+    assert any("max_recoveries" in n for n in report.limitations)
+    assert report.summary.findings_by_severity == {}
+    assert Severity.HIGH not in report.summary.findings_by_severity
