@@ -6,6 +6,47 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 ## [Unreleased]
 
 ### Eklendi
+- **A-Faz 5 — Olaylar, Telemetri ve Kararlılık Oracle'ları**
+  - `drivers/android/logcat.py`: `-v epoch` satır ve `am_*` ayrıştırıcıları (API 30'un 8 alanlı
+    `am_crash`'i dahil); saatsiz `EventAssembler` — Java `FATAL EXCEPTION` / native tombstone /
+    `ANR in` bloklarını toplar, `am_crash`/`am_anr` ile **tek olaya birleştirir** (pid + zaman penceresi;
+    native'de süreç adı), hedef paket dışını (ör. boot'ta çöken systemui) eler; tombstone gelmezse libc
+    "Fatal signal" yedeği; crash buffer kaçarsa `am_*` tek başına olay olur. `PidTracker` canlı PID
+    kümesiyle çalışır (çökme sonrası otomatik yeniden başlatmada `pidof` iki PID döndürür) ve aracın
+    kendi durdurduğu süreçleri işaretler. `LogcatHub`: üç okuyucu thread (`crash`, `events`,
+    `main,system` — ikincisi thread içinde süzülür), kopmada üstel geri çekilme (0,5 → 8 sn) ve `-T`
+    ile kaldığı yerden devam, `log_stream_restarted` bildirimi; tamponları 16 MB'a büyütür ve
+    kapanışta özgün boyutlarına döndürür. `watch_strings` eşlemesi hedefin kendi PID'leriyle sınırlı.
+  - `drivers/android/exit_info.py`: toleranslı `dumpsys activity exit-info` ayrıştırıcısı (API 34
+    satır içi ve API 30 satır başına alan biçimleri, bilinmeyen alan/sebep), `enrich_process_death`:
+    kaçan çökme/ANR'yi doğru türe çevirir, `LOW_MEMORY` → OOM, beklenen sebepleri düşürür.
+  - `drivers/android/telemetry.py`: `parse_meminfo` (PSS/RSS, Java/Native heap, Activities, Views),
+    `parse_proc_stat`, `CpuSampler` (süreç toplamı çekirdeğe normalize + ana thread tek çekirdeğe göre),
+    thread ve (debuggable) fd sayısı.
+  - `AndroidDriver`: `drain_events` (logcat + diyaloglar; süreç ölmüşse ya da çökme bloğu bekliyorsa
+    tamamlanmasını en fazla 3,25 sn bekler, ölümleri exit-info ile zenginleştirir), `collect_telemetry`
+    (bellek/CPU/thread/fd), cihaz saat ofseti (`date +%s%N` 3 örnek medyanı → `clock_offset_ms`;
+    olay zamanları host saatine), yetenekler: `CRASH_EVENTS`, `MEMORY_METRICS`, `CPU_METRICS`,
+    API 30+'da `EXIT_REASON`. Araç kaynaklı force-stop / `pm clear` / yeniden kurulum PID'leri önceden
+    işaretlenir (STAB-DEATH-001 üretmez).
+  - `BaseDriver.drain_notices()` (ADR 0018): sürücü teknik bildirimleri `technical` olayı olur; rapor
+    `log_stream_restarted` ve `exit_info_unavailable`'ı sınırlama olarak (tekilleştirilmiş) yazar.
+  - Oracle'lar: `anr.py` (STAB-ANR-001; diyalog yalnızca log olayı yoksa), `process_death.py`
+    (STAB-DEATH-001, STAB-OOM-001), `memory_trend.py` (PERF-MEM-001 doğrusal regresyon + R²,
+    PERF-MEM-002 aynı pencerede artan Activity sayısı), `cpu_hang.py` (PERF-CPU-001, ana thread CPU'su);
+    `crash.py` stack'siz olaylarda (`am_crash`/exit-info) anahtarı istisna/sinyalden kurar.
+  - Motor: korelasyon penceresi cihaz olayının kendi zamanına göre; yeniden başlatmadan önce bekleyen
+    olaylar boşaltılır (gecikmeli çökme STAB-CRASH-003 sayılmaz).
+  - AegisTarget v2: `HeavyActivity` (T02 ANR), `NativeActivity` + JNI `libaegisnative.so` (T04
+    `abort()`), `LeakyActivity` (T05 statik liste); NDK 28.2 + CMake 3.22.1.
+  - Fixture'lar (gerçek API 34 ve API 30 yakalamaları): `logcat/{java_crash, interleaved_two_pids,
+    native_abort, anr_input, am_events, am_events_api30}`, `dumpsys_exit_info_api{30,34}`,
+    `meminfo_api{30,34,34_leak}`, `proc_stat`; elle türetilmiş `java_crash_caused_by`, `native_segv`,
+    `anr_broadcast`, `dumpsys_exit_info_api33`.
+  - Kabul (aegis34 API 34 ve aegis30 API 30): T01–T05 hedefli tetiklemede doğru rule_id ile yakalandı;
+    her çökme tek olay (crash buffer + `am_crash`); araç force-stop'ı olay üretmedi, `kill -9`
+    STAB-DEATH-001 (exit-info: SIGNALED); koşu ortasında `adb kill-server` sonrası akışlar yeniden
+    bağlandı ve sonraki çökme yakalandı.
 - **A-Faz 4 — UI Ağacı, Girdi ve Android Sürücü Cephesi**
   - `drivers/android/ui.py`: saf `parse_screen`/`parse_hierarchy` (öznitelik ve tip eşleme tabloları,
     `structural_path`, kararlı `element_id`, görünmez/ekran dışı öğe ve çerçeve kabı süzme, boş alanın
@@ -106,6 +147,12 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
   - Kurulum betiği mevcut SDK'yı bulur, yalnızca eksik paketleri kurar ve diskte doğrular; yeni Android CLI
     (`android sdk`, `--no-metrics`) ve klasik sdkmanager ile çalışır; `-AcceptLicenses`.
 
+### Düzeltildi (A5 cihaz doğrulamasından)
+- UI ağacı ekran boyutu dökümün `<hierarchy rotation>` değerine göre yönlendirilir: cihaz/uygulama
+  yatayken sağdaki öğeler (ör. "Ayarlar", FAB) "ekran dışı" sanılıp atılıyordu.
+- Klavye tespiti `mInputShown`'ı esas alır: API 30'da `mIsInputViewShown=true` klavye kapandıktan
+  sonra da kalıyor, gereksiz BACK uygulamadan çıkarıyordu.
+
 ### Değişti (cihaz doğrulamasından)
 - AegisTarget `compileSdk` 36 → **37.2**: Compose BOM 2026.12.00 kütüphaneleri 37.1+ şart koşuyor
   (`checkDebugAarMetadata`). `targetSdk 34` ve `minSdk 26` değişmedi.
@@ -119,8 +166,10 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
   opsiyonel `aegis36` AVD, Windows host notları.
 
 ### Şema
-- SCHEMA_VERSION: 1.0 · FINGERPRINT_VERSION: 1 · olay biçimi v1 · yapılandırma şeması 1
+- SCHEMA_VERSION: 1.0 · FINGERPRINT_VERSION: **2** (ADR 0019: APK'ya gömülü native frame'ler
+  `base.apk!libx.so (offset …)` ve D8/R8 `$r8$lambda$<karma>` köprü frame'leri) · olay biçimi v1 ·
+  yapılandırma şeması 1
 - Statik kurallarda alt kimlikler: `STATIC-AND-004-SENSITIVE`, `STATIC-AND-NSC-004-EXPIRED` (ADR 0006).
 
 ### Tespit matrisi
-- Android: 0/18 (henüz hata enjekte edilmedi)
+- Android: 5/18 hedefli tetiklemede (T01–T05, A5 cihaz testleri; API 34 ve API 30). Keşifle bulma A6+.

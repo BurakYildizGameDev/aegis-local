@@ -1,14 +1,19 @@
 """`AndroidDriver` — `BaseDriver`'ın Android gerçekleştirmesi (TDD-2 §6.13).
 
-İnce bir cephedir: işi adb/ui/input/system_dialogs/device_state/install modülleri yapar.
-Yetenekler DÜRÜST bildirilir: henüz gerçekleştirilmemiş olanlar (çökme olayları ve bellek/CPU A5,
-ağ A13, snapshot sıfırlama, depolama okuma) beyan edilmez; motor ilgili oracle'ları kapatır.
+İnce bir cephedir: işi adb/ui/input/system_dialogs/device_state/install/logcat/exit_info/telemetry
+modülleri yapar. Yetenekler DÜRÜST bildirilir: henüz gerçekleştirilmemiş olanlar (ağ A13, snapshot
+sıfırlama, depolama okuma) beyan edilmez; motor ilgili oracle'ları kapatır. `EXIT_REASON` yalnızca
+API 30+ cihazlarda vardır.
+
+Zaman: logcat satırları cihaz epoch'uyla gelir. Kurulumda ölçülen saat farkıyla (`clock_offset_ms`,
+3 örneğin medyanı) host saatine (`Clock`) çevrilir; korelasyon penceresi bu zamanı kullanır.
 """
 
 from __future__ import annotations
 
 import io
 import random
+import time
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
@@ -39,6 +44,8 @@ from aegis.drivers.android.adb import AdbClient
 from aegis.drivers.android.device_info import read_device_info
 from aegis.drivers.android.device_state import DeviceStateGuard, prepare_device
 from aegis.drivers.android.diagnostics import collect, diagnose
+from aegis.drivers.android.exit_info import enrich_process_death
+from aegis.drivers.android.exit_info import fetch as fetch_exit_info
 from aegis.drivers.android.input import AppTarget, InputPerformer
 from aegis.drivers.android.install import (
     ApkMeta,
@@ -49,7 +56,9 @@ from aegis.drivers.android.install import (
     uninstall,
     verify_installed,
 )
+from aegis.drivers.android.logcat import HOLD_S, EventAssembler, LogcatHub
 from aegis.drivers.android.system_dialogs import DialogState, classify, decide
+from aegis.drivers.android.telemetry import CpuSampler, median, parse_epoch_ns, parse_meminfo, parse_proc_stat
 from aegis.drivers.android.ui import UiReader, connect_u2, l1_screen_hash, parse_screen, short_activity
 from aegis.drivers.base import BaseDriver
 
@@ -76,8 +85,15 @@ BASE_CAPABILITIES = frozenset(
         Capability.RESET_REINSTALL,
         Capability.DEEP_LINK,
         Capability.COMPONENT_LAUNCH,
+        Capability.CRASH_EVENTS,
+        Capability.MEMORY_METRICS,
+        Capability.CPU_METRICS,
     }
 )
+EXIT_INFO_MIN_API = 30
+CLOCK_SAMPLES = 3
+CRASH_FLUSH_POLL_S = 0.25
+CRASH_FLUSH_MAX_S = HOLD_S + 0.75  # ölüm sonrası crash bloğu/am_* gelsin diye en fazla bu kadar beklenir
 
 
 class AndroidDriver(BaseDriver):
@@ -94,6 +110,8 @@ class AndroidDriver(BaseDriver):
         apk_meta: ApkMeta | None = None,
         unrestored_runs: Sequence[Path] = (),
         u2_connect: Callable[[str], Any] = connect_u2,
+        hub_factory: Callable[[AdbClient], LogcatHub] = LogcatHub,
+        wall: Callable[[], float] = time.time,
     ) -> None:
         self.adb = adb
         self.config = config
@@ -115,15 +133,33 @@ class AndroidDriver(BaseDriver):
         self._events: list[DeviceEvent] = []
         self._dialogs = DialogState()
         self._last_screen: ScreenState | None = None
-        self._screen_size: tuple[int, int] = (0, 0)
+        self._screen_size: tuple[int, int] = (0, 0)  # şu anki yön (dokunma/kaydırma koordinatları)
+        self._natural_size: tuple[int, int] = (0, 0)  # doğal yön (UI dökümü bu boyuttan yönlenir)
         self._secure_windows: set[str] = set()
         self._watch: tuple[str, ...] = ()
         self._torn_down = False
         self._ime_tracked = False
+        self._hub_factory = hub_factory
+        self._wall = wall
+        self._hub: LogcatHub | None = None
+        self._assembler: EventAssembler | None = None
+        self._offset_s = 0.0
+        self._cpu = CpuSampler()
+        self._cpu_main = CpuSampler()
+        self._notices: list[dict[str, Any]] = []
+        self._exit_info_warned = False
 
     # ------------------------------------------------------------ yetenekler / ortam
     def capabilities(self) -> frozenset[Capability]:
+        if self._api_level() >= EXIT_INFO_MIN_API:
+            return BASE_CAPABILITIES | {Capability.EXIT_REASON}
         return BASE_CAPABILITIES
+
+    def _api_level(self) -> int:
+        try:
+            return self.device_info().api_level or 0
+        except DriverError:
+            return 0
 
     def preflight(self) -> PreflightReport:
         checks = [
@@ -181,9 +217,31 @@ class AndroidDriver(BaseDriver):
 
     def device_info(self) -> DeviceInfo:
         if self._device is None:
-            self._device = read_device_info(self.adb)
-            self._screen_size = (self._device.screen_width, self._device.screen_height)
+            info = read_device_info(self.adb)
+            self._offset_s = self._measure_clock_offset()
+            self._device = info.model_copy(update={"clock_offset_ms": round(self._offset_s * 1000, 1)})
+            self._natural_size = (self._device.screen_width, self._device.screen_height)
+            self._screen_size = self._natural_size
         return self._device
+
+    def _measure_clock_offset(self) -> float:
+        """cihaz_saati − host_saati (sn): `date +%s%N` gidiş-dönüşünün ortasına göre, 3 örnek medyanı."""
+        samples: list[float] = []
+        for _ in range(CLOCK_SAMPLES):
+            before = self._wall()
+            out = self.adb.shell("date", "+%s%N", check=False, timeout_s=10).stdout
+            after = self._wall()
+            device = parse_epoch_ns(out)
+            if device is not None:
+                samples.append(device - (before + after) / 2)
+        return median(samples) if samples else 0.0
+
+    def _device_now(self) -> float:
+        return self._wall() + self._offset_s
+
+    def _to_host(self, device_ts: float) -> float:
+        """Cihaz epoch'u → host `Clock` zamanı (olay sırası ve korelasyon için)."""
+        return self.clock.now() - max(0.0, self._device_now() - device_ts)
 
     # ------------------------------------------------------------ kurulum
     def setup(self, target: TargetSpec, network: NetworkSpec | None) -> AppInfo:
@@ -224,7 +282,13 @@ class AndroidDriver(BaseDriver):
             on_ime_needed=self._track_ime,
             on_reset=lambda action: self.reset_app_state(ResetLevel(action.params.get("level", "restart"))),
         )
-        self.adb.shell("am", "force-stop", meta.package, check=False)
+        self._assembler = EventAssembler(meta.package, to_host=self._to_host)
+        self._force_stop(meta.package)
+        self._cpu = CpuSampler(self._cores())
+        self._cpu_main = CpuSampler()
+        self._hub = self._hub_factory(self.adb)
+        self._hub.watch = self._watch
+        self._hub.start(clear=True)
         self._app = AppInfo(
             app_id=meta.package,
             version_name=meta.version_name,
@@ -234,6 +298,23 @@ class AndroidDriver(BaseDriver):
             debuggable=meta.debuggable,
         )
         return self._app
+
+    def _cores(self) -> int:
+        out = self.adb.shell("nproc", check=False, timeout_s=10).stdout.strip()
+        return int(out) if out.isdigit() and int(out) > 0 else 1
+
+    def _pidofs(self, package: str) -> tuple[int, ...]:
+        out = self.adb.shell("pidof", package, check=False, timeout_s=10).stdout.split()
+        return tuple(int(p) for p in out if p.isdigit())
+
+    def _force_stop(self, package: str, check: bool = False) -> None:
+        """Araç kaynaklı durdurma: PID önceden işaretlenir, ölümü bulgu sayılmaz (STAB-DEATH-001 değil)."""
+        self._mark_tool_kill(package)
+        self.adb.shell("am", "force-stop", package, check=check)
+
+    def _mark_tool_kill(self, package: str) -> None:
+        if self._assembler is not None:
+            self._assembler.pids.mark_tool_kill(self._pidofs(package))
 
     def _track_ime(self) -> None:
         """uiautomator2 IME'sine geçmeden önce özgün klavye ayarları guard'a yazılır."""
@@ -256,11 +337,13 @@ class AndroidDriver(BaseDriver):
         performer, _, app = self._require()
         package = app.app_id
         if level is ResetLevel.RESTART:
-            self.adb.shell("am", "force-stop", package)
+            self._force_stop(package, check=True)
         elif level is ResetLevel.CLEAR_DATA:
+            self._mark_tool_kill(package)
             self.adb.shell("pm", "clear", package)
         elif level is ResetLevel.REINSTALL:
             assert self._target is not None
+            self._mark_tool_kill(package)
             uninstall(self.adb, package)
             install(
                 self.adb,
@@ -279,7 +362,9 @@ class AndroidDriver(BaseDriver):
         self._torn_down = True
         errors: list[str] = []
         if self._app is not None:
-            self.adb.shell("am", "force-stop", self._app.app_id, check=False)
+            self._force_stop(self._app.app_id)
+        if self._hub is not None:
+            self._hub.stop()
         if self.reader is not None:
             self.reader.close()
         if self._u2 is not None:
@@ -321,7 +406,9 @@ class AndroidDriver(BaseDriver):
                 tree_available=False,
                 captured_at=self.clock.now(),
             )
-        parsed = parse_screen(raw.xml, package, self.cfg.ui.allowed_foreign_apps, self._screen_size)
+        parsed = parse_screen(raw.xml, package, self.cfg.ui.allowed_foreign_apps, self._natural_size)
+        if parsed.screen_size is not None and parsed.screen_size != self._screen_size:
+            self._set_size(parsed.screen_size)  # uygulama/kullanıcı yönü değiştirdi
         window = short_activity(raw.package, raw.activity)
         return ScreenState(
             screen_hash=l1_screen_hash(raw.package, window, parsed.elements),
@@ -374,22 +461,129 @@ class AndroidDriver(BaseDriver):
         return dest
 
     def collect_telemetry(self) -> TelemetrySnapshot:
-        """A4: yalnızca canlılık + PID + ön plan (bellek/CPU A5'te)."""
+        """Canlılık + PID + ön plan; süreç yaşıyorsa PSS/heap/Activity sayısı ve CPU (TDD-2 §6.9)."""
         _, reader, app = self._require()
-        out = self.adb.shell("pidof", app.app_id, check=False, timeout_s=10).stdout.split()
-        pid = int(out[0]) if out and out[0].isdigit() else None
+        pids = self._pidofs(app.app_id)
+        pid: int | None = pids[0] if pids else None
+        if self._assembler is not None:
+            self._assembler.note_pidof(pids, self._device_now())
+            pid = self._assembler.pids.current
         foreground = reader.current_app()[0] == app.app_id
+        metrics: dict[str, float] = {}
+        memory_kb: int | None = None
+        cpu_percent: float | None = None
+        if pid is not None:
+            mem = parse_meminfo(
+                self.adb.shell("dumpsys", "meminfo", app.app_id, check=False, timeout_s=20).stdout
+            )
+            if mem is not None:
+                memory_kb = mem.total_pss_kb
+                metrics.update(mem.metrics())
+            cpu_percent = self._sample_cpu(pid, metrics)
+            if app.debuggable:
+                fds = self.adb.shell("run-as", app.app_id, "ls", f"/proc/{pid}/fd", check=False, timeout_s=10)
+                if fds.rc == 0:
+                    metrics["open_fds"] = float(len(fds.stdout.split()))
         return TelemetrySnapshot(
-            timestamp=self.clock.now(), process_alive=pid is not None, pid=pid, in_foreground=foreground
+            timestamp=self.clock.now(),
+            process_alive=pid is not None,
+            pid=pid,
+            in_foreground=foreground,
+            cpu_percent=cpu_percent,
+            memory_kb=memory_kb,
+            metrics=metrics,
         )
 
+    def _sample_cpu(self, pid: int, metrics: dict[str, float]) -> float | None:
+        out = self.adb.shell(
+            "cat", f"/proc/{pid}/stat", f"/proc/{pid}/task/{pid}/stat", check=False, timeout_s=10
+        )
+        lines = out.stdout.strip().splitlines()
+        now = self._wall()
+        proc = parse_proc_stat(lines[0]) if lines else None
+        main = parse_proc_stat(lines[1]) if len(lines) > 1 else None
+        if proc is None:
+            return None
+        metrics["threads"] = float(proc.threads)
+        core = self._cpu.sample(proc, now)
+        if main is not None:
+            # Ana thread'in starttime'ı süreçle aynıdır: yeniden başlatmada sampler sıfırlanır.
+            main_core = self._cpu_main.sample(main, now)
+            if main_core is not None:
+                metrics["main_thread_cpu_percent"] = round(main_core, 1)
+        if core is not None:
+            metrics["cpu_core_percent"] = round(core, 1)
+        normalized = self._cpu.normalized(core)
+        return None if normalized is None else round(normalized, 1)
+
     def drain_events(self) -> list[DeviceEvent]:
-        """A4: yalnızca sistem diyaloğu olayları (logcat okuyucuları A5'te)."""
+        """Diyalog olayları + logcat olayları (tekilleştirilmiş, hedef pakete süzülmüş).
+
+        Süreç öldüyse ve birleştiricide bekleyen blok/aday varsa crash bloğunun tamamlanması için en
+        fazla `CRASH_FLUSH_MAX_S` beklenir: bir çökme tek olay olur ve sonraki başlatmaya karışmaz.
+        """
         events, self._events = self._events, []
-        return events
+        assembler = self._assembler
+        if assembler is None or self._hub is None or self._app is None:
+            return events
+        pids = self._pidofs(self._app.app_id)
+        self._feed()
+        assembler.note_pidof(pids, self._device_now())
+        pid = assembler.pids.current
+        logged = assembler.poll(self._device_now())
+        deadline = self.clock.now() + CRASH_FLUSH_MAX_S
+        # Çökmeden sonra sistem uygulamayı hemen yeniden başlatabilir (pid yine dolu): bekleyen bir
+        # çökme bloğu/am_crash varsa süreç canlı olsa da tamamlanması beklenir.
+        while (
+            assembler.crash_pending() or (pid is None and assembler.pending())
+        ) and self.clock.now() < deadline:
+            self.clock.sleep(CRASH_FLUSH_POLL_S)
+            self._feed()
+            logged += assembler.poll(self._device_now())
+        events += self._enrich(logged)
+        return sorted(events, key=lambda e: e.timestamp)
+
+    def _feed(self) -> None:
+        if self._hub is None or self._assembler is None:
+            return
+        for stream, line in self._hub.drain_lines():
+            self._assembler.feed(stream, line)
+
+    def _enrich(self, events: list[DeviceEvent]) -> list[DeviceEvent]:
+        """Ölüm olaylarını exit-info sebebiyle zenginleştirir (API 30+); beklenen sebepler düşer."""
+        deaths = [e for e in events if e.type in (DeviceEventType.PROCESS_DIED, DeviceEventType.OOM_KILL)]
+        if not deaths or self._app is None:
+            return events
+        records = (
+            fetch_exit_info(self.adb, self._app.app_id) if self._api_level() >= EXIT_INFO_MIN_API else None
+        )
+        if records is None:
+            if not self._exit_info_warned:
+                self._exit_info_warned = True
+                self._notices.append({"name": "exit_info_unavailable", "api_level": self._api_level()})
+            return events
+        enriched: list[DeviceEvent] = []
+        for event in events:
+            if event in deaths:
+                updated = enrich_process_death(event, records)
+                if updated is not None:
+                    enriched.append(updated)
+            else:
+                enriched.append(event)
+        return enriched
+
+    def drain_notices(self) -> list[dict[str, Any]]:
+        notices, self._notices = self._notices, []
+        if self._hub is not None:
+            notices += self._hub.drain_notices()
+        return notices
 
     def watch_strings(self, values: tuple[str, ...]) -> None:
-        self._watch = values  # logcat eşlemesi A5/A7'de
+        self._watch = values
+        if self._assembler is not None:
+            self._assembler.watch(values)
+        if self._hub is not None:
+            self._hub.watch = values
 
     # ------------------------------------------------------------ eylem
     def perform(self, action: Action) -> ActionResult:
@@ -405,9 +599,12 @@ class AndroidDriver(BaseDriver):
             width, height = self._connect().window_size()
         except Exception:
             return
-        self._screen_size = (int(width), int(height))
+        self._set_size((int(width), int(height)))
+
+    def _set_size(self, size: tuple[int, int]) -> None:
+        self._screen_size = size
         if self.performer is not None:
-            self.performer.screen_size = self._screen_size
+            self.performer.screen_size = size
 
 
 def _is_black(path: Path) -> bool:

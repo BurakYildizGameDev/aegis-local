@@ -26,9 +26,10 @@ from aegis.drivers.android.driver import AndroidDriver
 from aegis.drivers.android.install import ApkMeta
 from aegis.drivers.android.sdk import SdkTools
 
-from .fakes import FakeAdb, FakeU2, done, fixture
+from .fakes import FakeAdb, FakeHub, FakeU2, done, fixture
 
 PKG = "com.aegis.target"
+EPOCH = 1796848160.0  # fixture'lardaki cihaz zamanına yakın sahte duvar saati
 PERM = "com.google.android.permissioncontroller"
 META = ApkMeta(PKG, "0.0.1", "1", 26, 34, (), True, f"{PKG}.LoginActivity", (f"{PKG}.LoginActivity",))
 
@@ -40,6 +41,11 @@ class DeviceAdb(FakeAdb):
         super().__init__()
         self.pid: str | None = "4242"
         self.installed = False
+        self.wall = lambda: EPOCH
+        self.offset_s = 0.0
+        self.exit_info = fixture("dumpsys_exit_info_api34.txt")
+        self.meminfo = fixture("meminfo_api34.txt")
+        self.stat_ticks = 350
         self.responses[("install",)] = [done("Success\n")] * 10
         self.shell_handler = self._answer
 
@@ -69,6 +75,20 @@ class DeviceAdb(FakeAdb):
             return done(f"{self.pid}\n" if self.pid else "", rc=0 if self.pid else 1)
         if argv[:2] == ["am", "start"]:
             return done("Status: ok\nTotalTime: 300\n")
+        if argv[:1] == ["date"]:
+            return done(f"{int((self.wall() + self.offset_s) * 1e9)}\n")
+        if argv[:1] == ["nproc"]:
+            return done("4\n")
+        if argv[:2] == ["dumpsys", "meminfo"]:
+            return done(self.meminfo)
+        if argv[:3] == ["dumpsys", "activity", "exit-info"]:
+            return done(self.exit_info) if self.exit_info else done("", rc=1)
+        if argv[:1] == ["cat"] and argv[1].startswith("/proc/"):
+            fields = f"S 359 359 0 0 -1 4194624 24763 0 14 0 {self.stat_ticks} 0 0 0 10 -10 25 0 4934 0"
+            stat = f"{self.pid} (om.aegis.target) {fields}"
+            return done(f"{stat}\n{stat}\n")
+        if argv[:1] == ["run-as"]:
+            return done("0\n1\n2\n3\n")
         return None
 
 
@@ -84,15 +104,19 @@ def build(
     adb = DeviceAdb()
     device = FakeU2(screens, app)
     config = RunConfig.model_validate({"platform": {"android": cfg}}) if cfg else RunConfig()
+    clock = FakeClock()
+    adb.wall = lambda: EPOCH + clock.now()
     driver = AndroidDriver(
         adb,
         config,
-        FakeClock(),
+        clock,
         random.Random(3),
         tmp_path / "device_state_guard.json",
         "run1",
         apk_meta=META,
         u2_connect=lambda serial: device,
+        hub_factory=FakeHub,
+        wall=lambda: EPOCH + clock.now(),
     )
     target = TargetSpec(artifact_path=make_apk(tmp_path / "app.apk"), platform=Platform.ANDROID, app_id=PKG)
     return driver, adb, device, target
@@ -103,14 +127,9 @@ def test_capabilities_are_honest(tmp_path: Path) -> None:
     caps = driver.capabilities()
     assert Capability.UI_TREE in caps
     assert Capability.RAPID_TAP in caps
-    for not_yet in (
-        Capability.CRASH_EVENTS,
-        Capability.MEMORY_METRICS,
-        Capability.NETWORK_PROXY,
-        Capability.RESET_SNAPSHOT,
-        Capability.APP_STORAGE_READ,
-        Capability.EXIT_REASON,
-    ):
+    assert {Capability.CRASH_EVENTS, Capability.MEMORY_METRICS, Capability.CPU_METRICS} <= caps
+    assert Capability.EXIT_REASON in caps  # fixture cihazı API 34
+    for not_yet in (Capability.NETWORK_PROXY, Capability.RESET_SNAPSHOT, Capability.APP_STORAGE_READ):
         assert not_yet not in caps
 
 
@@ -273,3 +292,133 @@ def test_preflight(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert "uiautomator2" not in {c.name for c in report.checks}
     with pytest.raises(DriverError, match="cihaz seçilmedi"):
         offline._connect()
+
+
+# ---------------------------------------------------------------- A5: olaylar ve telemetri
+def _setup(tmp_path: Path, **kw: Any) -> Any:
+    driver, adb, _device, target = build(tmp_path, [fixture("ui_compose_main.xml")], **kw)
+    driver.setup(target, None)
+    hub = driver._hub
+    assert isinstance(hub, FakeHub)
+    return driver, adb, hub
+
+
+def test_clock_offset_and_api_gated_exit_reason(tmp_path: Path) -> None:
+    driver, adb, *_ = build(tmp_path, [fixture("ui_compose_main.xml")])
+    adb.offset_s = 2.5
+    assert driver.device_info().clock_offset_ms == pytest.approx(2500, abs=1)
+    old, old_adb, *_ = build(tmp_path, [fixture("ui_compose_main.xml")])
+    old_adb.shell_handler = lambda argv: (
+        done(fixture("getprop_api29_device.txt")) if argv == ["getprop"] else old_adb._answer(argv)
+    )
+    assert Capability.EXIT_REASON not in old.capabilities()
+    unreachable, un_adb, *_ = build(tmp_path, [fixture("ui_compose_main.xml")])
+    un_adb.fail_on = lambda args: DriverError("cihaz yok")
+    assert Capability.CRASH_EVENTS in unreachable.capabilities()
+    assert Capability.EXIT_REASON not in unreachable.capabilities()
+
+
+def test_setup_starts_logcat_and_teardown_stops(tmp_path: Path) -> None:
+    driver, _adb, hub = _setup(tmp_path)
+    assert hub.started
+    assert hub.cleared
+    driver.watch_strings(("AGC-1",))
+    assert hub.watch == ("AGC-1",)
+    driver.teardown()
+    assert hub.stopped
+
+
+def test_crash_drained_as_single_event_after_process_death(tmp_path: Path) -> None:
+    driver, adb, hub = _setup(tmp_path)
+    driver.clock.advance(6.0)  # cihaz zamanı ≈ 1796848166 (fixture)
+    hub.push("crash", fixture("logcat/java_crash.txt"))
+    events_txt = fixture("logcat/am_events.txt").splitlines()
+    hub.push("events", "\n".join(events_txt[:4]))  # proc_start, am_crash, proc_died
+    adb.pid = None
+    events = driver.drain_events()
+    assert [e.type for e in events] == [DeviceEventType.CRASH_MANAGED]
+    crash = events[0]
+    assert crash.pid == 4125
+    assert crash.metadata["confirmed_by"] == ["am_crash"]
+    assert crash.metadata["exception"] == "java.lang.IllegalArgumentException"
+    assert crash.timestamp <= driver.clock.now()
+    assert driver.drain_events() == []
+
+
+def test_unexplained_death_enriched_from_exit_info(tmp_path: Path) -> None:
+    driver, adb, hub = _setup(tmp_path)
+    driver.clock.advance(80.0)
+    died = next(
+        line for line in fixture("logcat/am_events.txt").splitlines() if "am_proc_died: [0,4727" in line
+    )
+    hub.push("events", died)
+    adb.pid = None
+    [event] = driver.drain_events()
+    assert event.type is DeviceEventType.PROCESS_DIED
+    assert (event.pid, event.metadata["exit_reason"], event.metadata["exit_status"]) == (4727, "SIGNALED", 9)
+
+
+def test_missed_native_crash_recovered_from_exit_info(tmp_path: Path) -> None:
+    """Logcat akışı koptu: yalnızca pidof ölümü gördü → exit-info CRASH_NATIVE doğru türü verir."""
+    driver, adb, _hub = _setup(tmp_path)
+    adb.pid = "4441"
+    driver.drain_events()
+    adb.pid = None
+    driver.clock.advance(5.0)
+    [event] = driver.drain_events()
+    assert event.type is DeviceEventType.CRASH_NATIVE
+    assert (event.pid, event.metadata["source"], event.metadata["signal"]) == (4441, "exit_info", "SIGABRT")
+
+
+def test_tool_force_stop_is_not_a_death(tmp_path: Path) -> None:
+    driver, adb, hub = _setup(tmp_path)
+    driver.reset_app_state(ResetLevel.RESTART)  # pidof 4242 işaretlenir
+    hub.push(
+        "events",
+        "  1796848160.100   543   602 I am_kill : "
+        "[0,4242,com.aegis.target,0,stop com.aegis.target due to from pid 9]",
+    )
+    adb.pid = "4300"
+    driver.clock.advance(5.0)
+    assert driver.drain_events() == []
+
+
+def test_benign_exit_reason_drops_death_and_unavailable_exit_info_notice(tmp_path: Path) -> None:
+    driver, adb, hub = _setup(tmp_path)
+    driver.clock.advance(80.0)
+    hub.push(
+        "events",
+        "  1796848233.932   543  2473 I am_kill : "
+        "[0,4665,com.aegis.target,0,stop com.aegis.target due to from pid 4707]",
+    )
+    adb.pid = None
+    assert driver.drain_events() == []  # exit-info: USER_REQUESTED (araç dışı force-stop)
+    adb.exit_info = ""
+    hub.push("events", "  1796848239.857   543  1689 I am_proc_died: [0,4727,com.aegis.target,0,2]")
+    driver.clock.advance(5.0)
+    [event] = driver.drain_events()
+    assert event.type is DeviceEventType.PROCESS_DIED
+    hub.notices.append({"name": "log_stream_restarted", "stream": "crash", "attempt": 1})
+    names = [n["name"] for n in driver.drain_notices()]
+    assert names == ["exit_info_unavailable", "log_stream_restarted"]
+    assert driver.drain_notices() == []
+
+
+def test_telemetry_memory_cpu_and_fds(tmp_path: Path) -> None:
+    driver, adb, _hub = _setup(tmp_path)
+    first = driver.collect_telemetry()
+    assert first.memory_kb == 66376
+    assert first.metrics["activities"] == 2
+    assert first.metrics["java_heap_kb"] == 10088
+    assert first.metrics["threads"] == 25
+    assert first.metrics["open_fds"] == 4
+    assert first.cpu_percent is None  # ilk örnek
+    driver.clock.advance(2.0)
+    adb.stat_ticks += 100  # 2 sn'de 100 tick = bir çekirdeğin %50'si
+    second = driver.collect_telemetry()
+    assert second.metrics["cpu_core_percent"] == pytest.approx(50.0)
+    assert second.metrics["main_thread_cpu_percent"] == pytest.approx(50.0)
+    assert second.cpu_percent == pytest.approx(12.5)  # 4 çekirdeğe normalize
+    adb.pid = None
+    dead = driver.collect_telemetry()
+    assert (dead.process_alive, dead.memory_kb, dead.metrics) == (False, None, {})

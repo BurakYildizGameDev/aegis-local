@@ -4,11 +4,17 @@
 uygulamadaki belirli bir hatayı bulabildiğiyle kanıtlanır (TDD-2 §15). Mağazaya gitmez;
 yalnızca emülatörde test hedefidir.
 
-> **Durum (A-Faz 4, v1):** `LoginActivity` (View, giriş noktası; her girişi kabul eder) →
-> `MainActivity` (Compose not listesi, "+" ile yeni not, "Ayarlar"; API 33+ bildirim izni ister) →
-> `EditorFragment` (View; açıkken alttaki liste gizlenir) ve `SettingsActivity` ("Hesabı sil" onaylı,
-> "Çıkış"). Enjekte hatalar: **T01** (başlık > 5000 → `IllegalArgumentException`) ve **T03**
-> (Kaydet'ten sonraki 1,5 sn içinde döndürme → `IllegalStateException: Fragment … not attached`).
+> **Durum (A-Faz 5, v2):** `LoginActivity` (View, giriş noktası; her girişi kabul eder) →
+> `MainActivity` (Compose not listesi, "+" ile yeni not, "Ayarlar", "Ağır" / "Native" / "Galeri";
+> API 33+ bildirim izni ister) → `EditorFragment` (View; açıkken alttaki liste gizlenir),
+> `SettingsActivity` ("Hesabı sil" onaylı, "Çıkış"), `HeavyActivity` (Compose), `NativeActivity`
+> (Compose + JNI `libaegisnative.so`), `LeakyActivity` (View). Enjekte hatalar:
+> - **T01** başlık > 5000 → `IllegalArgumentException`
+> - **T02** "Ağır işlem" ana thread'de 10 sn uyur; bu sırada dokunulursa → input ANR
+> - **T03** Kaydet'ten sonraki 1,5 sn içinde döndürme → `IllegalStateException: Fragment … not attached`
+> - **T04** Native ekranda girdi `boom` → JNI `abort()` (SIGABRT tombstone)
+> - **T05** `LeakyActivity` her açılışta kendini statik listeye ekler → `Activities` sayısı artar
+>
 > Kalan ekranlar ve hatalar fazlara göre eklenir; takvim aşağıda ve `expected_findings.yaml`'da.
 >
 > Not: bu imajda `EditText` metni varsayılan olarak 5000 karakterde kesiyor (API 34'te ölçüldü); başlık
@@ -23,6 +29,7 @@ yalnızca emülatörde test hedefidir.
 | AGP / Gradle / Kotlin | 9.5.3 / 9.9.3 (wrapper, sha256 sabit) / 2.5.0 |
 | UI | Jetpack Compose (BOM 2026.12.00), `testTagsAsResourceId = true`; bazı ekranlar View (A4+) |
 | JDK | 17+ (`JAVA_HOME`) |
+| NDK / CMake | 28.2.13676358 / 3.22.1 (T04; yalnızca `x86_64` ve `arm64-v8a`) |
 | Debug source set | `app/src/debug/` — A13'te `network_security_config` (debug-overrides) buraya eklenir |
 
 ## Derleme ve kurulum

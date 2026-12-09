@@ -10,10 +10,10 @@ version: 1
 app: com.aegis.target
 expected:
   - {id: T01, rule_id: STAB-CRASH-001, hint: "EditorFragment title length > 5000 → IllegalArgumentException", via: fuzz, status: injected, inject: A4, verify: [A5, A7]}
-  - {id: T02, rule_id: STAB-ANR-001, hint: "HeavyScreen button sleeps 10s on main thread", via: explore, status: planned, inject: A5, verify: [A5]}
+  - {id: T02, rule_id: STAB-ANR-001, hint: "HeavyScreen button sleeps 10s on main thread", via: explore, status: injected, inject: A5, verify: [A5]}
   - {id: T03, rule_id: STAB-CRASH-001, hint: "rotate during save → IllegalStateException fragment not attached", via: stress, status: injected, inject: A4, verify: [A5, A8]}
-  - {id: T04, rule_id: STAB-CRASH-002, hint: "NativeScreen input 'boom' → abort()", via: fuzz, status: planned, inject: A5, verify: [A5, A7]}
-  - {id: T05, rule_id: PERF-MEM-002, hint: "LeakyActivity static list", via: explore, status: planned, inject: A5, verify: [A5, A6]}
+  - {id: T04, rule_id: STAB-CRASH-002, hint: "NativeScreen input 'boom' → abort()", via: fuzz, status: injected, inject: A5, verify: [A5, A7]}
+  - {id: T05, rule_id: PERF-MEM-002, hint: "LeakyActivity static list", via: explore, status: injected, inject: A5, verify: [A5, A6]}
   - {id: T06, rule_id: NET-DUP-001, hint: "Save without debounce → duplicate POST /notes", via: stress, requires: [network], status: planned, inject: A13, verify: [A13]}
   - {id: T07, rule_id: PRIV-LOG-001, hint: "Log.d(TAG, \"login $email $password\")", via: setup_flow|fuzz, status: planned, inject: A7, verify: [A7]}
   - {id: T08, rule_id: PRIV-STORE-001, hint: "prefs.putString(\"pwd\", password)", via: fuzz, requires: [debuggable], status: planned, inject: A7, verify: [A7]}

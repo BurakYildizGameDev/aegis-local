@@ -318,4 +318,7 @@ def test_unsupported_and_helpers() -> None:
     assert parse_total_time("") is None
     assert keyboard_shown("mInputShown=true")
     assert not keyboard_shown("mInputShown=false")
+    # API 30: IME görünümü bayrağı bayat kalır; yönetici durumu esas alınır.
+    assert not keyboard_shown("  mInputShown=false\n  mIsInputViewShown=true mStatusIcon=0")
+    assert keyboard_shown("mIsInputViewShown=true")  # mInputShown hiç yoksa yedek
     assert summarize_text("kısa") == "kısa"

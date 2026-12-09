@@ -216,3 +216,27 @@ def test_current_app_fallback() -> None:
 
 def test_reader_paths(tmp_path: Path) -> None:
     assert UiReader.REMOTE_DUMP.startswith("/sdcard/")
+
+
+def test_screen_size_follows_hierarchy_rotation() -> None:
+    """Doğal boyut (1080x2400) dökümün yönüne çevrilir; yatayda sağdaki öğe 'ekran dışı' sayılmaz."""
+    from aegis.drivers.android.ui import oriented
+
+    landscape = (
+        "<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>\n<hierarchy rotation=\"1\">"
+        '<node index="0" text="" resource-id="settings_button" class="android.view.View" '
+        'package="com.aegis.target" clickable="true" enabled="true" bounds="[2100,100][2350,200]" />'
+        "</hierarchy>"
+    )
+    parsed = parse_screen(landscape, "com.aegis.target", (), (1080, 2400))
+    assert parsed.rotation == 1
+    assert parsed.screen_size == (2400, 1080)
+    assert [e.locator.resource_id for e in parsed.elements] == ["settings_button"]
+    portrait = parse_screen(
+        landscape.replace('rotation="1"', 'rotation="0"'), "com.aegis.target", (), (1080, 2400)
+    )
+    assert portrait.elements == ()
+    odd = parse_screen(landscape.replace('rotation="1"', 'rotation="x"'), "com.aegis.target")
+    assert (odd.rotation, odd.screen_size) == (0, None)
+    assert oriented((1080, 2400), 3) == (2400, 1080)
+    assert oriented((1080, 2400), 2) == (1080, 2400)
