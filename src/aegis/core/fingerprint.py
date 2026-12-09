@@ -11,7 +11,7 @@ import hashlib
 import re
 from collections.abc import Sequence
 
-FINGERPRINT_VERSION = 1
+FINGERPRINT_VERSION = 2  # 2: APK'ya gömülü native frame'ler + D8/R8 lambda köprüleri (ADR 0019)
 MAX_FRAMES = 5
 
 # ---------------------------------------------------------------- Java / Kotlin
@@ -23,11 +23,13 @@ _LAMBDA_METHOD = re.compile(r"lambda\$([\w]+?)\$\d+")  # lambda$onCreate$0 → l
 _SYNTHETIC_LAMBDA = re.compile(r"\$\$ExternalSyntheticLambda\d+")
 _ANON_CLASS = re.compile(r"\$\d+(?=[.$]|$)")  # Foo$1.run → Foo$N.run
 _ACCESSOR = re.compile(r"\.access\$\d+$")  # sentetik erişimci: frame tamamen atılır
+# D8/R8 lambda köprüsü `Foo.$r8$lambda$<hash>`: hash derlemeye göre değişir, frame atılır (ADR 0019)
+_R8_LAMBDA = re.compile(r"\.\$r8\$lambda\$[\w-]+$")
 
 
 def normalize_java_frame(frame: str) -> str | None:
     """`com.x.Foo$1.lambda$bar$2` → `com.x.Foo$N.lambda$bar`; sentetik erişimci → None."""
-    if _ACCESSOR.search(frame):
+    if _ACCESSOR.search(frame) or _R8_LAMBDA.search(frame):
         return None
     frame = _SYNTHETIC_LAMBDA.sub("$$ExternalSyntheticLambda", frame)
     frame = _LAMBDA_INDEX.sub("$lambda", frame)
@@ -84,7 +86,9 @@ def _select_frames(frames: Sequence[str], app_packages: Sequence[str]) -> list[s
 # ---------------------------------------------------------------- Native
 _SIGNAL = re.compile(r"signal\s+\d+\s+\((?P<sig>SIG\w+)\)")
 _NATIVE_FRAME = re.compile(
-    r"#\d+\s+pc\s+[0-9a-fA-F]+\s+(?P<module>\S+)(?:\s+\((?P<func>[^)]+?)(?:\+\d+)?\))?"
+    r"#\d+\s+pc\s+[0-9a-fA-F]+\s+(?P<module>\S+)"
+    r"(?:\s+\(offset\s+0x[0-9a-fA-F]+\))?"  # APK'ya gömülü kütüphane: derlemeye göre değişen ofset
+    r"(?:\s+\((?P<func>[^)]+?)(?:\+\d+)?\))?"
 )
 
 
@@ -93,7 +97,7 @@ def normalize_native_backtrace(text: str) -> str:
     signal = _SIGNAL.search(text)
     parts = [signal.group("sig") if signal else "SIG?"]
     for match in _NATIVE_FRAME.finditer(text):
-        module = match.group("module").rsplit("/", 1)[-1]
+        module = match.group("module").rsplit("/", 1)[-1].rsplit("!", 1)[-1]  # base.apk!libx.so → libx.so
         func = match.group("func") or "?"
         if func.startswith("BuildId:"):
             func = "?"

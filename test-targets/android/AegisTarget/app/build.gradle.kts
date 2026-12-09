@@ -21,6 +21,25 @@ android {
         targetSdk = 34
         versionCode = 1
         versionName = "0.0.1"
+
+        // T04 (native abort) için JNI kütüphanesi; derleme süresi için yalnızca emülatör/cihaz ABI'leri.
+        ndk {
+            abiFilters += listOf("x86_64", "arm64-v8a")
+        }
+        externalNativeBuild {
+            cmake {
+                cppFlags += ""
+            }
+        }
+    }
+
+    ndkVersion = "28.2.13676358"
+
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
     }
 
     buildTypes {

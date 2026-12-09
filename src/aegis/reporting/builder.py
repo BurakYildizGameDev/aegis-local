@@ -130,13 +130,20 @@ def _limitations(events: list[RunEvent], started: RunEvent | None, finished: Run
             notes.append(
                 f"Sürücü yeteneği eksik olduğu için kapalı oracle'lar: {', '.join(event.data['oracles'])}."
             )
+        elif name == "log_stream_restarted":
+            notes.append(
+                f"Cihaz log akışı ({event.data.get('stream')}) koptu ve yeniden başlatıldı; "
+                "bu aralıktaki olaylar kaçırılmış olabilir (exit-info ile tamamlanmaya çalışıldı)."
+            )
+        elif name == "exit_info_unavailable":
+            notes.append("Süreç çıkış sebepleri (exit-info) okunamadı; ölüm sebepleri eksik olabilir.")
         elif name == "engine_error":
             notes.append(f"Koşu motor hatasıyla bitti: {event.data.get('error')}")
     if finished is None:
         notes.append("Koşu tamamlanmadı (run_finished olayı yok); rapor eksik olabilir.")
     elif finished.data.get("reason") not in {"budget_exhausted"}:
         notes.append(f"Koşu erken bitti: {finished.data.get('reason')}.")
-    return notes
+    return list(dict.fromkeys(notes))  # aynı sınırlama (ör. tekrarlayan akış kopması) bir kez
 
 
 def _first(events: list[RunEvent], kind: str) -> RunEvent | None:

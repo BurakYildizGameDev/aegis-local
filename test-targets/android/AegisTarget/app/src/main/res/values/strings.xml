@@ -15,4 +15,5 @@
     <string name="delete_yes">Sil</string>
     <string name="cancel">Vazgeç</string>
     <string name="logout">Çıkış</string>
+    <string name="leaky_text">Galeri (açık örnek: %1$d)</string>
 </resources>

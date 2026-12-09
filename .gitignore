@@ -18,6 +18,8 @@ reports/
 
 # Android / Gradle (test-targets)
 .gradle/
+# Android NDK/CMake ara çıktıları (makineye özel yollar içerir)
+.cxx/
 **/build/
 local.properties
 *.apk

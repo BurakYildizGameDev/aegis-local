@@ -8,10 +8,14 @@ from typing import Any
 import pytest
 
 from aegis.core.clock import FakeClock
+from aegis.core.events import RunEvent
 from aegis.core.models import (
     Action,
+    ActionResult,
     ActionType,
     Capability,
+    DeviceEvent,
+    DeviceEventType,
     PreflightCheck,
     PreflightReport,
     ScreenState,
@@ -361,3 +365,118 @@ def test_oracle_context_views(tmp_path: Path, reason: str) -> None:
     assert ctx.canary_registry().find("AGC-1") == []
     assert ctx.canary_registry().info("AGC-1") is None
     assert result.reason == reason
+
+
+# ---------------------------------------------------------------- A5: olay zamanı, bildirimler
+JAVA_RAW = "FATAL EXCEPTION: main\njava.lang.IllegalStateException: x\n\tat com.t.A.b(A.kt:1)\n"
+
+
+def test_late_crash_drained_before_relaunch_is_not_launch_crash(tmp_path: Path) -> None:
+    """Çökme bloğu bir sonraki drain'de gelir: yeniden başlatmadan önce boşaltılır → STAB-CRASH-001."""
+
+    class LateCrash(FakeDriver):
+        def __init__(self, model: FakeAppModel) -> None:
+            super().__init__(model, FakeClock())
+            self.late: list[DeviceEvent] = []
+            self.hold = 0
+            self.crashed = False
+
+        def perform(self, action: Action) -> ActionResult:
+            result = super().perform(action)
+            if not self.crashed:
+                self.crashed = True
+                self._kill()
+                self.late = [
+                    DeviceEvent(
+                        type=DeviceEventType.CRASH_MANAGED,
+                        timestamp=self.clock.now(),
+                        pid=1,
+                        summary="x",
+                        raw=JAVA_RAW,
+                    )
+                ]
+                self.hold = 1
+            return result
+
+        def drain_events(self) -> list[DeviceEvent]:
+            out = super().drain_events()
+            if self.late:
+                if self.hold:
+                    self.hold -= 1
+                else:
+                    out, self.late = out + self.late, []
+            return out
+
+    model = FakeAppModel.model_validate(CALM)
+    result, events, _ = run_fake(
+        tmp_path, model, driver=LateCrash(model), strategy=TapFirst(), cfg=config(duration_s=3)
+    )
+    assert [f.rule_id for f in result.findings] == ["STAB-CRASH-001"]
+    crash = next(e for e in events if e.kind == "device_event")
+    assert "context" not in crash.data
+
+
+def test_driver_notices_become_technical_events(tmp_path: Path) -> None:
+    class Noisy(FakeDriver):
+        sent = False
+
+        def drain_notices(self) -> list[dict[str, Any]]:
+            if self.sent:
+                return []
+            self.sent = True
+            return [{"name": "log_stream_restarted", "stream": "crash", "attempt": 1}]
+
+    model = FakeAppModel.model_validate(CALM)
+    _, events, _ = run_fake(tmp_path, model, driver=Noisy(model, FakeClock()), cfg=config(duration_s=2))
+    [notice] = [e for e in events if e.kind == "technical" and e.data["name"] == "log_stream_restarted"]
+    assert notice.data == {
+        "name": "log_stream_restarted",
+        "stream": "crash",
+        "attempt": 1,
+        "source": "driver",
+    }
+
+
+def test_correlation_anchor_uses_device_event_time(tmp_path: Path) -> None:
+    _, _, orch = run_fake(tmp_path, CALM, cfg=config(duration_s=2))
+    now = orch.ctx.clock.now()
+
+    def device(stamp: Any) -> RunEvent:
+        return RunEvent(seq=1, ts=now, kind="device_event", data={"event": {"timestamp": stamp}})
+
+    assert orch._anchor(device(now - 3.0)) == now - 3.0
+    assert orch._anchor(device(now + 50.0)) == now  # gelecek kabul edilmez
+    assert orch._anchor(device(None)) == now
+    assert orch._anchor(RunEvent(seq=2, ts=now, kind="telemetry", data={})) == now
+
+
+def test_action_log_uses_start_time_and_anr_lookback(tmp_path: Path) -> None:
+    """Donmuş uygulamada eylem uzun sürer: korelasyon eylemin BAŞLANGICINA göre; ANR penceresi geniş."""
+    holder: dict[str, Any] = {}
+
+    class SlowTap(FakeDriver):
+        def perform(self, action: Action) -> ActionResult:
+            result = super().perform(action)
+            holder["orch"].ctx.clock.advance(20.0)
+            return result
+
+    model = FakeAppModel.model_validate(CALM)
+    _, events, orch = run_fake(
+        tmp_path,
+        model,
+        driver=SlowTap(model, FakeClock()),
+        strategy=TapFirst(),
+        cfg=config(duration_s=60),
+        on_orchestrator=lambda o: holder.update(orch=o),
+    )
+    performed = [e.ts for e in events if e.kind == "action_performed"]
+    logged = [t for t, _ in orch.action_log]
+    assert logged
+    assert all(done - start >= 20.0 for start, done in zip(logged, performed, strict=False))
+
+    def device(type_: str) -> RunEvent:
+        return RunEvent(seq=1, ts=0.0, kind="device_event", data={"event": {"type": type_}})
+
+    assert orch._lookback(device("anr")) == 10.0
+    assert orch._lookback(device("crash_managed")) == 0.0
+    assert orch._lookback(RunEvent(seq=1, ts=0.0, kind="telemetry", data={})) == 0.0

@@ -3,7 +3,7 @@
 AegisLocal'ın Android sürümünde bugüne kadar tamamlanan işler. Plan: [Doküman 4 — Android yol haritası](tdd/4_AegisLocal_Yol_Haritasi_Android.md).
 Her faz tek bir PR olarak `main`'e birleşti. Ayrıntılı değişiklik listesi için [CHANGELOG](../CHANGELOG.md).
 
-Son güncelleme: 9 Aralık 2026 (A-Faz 4 sonrası).
+Son güncelleme: 10 Aralık 2026 (A-Faz 5 sonrası).
 
 ## Durum özeti
 
@@ -14,7 +14,8 @@ Son güncelleme: 9 Aralık 2026 (A-Faz 4 sonrası).
 | A2 | Motor iskeleti ve sahte (fake) sürücü | #3 | birleşti |
 | A3 | ADB katmanı, emülatör, cihaz ayarı guard'ı, APK kurulumu, `doctor` | #4 | birleşti |
 | A4 | UI ağacı, girdi, sistem diyalogları, `AndroidDriver`, AegisTarget v1 | #5 | birleşti |
-| A5 | Çökme/ANR olayları, bellek ve CPU, ilgili oracle'lar | — | sırada |
+| A5 | Çökme/ANR olayları, bellek ve CPU, ilgili oracle'lar, AegisTarget v2 | #7 | inceleme bekliyor |
+| A6 | Keşif, ekran soyutlama, kurtarma, setup flow'lar | — | sırada |
 
 ## Şu an çalışanlar
 
@@ -70,12 +71,24 @@ ve gerekiyorsa `device_state_guard.json` yazar.
   - Koşu sonrası `--check-clean` temiz; 9 cihaz ayarı koşu öncesiyle birebir aynı.
   - Ağaç okuma p95 0,20 sn; dokunma + bekleme 0,48 sn.
 
+### A5 — Olaylar, telemetri ve kararlılık oracle'ları
+- `logcat.py`: üç logcat akışı ayrı thread'lerde okunuyor (`crash`, `events`, `main,system`). Akış koparsa üstel geri çekilmeyle ve kaldığı zamandan (`-T`) yeniden bağlanıyor; bu durum rapora sınırlama olarak yazılıyor. Java çökmesi, native tombstone ve `ANR in` blokları `am_crash`/`am_anr` kayıtlarıyla **tek olaya** birleştiriliyor. Başka uygulamaların çökmeleri (ör. açılışta systemui) eleniyor.
+- PID takibi: aracın kendi durdurduğu süreçler (force-stop, `pm clear`, yeniden kurulum) işaretleniyor ve ölüm bulgusu üretmiyor. Çökmeden sonra sistem uygulamayı yeniden başlatırken `pidof` iki PID döndürebiliyor; takip bu yüzden PID kümesiyle yapılıyor.
+- `exit_info.py`: Android 11+ resmi çıkış sebebi. Logcat bir çökmeyi kaçırırsa ölüm olayı exit-info ile doğru türe çevriliyor; düşük bellek → OOM; beklenen sebepler (kullanıcı durdurdu vb.) düşüyor.
+- `telemetry.py`: PSS, Java/Native heap, Activity ve View sayısı, CPU (süreç ve ana thread), thread ve dosya tanıtıcı sayısı.
+- Oracle'lar: ANR, süreç ölümü / OOM, bellek trendi (doğrusal regresyon + R²), Activity sızıntısı (aynı ekrana dönüldükçe artan Activity sayısı), CPU kilidi. Korelasyon penceresi olayın kendi zamanına göre; ANR'de 10 sn geriye genişliyor.
+- Saat: cihaz ile host arasındaki fark açılışta ölçülüyor (3 örneğin medyanı); logcat zamanları host saatine çevriliyor.
+- Parmak izi sürüm 2 (ADR 0019): APK içinden yüklenen native kütüphane frame'leri ve D8'in `$r8$lambda$<karma>` köprü frame'leri artık derlemeden bağımsız.
+- AegisTarget v2: "Ağır" (T02 ANR), "Native" (T04 JNI `abort()`), "Galeri" (T05 Activity sızıntısı). NDK 28.2 ile derleniyor.
+- Kabul (aegis34 API 34 ve aegis30 API 30): T01–T05 hedefli tetiklemede doğru kuralla yakalandı; her çökme tek olay; araç force-stop'ı bulgu üretmedi, `kill -9` STAB-DEATH-001 oldu; koşu ortasında `adb kill-server` sonrası okuyucular yeniden bağlandı ve sonraki çökme yakalandı.
+- Uçtan uca (aegis34, 150 sn, `random_walk`): keşif kendi başına T03 çökmesini, T02 ANR'sini, T05 Activity sızıntısını ve bellek artış trendini buldu; koşu sonrası `--check-clean` temiz, logcat tampon boyutları özgün değerine döndü.
+
 ## Test durumu
 
 | Takım | Sonuç |
 |---|---|
-| Birim + entegrasyon (`pytest -m "not device and not e2e"`) | 446 geçti, kapsam %96 |
-| Cihaz (`pytest -m device`, aegis34) | 33 geçti |
+| Birim + entegrasyon (`pytest -m "not device and not e2e"`) | 512 geçti, kapsam %96 |
+| Cihaz (`pytest -m device`) | 40 geçti — aegis34 (API 34) ve aegis30 (API 30) |
 | Sözleşme testleri | fake ve Android sürücüsü aynı testleri geçiyor |
 
 ## Cihazda öğrenilenler
@@ -84,10 +97,16 @@ ve gerekiyorsa `device_state_guard.json` yazar.
 - Yatay modda klavye tam ekran açılınca "odaklı alan" uygulamanın değil klavyenin alanı oluyor. Metin bu yüzden doğrudan hedef alana yazılıyor.
 - Döndürme ayarları araç dışında da değişebiliyor. Guard bu anahtarları her koşunun başında kaydediyor.
 - İlk çökmede diyalog çıkmıyor, uygulama doğrudan kapanıyor; diyalog tekrarlayan çökmelerde görünüyor.
+- Native `am_crash` kaydında PID alanı uygulamanın değil `system_server`'ın PID'i; eşleştirme süreç adıyla yapılıyor.
+- API 30'da `am_crash` 8 alanlı (API 34'te 9), exit-info her alanı ayrı satıra yazıyor ve `subreason` içermiyor.
+- API 30'da klavye kapandıktan sonra da `mIsInputViewShown=true` kalıyor; klavye durumu `mInputShown`'dan okunuyor.
+- Cihaz ya da uygulama yataydayken UI dökümündeki koordinatlar döndürülmüş ekrana göre; boyut her dökümde `rotation` değerine göre çevriliyor.
+- Uzun süre açık kalan emülatör yavaşlıyor (dokunma + bekleme 0,55 sn'ye çıktı); temiz açılışta bütçe içinde.
 
 ## Bilinen sınırlamalar
 
-- Çökme/ANR olayları, bellek ve CPU ölçümü A5'te gelecek. O zamana kadar Android koşuları çökme bulgusu üretmiyor; rastgele keşfin tetiklediği T03 yalnızca logcat'te görünüyor.
+- Rastgele keşif donmuş bir ekranda takılabiliyor (T02'de 150 sn'de 13 ANR, 16 aksiyon). Takılmadan kurtulma A6'da.
+- ANR ana thread stack'i okunmuyor (root gerektiriyor); ANR parmak izi sebep + Activity adıyla kuruluyor.
 - Varsayılan keşif stratejisi `unvisited_first` A6'da gelecek; şimdilik `random_walk` kullanılıyor (uyarıyla).
 - Ekran kimliği şimdilik basit (L1); uyarlamalı soyutlama A6'da.
 - `.apks`/`.aab` tanınıyor ama kurulmuyor.

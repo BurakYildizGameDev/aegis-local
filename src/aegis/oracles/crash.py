@@ -4,6 +4,9 @@ Olay tabanlıdır: sürücünün bildirdiği `CRASH_MANAGED` / `CRASH_NATIVE` ci
 üretir. Başlatma sırasında (orkestratör olayı `context: "launch"` ile işaretler) olan çökme
 STAB-CRASH-003'tür. Parmak izi anahtarı `core/fingerprint.py` ile normalize edilir (ADR 0013);
 şiddet burada belirlenmez (ADR 0006).
+
+Cihaz log akışı koptuğunda olay yalnızca `am_crash` ya da exit-info'dan gelebilir (stack yok): anahtar
+bu durumda olayın `metadata.exception` / `metadata.signal` alanından kurulur.
 """
 
 from __future__ import annotations
@@ -36,13 +39,18 @@ class CrashOracle(Oracle):
         raw = str(device_event.get("raw", ""))
         summary = str(device_event.get("summary", "")) or "çökme"
         on_launch = event.data.get("context") == "launch"
+        meta: dict[str, Any] = device_event.get("metadata") or {}
         if kind == DeviceEventType.CRASH_MANAGED:
             key = normalize_java_stack(raw, [ctx.app_id] if ctx.app_id else [])
+            if key == "unknown":
+                key = str(meta.get("root_exception") or meta.get("exception") or "unknown")
             rule = ON_LAUNCH if on_launch else MANAGED
             root = key.split("|", 1)[0]
             title = f"Uygulama çöktü: {root}"
         else:
             key = normalize_native_backtrace(raw)
+            if key == "SIG?" and meta.get("signal"):
+                key = str(meta["signal"])
             rule = ON_LAUNCH if on_launch else NATIVE
             root = key.split("|", 1)[0]
             title = f"Native çökme: {root}"
@@ -59,6 +67,11 @@ class CrashOracle(Oracle):
                 related_seqs=(event.seq,),
                 evidence_requests=EVIDENCE,
                 cwe="CWE-248" if kind == DeviceEventType.CRASH_MANAGED else None,
-                extra={"root_cause": root, "pid": device_event.get("pid")},
+                extra={
+                    "root_cause": root,
+                    "pid": device_event.get("pid"),
+                    "source": meta.get("source"),
+                    "confirmed_by": meta.get("confirmed_by"),
+                },
             )
         ]

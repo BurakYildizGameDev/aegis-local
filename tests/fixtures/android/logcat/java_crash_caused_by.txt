@@ -1,0 +1,12 @@
+# Elle türetildi: gerçek T03 satır biçimi + 'Caused by' zinciri
+--------- beginning of crash
+         1796848178.350  4315  4315 E AndroidRuntime: FATAL EXCEPTION: main
+         1796848178.350  4315  4315 E AndroidRuntime: Process: com.aegis.target, PID: 4315
+         1796848178.350  4315  4315 E AndroidRuntime: java.lang.RuntimeException: Unable to start activity ComponentInfo{com.aegis.target/com.aegis.target.MainActivity}: java.lang.IllegalStateException: boom
+         1796848178.350  4315  4315 E AndroidRuntime: 	at android.app.ActivityThread.performLaunchActivity(ActivityThread.java:3782)
+         1796848178.350  4315  4315 E AndroidRuntime: 	at android.app.ActivityThread.handleLaunchActivity(ActivityThread.java:3922)
+         1796848178.350  4315  4315 E AndroidRuntime: Caused by: java.lang.IllegalStateException: boom
+         1796848178.350  4315  4315 E AndroidRuntime: 	at com.aegis.target.NotesRepo.load(NotesRepo.kt:21)
+         1796848178.350  4315  4315 E AndroidRuntime: 	at com.aegis.target.MainActivity.onCreate(MainActivity.kt:48)
+         1796848178.350  4315  4315 E AndroidRuntime: 	at android.app.Activity.performCreate(Activity.java:8595)
+         1796848178.350  4315  4315 E AndroidRuntime: 	... 12 more

@@ -7,6 +7,7 @@ from pathlib import Path
 from aegis.core.clock import FakeClock
 from aegis.core.events import EventWriter
 from aegis.core.findings import Severity
+from aegis.core.fingerprint import FINGERPRINT_VERSION
 from aegis.core.rundir import create_run_dir
 from aegis.reporting.builder import LIMITATION_FAKE, LIMITATION_NO_NETWORK, build_report
 from aegis.reporting.json_report import write_json_report
@@ -37,7 +38,7 @@ def test_report_from_real_run(tmp_path: Path) -> None:
     assert result.report_written
     report = json.loads(run_dir.report_json_path.read_text(encoding="utf-8"))
     assert report["schema_version"] == "1.0"
-    assert report["fingerprint_version"] == 1
+    assert report["fingerprint_version"] == FINGERPRINT_VERSION
     assert report["run"]["run_id"] == run_dir.run_id
     assert report["run"]["started_at"] == "2026-12-09T12:00:00+00:00"
     assert report["run"]["master_seed"] == 3
@@ -67,6 +68,9 @@ def test_report_from_partial_log(tmp_path: Path) -> None:
         writer.write("technical", {"name": "strategy_fallback", "requested": "a", "used": "b"})
         writer.write("technical", {"name": "oracles_disabled", "oracles": ["CrashOracle"]})
         writer.write("technical", {"name": "engine_error", "error": "boom"})
+        for attempt in (1, 2):  # aynı kopma iki kez: sınırlama bir kez yazılır
+            writer.write("technical", {"name": "log_stream_restarted", "stream": "crash", "attempt": attempt})
+        writer.write("technical", {"name": "exit_info_unavailable", "api_level": 29})
         clock.advance(2)
         writer.write("telemetry", {"snapshot": {"memory_kb": None}})
     report = build_report(run_dir)
@@ -75,8 +79,9 @@ def test_report_from_partial_log(tmp_path: Path) -> None:
     assert report.run.duration_s == 2
     assert report.summary.screen_coverage is None
     notes = " ".join(report.limitations)
-    for fragment in ("üst sınırı", "'a' henüz yok", "CrashOracle", "boom", "tamamlanmadı"):
+    for fragment in ("üst sınırı", "'a' henüz yok", "CrashOracle", "boom", "tamamlanmadı", "exit-info"):
         assert fragment in notes
+    assert sum("log akışı (crash)" in n for n in report.limitations) == 1
     assert LIMITATION_FAKE not in report.limitations
 
 
