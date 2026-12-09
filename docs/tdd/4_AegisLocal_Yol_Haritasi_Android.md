@@ -142,23 +142,23 @@ Bitirirken: kabul kriterlerinin her birini nasıl doğruladığını göster; bi
 **Amaç:** TDD-2 §5'in tamamı: modeller, arayüzler, olay günlüğü, yapılandırma, yardımcılar.
 
 **Görevler (dosya bazında):**
-- [ ] `core/models.py` — tüm modeller; `Bounds.center/area/is_valid`; `PreflightReport.blocked`; `ActionResult.achieved` (v2.1).
-- [ ] `core/findings.py` — Severity, Confidence, FindingCategory, EvidenceKind, EvidenceRef, ReproInfo, Finding, **FindingCandidate** (v2.1, ADR 0015).
-- [ ] `core/events.py` — `RunEvent`, `EVENT_KINDS` (`technical`, `finding_minimized` dahil; ADR 0016); `EventWriter(path, fsync_every=50)` (bilinmeyen `kind` → `ValueError`): `write(kind, data) -> seq`; `EventReader(path)`: `iter() -> Iterator[RunEvent]`, yarım son satır toleransı, bilinmeyen `kind` → uyarı.
-- [ ] `core/errors.py` — hiyerarşi + `exit_code_for(exc) -> int`.
-- [ ] `core/seeds.py` — `derive_seed`, `RunContext(master_seed, clock)` + `rng(*labels)`.
-- [ ] `core/clock.py` — `Clock` protokolü (`now() -> float`, `sleep(s)`), `SystemClock` (`time.monotonic` tabanlı), `FakeClock(start=0.0)` + `advance(s)`.
-- [ ] `core/config.py` — `RunConfig` ve alt modeller (TDD-2 §14.1 + TDD-1 §18.1 alanları), `load_config(cli_overrides, config_file, mode) -> RunConfig`, ortam değişkeni eşlemesi `AEGIS_<BÖLÜM>__<ANAHTAR>`, `${env:VAR}` çözümleme, `config_sha256`.
-- [ ] `core/scope.py` — `ScopeConfig`, `ScopeGuard(scope).check(url) -> None | raise ScopeViolation`, joker eşleme (`*.example.com`), IP ve port, `denied_hosts` önceliği.
-- [ ] `core/redaction.py` — `Redactor(patterns, secrets)`: `redact(text) -> str`, `redact_obj(obj)`.
-- [ ] `core/fingerprint.py` — `normalize_java_stack`, `normalize_native_backtrace`, `normalize_anr`, `path_template`, `fingerprint(rule_id, key) -> str`; `FINGERPRINT_VERSION = 1`.
-- [ ] `core/rundir.py` — `create_run_dir(base, app_id, now) -> RunDir`; `RunDir.manifest_path/events_path/...`; `find_unfinished_runs(base)`.
-- [ ] `core/registry.py` — basit ad → sınıf kaydı.
-- [ ] `core/hints.py` — `DynamicHints`, `ComponentHint`, `IntentFilterHint` (v2.1, ADR 0015; statik üretir, motor tüketir).
-- [ ] `drivers/base.py` (+ `watch_strings`, varsayılan no-op — ADR 0017), `oracles/base.py` (`Oracle`, `OracleContext`, `CanaryLookup`), `engine/strategies/base.py` — arayüzler.
-- [ ] ADR 0006 (oracle şiddet belirlemez), 0013 (parmak izi), 0015 (paylaşılan modeller core'da), 0016 (olay türü kaydı), 0017 (`watch_strings`).
-- [ ] `aegis schema export` → `docs/schemas/{report,events,config}.schema.json`.
-- [ ] Yapılandırma dosyaları: `default_profile.yaml`, `profiles/{quick,standard,aggressive}.yaml`, `severity_rules.yaml` (TDD-1 §10 tablosu), `scope.example.yaml`.
+- [x] `core/models.py` — tüm modeller; `Bounds.center/area/is_valid`; `PreflightReport.blocked`; `ActionResult.achieved` (v2.1).
+- [x] `core/findings.py` — Severity, Confidence, FindingCategory, EvidenceKind, EvidenceRef, ReproInfo, Finding, **FindingCandidate** (v2.1, ADR 0015).
+- [x] `core/events.py` — `RunEvent`, `EVENT_KINDS` (`technical`, `finding_minimized` dahil; ADR 0016); `EventWriter(path, fsync_every=50)` (bilinmeyen `kind` → `ValueError`): `write(kind, data) -> seq`; `EventReader(path)`: `iter() -> Iterator[RunEvent]`, yarım son satır toleransı, bilinmeyen `kind` → uyarı.
+- [x] `core/errors.py` — hiyerarşi + `exit_code_for(exc) -> int`.
+- [x] `core/seeds.py` — `derive_seed`, `RunContext(master_seed, clock)` + `rng(*labels)`.
+- [x] `core/clock.py` — `Clock` protokolü (`now() -> float`, `sleep(s)`), `SystemClock` (`time.monotonic` tabanlı), `FakeClock(start=0.0)` + `advance(s)`.
+- [x] `core/config.py` — `RunConfig` ve alt modeller (TDD-2 §14.1 + TDD-1 §18.1 alanları), `load_config(cli_overrides, config_file, mode) -> RunConfig`, ortam değişkeni eşlemesi `AEGIS_<BÖLÜM>__<ANAHTAR>`, `${env:VAR}` çözümleme, `config_sha256`.
+- [x] `core/scope.py` — `ScopeConfig`, `ScopeGuard(scope).check(url) -> None | raise ScopeViolation`, joker eşleme (`*.example.com`), IP ve port, `denied_hosts` önceliği.
+- [x] `core/redaction.py` — `Redactor(patterns, secrets)`: `redact(text) -> str`, `redact_obj(obj)`.
+- [x] `core/fingerprint.py` — `normalize_java_stack`, `normalize_native_backtrace`, `normalize_anr`, `path_template`, `fingerprint(rule_id, key) -> str`; `FINGERPRINT_VERSION = 1`.
+- [x] `core/rundir.py` — `create_run_dir(base, app_id, now) -> RunDir`; `RunDir.manifest_path/events_path/...`; `find_unfinished_runs(base)`.
+- [x] `core/registry.py` — basit ad → sınıf kaydı.
+- [x] `core/hints.py` — `DynamicHints`, `ComponentHint`, `IntentFilterHint` (v2.1, ADR 0015; statik üretir, motor tüketir).
+- [x] `drivers/base.py` (+ `watch_strings`, varsayılan no-op — ADR 0017), `oracles/base.py` (`Oracle`, `OracleContext`, `CanaryLookup`), `engine/strategies/base.py` — arayüzler.
+- [x] ADR 0006 (oracle şiddet belirlemez), 0013 (parmak izi), 0015 (paylaşılan modeller core'da), 0016 (olay türü kaydı), 0017 (`watch_strings`).
+- [x] `aegis schema export` → `docs/schemas/{report,events,config}.schema.json`.
+- [x] Yapılandırma dosyaları: `default_profile.yaml`, `profiles/{quick,standard,aggressive}.yaml`, `severity_rules.yaml` (TDD-1 §10 tablosu), `scope.example.yaml`.
 
 **Testler (önemli olanlar):**
 - `test_models_roundtrip.py` (her model), `test_models_forbid_extra.py`.
