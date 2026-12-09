@@ -72,7 +72,7 @@ def test_fail_on_and_exit_codes(tmp_path: Path) -> None:
     assert code == 0
     code, output, _ = run(tmp_path / "p", "--platform", "android")
     assert code == 3
-    assert "A-Faz 4" in output
+    assert "ZIP/APK değil" in output  # android platformu APK ister
     code, output, _ = run(tmp_path / "s", "--strategy", "nope")
     assert code == 3
     assert "random_walk" in output

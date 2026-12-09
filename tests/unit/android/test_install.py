@@ -90,7 +90,9 @@ def test_read_meta_from_aegis_target() -> None:
     assert meta.package == "com.aegis.target"
     assert (meta.min_sdk, meta.target_sdk) == (26, 34)
     assert meta.debuggable
-    assert meta.launcher == "com.aegis.target.MainActivity"
+    assert meta.launcher == "com.aegis.target.LoginActivity"
+    assert "com.aegis.target.EditorFragment" not in meta.activities
+    assert {"com.aegis.target.MainActivity", "com.aegis.target.SettingsActivity"} <= set(meta.activities)
     assert "x86_64" in meta.abis  # AegisTarget native kütüphane içerir
 
 
