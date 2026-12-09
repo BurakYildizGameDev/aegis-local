@@ -1,0 +1,206 @@
+# Katman ve dış kütüphane sınırları — TDD-2 §5 "Dizin ve Modül Sınırları", altın kural K9.
+# Çalıştırma: uv run lint-imports
+#
+#   core      → hiçbir aegis modülüne bağımlı değildir
+#   drivers   → core
+#   static    → core
+#   network   → core
+#   oracles   → core
+#   evidence  → core
+#   engine    → core, oracles, evidence (drivers'a yalnızca drivers.base üzerinden)
+#   reporting → core, evidence
+#   llm       → core
+#   cli       → hepsi (composition root)
+
+[importlinter]
+root_package = aegis
+include_external_packages = True
+
+[importlinter:contract:core]
+name = core yalnızca stdlib + pydantic + yaml kullanır
+type = forbidden
+source_modules = aegis.core
+forbidden_modules =
+    aegis.cli
+    aegis.engine
+    aegis.oracles
+    aegis.drivers
+    aegis.static
+    aegis.network
+    aegis.evidence
+    aegis.reporting
+    aegis.llm
+    typer
+    rich
+    jinja2
+    lxml
+    uiautomator2
+    androguard
+    mitmproxy
+    httpx
+
+[importlinter:contract:drivers]
+name = drivers → yalnızca core
+type = forbidden
+source_modules = aegis.drivers
+forbidden_modules =
+    aegis.cli
+    aegis.engine
+    aegis.oracles
+    aegis.static
+    aegis.network
+    aegis.evidence
+    aegis.reporting
+    aegis.llm
+
+[importlinter:contract:static]
+name = static → yalnızca core
+type = forbidden
+source_modules = aegis.static
+forbidden_modules =
+    aegis.cli
+    aegis.engine
+    aegis.oracles
+    aegis.drivers
+    aegis.network
+    aegis.evidence
+    aegis.reporting
+    aegis.llm
+
+[importlinter:contract:network]
+name = network → yalnızca core
+type = forbidden
+source_modules = aegis.network
+forbidden_modules =
+    aegis.cli
+    aegis.engine
+    aegis.oracles
+    aegis.drivers
+    aegis.static
+    aegis.evidence
+    aegis.reporting
+    aegis.llm
+
+[importlinter:contract:oracles]
+name = oracles → yalnızca core
+type = forbidden
+source_modules = aegis.oracles
+forbidden_modules =
+    aegis.cli
+    aegis.engine
+    aegis.drivers
+    aegis.static
+    aegis.network
+    aegis.evidence
+    aegis.reporting
+    aegis.llm
+
+[importlinter:contract:evidence]
+name = evidence → yalnızca core
+type = forbidden
+source_modules = aegis.evidence
+forbidden_modules =
+    aegis.cli
+    aegis.engine
+    aegis.oracles
+    aegis.drivers
+    aegis.static
+    aegis.network
+    aegis.reporting
+    aegis.llm
+
+[importlinter:contract:engine]
+name = engine → core, oracles, evidence ve yalnızca drivers.base
+type = forbidden
+source_modules = aegis.engine
+forbidden_modules =
+    aegis.cli
+    aegis.static
+    aegis.network
+    aegis.reporting
+    aegis.llm
+    aegis.drivers.android
+    aegis.drivers.fake
+
+[importlinter:contract:reporting]
+name = reporting → core, evidence
+type = forbidden
+source_modules = aegis.reporting
+forbidden_modules =
+    aegis.cli
+    aegis.engine
+    aegis.oracles
+    aegis.drivers
+    aegis.static
+    aegis.network
+    aegis.llm
+
+[importlinter:contract:llm]
+name = llm → yalnızca core
+type = forbidden
+source_modules = aegis.llm
+forbidden_modules =
+    aegis.cli
+    aegis.engine
+    aegis.oracles
+    aegis.drivers
+    aegis.static
+    aegis.network
+    aegis.evidence
+    aegis.reporting
+
+# ---------------------------------------------------------------- K9: dış kütüphaneler adaptör arkasında
+[importlinter:contract:k9-uiautomator2]
+name = K9 — uiautomator2 yalnızca drivers.android.ui ve drivers.android.input
+type = forbidden
+source_modules = aegis
+forbidden_modules = uiautomator2
+allow_indirect_imports = True
+unmatched_ignore_imports_alerting = none
+ignore_imports =
+    aegis.drivers.android.ui -> uiautomator2
+    aegis.drivers.android.input -> uiautomator2
+
+[importlinter:contract:k9-androguard]
+name = K9 — androguard yalnızca static.android_apk ve drivers.android.install
+type = forbidden
+source_modules = aegis
+forbidden_modules = androguard
+allow_indirect_imports = True
+unmatched_ignore_imports_alerting = none
+ignore_imports =
+    aegis.static.android_apk -> androguard
+    aegis.drivers.android.install -> androguard
+
+[importlinter:contract:k9-mitmproxy]
+name = K9 — mitmproxy yalnızca network
+type = forbidden
+source_modules =
+    aegis.cli
+    aegis.core
+    aegis.engine
+    aegis.oracles
+    aegis.drivers
+    aegis.static
+    aegis.evidence
+    aegis.reporting
+    aegis.llm
+forbidden_modules = mitmproxy
+allow_indirect_imports = True
+
+[importlinter:contract:k8-http]
+name = K8 — HTTP istemcileri yalnızca network (ScopeGuard) ve llm (loopback Ollama)
+type = forbidden
+source_modules =
+    aegis.cli
+    aegis.core
+    aegis.engine
+    aegis.oracles
+    aegis.drivers
+    aegis.static
+    aegis.evidence
+    aegis.reporting
+forbidden_modules =
+    httpx
+    requests
+allow_indirect_imports = True

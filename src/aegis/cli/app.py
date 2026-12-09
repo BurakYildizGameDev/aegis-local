@@ -1,0 +1,41 @@
+"""Typer kökü. Alt komutlar ilgili fazlarda eklenir (A2: run, A3: devices/doctor, ...)."""
+
+from typing import Annotated
+
+import typer
+
+from aegis import __version__
+
+app = typer.Typer(
+    name="aegis",
+    help="AegisLocal: yerel-öncelikli güvenlik, stres ve kaos testi orkestratörü.",
+    no_args_is_help=True,
+    add_completion=False,
+)
+
+
+def _version_callback(value: bool) -> None:
+    if value:
+        typer.echo(f"aegis {__version__}")
+        raise typer.Exit()
+
+
+@app.callback(invoke_without_command=True)
+def root(
+    version: Annotated[
+        bool,
+        typer.Option(
+            "--version",
+            "-V",
+            help="Sürümü yazdırıp çık.",
+            callback=_version_callback,
+            is_eager=True,
+        ),
+    ] = False,
+) -> None:
+    """AegisLocal komutları."""
+
+
+def main() -> None:
+    """Konsol betiği giriş noktası (`aegis`)."""
+    app()
