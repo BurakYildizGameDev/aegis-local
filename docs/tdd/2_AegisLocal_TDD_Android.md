@@ -111,7 +111,7 @@ AegisLocal Android sürümü, bir APK'yı yerel emülatörde kurar ve tek koşud
 | RAM | ≥ 16 GB önerilen (emülatör 4 GB + araç + mitmproxy) | |
 | Disk | ≥ 20 GB (SDK + sistem imajı + koşu raporları) | |
 | Python | 3.12+ | `uv` ile sanal ortam; uv gerekirse Python'ı kendisi indirir. mitmproxy 11.1+ 3.12 şart koşar |
-| Android SDK | `platform-tools` (adb), `emulator`, `cmdline-tools` (sdkmanager, avdmanager), `build-tools` (aapt2, apksigner — statik analizde yedek) | `ANDROID_HOME` veya `ANDROID_SDK_ROOT` ortam değişkeni |
+| Android SDK | `platform-tools` (adb), `emulator`, `cmdline-tools` (avdmanager; paket yönetimi yeni sürümlerde Android CLI `android sdk` — sdkmanager kullanımdan kalktı, v2.1), `build-tools` (aapt2, apksigner — statik analizde yedek) | `ANDROID_HOME` veya `ANDROID_SDK_ROOT` ortam değişkeni |
 | Java | Yalnızca `bundletool` (AAB) ve AegisTarget derlemek için (JDK 17+) | Gradle `JAVA_HOME`'u kullanır; `PATH`'teki `java` farklı olabilir |
 
 **Windows host notları (v2.1):** Geliştirme Windows'ta yapılabilir; CI ve Docker Linux'tadır. `ANDROID_HOME`/`ANDROID_SDK_ROOT` yoksa `%LOCALAPPDATA%\Android\Sdk` denenir. AegisTarget `gradlew.bat` ile derlenir. Kabuk tırnaklama (`shlex.quote`) cihaz tarafındaki POSIX kabuğu içindir; host'ta komutlar her zaman argüman listesiyle çalışır, bu yüzden host işletim sisteminden bağımsızdır. Kurulum: `docs/dev-setup-android.md` ve `scripts/setup-android-sdk.ps1`.
@@ -1612,7 +1612,7 @@ aegis authz --run reports/com.example.notes_20261208T174512 --scope config/scope
 
 ## 15. AegisTarget — Android Referans Hedef Uygulaması
 
-AegisTarget, **hataları bilinen** küçük bir not uygulamasıdır. Derleme ayarları (v2.1): `minSdk 26`, `targetSdk 34`, `compileSdk 36`, AGP 9.x (yerleşik Kotlin), Compose BOM, JDK 17. Aracın her özelliği, bu uygulamadaki belirli bir hatayı bulabildiğiyle kanıtlanır. Kotlin + Jetpack Compose (bir ekranı klasik View sistemiyle; iki UI teknolojisini de test etmek için).
+AegisTarget, **hataları bilinen** küçük bir not uygulamasıdır. Derleme ayarları (v2.1): `minSdk 26`, `targetSdk 34`, `compileSdk 37.2` (Compose BOM 2026.12 kütüphaneleri 37.1+ şart koşuyor; compileSdk çalışma davranışını değiştirmez), AGP 9.x (yerleşik Kotlin), Compose BOM, JDK 17. Aracın her özelliği, bu uygulamadaki belirli bir hatayı bulabildiğiyle kanıtlanır. Kotlin + Jetpack Compose (bir ekranı klasik View sistemiyle; iki UI teknolojisini de test etmek için).
 
 ### 15.1 Ekranlar
 

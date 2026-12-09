@@ -5,7 +5,13 @@ plugins {
 
 android {
     namespace = "com.aegis.target"
-    compileSdk = 36
+    // compileSdk yalnızca derleme zamanı API'lerini belirler (çalışma davranışı targetSdk'dedir).
+    // Compose BOM 2026.12.00 kütüphaneleri 37.1+ şart koşuyor (checkDebugAarMetadata), bu yüzden 37.2.
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 2
+        }
+    }
 
     defaultConfig {
         applicationId = "com.aegis.target"

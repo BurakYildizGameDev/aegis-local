@@ -16,6 +16,15 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
   - ADR 0001–0005 ve 0014; ADR şablonu ve dizini.
   - `docs/dev-setup-android.md` ve `scripts/setup-android-sdk.ps1` (Windows SDK/AVD kurulumu).
   - AegisTarget (Android) ve backend (FastAPI) iskeletleri; `expected_findings.yaml` (T01–T18, `planned`).
+  - `LICENSE` (MIT).
+  - Kurulum betiği mevcut SDK'yı bulur, yalnızca eksik paketleri kurar ve diskte doğrular; yeni Android CLI
+    (`android sdk`, `--no-metrics`) ve klasik sdkmanager ile çalışır; `-AcceptLicenses`.
+
+### Değişti (cihaz doğrulamasından)
+- AegisTarget `compileSdk` 36 → **37.2**: Compose BOM 2026.12.00 kütüphaneleri 37.1+ şart koşuyor
+  (`checkDebugAarMetadata`). `targetSdk 34` ve `minSdk 26` değişmedi.
+- Belgeler: cmdline-tools 17093898+ ile `sdkmanager` kullanımdan kalktı (Android CLI'ye yönlendiriyor,
+  Windows'ta `;` içeren paket adlarını bölüyor ve yine 0 dönüyor; CLI metrikleri varsayılan açık).
 
 ### Değişti
 - Tasarım dokümanları `docs/tdd/` altına taşındı ve **v2.1 araştırma revizyonu** uygulandı:

@@ -12,7 +12,7 @@ yalnızca emülatörde test hedefidir.
 | Ayar | Değer |
 |---|---|
 | Paket | `com.aegis.target` |
-| `minSdk` / `targetSdk` / `compileSdk` | 26 / 34 / 36 |
+| `minSdk` / `targetSdk` / `compileSdk` | 26 / 34 / 37.2 (Compose BOM 2026.12 kütüphaneleri 37.1+ istiyor) |
 | AGP / Gradle / Kotlin | 9.5.3 / 9.9.3 (wrapper, sha256 sabit) / 2.5.0 |
 | UI | Jetpack Compose (BOM 2026.12.00), `testTagsAsResourceId = true`; bazı ekranlar View (A4+) |
 | JDK | 17+ (`JAVA_HOME`) |
