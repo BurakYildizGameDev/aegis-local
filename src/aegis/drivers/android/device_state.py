@@ -1,0 +1,224 @@
+"""Cihaz hazırlığı ve guard — TDD-2 §6.3, altın kural K5.
+
+Her ayar değiştirilmeden ÖNCE mevcut değer okunur ve `device_state_guard.json`'a yazılır (fsync).
+Araç tam ayarı değiştirirken çökse bile geri alma bilgisi diskte vardır. Teardown ve
+`aegis doctor --restore` girdileri ters sırayla geri yükler.
+
+Projede `settings put` geçen TEK modül budur (kırmızı çizgi testi denetler).
+"""
+
+from __future__ import annotations
+
+import json
+import os
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from aegis.core.config import AndroidSection
+from aegis.core.errors import DriverError
+from aegis.drivers.android.adb import AdbClient
+
+GUARD_VERSION = 1
+NULL = "null"  # `settings get` tanımsız anahtar için bunu döndürür
+Namespace = Literal["global", "system", "secure"]
+
+
+class GuardEntry(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    seq: int
+    kind: Literal["setting", "reverse"]
+    namespace: Namespace | None = None
+    key: str | None = None
+    spec: str | None = None  # reverse: "tcp:8080 tcp:8080"
+    original: str | None  # None = yoktu (setting: null, reverse: kayıt yoktu)
+    applied: str | None = None
+    restored: bool = False
+
+
+class GuardFile(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    version: int = GUARD_VERSION
+    run_id: str
+    serial: str
+    created_at: str
+    entries: list[GuardEntry] = Field(default_factory=list)
+    restored: bool = False
+
+
+@dataclass(frozen=True)
+class RestoreError:
+    entry: GuardEntry
+    error: str
+
+
+class DeviceStateGuard:
+    def __init__(self, adb: AdbClient, path: Path, data: GuardFile) -> None:
+        self.adb = adb
+        self.path = path
+        self.data = data
+
+    @classmethod
+    def create(
+        cls, adb: AdbClient, path: Path, run_id: str, serial: str, created_at: str
+    ) -> DeviceStateGuard:
+        guard = cls(adb, path, GuardFile(run_id=run_id, serial=serial, created_at=created_at))
+        guard._save()
+        return guard
+
+    @classmethod
+    def load(cls, adb: AdbClient, path: Path) -> DeviceStateGuard:
+        data = GuardFile.model_validate_json(path.read_text(encoding="utf-8"))
+        return cls(adb.for_serial(data.serial), path, data)
+
+    # ------------------------------------------------------------ değişiklik
+    def get_setting(self, namespace: Namespace, key: str) -> str | None:
+        value = self.adb.shell("settings", "get", namespace, key).stdout.strip()
+        return None if value in {NULL, ""} else value
+
+    def set_setting(self, namespace: Namespace, key: str, value: str) -> None:
+        original = self.get_setting(namespace, key)
+        if original == value:
+            return  # değişiklik yok → guard girdisi de yok
+        self._record(
+            GuardEntry(
+                seq=self._next_seq(),
+                kind="setting",
+                namespace=namespace,
+                key=key,
+                original=original,
+                applied=value,
+            )
+        )
+        self.adb.shell("settings", "put", namespace, key, value)
+
+    def add_reverse(self, spec: str) -> None:
+        """`adb reverse <yerel> <uzak>`; ör. "tcp:8080 tcp:8080"."""
+        local, remote = spec.split()
+        original = self.reverse_list().get(local)
+        if original == remote:
+            return
+        self._record(
+            GuardEntry(seq=self._next_seq(), kind="reverse", spec=spec, original=original, applied=remote)
+        )
+        self.adb.run("reverse", local, remote)
+
+    def reverse_list(self) -> dict[str, str]:
+        """`adb reverse --list` → {yerel: uzak}."""
+        out = self.adb.run("reverse", "--list", check=False).stdout
+        mapping: dict[str, str] = {}
+        for line in out.splitlines():
+            parts = line.split()
+            if len(parts) >= 3:
+                mapping[parts[-2]] = parts[-1]
+        return mapping
+
+    # ------------------------------------------------------------ geri yükleme
+    def restore_all(self) -> list[RestoreError]:
+        """Girdileri ters sırayla geri yükler; hata olsa da devam eder ve hataları döndürür."""
+        errors: list[RestoreError] = []
+        for entry in reversed(self.data.entries):
+            if entry.restored:
+                continue
+            try:
+                self._restore(entry)
+            except DriverError as exc:
+                errors.append(RestoreError(entry, str(exc)))
+                continue
+            entry.restored = True
+            self._save()
+        self.data.restored = not errors
+        self._save()
+        return errors
+
+    def _restore(self, entry: GuardEntry) -> None:
+        if entry.kind == "setting":
+            assert entry.namespace is not None
+            assert entry.key is not None
+            if entry.original is not None:
+                self.adb.shell("settings", "put", entry.namespace, entry.key, entry.original)
+            elif entry.key == "http_proxy":
+                # Silmek çalışan süreçlerdeki proxy'yi temizlemiyor; ":0" Android'in "proxy yok" değeri.
+                self.adb.shell("settings", "put", entry.namespace, entry.key, ":0")
+                self.adb.shell("settings", "delete", entry.namespace, entry.key)
+            else:
+                self.adb.shell("settings", "delete", entry.namespace, entry.key)
+        else:
+            assert entry.spec is not None
+            local = entry.spec.split()[0]
+            if entry.original is None:
+                self.adb.run("reverse", "--remove", local)
+            else:
+                self.adb.run("reverse", local, entry.original)
+
+    def is_clean(self) -> bool:
+        """Guard'daki her ayar özgün değerinde mi?"""
+        reverse = self.reverse_list() if any(e.kind == "reverse" for e in self.data.entries) else {}
+        for entry in self.data.entries:
+            if entry.kind == "setting":
+                assert entry.namespace is not None
+                assert entry.key is not None
+                current = self.get_setting(entry.namespace, entry.key)
+                if entry.key == "http_proxy" and entry.original is None and current == ":0":
+                    current = None
+                if current != entry.original:
+                    return False
+            else:
+                assert entry.spec is not None
+                if reverse.get(entry.spec.split()[0]) != entry.original:
+                    return False
+        return True
+
+    # ------------------------------------------------------------ dosya
+    def _next_seq(self) -> int:
+        return len(self.data.entries) + 1
+
+    def _record(self, entry: GuardEntry) -> None:
+        self.data.entries.append(entry)
+        self.data.restored = False
+        self._save()  # DEĞİŞİKLİKTEN ÖNCE diske
+
+    def _save(self) -> None:
+        tmp = self.path.with_suffix(".json.tmp")
+        with tmp.open("w", encoding="utf-8", newline="\n") as fh:
+            fh.write(self.data.model_dump_json(indent=2) + "\n")
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp, self.path)
+
+
+# ---------------------------------------------------------------- cihaz hazırlığı
+PREPARE_SETTINGS: tuple[tuple[Namespace, str, str], ...] = (
+    ("system", "screen_off_timeout", "1800000"),
+    ("global", "stay_on_while_plugged_in", "7"),
+    ("system", "accelerometer_rotation", "0"),
+    ("system", "user_rotation", "0"),
+)
+ANIMATION_SETTINGS: tuple[tuple[Namespace, str, str], ...] = (
+    ("global", "window_animation_scale", "0"),
+    ("global", "transition_animation_scale", "0"),
+    ("global", "animator_duration_scale", "0"),
+)
+
+
+def prepare_device(guard: DeviceStateGuard, cfg: AndroidSection) -> list[dict[str, Any]]:
+    """TDD-2 §6.3 tablosu: animasyonlar, ekran zaman aşımı, açık kalma, döndürme kilidi."""
+    settings = (*(ANIMATION_SETTINGS if cfg.disable_animations else ()), *PREPARE_SETTINGS)
+    for namespace, key, value in settings:
+        guard.set_setting(namespace, key, value)
+    return [e.model_dump() for e in guard.data.entries]
+
+
+def unrestored_guard(path: Path) -> bool:
+    """Önceki koşunun guard'ı geri yüklenmemiş mi (preflight blocker)?"""
+    if not path.is_file():
+        return False
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return True
+    return isinstance(data, dict) and bool(data.get("entries")) and not data.get("restored", False)

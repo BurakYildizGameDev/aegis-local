@@ -206,25 +206,25 @@ Bitirirken: kabul kriterlerinin her birini nasıl doğruladığını göster; bi
 **Amaç:** Cihazla güvenli konuşan, emülatörü yöneten, ayarları geri alınabilir değiştiren ve APK kuran temel katman.
 
 **Görevler:**
-- [ ] `drivers/android/adb.py` (TDD-2 §6.1):
+- [x] `drivers/android/adb.py` (TDD-2 §6.1):
   - `AdbClient.run/shell/exec_out/popen_stream`; `CompletedCommand(rc, stdout, stderr, duration)`.
   - `shell()` her argümanı `shlex.quote`; asla `shell=True`.
   - Hata sınıflandırma: `device offline|not found|no devices` → `DeviceUnavailable`; zaman aşımı → `DriverTimeout`; `INSTALL_FAILED_*` → `InstallFailed(code)`.
   - `reconnect()` (+ `wait-for-device`, 30 s).
   - `list_devices() -> list[DeviceSummary]` (`adb devices -l` ayrıştırma).
-- [ ] `drivers/android/emulator.py` (TDD-2 §6.2):
+- [x] `drivers/android/emulator.py` (TDD-2 §6.2):
   - `start_avd(name, headless, writable_system=False) -> EmulatorHandle`; `wait_boot(timeout)` (4 koşul); `snapshot_save/load/list`; `kill()` yalnızca `owned=True` ise.
-- [ ] `drivers/android/device_state.py` (TDD-2 §6.3):
+- [x] `drivers/android/device_state.py` (TDD-2 §6.3):
   - `DeviceStateGuard(adb, guard_path)`: `set_setting(ns, key, value)`, `add_reverse(spec)`, `restore_all()` (tersten), `is_clean() -> bool`.
   - Guard girdisi **değişiklikten önce** yazılır + fsync.
   - `prepare_device(guard, cfg)`: animasyonlar, ekran zaman aşımı, stay-on, döndürme kilidi.
-- [ ] `drivers/android/install.py` (TDD-2 §6.4):
+- [x] `drivers/android/install.py` (TDD-2 §6.4):
   - `detect_artifact_kind(path)`; `read_apk_meta(path) -> ApkMeta` (androguard `APK`: paket, sürüm, min/target SDK, ABI'ler, debuggable, launcher).
   - `check_compat(meta, device) -> list[PreflightCheck]`.
   - `install(adb, paths, grant=True)`; `INSTALL_FAILED_TEST_ONLY` → `-t` ile tekrar; `VERSION_DOWNGRADE` → `-d`; `UPDATE_INCOMPATIBLE` → yapılandırmaya göre.
   - `verify_installed(adb, pkg, version_code)`; `uninstall(adb, pkg)`.
-- [ ] `cli/commands/devices.py` (`aegis devices`), `cli/commands/doctor.py` (`--platform android`, `--restore <run_dir>`, `--check-clean`).
-- [ ] Fixture'lar: `adb_devices_l.txt`, `install_failed_*.txt`, `getprop_*.txt`.
+- [x] `cli/commands/devices.py` (`aegis devices`), `cli/commands/doctor.py` (`--platform android`, `--restore <run_dir>`, `--check-clean`).
+- [x] Fixture'lar: `adb_devices_l.txt`, `install_failed_*.txt`, `getprop_*.txt`.
 
 **Testler:**
 - Birim: `test_adb_quoting.py` — zararlı payload listesi için üretilen komut satırı `shlex.split` ile geri ayrıştırıldığında payload aynen çıkıyor; `test_adb_errors.py` — hata sınıflandırması fixture'larla; `test_guard.py` — sahte AdbClient ile sıra/tersten geri yükleme/çökme simülasyonu (guard yazıldı, ayar uygulanmadan istisna → restore yine güvenli).
