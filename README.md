@@ -5,7 +5,22 @@ emülatöründe kurar; statik analiz, ekran keşfi, girdi fuzzing'i, stres, ağ 
 yetkilendirme (IDOR) testlerini **tek bir olay zaman çizelgesinde** birleştirir ve her
 bulguyu kanıt + tekrar üretme komutuyla raporlar.
 
-> **Durum:** geliştirme aşamasında (A-Faz 0). Henüz kullanılabilir bir test koşusu yok.
+> **Durum:** geliştirme aşamasında — A-Faz 0–5 tamam (M1). Android emülatöründe koşu yapılabiliyor:
+> APK kurulur, ekranlar rastgele keşfedilir; çökme, native çökme, ANR, süreç ölümü, bellek trendi ve
+> Activity sızıntısı bulunup JSON rapora yazılır. Akıllı keşif, fuzz, stres ve ağ testleri sonraki
+> fazlarda. Ayrıntı: [docs/yapilanlar.md](docs/yapilanlar.md).
+
+## Hızlı başlangıç
+
+```bash
+uv run aegis doctor --platform android                  # adb, emülatör, hızlandırma, cihaz kontrolü
+uv run aegis run --platform android --artifact app.apk --duration 120 --avd aegis34
+uv run aegis doctor --check-clean reports/<koşu_dizini>  # cihaz ayarları koşu öncesiyle aynı mı?
+uv run aegis run --platform fake --artifact tests/fixtures/fake_apps/notes.yaml --duration 60  # cihazsız deneme
+```
+
+Her koşu `reports/<paket>_<zaman>/` altına `events.jsonl`, `report.json`, `findings.json` ve `run.json`
+yazar. `--fail-on high` (varsayılan) bu şiddette bulgu varsa çıkış kodunu 1 yapar (CI için).
 
 ## Etik kullanım
 
@@ -23,7 +38,8 @@ Android SDK + emülatör (bkz. [docs/dev-setup-android.md](docs/dev-setup-androi
 ```bash
 uv sync --extra dev --extra android     # geliştirme ortamı
 uv run aegis --version
-uv run pytest                           # birim testleri
+uv run pytest -m "not device and not e2e"   # birim + entegrasyon testleri
+uv run pytest -m device                 # gerçek emülatör testleri (AegisTarget derlenmiş olmalı)
 uv run ruff check . && uv run ruff format --check .
 uv run mypy
 uv run lint-imports                     # katman sınırları (.importlinter)
@@ -38,6 +54,8 @@ uv run pre-commit install               # commit öncesi kontroller
 | [docs/tdd/4_AegisLocal_Yol_Haritasi_Android.md](docs/tdd/4_AegisLocal_Yol_Haritasi_Android.md) | Android yol haritası: A-Faz 0–16 |
 | [docs/tdd/1_AegisLocal_TDD_Tam_Proje.md](docs/tdd/1_AegisLocal_TDD_Tam_Proje.md) | Tam proje (Android + Windows + iOS) tasarımı |
 | [docs/tdd/3_AegisLocal_Yol_Haritasi_Tam_Proje.md](docs/tdd/3_AegisLocal_Yol_Haritasi_Tam_Proje.md) | Tam proje yol haritası |
+| [docs/yapilanlar.md](docs/yapilanlar.md) | Tamamlanan fazların özeti, cihazda öğrenilenler, sınırlamalar |
+| [CHANGELOG.md](CHANGELOG.md) | Ayrıntılı değişiklik günlüğü |
 | [docs/adr/](docs/adr/) | Mimari karar kayıtları |
 
 ## Çalışma biçimi
@@ -52,6 +70,6 @@ Doküman 4 §0.4'tedir; kırmızı çizgiler (Ek B) `tests/unit/test_red_lines.p
 src/aegis/        cli · core · engine · oracles · drivers · static · network · evidence · reporting · llm
 tests/            unit · contract · integration · e2e · fixtures
 test-targets/     android/AegisTarget (bilerek hatalı hedef uygulama) · backend (FastAPI)
-docs/             tdd · adr · dev-setup-android.md
+docs/             tdd · adr · schemas · yapilanlar.md · dev-setup-android.md
 scripts/          setup-android-sdk.ps1
 ```
