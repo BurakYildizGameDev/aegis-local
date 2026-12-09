@@ -1,0 +1,89 @@
+# Şiddet tablosu — ADR 0006. Oracle'lar ve statik kurallar yalnızca rule_id + confidence üretir;
+# şiddet buradan atanır. Kendi risk iştahınıza göre değiştirebilirsiniz.
+# Joker (*) desteklenir; tam ad her zaman önce, sonra en uzun desen kazanır.
+# Kaynak: TDD-1 §10 (oracle kataloğu), TDD-2 §8.2 (Android statik kural kataloğu).
+# Her yeni rule_id buraya eklenmelidir (tests/unit/test_severity_rules.py denetler).
+version: 1
+rules:
+  # ---- kararlılık
+  STAB-CRASH-001: high          # yönetilen çökme
+  STAB-CRASH-002: high          # native çökme
+  STAB-CRASH-003: critical      # başlangıçta çökme
+  STAB-ANR-001: medium
+  STAB-DEATH-001: medium        # sebebi bilinmeyen süreç ölümü
+  STAB-OOM-001: medium
+  # ---- performans / kullanıcı deneyimi
+  PERF-MEM-001: medium          # bellek trendi
+  PERF-MEM-002: medium          # Activity nesne sayısı artışı
+  PERF-CPU-001: medium
+  UX-STUCK-001: low
+  UX-ERRDLG-001: low
+  INP-LEN-001: info
+  # ---- gizlilik
+  PRIV-LOG-001: high            # parola canary'si logda
+  PRIV-LOG-002: medium
+  PRIV-LOG-003: info            # başka sistem sürecinin logunda
+  PRIV-STORE-001: high          # parola canary'si depolamada düz metin
+  PRIV-STORE-002: info
+  PRIV-3P-001: medium           # kullanıcı girdisi üçüncü taraf hosta gitti
+  # ---- ağ
+  NET-CLEAR-001: medium
+  NET-CLEAR-002: critical       # düz HTTP'de kimlik bilgisi
+  NET-DUP-001: medium
+  NET-5XX-001: medium
+  NET-5XX-002: high             # 5xx gövdesinde SQL/stack izi
+  NET-REFL-001: medium
+  NET-CHAOS-001: high
+  NET-CHAOS-002: low
+  NET-TLS-001: info
+  # ---- yetkilendirme
+  AUTHZ-IDOR-001: critical
+  AUTHZ-IDOR-002: high
+  AUTHZ-NOAUTH-001: critical
+  # ---- Android bileşen / deep link
+  CMP-CRASH-001: medium
+  CMP-PROV-001: high
+  DL-REDIR-001: medium
+  # ---- Android statik: manifest
+  STATIC-AND-001: high          # debuggable
+  STATIC-AND-002: low           # allowBackup
+  STATIC-AND-003: medium        # usesCleartextTraffic
+  STATIC-AND-004: info          # exported Activity (sayı)
+  STATIC-AND-004-SENSITIVE: medium   # exported Activity, hassas ad (Admin, Debug, Settings, Payment)
+  STATIC-AND-005: medium
+  STATIC-AND-006: low
+  STATIC-AND-007: high          # korumasız exported ContentProvider
+  STATIC-AND-008: medium
+  STATIC-AND-009: medium
+  STATIC-AND-010: low
+  STATIC-AND-011: low           # düşük targetSdk
+  STATIC-AND-012: info
+  STATIC-AND-013: low
+  STATIC-AND-014: info
+  STATIC-AND-015: low
+  STATIC-AND-016: info
+  # ---- Android statik: network security config
+  STATIC-AND-NSC-001: medium
+  STATIC-AND-NSC-002: high
+  STATIC-AND-NSC-003: low
+  STATIC-AND-NSC-004: info      # pin-set var (olumlu)
+  STATIC-AND-NSC-004-EXPIRED: medium   # pin-set süresi geçmiş
+  # ---- Android statik: kod
+  STATIC-AND-CODE-001: high
+  STATIC-AND-CODE-002: high
+  STATIC-AND-CODE-003: medium
+  STATIC-AND-CODE-004: high
+  STATIC-AND-CODE-005: high
+  STATIC-AND-CODE-006: medium
+  STATIC-AND-CODE-007: low
+  STATIC-AND-CODE-008: medium
+  STATIC-AND-CODE-009: high
+  STATIC-AND-CODE-010: info
+  STATIC-AND-CODE-011: medium
+  STATIC-AND-CODE-012: medium
+  # ---- Android statik: imza, native
+  STATIC-AND-SIG-001: medium
+  STATIC-AND-SIG-002: high
+  STATIC-AND-NATIVE-001: info
+  # ---- ortak sır tarayıcı (desene göre özelleştirilebilir, ör. STATIC-SECRET-AWS: critical)
+  STATIC-SECRET-*: high

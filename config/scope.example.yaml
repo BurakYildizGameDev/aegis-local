@@ -1,0 +1,19 @@
+# Kapsam dosyası örneği — TDD-1 §18.2. Kopyalayın: config/scope.yaml
+# authorization bölümü boşsa aktif testler (IDOR, yeniden oynatma) BAŞLAMAZ. Bu bir hukuki koruma
+# değildir; kullanıcının ne yaptığının farkında olduğunu belgeler.
+schema_version: 1
+authorization:
+  statement: ""                  # örn. "Bu sistemlerin sahibiyim veya yazılı test yetkim var."
+  owner: ""                      # örn. "Ad Soyad"
+  date: null                     # örn. 2026-12-08
+targets:
+  apps: ["com.aegis.target"]
+network:
+  # Desenler: tam ad | *.alt.alan | IP | CIDR (10.0.0.0/8) | herhangi biri + :port | [::1]:8000
+  allowed_hosts: ["127.0.0.1:8000", "10.0.2.2:8000"]   # AegisTarget backend (emülatörden host = 10.0.2.2)
+  denied_hosts: ["*.google.com", "*.googleapis.com", "*.facebook.com"]   # denied her zaman önceliklidir
+  active_tests:
+    authz: true
+    allow_mutating_methods: false   # POST/PUT/PATCH/DELETE yeniden oynatılmaz
+    max_requests: 300
+    rate_limit_rps: 2

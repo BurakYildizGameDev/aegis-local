@@ -1,0 +1,623 @@
+{
+  "$defs": {
+    "AppInfo": {
+      "additionalProperties": false,
+      "properties": {
+        "app_id": {
+          "title": "App Id",
+          "type": "string"
+        },
+        "debuggable": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Debuggable"
+        },
+        "declared_screens": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Declared Screens",
+          "type": "array"
+        },
+        "launcher_entry": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Launcher Entry"
+        },
+        "version_code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Version Code"
+        },
+        "version_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Version Name"
+        }
+      },
+      "required": [
+        "app_id"
+      ],
+      "title": "AppInfo",
+      "type": "object"
+    },
+    "Confidence": {
+      "enum": [
+        "confirmed",
+        "likely",
+        "possible"
+      ],
+      "title": "Confidence",
+      "type": "string"
+    },
+    "DeviceInfo": {
+      "additionalProperties": false,
+      "properties": {
+        "abi": {
+          "default": "",
+          "title": "Abi",
+          "type": "string"
+        },
+        "api_level": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Api Level"
+        },
+        "clock_offset_ms": {
+          "default": 0.0,
+          "title": "Clock Offset Ms",
+          "type": "number"
+        },
+        "device_id": {
+          "title": "Device Id",
+          "type": "string"
+        },
+        "is_emulator": {
+          "title": "Is Emulator",
+          "type": "boolean"
+        },
+        "is_rooted": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Is Rooted"
+        },
+        "model": {
+          "default": "",
+          "title": "Model",
+          "type": "string"
+        },
+        "os_version": {
+          "title": "Os Version",
+          "type": "string"
+        },
+        "platform": {
+          "$ref": "#/$defs/Platform"
+        },
+        "screen_height": {
+          "title": "Screen Height",
+          "type": "integer"
+        },
+        "screen_width": {
+          "title": "Screen Width",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "platform",
+        "device_id",
+        "os_version",
+        "screen_width",
+        "screen_height",
+        "is_emulator"
+      ],
+      "title": "DeviceInfo",
+      "type": "object"
+    },
+    "EvidenceKind": {
+      "enum": [
+        "screenshot",
+        "ui_tree",
+        "log_excerpt",
+        "stacktrace",
+        "network_flow",
+        "file_excerpt",
+        "telemetry_series",
+        "static_location"
+      ],
+      "title": "EvidenceKind",
+      "type": "string"
+    },
+    "EvidenceRef": {
+      "additionalProperties": false,
+      "properties": {
+        "caption": {
+          "default": "",
+          "title": "Caption",
+          "type": "string"
+        },
+        "captured_at": {
+          "title": "Captured At",
+          "type": "number"
+        },
+        "evidence_id": {
+          "title": "Evidence Id",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/EvidenceKind"
+        },
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "sha256": {
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "evidence_id",
+        "kind",
+        "path",
+        "sha256",
+        "captured_at"
+      ],
+      "title": "EvidenceRef",
+      "type": "object"
+    },
+    "Finding": {
+      "additionalProperties": false,
+      "properties": {
+        "category": {
+          "$ref": "#/$defs/FindingCategory"
+        },
+        "confidence": {
+          "$ref": "#/$defs/Confidence"
+        },
+        "cwe": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cwe"
+        },
+        "description": {
+          "title": "Description",
+          "type": "string"
+        },
+        "evidence": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/EvidenceRef"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "finding_id": {
+          "title": "Finding Id",
+          "type": "string"
+        },
+        "fingerprint": {
+          "title": "Fingerprint",
+          "type": "string"
+        },
+        "first_seen_seq": {
+          "title": "First Seen Seq",
+          "type": "integer"
+        },
+        "llm_notes": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Llm Notes"
+        },
+        "masvs": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Masvs"
+        },
+        "occurrences": {
+          "default": 1,
+          "title": "Occurrences",
+          "type": "integer"
+        },
+        "related_action_ids": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Related Action Ids",
+          "type": "array"
+        },
+        "remediation": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Remediation"
+        },
+        "repro": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReproInfo"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "rule_id": {
+          "title": "Rule Id",
+          "type": "string"
+        },
+        "severity": {
+          "$ref": "#/$defs/Severity"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "finding_id",
+        "fingerprint",
+        "rule_id",
+        "title",
+        "category",
+        "severity",
+        "confidence",
+        "description",
+        "first_seen_seq"
+      ],
+      "title": "Finding",
+      "type": "object"
+    },
+    "FindingCategory": {
+      "enum": [
+        "stability",
+        "performance",
+        "static_security",
+        "dynamic_security",
+        "privacy",
+        "network",
+        "authz"
+      ],
+      "title": "FindingCategory",
+      "type": "string"
+    },
+    "Platform": {
+      "enum": [
+        "android",
+        "windows",
+        "ios",
+        "fake"
+      ],
+      "title": "Platform",
+      "type": "string"
+    },
+    "ReportRun": {
+      "additionalProperties": false,
+      "properties": {
+        "app": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AppInfo"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "config_sha256": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Config Sha256"
+        },
+        "device": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/DeviceInfo"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "duration_s": {
+          "title": "Duration S",
+          "type": "number"
+        },
+        "master_seed": {
+          "title": "Master Seed",
+          "type": "integer"
+        },
+        "mode": {
+          "title": "Mode",
+          "type": "string"
+        },
+        "run_id": {
+          "title": "Run Id",
+          "type": "string"
+        },
+        "started_at": {
+          "title": "Started At",
+          "type": "string"
+        },
+        "tool_version": {
+          "title": "Tool Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "run_id",
+        "started_at",
+        "duration_s",
+        "mode",
+        "master_seed",
+        "tool_version"
+      ],
+      "title": "ReportRun",
+      "type": "object"
+    },
+    "ReportSummary": {
+      "additionalProperties": false,
+      "properties": {
+        "actions": {
+          "default": 0,
+          "title": "Actions",
+          "type": "integer"
+        },
+        "crashes": {
+          "default": 0,
+          "title": "Crashes",
+          "type": "integer"
+        },
+        "declared_screens": {
+          "default": 0,
+          "title": "Declared Screens",
+          "type": "integer"
+        },
+        "endpoints": {
+          "default": 0,
+          "title": "Endpoints",
+          "type": "integer"
+        },
+        "findings_by_severity": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "propertyNames": {
+            "$ref": "#/$defs/Severity"
+          },
+          "title": "Findings By Severity",
+          "type": "object"
+        },
+        "network_flows": {
+          "default": 0,
+          "title": "Network Flows",
+          "type": "integer"
+        },
+        "peak_memory_kb": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Peak Memory Kb"
+        },
+        "screen_coverage": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Screen Coverage"
+        },
+        "screens_discovered": {
+          "default": 0,
+          "title": "Screens Discovered",
+          "type": "integer"
+        },
+        "unique_crashes": {
+          "default": 0,
+          "title": "Unique Crashes",
+          "type": "integer"
+        }
+      },
+      "title": "ReportSummary",
+      "type": "object"
+    },
+    "ReproInfo": {
+      "additionalProperties": false,
+      "properties": {
+        "action_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Action Ids",
+          "type": "array"
+        },
+        "master_seed": {
+          "title": "Master Seed",
+          "type": "integer"
+        },
+        "minimized": {
+          "default": false,
+          "title": "Minimized",
+          "type": "boolean"
+        },
+        "preconditions": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Preconditions",
+          "type": "array"
+        },
+        "replay_command": {
+          "title": "Replay Command",
+          "type": "string"
+        }
+      },
+      "required": [
+        "master_seed",
+        "action_ids",
+        "replay_command"
+      ],
+      "title": "ReproInfo",
+      "type": "object"
+    },
+    "Severity": {
+      "enum": [
+        "critical",
+        "high",
+        "medium",
+        "low",
+        "info"
+      ],
+      "title": "Severity",
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "coverage": {
+      "additionalProperties": true,
+      "title": "Coverage",
+      "type": "object"
+    },
+    "findings": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Finding"
+      },
+      "title": "Findings",
+      "type": "array"
+    },
+    "fingerprint_version": {
+      "default": 1,
+      "title": "Fingerprint Version",
+      "type": "integer"
+    },
+    "limitations": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Limitations",
+      "type": "array"
+    },
+    "network": {
+      "additionalProperties": true,
+      "title": "Network",
+      "type": "object"
+    },
+    "run": {
+      "$ref": "#/$defs/ReportRun"
+    },
+    "schema_version": {
+      "default": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "static": {
+      "additionalProperties": true,
+      "title": "Static",
+      "type": "object"
+    },
+    "summary": {
+      "$ref": "#/$defs/ReportSummary"
+    }
+  },
+  "required": [
+    "run",
+    "limitations"
+  ],
+  "title": "AegisLocal report.json",
+  "type": "object",
+  "x-aegis-version": "1.0"
+}
