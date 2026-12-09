@@ -6,6 +6,28 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 ## [Unreleased]
 
 ### Eklendi
+- **A-Faz 1 — Çekirdek Sözleşmeler**
+  - `core/`: modeller (`ActionResult.achieved`), bulgular (+ `FindingCandidate`), ipuçları, canary
+    modelleri, `report.json` şeması; olay günlüğü (`EVENT_KINDS`, katı yazıcı / hoşgörülü okuyucu);
+    hata hiyerarşisi + çıkış kodları; `Clock`/`FakeClock`; tohum türetme (`RunContext.rng`).
+  - Katmanlı yapılandırma (`default_profile` < profil < `--config` < `AEGIS_<BÖLÜM>__<ANAHTAR>` < CLI),
+    `${env:VAR}` çözümleme (değerler maskelenecek sır olarak işaretlenir), `config_sha256`,
+    alan yolunu gösteren hata mesajları; LLM adresi yalnızca loopback.
+  - `ScopeGuard` (joker, IP/CIDR, port, yasak liste önceliği, boş yetki beyanında aktif test yok),
+    `Redactor` (idempotent), parmak izi normalizasyonu (`FINGERPRINT_VERSION = 1`), koşu dizini,
+    ad → sınıf kaydı, şiddet tablosu yükleyici.
+  - Arayüzler: `BaseDriver` (+ `watch_strings`), `Oracle` / `OracleContext` / `CanaryLookup`,
+    `ExplorationStrategy`.
+  - `config/`: `default_profile.yaml`, `profiles/{quick,standard,aggressive}.yaml`,
+    `severity_rules.yaml`, `scope.example.yaml` (pakete gömülü).
+  - `aegis schema export [--check]` → `docs/schemas/{report,events,config}.schema.json`; CI şemaların
+    güncel olduğunu ve şema değiştiğinde bir ADR'nin de değiştiğini denetler; `core` kapsamı ≥ %90 kapısı.
+  - ADR 0006, 0013, 0015, 0016, 0017.
+  - A0/A1 gözden geçirmesi düzeltmeleri: maskeleme var olan maskelere dokunmuyor (idempotentlik),
+    `run.phase_ratios` ve `permission_dialog_policy` katmanlar arasında bütün olarak değişiyor,
+    ortam değişkenleri YAML 1.1 ile yorumlanmıyor (`no`, `0123` metin kalır), skaler bölüm
+    `ConfigError` veriyor, joker desende sondaki nokta, olay okuyucu akışlı ve satır numaralı hata
+    veriyor, parmak izinde `Suppressed:` blokları yok sayılıyor; K3/K6 kırmızı çizgileri genişledi.
 - **A-Faz 0 — Ortam, Depo ve Kararlar**
   - Python proje iskeleti (`src/aegis`, TDD-2 §4.1 paket yapısı), `aegis --version`.
   - Kalite kapıları: ruff, mypy `--strict`, pytest (+ timeout, coverage), import-linter
@@ -33,7 +55,8 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
   opsiyonel `aegis36` AVD, Windows host notları.
 
 ### Şema
-- SCHEMA_VERSION: henüz yok (A1'de 1.0), FINGERPRINT_VERSION: henüz yok (A1'de 1)
+- SCHEMA_VERSION: 1.0 · FINGERPRINT_VERSION: 1 · olay biçimi v1 · yapılandırma şeması 1
+- Statik kurallarda alt kimlikler: `STATIC-AND-004-SENSITIVE`, `STATIC-AND-NSC-004-EXPIRED` (ADR 0006).
 
 ### Tespit matrisi
 - Android: 0/18 (henüz hata enjekte edilmedi)

@@ -5,6 +5,7 @@ from typing import Annotated
 import typer
 
 from aegis import __version__
+from aegis.cli.commands import schema
 
 app = typer.Typer(
     name="aegis",
@@ -12,6 +13,7 @@ app = typer.Typer(
     no_args_is_help=True,
     add_completion=False,
 )
+app.add_typer(schema.app, name="schema")
 
 
 def _version_callback(value: bool) -> None:

@@ -1,0 +1,7 @@
+# quick — 2–5 dk duman testi, CI'da her commit (TDD-1 §6.2).
+# phase_ratios bütün olarak değişir (katmanlar arasında birleşmez); dört faz da açıkça yazılır.
+run:
+  duration_s: 120
+  phase_ratios: {explore: 0.70, fuzz: 0.30, stress: 0.0, net_chaos: 0.0}
+fuzz:
+  max_payloads_per_field: 6

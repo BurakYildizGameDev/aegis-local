@@ -44,12 +44,19 @@ path = "src/aegis/__init__.py"
 [tool.hatch.build.targets.wheel]
 packages = ["src/aegis"]
 
+# Yapılandırma dosyaları pakete gömülür (aegis/_data/config); kaynak ağaçta config/ kullanılır.
+[tool.hatch.build.targets.wheel.force-include]
+"config" = "aegis/_data/config"
+
 # ---------------------------------------------------------------- ruff
 [tool.ruff]
 line-length = 110
 target-version = "py312"
 src = ["src", "tests"]
 extend-exclude = ["test-targets/android", "*.md"]  # tasarım dokümanlarındaki kod örnekleri bilinçli hizalı
+
+[tool.ruff.lint.per-file-ignores]
+"tests/unit/core/test_fingerprint.py" = ["E501"]  # gerçek stack trace örnekleri
 
 [tool.ruff.lint]
 select = ["E", "W", "F", "I", "B", "UP", "SIM", "C4", "PT", "RUF"]

@@ -1,0 +1,7 @@
+# aggressive — rapid tap sayısı ve rotasyon sıklığı artar (TDD-1 §6.2, §9).
+run:
+  phase_ratios: {explore: 0.25, fuzz: 0.35, stress: 0.25, net_chaos: 0.15}
+stress:
+  rapid_tap: {count: 40, interval_ms: 30}
+  rotate_probability: 0.30
+  background_probability: 0.20
