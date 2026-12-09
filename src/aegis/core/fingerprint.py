@@ -1,0 +1,159 @@
+"""Bulgu parmak izi (tekilleştirme) — TDD-2 §5 "Bulgu Parmak İzi", ADR 0013.
+
+`fingerprint(rule_id, key) = sha256(rule_id + "|" + key)[:16]`. Buradaki normalize fonksiyonlarının
+ÇIKTISI değişirse eski raporlarla karşılaştırma (`aegis diff`) bozulur: değişiklik
+`FINGERPRINT_VERSION` artırımı ve ADR gerektirir. Testler sabit (golden) değerlerle korunur.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import re
+from collections.abc import Sequence
+
+FINGERPRINT_VERSION = 1
+MAX_FRAMES = 5
+
+# ---------------------------------------------------------------- Java / Kotlin
+_EXC_LINE = re.compile(r"^\s*(?:Caused by:\s*)?(?P<cls>[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)+)(?::|\s*$)")
+_CAUSED_BY = re.compile(r"^\s*Caused by:\s*")
+_FRAME = re.compile(r"^\s*at\s+(?P<frame>[\w$.<>\-]+)\s*\(")
+_LAMBDA_INDEX = re.compile(r"\$lambda\$\d+")  # Foo$lambda$3 → Foo$lambda
+_LAMBDA_METHOD = re.compile(r"lambda\$([\w]+?)\$\d+")  # lambda$onCreate$0 → lambda$onCreate
+_SYNTHETIC_LAMBDA = re.compile(r"\$\$ExternalSyntheticLambda\d+")
+_ANON_CLASS = re.compile(r"\$\d+(?=[.$]|$)")  # Foo$1.run → Foo$N.run
+_ACCESSOR = re.compile(r"\.access\$\d+$")  # sentetik erişimci: frame tamamen atılır
+
+
+def normalize_java_frame(frame: str) -> str | None:
+    """`com.x.Foo$1.lambda$bar$2` → `com.x.Foo$N.lambda$bar`; sentetik erişimci → None."""
+    if _ACCESSOR.search(frame):
+        return None
+    frame = _SYNTHETIC_LAMBDA.sub("$$ExternalSyntheticLambda", frame)
+    frame = _LAMBDA_INDEX.sub("$lambda", frame)
+    frame = _LAMBDA_METHOD.sub(r"lambda$\1", frame)
+    return _ANON_CLASS.sub("$N", frame)
+
+
+def normalize_java_stack(trace: str, app_packages: Sequence[str] = ()) -> str:
+    """Yönetilen çökme anahtarı: kök neden istisna sınıfı + uygulamaya ait ilk 5 frame.
+
+    - Kök neden = son `Caused by:` bloğu (yoksa ilk istisna satırı).
+    - Kök nedenin kendi frame'leri kullanılır; o blokta frame yoksa (`... N more`) ilk bloğunkiler.
+    - Satır numaraları, lambda/anonim sınıf indeksleri ve sentetik erişimciler atılır.
+    - `app_packages` verildiyse önce bu paketlere ait frame'ler; hiç yoksa ilk 5 frame.
+    """
+    blocks: list[tuple[str, list[str]]] = []
+    for line in trace.splitlines():
+        frame = _FRAME.match(line)
+        if frame:
+            if blocks:
+                normalized = normalize_java_frame(frame.group("frame"))
+                if normalized is not None:
+                    blocks[-1][1].append(normalized)
+            continue
+        exc = _EXC_LINE.match(line)
+        if exc and (not blocks or _CAUSED_BY.match(line)):
+            blocks.append((exc.group("cls"), []))
+    if not blocks:
+        return "unknown"
+    root_cls, root_frames = blocks[-1]
+    frames = root_frames or blocks[0][1]
+    return "|".join([root_cls, *_select_frames(frames, app_packages)])
+
+
+def _select_frames(frames: Sequence[str], app_packages: Sequence[str]) -> list[str]:
+    if app_packages:
+        own = [f for f in frames if any(f.startswith(p.rstrip(".") + ".") for p in app_packages)]
+        if own:
+            return own[:MAX_FRAMES]
+    return list(frames[:MAX_FRAMES])
+
+
+# ---------------------------------------------------------------- Native
+_SIGNAL = re.compile(r"signal\s+\d+\s+\((?P<sig>SIG\w+)\)")
+_NATIVE_FRAME = re.compile(
+    r"#\d+\s+pc\s+[0-9a-fA-F]+\s+(?P<module>\S+)(?:\s+\((?P<func>[^)]+?)(?:\+\d+)?\))?"
+)
+
+
+def normalize_native_backtrace(text: str) -> str:
+    """Native çökme anahtarı: sinyal adı + ilk 5 `modül!fonksiyon` (adres ve offset'ler atılır)."""
+    signal = _SIGNAL.search(text)
+    parts = [signal.group("sig") if signal else "SIG?"]
+    for match in _NATIVE_FRAME.finditer(text):
+        module = match.group("module").rsplit("/", 1)[-1]
+        func = match.group("func") or "?"
+        if func.startswith("BuildId:"):
+            func = "?"
+        parts.append(f"{module}!{func}")
+        if len(parts) > MAX_FRAMES:
+            break
+    return "|".join(parts)
+
+
+# ---------------------------------------------------------------- ANR
+def anr_category(reason: str) -> str:
+    text = reason.lower()
+    if "input dispatching" in text:
+        return "input"
+    if "broadcast" in text:
+        return "broadcast"
+    if "service" in text:
+        return "service"
+    if "contentprovider" in text or "content provider" in text:
+        return "provider"
+    return "other"
+
+
+def normalize_anr(reason: str, main_thread_stack: str = "", activity: str | None = None) -> str:
+    """ANR anahtarı: sebep kategorisi + ana thread'in ilk 5 frame'i; yoksa Activity adı."""
+    frames = [
+        normalized
+        for line in main_thread_stack.splitlines()
+        if (m := _FRAME.match(line)) and (normalized := normalize_java_frame(m.group("frame"))) is not None
+    ][:MAX_FRAMES]
+    tail = frames if frames else [activity or "?"]
+    return "|".join([anr_category(reason), *tail])
+
+
+# ---------------------------------------------------------------- URL yolu
+_UUID = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+_EMAIL = re.compile(r"^[^@/\s]+@[^@/\s]+\.[A-Za-z]{2,}$")
+_HEX16 = re.compile(r"^[0-9a-fA-F]{16,}$")
+_B64URL = re.compile(r"^[A-Za-z0-9_\-]{20,}={0,2}$")
+
+
+def _segment_template(segment: str) -> str:
+    if not segment:
+        return segment
+    if segment.isdigit():
+        return "{id}"
+    if _UUID.match(segment):
+        return "{uuid}"
+    if _EMAIL.match(segment):
+        return "{email}"
+    if _HEX16.match(segment):
+        return "{hex}"
+    if (
+        _B64URL.match(segment)
+        and any(c.isdigit() for c in segment)
+        and any(c.isupper() for c in segment)
+        and any(c.islower() for c in segment)
+    ):
+        return "{token}"  # büyük+küçük harf+rakam karışımı: düz metin slug'ları ({token} değil) korunur
+    return segment
+
+
+def path_template(path: str) -> str:
+    """`/notes/123/a1b2...` → `/notes/{id}/{hex}`. Sorgu dizesi atılır.
+
+    Aynı konumda 5+ farklı değer gören segmentin `{var}` olması uç nokta haritasının işidir (A13).
+    """
+    path = path.split("?", 1)[0].split("#", 1)[0]
+    return "/".join(_segment_template(s) for s in path.split("/"))
+
+
+# ---------------------------------------------------------------- parmak izi
+def fingerprint(rule_id: str, key: str) -> str:
+    return hashlib.sha256(f"{rule_id}|{key}".encode()).hexdigest()[:16]
