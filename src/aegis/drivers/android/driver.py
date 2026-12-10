@@ -1,9 +1,14 @@
 """`AndroidDriver` — `BaseDriver`'ın Android gerçekleştirmesi (TDD-2 §6.13).
 
 İnce bir cephedir: işi adb/ui/input/system_dialogs/device_state/install/logcat/exit_info/telemetry
-modülleri yapar. Yetenekler DÜRÜST bildirilir: henüz gerçekleştirilmemiş olanlar (ağ A13, snapshot
-sıfırlama, depolama okuma) beyan edilmez; motor ilgili oracle'ları kapatır. `EXIT_REASON` yalnızca
-API 30+ cihazlarda vardır.
+modülleri yapar. Yetenekler DÜRÜST bildirilir: henüz gerçekleştirilmemiş olanlar (ağ A13, depolama
+okuma) beyan edilmez; motor ilgili oracle'ları kapatır. `EXIT_REASON` yalnızca API 30+ cihazlarda,
+`RESET_SNAPSHOT` yalnızca emülatörde ve kurulum sonrası snapshot alınabildiyse vardır (A6).
+
+Durum sıfırlama (TDD-2 §6.12, A6): CLEAR_DATA `pm clear` sonrası kurulumda okunan verilmiş çalışma
+zamanı izinlerini `pm grant` ile geri verir; SNAPSHOT `aegis_<pkg>_<port>_<apkhash8>` adlı, kurulum +
+cihaz hazırlığı sonrası alınmış emülatör snapshot'ına döner (aynı APK için koşular arasında yeniden
+kullanılır; paketin eski snapshot'ları silinir).
 
 Zaman: logcat satırları cihaz epoch'uyla gelir. Kurulumda ölçülen saat farkıyla (`clock_offset_ms`,
 3 örneğin medyanı) host saatine (`Clock`) çevrilir; korelasyon penceresi bu zamanı kullanır.
@@ -11,6 +16,7 @@ Zaman: logcat satırları cihaz epoch'uyla gelir. Kurulumda ölçülen saat fark
 
 from __future__ import annotations
 
+import contextlib
 import io
 import random
 import time
@@ -41,9 +47,23 @@ from aegis.core.models import (
     TelemetrySnapshot,
 )
 from aegis.drivers.android.adb import AdbClient
+from aegis.drivers.android.app_state import (
+    apk_hash8,
+    declared_screens,
+    parse_granted_runtime_permissions,
+    snapshot_name,
+    stale_snapshots,
+)
 from aegis.drivers.android.device_info import read_device_info
 from aegis.drivers.android.device_state import DeviceStateGuard, prepare_device
 from aegis.drivers.android.diagnostics import collect, diagnose
+from aegis.drivers.android.emulator import (
+    snapshot_delete,
+    snapshot_list,
+    snapshot_load,
+    snapshot_save,
+    wait_boot,
+)
 from aegis.drivers.android.exit_info import enrich_process_death
 from aegis.drivers.android.exit_info import fetch as fetch_exit_info
 from aegis.drivers.android.input import AppTarget, InputPerformer
@@ -148,12 +168,17 @@ class AndroidDriver(BaseDriver):
         self._cpu_main = CpuSampler()
         self._notices: list[dict[str, Any]] = []
         self._exit_info_warned = False
+        self._granted: list[str] = []  # kurulum sonrası verilmiş çalışma zamanı izinleri
+        self._snapshot: str | None = None  # RESET_SNAPSHOT için snapshot adı
 
     # ------------------------------------------------------------ yetenekler / ortam
     def capabilities(self) -> frozenset[Capability]:
+        caps = set(BASE_CAPABILITIES)
         if self._api_level() >= EXIT_INFO_MIN_API:
-            return BASE_CAPABILITIES | {Capability.EXIT_REASON}
-        return BASE_CAPABILITIES
+            caps.add(Capability.EXIT_REASON)
+        if self._snapshot is not None:
+            caps.add(Capability.RESET_SNAPSHOT)
+        return frozenset(caps)
 
     def _api_level(self) -> int:
         try:
@@ -266,24 +291,16 @@ class AndroidDriver(BaseDriver):
             datetime.now(UTC).isoformat(timespec="seconds"),
         )
         prepare_device(self.guard, self.cfg)
-        device = self._connect()
-        self.device_info()
-        self.reader = UiReader(
-            device, self.adb, self.cfg.ui.dump_timeout_s, self.cfg.ui.fallback_uiautomator_cli
-        )
-        self.performer = InputPerformer(
-            device,
-            self.adb,
-            self.clock,
-            self.cfg.input,
-            AppTarget(meta.package, meta.launcher),
-            self._screen_size,
-            guard=self.guard,
-            on_ime_needed=self._track_ime,
-            on_reset=lambda action: self.reset_app_state(ResetLevel(action.params.get("level", "restart"))),
-        )
+        self._connect()
+        info = self.device_info()
+        self._build_ui()
         self._assembler = EventAssembler(meta.package, to_host=self._to_host)
         self._force_stop(meta.package)
+        self._granted = parse_granted_runtime_permissions(
+            self.adb.shell("dumpsys", "package", meta.package, check=False, timeout_s=20).stdout
+        )
+        if info.is_emulator and self.cfg.use_snapshot:
+            self._prepare_snapshot(meta.package, paths)
         self._cpu = CpuSampler(self._cores())
         self._cpu_main = CpuSampler()
         self._hub = self._hub_factory(self.adb)
@@ -294,10 +311,48 @@ class AndroidDriver(BaseDriver):
             version_name=meta.version_name,
             version_code=meta.version_code,
             launcher_entry=meta.launcher,
-            declared_screens=meta.activities,
+            declared_screens=declared_screens(
+                meta.activities, meta.package, meta.launcher, self.config.static.ignore_packages
+            ),
             debuggable=meta.debuggable,
         )
         return self._app
+
+    def _build_ui(self) -> None:
+        """uiautomator2 bağlantısı üzerinde okuyucu ve girdi katmanını (yeniden) kurar."""
+        assert self.apk_meta is not None
+        device = self._connect()
+        if self.reader is not None:
+            self.reader.close()
+        self.reader = UiReader(
+            device, self.adb, self.cfg.ui.dump_timeout_s, self.cfg.ui.fallback_uiautomator_cli
+        )
+        self.performer = InputPerformer(
+            device,
+            self.adb,
+            self.clock,
+            self.cfg.input,
+            AppTarget(self.apk_meta.package, self.apk_meta.launcher),
+            self._screen_size,
+            guard=self.guard,
+            on_ime_needed=self._track_ime,
+            on_reset=lambda action: self.reset_app_state(ResetLevel(action.params.get("level", "restart"))),
+        )
+
+    def _prepare_snapshot(self, package: str, paths: Sequence[Path]) -> None:
+        """Kurulum + hazırlık sonrası temiz durum snapshot'ı (varsa yeniden kullanılır)."""
+        port = self.config.network.port if self.config.network.enabled else 0
+        name = snapshot_name(package, port, apk_hash8(paths))
+        try:
+            existing = snapshot_list(self.adb)
+            for old in stale_snapshots(existing, package, keep=name):
+                snapshot_delete(self.adb, old)
+            if name not in existing:
+                snapshot_save(self.adb, name)
+            self._snapshot = name
+            self._notices.append({"name": "snapshot_ready", "snapshot": name, "reused": name in existing})
+        except DriverError as exc:
+            self._notices.append({"name": "snapshot_unavailable", "error": str(exc)[:300]})
 
     def _cores(self) -> int:
         out = self.adb.shell("nproc", check=False, timeout_s=10).stdout.strip()
@@ -341,6 +396,8 @@ class AndroidDriver(BaseDriver):
         elif level is ResetLevel.CLEAR_DATA:
             self._mark_tool_kill(package)
             self.adb.shell("pm", "clear", package)
+            for permission in self._granted:  # pm clear çalışma zamanı izinlerini de sıfırlar
+                self.adb.shell("pm", "grant", package, permission, check=False)
         elif level is ResetLevel.REINSTALL:
             assert self._target is not None
             self._mark_tool_kill(package)
@@ -351,9 +408,40 @@ class AndroidDriver(BaseDriver):
                 grant=self.cfg.grant_runtime_permissions,
                 package=package,
             )
+        elif level is ResetLevel.SNAPSHOT and self._snapshot is not None:
+            self._load_snapshot(self._snapshot)
+            performer, _, _ = self._require()
         else:
             raise DriverError(f"sıfırlama seviyesi desteklenmiyor: {level.value}")
         performer.launch()
+
+    def _load_snapshot(self, name: str) -> None:
+        """Snapshot'a döner: logcat okuyucuları ve uiautomator2 bağlantısı yeniden kurulur. Cihaz
+        ayarları snapshot'ta test değerleridir; guard teardown'da yine özgün değerlere döner."""
+        assert self._app is not None
+        self._mark_tool_kill(self._app.app_id)
+        if self._hub is not None:
+            self._hub.stop()
+        snapshot_load(self.adb, name)
+        wait_boot(self.adb, self.cfg.boot_timeout_s, clock=self.clock, poll_s=1.0)
+        self._u2 = None
+        self._build_ui()
+        self._hub = self._hub_factory(self.adb)
+        self._hub.watch = self._watch
+        self._hub.start(clear=True)
+
+    def reconnect(self) -> bool:
+        """uiautomator2 sunucusunu yeniden başlatıp okuyucu/girdi katmanını yeniden kurar (TDD-1 §11.1/7)."""
+        if self._u2 is not None:
+            with contextlib.suppress(Exception):
+                self._u2.stop_uiautomator()
+        self._u2 = None
+        try:
+            self._build_ui()
+        except Exception as exc:
+            self._notices.append({"name": "reconnect_failed", "error": f"{type(exc).__name__}: {exc}"[:300]})
+            return False
+        return True
 
     def teardown(self) -> None:
         """İdempotent: uygulamayı durdurur, uiautomator sunucusunu kapatır, guard'ı geri yükler."""

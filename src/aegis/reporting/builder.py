@@ -24,6 +24,10 @@ LIMITATION_FAKE = (
     "Sahte (fake) platform: bulgular modeldeki enjekte hatalardır, gerçek cihaz davranışı değildir."
 )
 LIMITATION_NO_NETWORK = "Ağ yakalama kapalıydı: ağ, gizlilik (3. taraf) ve yetkilendirme bulguları aranmadı."
+LIMITATION_COMPOSE_COVERAGE = (
+    "Uygulama tek Activity'li (ör. Compose) görünüyor: Activity kapsama oranı anlamsız; ana kapsam ölçüsü "
+    "ekran (hash) sayısıdır."
+)
 LIMITATION_EXPLORE_ONLY = (
     "Fuzz, stres ve bileşen fazları henüz kendi motorlarıyla çalışmıyor; "
     "tüm fazlar keşif stratejisiyle yürüdü."
@@ -46,16 +50,16 @@ def build_report(run_dir: RunDir) -> Report:
         for e in events
         if e.kind == "telemetry" and e.data.get("snapshot", {}).get("memory_kb") is not None
     ]
-    screens = {
-        e.data["screen_hash"] for e in events if e.kind == "screen_observed" and e.data.get("is_target_app")
-    }
-    windows = {
-        e.data.get("window_name")
-        for e in events
-        if e.kind == "screen_observed" and e.data.get("is_target_app")
-    }
+    observed = [e for e in events if e.kind == "screen_observed" and e.data.get("is_target_app")]
+    screens = {e.data["screen_hash"] for e in observed}
+    windows = {str(e.data.get("window_name") or "") for e in observed}
+    levels = Counter(
+        int(e.data.get("abstraction_level", 1)) for e in {e.data["screen_hash"]: e for e in observed}.values()
+    )
     declared = app.declared_screens if app else ()
-    coverage = len(windows & set(declared)) / len(declared) if declared else None
+    visited_declared = sorted(windows & set(declared))
+    coverage = len(visited_declared) / len(declared) if declared else None
+    graph = finished.data.get("graph", {}) if finished else {}
 
     return Report(
         run=ReportRun(
@@ -80,8 +84,19 @@ def build_report(run_dir: RunDir) -> Report:
             unique_crashes=len(crash_rule_findings),
         ),
         findings=tuple(sorted(findings, key=lambda f: (SEVERITY_ORDER.index(f.severity), f.finding_id))),
-        coverage={"visited_windows": sorted(w for w in windows if w)},
-        limitations=tuple(_limitations(events, started, finished)),
+        coverage={
+            "visited_windows": sorted(w for w in windows if w),
+            "declared_screens": list(declared),
+            "visited_declared": visited_declared,
+            "unvisited_declared": sorted(set(declared) - set(visited_declared)),
+            "screens_by_abstraction_level": {str(k): v for k, v in sorted(levels.items())},
+            "refined_screens": finished.data.get("refined_screens", 0) if finished else 0,
+            "graph": graph,
+        },
+        limitations=tuple(
+            _limitations(events, started, finished)
+            + ([LIMITATION_COMPOSE_COVERAGE] if len(windows - {""}) == 1 and len(screens) >= 3 else [])
+        ),
     )
 
 
@@ -134,6 +149,15 @@ def _limitations(events: list[RunEvent], started: RunEvent | None, finished: Run
             notes.append(
                 f"Cihaz log akışı ({event.data.get('stream')}) koptu ve yeniden başlatıldı; "
                 "bu aralıktaki olaylar kaçırılmış olabilir (exit-info ile tamamlanmaya çalışıldı)."
+            )
+        elif name == "snapshot_unavailable":
+            notes.append(
+                "Emülatör snapshot'ı alınamadı; kurtarmada SNAPSHOT yerine yeniden kurulum kullanıldı."
+            )
+        elif name == "setup_flow_failed":
+            notes.append(
+                f"Setup flow {event.data.get('flow')!r} başarısız oldu ({event.data.get('error')}); "
+                "keşif giriş gerektiren ekranlara ulaşamamış olabilir."
             )
         elif name == "exit_info_unavailable":
             notes.append("Süreç çıkış sebepleri (exit-info) okunamadı; ölüm sebepleri eksik olabilir.")
