@@ -4,16 +4,23 @@
 uygulamadaki belirli bir hatayı bulabildiğiyle kanıtlanır (TDD-2 §15). Mağazaya gitmez;
 yalnızca emülatörde test hedefidir.
 
-> **Durum (A-Faz 5, v2):** `LoginActivity` (View, giriş noktası; her girişi kabul eder) →
-> `MainActivity` (Compose not listesi, "+" ile yeni not, "Ayarlar", "Ağır" / "Native" / "Galeri";
+> **Durum (A-Faz 6, v3 — 0.0.2):** `LoginActivity` (View, giriş noktası; **giriş zorunlu**: yalnızca
+> `demo@aegis.test` / `Aegis-2026`; oturum hatırlanır, `pm clear` ile silinir; yanlış girişte hata metni)
+> → `MainActivity` (Compose not listesi, "+" ile yeni not, "Ayarlar", "Ağır" / "Native" / "Galeri";
 > API 33+ bildirim izni ister) → `EditorFragment` (View; açıkken alttaki liste gizlenir),
-> `SettingsActivity` ("Hesabı sil" onaylı, "Çıkış"), `HeavyActivity` (Compose), `NativeActivity`
-> (Compose + JNI `libaegisnative.so`), `LeakyActivity` (View). Enjekte hatalar:
+> `SettingsActivity` ("Deneysel senkron" anahtarı, "Şimdi senkronize et", "Hesabı sil" onaylı, "Çıkış"
+> oturumu kapatır), `HeavyActivity` (Compose), `NativeActivity` (Compose + JNI `libaegisnative.so`),
+> `LeakyActivity` (View). Enjekte hatalar:
 > - **T01** başlık > 5000 → `IllegalArgumentException`
 > - **T02** "Ağır işlem" ana thread'de 10 sn uyur; bu sırada dokunulursa → input ANR
 > - **T03** Kaydet'ten sonraki 1,5 sn içinde döndürme → `IllegalStateException: Fragment … not attached`
 > - **T04** Native ekranda girdi `boom` → JNI `abort()` (SIGABRT tombstone)
 > - **T05** `LeakyActivity` her açılışta kendini statik listeye ekler → `Activities` sayısı artar
+> - **X01** (giriş arkasında) "Deneysel senkron" AÇIKKEN "Şimdi senkronize et" → `IllegalStateException:
+>   experimental sync without token` (anahtar kalıcıdır; sıra önemli)
+>
+> Giriş için setup flow: [`aegis_setup_flows.yaml`](aegis_setup_flows.yaml) (`AEGIS_TARGET_EMAIL`,
+> `AEGIS_TARGET_PASSWORD` ortam değişkenleriyle).
 >
 > Kalan ekranlar ve hatalar fazlara göre eklenir; takvim aşağıda ve `expected_findings.yaml`'da.
 >

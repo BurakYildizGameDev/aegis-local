@@ -316,16 +316,16 @@ Bitirirken: kabul kriterlerinin her birini nasıl doğruladığını göster; bi
 **Amaç:** Akıllı gezinme, takılmadan kurtulma, login arkasına geçme.
 
 **Görevler:**
-- [ ] `engine/screen_abstraction.py`: L0–L3 hash; normalizasyon (rakam/e-posta/tarih/token/canary); uyarlamalı inceltme (eşik yapılandırılabilir) → karar `screen_observed.data.abstraction_level`.
-- [ ] `engine/screen_graph.py`: düğüm/kenar/gözlem sayısı; `path_to(screen_hash)` (BFS); JSON dışa aktarım.
-- [ ] Stratejiler: `unvisited_first`, `weighted_novelty`, `coordinate_grid` (ızgara + algısal hash `imagehash` benzeri kendi küçük uygulaması — ek bağımlılık istemiyorsak 8×8 ortalama hash).
-- [ ] Tehlikeli/yasak desenler; `allowed_foreign_apps`; `LEFT_TARGET_APP` işleme.
-- [ ] `engine/recovery.py`: kurtarma merdiveni (TDD-1 §11.1); çökme döngüsü koruması; her adım `recovery` olayı.
-- [ ] `AndroidDriver.reset_app_state`: RESTART, CLEAR_DATA (+`pm grant` ile izinleri geri ver — kurulumda verilenlerin listesi `dumpsys package` ile okunur), REINSTALL, SNAPSHOT (adlandırma: `aegis_<pkg>_<port>_<apkhash8>`; snapshot kurulum+hazırlık sonrası alınır).
-- [ ] `engine/setup_flows.py`: deklaratif adımlar (`tap`, `input_text`, `wait`, `expect`), `${env:}`, `secret: true`, `when: [after_launch, after_clear_data, after_reinstall, after_snapshot]`.
-- [ ] Oracle'lar: `ui_stuck.py`, `error_dialog.py` (Snackbar/Toast/diyalog metin desenleri TR+EN).
-- [ ] Kapsam metrikleri: ekran hash sayısı, Activity kapsama (`declared_screens` statikten veya `dumpsys package` Activity listesinden — A11 öncesi geçici kaynak).
-- [ ] **AegisTarget:** Login zorunlu hale gelir; login arkasında gizli çökme (Settings'te bir switch + belirli sıra).
+- [x] `engine/screen_abstraction.py`: L0–L3 hash; normalizasyon (rakam/e-posta/tarih/token/canary); uyarlamalı inceltme (eşik yapılandırılabilir) → karar `screen_observed.data.abstraction_level`.
+- [x] `engine/screen_graph.py`: düğüm/kenar/gözlem sayısı; `path_to(screen_hash)` (BFS); JSON dışa aktarım.
+- [x] Stratejiler: `unvisited_first`, `weighted_novelty`, `coordinate_grid` (ızgara + algısal hash `imagehash` benzeri kendi küçük uygulaması — ek bağımlılık istemiyorsak 8×8 ortalama hash).
+- [x] Tehlikeli/yasak desenler; `allowed_foreign_apps`; `LEFT_TARGET_APP` işleme.
+- [x] `engine/recovery.py`: kurtarma merdiveni (TDD-1 §11.1); çökme döngüsü koruması; her adım `recovery` olayı.
+- [x] `AndroidDriver.reset_app_state`: RESTART, CLEAR_DATA (+`pm grant` ile izinleri geri ver — kurulumda verilenlerin listesi `dumpsys package` ile okunur), REINSTALL, SNAPSHOT (adlandırma: `aegis_<pkg>_<port>_<apkhash8>`; snapshot kurulum+hazırlık sonrası alınır). *(A6 ölçümü: WHPX'te snapshot yükleme emülatörü çökertti; `use_snapshot` varsayılanı false — ADR 0020.)*
+- [x] `engine/setup_flows.py`: deklaratif adımlar (`tap`, `input_text`, `wait`, `expect`), `${env:}`, `secret: true`, `when: [after_launch, after_clear_data, after_reinstall, after_snapshot]`.
+- [x] Oracle'lar: `ui_stuck.py`, `error_dialog.py` (Snackbar/Toast/diyalog metin desenleri TR+EN).
+- [x] Kapsam metrikleri: ekran hash sayısı, Activity kapsama (`declared_screens` statikten veya `dumpsys package` Activity listesinden — A11 öncesi geçici kaynak).
+- [x] **AegisTarget:** Login zorunlu hale gelir; login arkasında gizli çökme (Settings'te bir switch + belirli sıra).
 
 **Testler:**
 - Birim: soyutlama eşitlik/farklılık fixture'ları; BFS yol; kurtarma merdiveni (Fake ile her basamak).

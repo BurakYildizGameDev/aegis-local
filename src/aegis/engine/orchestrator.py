@@ -182,7 +182,8 @@ class Orchestrator:
         self._current: ScreenState | None = None
         self._was_target = True
         self._stop_reason: str | None = None
-        self._pending: tuple[ScreenState, str, Action] | None = None  # (önceki ekran, içerik özeti, aksiyon)
+        # (önceki ekran, içerik özeti, aksiyon, sonuç): sonraki gözlemde grafiğe ve stratejiye işlenir
+        self._pending: tuple[ScreenState, str, Action, ActionResult] | None = None
         self._no_effect = 0  # içeriği değiştirmeyen ardışık aksiyon sayısı
         self._foreign_actions = 0
         self._rerun_flows = False
@@ -402,9 +403,11 @@ class Orchestrator:
         """Önceki aksiyonun sonucunu işler: grafik kenarı, strateji geri bildirimi, donukluk sayacı."""
         if self._pending is None:
             return
-        before, digest, action = self._pending
+        before, digest, action, result = self._pending
         self._pending = None
         self.graph.record(before.screen_hash, action, screen.screen_hash)
+        if action.origin == "explorer":
+            self.strategy.on_result(action, result, screen)
         if action.type is ActionType.WAIT or action.origin == "recovery":
             return
         if content_digest(screen) == digest:
@@ -431,7 +434,7 @@ class Orchestrator:
         self.budget.record_action(screen.screen_hash)
         self.action_log.append((started, action))
         self._since_reset.append(action.action_id)
-        self._pending = (screen, content_digest(screen), action)
+        self._pending = (screen, content_digest(screen), action, result)
         if action.params.get("dangerous") and result.ok:
             self._rerun_flows = True  # ör. çıkış → setup flow'lar (giriş) yeniden
         self.ctx.clock.sleep(self.config.run.settle_ms / 1000)
