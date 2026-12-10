@@ -27,7 +27,7 @@ from typing import Any
 
 from aegis.core.clock import Clock
 from aegis.core.config import RunConfig
-from aegis.core.errors import DriverError, InstallFailed
+from aegis.core.errors import DeviceUnavailable, DriverError, InstallFailed
 from aegis.core.models import (
     Action,
     ActionResult,
@@ -112,6 +112,7 @@ BASE_CAPABILITIES = frozenset(
 )
 EXIT_INFO_MIN_API = 30
 CLOCK_SAMPLES = 3
+SNAPSHOT_BOOT_S = 60.0
 CRASH_FLUSH_POLL_S = 0.25
 CRASH_FLUSH_MAX_S = HOLD_S + 0.75  # ölüm sonrası crash bloğu/am_* gelsin diye en fazla bu kadar beklenir
 
@@ -422,8 +423,15 @@ class AndroidDriver(BaseDriver):
         self._mark_tool_kill(self._app.app_id)
         if self._hub is not None:
             self._hub.stop()
-        snapshot_load(self.adb, name)
-        wait_boot(self.adb, self.cfg.boot_timeout_s, clock=self.clock, poll_s=1.0)
+        try:
+            snapshot_load(self.adb, name)
+            wait_boot(self.adb, min(self.cfg.boot_timeout_s, SNAPSHOT_BOOT_S), clock=self.clock, poll_s=1.0)
+        except DriverError as exc:
+            # Başarısız yükleme misafir sistemi bozabilir (ölçüldü: `settings` servisi kayboldu): bir daha
+            # denenmez; merdiven bu basamağı atlar.
+            self._snapshot = None
+            self._notices.append({"name": "snapshot_unavailable", "error": str(exc)[:300]})
+            raise DeviceUnavailable(f"snapshot'a dönülemedi: {exc}") from exc
         self._u2 = None
         self._build_ui()
         self._hub = self._hub_factory(self.adb)

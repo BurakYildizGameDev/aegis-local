@@ -15,5 +15,8 @@
     <string name="delete_yes">Sil</string>
     <string name="cancel">Vazgeç</string>
     <string name="logout">Çıkış</string>
+    <string name="login_error">E-posta veya parola hatalı</string>
+    <string name="experimental_sync">Deneysel senkron</string>
+    <string name="sync_now">Şimdi senkronize et</string>
     <string name="leaky_text">Galeri (açık örnek: %1$d)</string>
 </resources>

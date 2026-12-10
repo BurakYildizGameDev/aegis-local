@@ -390,7 +390,9 @@ class AndroidSection(ConfigModel):
     avd_name: str | None = None  # verilirse ve cihaz yoksa emülatör başlatılır (ör. aegis34)
     headless: bool = False
     boot_timeout_s: float = Field(default=180.0, gt=0)
-    use_snapshot: bool = True
+    # A6 (ADR 0020): varsayılan kapalı. WHPX + emulator 35.5'te snapshot yükleme emülatörü çökertti / Android
+    # sistemini bozdu; ayrıca her snapshot RAM boyutunda (~4 GB) disk kullanır.
+    use_snapshot: bool = False
     snapshot_name: str = "auto"  # auto → aegis_<pkg>_<port>_<apkhash8>
     disable_animations: bool = True
     grant_runtime_permissions: bool = True  # install -g

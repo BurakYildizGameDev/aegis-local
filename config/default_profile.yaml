@@ -100,7 +100,7 @@ platform:
     avd_name: null               # verilirse ve cihaz yoksa emülatör başlatılır (ör. aegis34)
     headless: false
     boot_timeout_s: 180
-    use_snapshot: true
+    use_snapshot: false          # true → kurtarmada SNAPSHOT (emülatör; ~RAM boyutunda disk). WHPX'te kararsız (ADR 0020)
     snapshot_name: auto          # aegis_<pkg>_<port>_<apkhash8>
     disable_animations: true
     grant_runtime_permissions: true   # install -g

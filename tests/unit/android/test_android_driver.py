@@ -201,9 +201,9 @@ def test_screen_when_tree_unreadable(tmp_path: Path) -> None:
 
 
 def test_reset_levels(tmp_path: Path) -> None:
-    driver, adb, _device, target = build(tmp_path, [fixture("ui_compose_main.xml")], use_snapshot=False)
+    driver, adb, _device, target = build(tmp_path, [fixture("ui_compose_main.xml")])
     driver.setup(target, None)
-    assert Capability.RESET_SNAPSHOT not in driver.capabilities()
+    assert Capability.RESET_SNAPSHOT not in driver.capabilities()  # varsayılan: use_snapshot=false
     driver.reset_app_state(ResetLevel.RESTART)
     assert ("shell", f"am force-stop {PKG}") in adb.calls
     driver.reset_app_state(ResetLevel.CLEAR_DATA)
@@ -228,7 +228,7 @@ RUNTIME_PERMS = """    User 0: ceDataInode=1 installed=true
 
 
 def test_clear_data_regrants_permissions_and_snapshot_reset(tmp_path: Path) -> None:
-    driver, adb, device, target = build(tmp_path, [fixture("ui_compose_main.xml")])
+    driver, adb, device, target = build(tmp_path, [fixture("ui_compose_main.xml")], use_snapshot=True)
     boot = {
         ("getprop", "sys.boot_completed"): "1\n",
         ("getprop", "init.svc.bootanim"): "stopped\n",
@@ -268,6 +268,13 @@ def test_clear_data_regrants_permissions_and_snapshot_reset(tmp_path: Path) -> N
     assert old_hub is not None
     assert old_hub.stopped
 
+    adb.fail_on = lambda args: (
+        DriverError("KO: snapshot doesn't exist") if args[:4] == ("emu", "avd", "snapshot", "load") else None
+    )
+    with pytest.raises(DriverError, match="snapshot'a dönülemedi"):
+        driver.reset_app_state(ResetLevel.SNAPSHOT)
+    assert Capability.RESET_SNAPSHOT not in driver.capabilities()  # bozuk yükleme bir daha denenmez
+    adb.fail_on = None
     device.stop_uiautomator = lambda: (_ for _ in ()).throw(RuntimeError("x"))  # type: ignore[method-assign]
     assert driver.reconnect() is True
     driver._u2_connect = lambda serial: (_ for _ in ()).throw(RuntimeError("bağlanamadı"))
@@ -457,7 +464,7 @@ def test_benign_exit_reason_drops_death_and_unavailable_exit_info_notice(tmp_pat
     [event] = driver.drain_events()
     assert event.type is DeviceEventType.PROCESS_DIED
     hub.notices.append({"name": "log_stream_restarted", "stream": "crash", "attempt": 1})
-    names = [n["name"] for n in driver.drain_notices() if n["name"] != "snapshot_ready"]
+    names = [n["name"] for n in driver.drain_notices()]
     assert names == ["exit_info_unavailable", "log_stream_restarted"]
     assert driver.drain_notices() == []
 
