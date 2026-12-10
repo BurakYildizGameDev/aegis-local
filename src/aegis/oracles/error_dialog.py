@@ -40,7 +40,7 @@ PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     (
         "raw_exception",
         re.compile(
-            r"\b(java|kotlin|android)\.[\w.]*(Exception|Error)\b|"
+            r"\b[a-z]\w*(\.[a-z_]\w*)+\.\w*(Exception|Error)\b|"
             r"\b\w+(Exception|Error): "
         ),
     ),
