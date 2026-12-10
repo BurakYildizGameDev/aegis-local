@@ -89,8 +89,7 @@ class EvidenceStore:
             self._by_id[ref.evidence_id] = stored
         else:  # daha önce silinmişti: aynı kimlikle geri yazıldı
             stored.present = True
-            stored.pinned = stored.pinned or pinned
-            self._order.remove(sha)
+            stored.pinned = stored.pinned or pinned  # _delete onu _order'dan zaten çıkardı
         self._order.append(sha)
         self.total_bytes += stored.size
         if kind is EvidenceKind.SCREENSHOT and not stored.pinned:

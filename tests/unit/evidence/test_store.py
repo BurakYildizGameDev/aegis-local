@@ -92,3 +92,20 @@ def test_screenshot_policy_and_black_detection() -> None:
     assert looks_black(png((0, 0, 0)))
     assert not looks_black(png((240, 240, 240)))
     assert not looks_black(b"not a png")
+
+
+def test_same_screen_after_eviction_is_rewritten_with_same_id(tmp_path: Path) -> None:
+    """30 dk koşuda bulundu: halkadan silinen ekran tekrar görülünce ikinci kez listeden çıkarılıyordu."""
+    store = EvidenceStore(tmp_path, max_bytes=10**6, ring_size=2)
+    first = store.put(_png(0), SHOT, ext="png", captured_at=0)
+    for i in range(1, 4):
+        store.put(_png(i), SHOT, ext="png", captured_at=float(i))
+    assert not (tmp_path / first.path).exists()
+    again = store.put(_png(0), SHOT, ext="png", captured_at=9)
+    assert again.evidence_id == first.evidence_id
+    assert (tmp_path / again.path).is_file()
+    for i in range(4, 40):  # tekrar tekrar silinip geri yazılsa da tutarlı kalır
+        store.put(_png(i % 5), SHOT, ext="png", captured_at=float(i))
+    on_disk = list((tmp_path / "evidence" / "screens").iterdir())
+    assert len(on_disk) == 2
+    assert store.total_bytes == sum(p.stat().st_size for p in on_disk)
