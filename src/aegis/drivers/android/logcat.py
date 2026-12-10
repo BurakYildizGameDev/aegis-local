@@ -20,6 +20,7 @@ süreç adından (`Process: <pkg>`, `>>> <pkg> <<<`, `ANR in <pkg>`, `am_*` alan
 
 from __future__ import annotations
 
+import collections
 import contextlib
 import queue
 import re
@@ -42,6 +43,7 @@ HOLD_S = 2.5  # am_* ve ölüm adayları eşleşme için bu kadar bekletilir
 LIBC_FALLBACK_S = 3.0  # DEBUG tombstone gelmezse libc "Fatal signal" satırı tek başına olay olur
 ANR_BLOCK_MAX_LINES = 60
 
+CONTEXT_LINES = 20_000  # kanıt log penceresi için okuyucuda tutulan en fazla satır
 STREAMS: dict[str, tuple[str, ...]] = {
     "crash": ("logcat", "-b", "crash", "-v", "epoch"),
     "events": (
@@ -714,6 +716,8 @@ class LogcatHub:
         self._lock = threading.Lock()
         self._watch_ac = AhoCorasick(())
         self._restore_sizes: dict[str, int] = {}
+        # (A9) Kanıt log penceresi: süzgeçten ÖNCEKİ main satırları, sınırlı (en eskiler düşer).
+        self._context: collections.deque[str] = collections.deque(maxlen=CONTEXT_LINES)
 
     @property
     def watch(self) -> tuple[str, ...]:
@@ -770,6 +774,15 @@ class LogcatHub:
     def drain_notices(self) -> list[dict[str, Any]]:
         return list(_drain(self._notices))
 
+    def drain_context(self) -> list[str]:
+        """Son çağrıdan bu yana okunan TÜM main/system satırları (kanıt için; süzgeçsiz)."""
+        out: list[str] = []
+        while True:
+            try:
+                out.append(self._context.popleft())
+            except IndexError:
+                return out
+
     def _read(self, name: str, argv: tuple[str, ...]) -> None:
         delay = self._backoff[0]
         last_ts: str | None = None
@@ -799,8 +812,10 @@ class LogcatHub:
                         if ts != last_ts:
                             last_ts, seen_at_last = ts, set()
                         seen_at_last.add(raw)
-                    if name == "main" and not _main_filter(raw, self._watch_ac):
-                        continue
+                    if name == "main":
+                        self._context.append(raw)
+                        if not _main_filter(raw, self._watch_ac):
+                            continue
                     self._lines.put((name, raw))
                 with contextlib.suppress(Exception):
                     proc.terminate()

@@ -34,6 +34,7 @@ from aegis.core.models import (
     ActionResult,
     ActionType,
     AppInfo,
+    AppLogLine,
     Capability,
     DeviceEvent,
     DeviceEventType,
@@ -77,7 +78,7 @@ from aegis.drivers.android.install import (
     uninstall,
     verify_installed,
 )
-from aegis.drivers.android.logcat import HOLD_S, EventAssembler, LogcatHub
+from aegis.drivers.android.logcat import HOLD_S, EventAssembler, LogcatHub, parse_line
 from aegis.drivers.android.storage import AppStorage
 from aegis.drivers.android.system_dialogs import DialogState, classify, decide
 from aegis.drivers.android.telemetry import CpuSampler, median, parse_epoch_ns, parse_meminfo, parse_proc_stat
@@ -657,6 +658,25 @@ class AndroidDriver(BaseDriver):
             logged += assembler.poll(self._device_now())
         events += self._enrich(logged)
         return sorted(events, key=lambda e: e.timestamp)
+
+    def drain_log_lines(self) -> list[AppLogLine]:
+        """(A9) Hedef paketin süreçlerine ait main/system satırları, host saatine çevrilmiş."""
+        if self._hub is None or self._assembler is None:
+            return []
+        self._feed()  # yeni süreç başlangıçları (am_proc_start) önce: PID kümesi güncel olsun
+        known = self._assembler.pids.known
+        out: list[AppLogLine] = []
+        for raw in self._hub.drain_context():
+            line = parse_line(raw)
+            if line is None or line.pid not in known:
+                continue
+            out.append(
+                AppLogLine(
+                    timestamp=self._to_host(line.ts),
+                    text=f"{line.level}/{line.tag}({line.pid}): {line.msg}"[:4000],
+                )
+            )
+        return out
 
     def _feed(self) -> None:
         if self._hub is None or self._assembler is None:

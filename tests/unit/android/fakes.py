@@ -194,6 +194,7 @@ class FakeHub:
         self.started = False
         self.cleared = False
         self.stopped = False
+        self.context: list[str] = []
 
     def start(self, clear: bool = True) -> None:
         self.started, self.cleared = True, clear
@@ -201,8 +202,20 @@ class FakeHub:
     def stop(self, timeout_s: float = 3.0) -> None:
         self.stopped = True
 
+        self.context: list[str] = []
+
     def push(self, stream: str, text: str) -> None:
         self.lines += [(stream, line) for line in text.splitlines()]
+        if stream == "main":
+            self.context += text.splitlines()
+
+    def push_context(self, text: str) -> None:
+        """Süzgeçten geçmeyen (kuyruğa girmeyen) main satırları: yalnızca kanıt tamponu."""
+        self.context += text.splitlines()
+
+    def drain_context(self) -> list[str]:
+        lines, self.context = self.context, []
+        return lines
 
     def drain_lines(self) -> list[tuple[str, str]]:
         lines, self.lines = self.lines, []
