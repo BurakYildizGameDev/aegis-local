@@ -1,0 +1,33 @@
+# AegisTarget'ın A8 ikizi (stres): editörde Kaydet'ten hemen sonra döndürme → çökme (T03 benzeri);
+# süreç ölümünden sonra editör geri yüklenirken taslak yok → çökme (T16 benzeri); listede rapid tap
+# çift kayıt (yalnızca ağ katmanı, burada çökme yok).
+app_id: com.aegis.fake.stress
+start: home
+screens:
+  home:
+    window: .MainActivity
+    elements:
+      - {id: notes_list, type: list}
+      - {id: new_note, type: button, text: "Yeni not", goto: editor}
+      - {id: help, type: button, text: "Yardım", goto: help}
+  editor:
+    window: .MainActivity
+    elements:
+      - {id: title, type: input, hint: "Başlık"}
+      - {id: save, type: button, text: "Kaydet", goto: home, finish: true}
+  help:
+    window: .HelpActivity
+    elements:
+      - {id: help_text, type: text, text: "Yardım"}
+bugs:
+  - id: T03
+    when: {screen: editor, rotate_after_tap: save}
+    then: crash_managed
+    exception: java.lang.IllegalStateException
+    message: "Fragment not attached to a context."
+  - id: T16
+    when: {screen: editor, restore: true}
+    then: crash_managed
+    exception: kotlin.UninitializedPropertyAccessException
+    message: "lateinit property draft has not been initialized"
+telemetry: {base_kb: 52000, per_action_kb: 0}

@@ -1,0 +1,157 @@
+"""A8: stres motoru — senaryo ağırlıkları, determinizm, T03/T16 benzeri hatalar (fake), süreç ölümü
+sırasında kurtarma yapılmaması ve rapordaki gerçekleşen zamanlama özeti."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+from pydantic import ValidationError
+
+from aegis.core.config import RunConfig, StressSection
+from aegis.core.models import Capability
+from aegis.drivers.fake.app_model import FakeAppModel
+from aegis.engine.stress import StressEngine
+from aegis.reporting.builder import (
+    LIMITATION_NO_PROCESS_DEATH,
+    LIMITATION_RAPID_FALLBACK,
+    _stress_limitations,
+)
+
+from .helpers import run_fake
+
+FIXTURE = Path(__file__).parents[2] / "fixtures" / "fake_apps" / "stress.yaml"
+ALL = frozenset(Capability)
+
+
+def model(**changes: Any) -> FakeAppModel:
+    data = yaml.safe_load(FIXTURE.read_text(encoding="utf-8"))
+    data.update(changes)
+    return FakeAppModel.model_validate(data)
+
+
+def cfg(stress: dict[str, Any] | None = None, duration: int = 120) -> RunConfig:
+    return RunConfig.model_validate(
+        {
+            "run": {
+                "duration_s": duration,
+                "settle_ms": 100,
+                "phases": ["explore", "stress"],
+                "phase_ratios": {"explore": 0.25, "fuzz": 0.0, "stress": 0.75, "net_chaos": 0.0},
+            },
+            "stress": stress or {},
+        }
+    )
+
+
+def test_weights_follow_capabilities_and_remainder_goes_to_rapid_tap() -> None:
+    engine = StressEngine(StressSection(), 1, ALL)
+    assert engine.weights["rapid_tap"] == pytest.approx(0.55)
+    assert engine.weights["process_death"] == pytest.approx(0.10)
+    limited = StressEngine(StressSection(), 1, ALL - {Capability.PROCESS_KILL, Capability.MEMORY_PRESSURE})
+    assert limited.weights["process_death"] == 0
+    assert limited.weights["memory_pressure"] == 0
+    assert limited.weights["rapid_tap"] == pytest.approx(0.55)  # pay başka senaryoya kaymaz
+    assert not StressEngine(StressSection(), 1, frozenset()).enabled
+    with pytest.raises(ValidationError):
+        StressSection(rotate_probability=0.6, process_death_probability=0.6)
+    with pytest.raises(ValidationError):
+        StressSection(rotate_after_tap_ms=(500, 100))
+
+
+def test_stress_finds_rotate_during_save_and_process_death_restore(tmp_path: Path) -> None:
+    stress = {"rotate_probability": 0.4, "process_death_probability": 0.4, "rapid_back_probability": 0.0}
+    result, events, _ = run_fake(tmp_path, model(), seed=3, cfg=cfg(stress))
+    crashes = {f.title for f in result.findings if f.rule_id == "STAB-CRASH-001"}
+    assert any("IllegalStateException" in t for t in crashes), crashes  # T03 benzeri
+    assert any("UninitializedPropertyAccessException" in t for t in crashes), crashes  # T16 benzeri
+    finished = next(e for e in events if e.kind == "run_finished").data["stress"]
+    assert finished["process_death"]["killed"] >= 1
+    assert finished["process_death"]["restore_methods"].get("recents", 0) >= 1
+    assert finished["tap_rotate"]["min_ms"] >= 100
+    assert finished["tap_rotate"]["max_ms"] <= 500
+    assert result.stress == finished
+    assert not any(f.rule_id == "STAB-DEATH-001" for f in result.findings)  # aracın kendi öldürmesi
+
+
+def test_process_death_runs_without_recovery_and_reports_restore(tmp_path: Path) -> None:
+    calm = model(bugs=[])
+    stress = {"process_death_probability": 1.0, "rotate_probability": 0.0, "background_probability": 0.0,
+              "rapid_back_probability": 0.0, "memory_pressure_probability": 0.0}  # fmt: skip
+    result, events, _ = run_fake(tmp_path, calm, seed=5, cfg=cfg(stress, duration=60))
+    death = result.stress["process_death"] if result.stress else {}
+    assert death["runs"] >= 2
+    assert death["killed"] == death["runs"]
+    assert (
+        death["restored"] == death["same_screen"] >= death["runs"] - 1
+    )  # sonuncusu bütçe sonunda kesilebilir
+    assert death["field_lost"] == 0  # fake kayıtlı durumu (alan dahil) geri yüklüyor
+    recoveries = [e for e in events if e.kind == "recovery"]
+    assert recoveries == []  # arka plandaki adımlar sırasında "uygulamadan çıkıldı" kurtarması yok
+    kinds = [e.data["action"]["type"] for e in events if e.kind == "action_planned"
+             and e.data["action"].get("params", {}).get("stress") == "process_death"]  # fmt: skip
+    first = kinds.index("background")
+    assert kinds[first : first + 3] == ["background", "system", "foreground"]
+    assert kinds[first - 1] == "input_text"  # önce forma işaret değeri (canary)
+
+
+def test_rapid_tap_summary_and_determinism(tmp_path: Path) -> None:
+    stress = {"rotate_probability": 0.0, "background_probability": 0.2, "process_death_probability": 0.0,
+              "rapid_back_probability": 0.1, "memory_pressure_probability": 0.1}  # fmt: skip
+    first, events1, _ = run_fake(tmp_path, model(bugs=[]), seed=9, cfg=cfg(stress), name="a.jsonl")
+    second, _, _ = run_fake(tmp_path, model(bugs=[]), seed=9, cfg=cfg(stress), name="b.jsonl")
+    assert (tmp_path / "a.jsonl").read_bytes() == (tmp_path / "b.jsonl").read_bytes()
+    summary = first.stress or {}
+    rapid = summary["rapid_tap"]
+    assert rapid["runs"] >= 1
+    assert rapid["target_interval_ms"] == [50]
+    assert rapid["mean_interval_ms"] == rapid["max_interval_ms"] == 50
+    assert summary["scenarios"]["background"] >= 1
+    assert set(summary["memory_pressure"]) <= {"RUNNING_CRITICAL", "RUNNING_LOW"}
+    assert summary["rapid_back"]["target_interval_ms"] == 100
+    planned = [e.data["action"] for e in events1 if e.kind == "action_planned"]
+    rapid_taps = [a for a in planned if a["type"] == "rapid_tap"]
+    assert rapid_taps
+    assert all(a["params"]["submit"] for a in rapid_taps)  # gönderim adayı önce
+    assert second.stress == summary
+
+
+def test_without_rapid_tap_capability_falls_back_to_taps() -> None:
+    caps = ALL - {Capability.RAPID_TAP}
+    only_rapid = StressSection(
+        rotate_probability=0,
+        background_probability=0,
+        rapid_back_probability=0,
+        memory_pressure_probability=0,
+        process_death_probability=0,
+    )
+    engine = StressEngine(only_rapid, 1, caps)
+    steps = engine._rapid_tap(_button(), submit=True)
+    assert len(steps) == 10
+    assert all(s.action.params["rapid_fallback"] for s in steps)
+    assert engine.summary()["rapid_tap"]["fallback_runs"] == 1
+
+
+def test_report_limitations_for_stress() -> None:
+    assert _stress_limitations({}) == []
+    notes = _stress_limitations({"weights": {"process_death": 0}, "rapid_tap": {"fallback_runs": 2}})
+    assert notes == [LIMITATION_RAPID_FALLBACK, LIMITATION_NO_PROCESS_DEATH]
+    assert _stress_limitations({"weights": {"process_death": 0.1}}) == []
+
+
+def _button() -> Any:
+    from aegis.core.models import Bounds, ElementType, Locator, UIElement
+
+    bounds = Bounds(x1=0, y1=0, x2=500, y2=80)
+    return UIElement(
+        element_id="save",
+        element_type=ElementType.BUTTON,
+        text="Kaydet",
+        bounds=bounds,
+        clickable=True,
+        locator=Locator(
+            resource_id="p:id/save", text="Kaydet", class_name="W", structural_path="save", bounds=bounds
+        ),
+    )
