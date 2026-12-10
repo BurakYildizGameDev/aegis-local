@@ -5,14 +5,16 @@ emülatöründe kurar; statik analiz, ekran keşfi, girdi fuzzing'i, stres, ağ 
 yetkilendirme (IDOR) testlerini **tek bir olay zaman çizelgesinde** birleştirir ve her
 bulguyu kanıt + tekrar üretme komutuyla raporlar.
 
-> **Durum:** geliştirme aşamasında — A-Faz 0–6 tamam, A-Faz 7 ve 8 incelemede. Android emülatöründe
+> **Durum:** v0.1 — A-Faz 0–6 tamam, A-Faz 7–9 incelemede. Android emülatöründe
 > koşu yapılabiliyor: APK kurulur, setup flow ile giriş yapılır, ekranlar ziyaret edilmemiş aksiyonlara
 > öncelik veren stratejiyle keşfedilir; takılınca ya da uygulamadan çıkılınca kurtarma merdiveni devreye
 > girer. Formlar tip farkındalıklı payload'larla fuzz'lanıp gönderilir; girilen canary'ler sistem
 > logunda ve uygulama depolamasında aranır. Çökme, native çökme, ANR, süreç ölümü, bellek trendi,
 > Activity sızıntısı, takılan ekran, hata diyaloğu, loga/diske düşen parola ve girdi bulunup JSON rapora
 > (kapsam bölümüyle) yazılır. Stres fazı hızlı dokunma, işlem sırasında döndürme ve süreç ölümünden sonra
-> son görevden geri yüklemeyi dener. Ağ testleri sonraki fazlarda.
+> son görevden geri yüklemeyi dener. Her bulgu kanıtlarıyla (ekran görüntüsü, stack trace, maskelenmiş
+> log penceresi) tek dosya, çevrimdışı açılan `report.html`'e yazılır. Ağ testleri sonraki fazlarda.
+> **Kullanım:** [docs/kullanim/](docs/kullanim/README.md) (kurulum → ilk rapor).
 > Ayrıntı: [docs/yapilanlar.md](docs/yapilanlar.md).
 
 ## Hızlı başlangıç
@@ -25,8 +27,8 @@ uv run aegis doctor --check-clean reports/<koşu_dizini>  # cihaz ayarları koş
 uv run aegis run --platform fake --artifact tests/fixtures/fake_apps/notes.yaml --duration 60  # cihazsız deneme
 ```
 
-Her koşu `reports/<paket>_<zaman>/` altına `events.jsonl`, `report.json`, `findings.json` ve `run.json`
-yazar. `--fail-on high` (varsayılan) bu şiddette bulgu varsa çıkış kodunu 1 yapar (CI için).
+Her koşu `reports/<paket>_<zaman>/` altına `report.html`, `report.json`, `findings.json`, `events.jsonl`,
+`run.json` ve `evidence/` yazar; `aegis report <koşu dizini>` raporu olaylardan yeniden üretir. `--fail-on high` (varsayılan) bu şiddette bulgu varsa çıkış kodunu 1 yapar (CI için).
 
 ## Etik kullanım
 
@@ -56,6 +58,7 @@ uv run pre-commit install               # commit öncesi kontroller
 
 | Doküman | İçerik |
 |---|---|
+| [docs/kullanim/](docs/kullanim/README.md) | Kullanım: kurulum, ilk koşu, raporu okumak, sık sorunlar |
 | [docs/tdd/2_AegisLocal_TDD_Android.md](docs/tdd/2_AegisLocal_TDD_Android.md) | Android teknik tasarımı (bu sürümün dayanağı) |
 | [docs/tdd/4_AegisLocal_Yol_Haritasi_Android.md](docs/tdd/4_AegisLocal_Yol_Haritasi_Android.md) | Android yol haritası: A-Faz 0–16 |
 | [docs/tdd/1_AegisLocal_TDD_Tam_Proje.md](docs/tdd/1_AegisLocal_TDD_Tam_Proje.md) | Tam proje (Android + Windows + iOS) tasarımı |

@@ -389,15 +389,15 @@ Bitirirken: kabul kriterlerinin her birini nasıl doğruladığını göster; bi
 **Amaç:** Kanıtlı, paylaşılabilir rapor ve ilk sürüm.
 
 **Görevler:**
-- [ ] `evidence/store.py`: `put(bytes, kind, caption) -> EvidenceRef` (sha256 içerik adresi), halka tampon (`ring_size`), `pin(evidence_ids)`, kota ve en eski kalıcı olmayanı silme.
-- [ ] `evidence/screenshots.py`: politika (yeni ekran / bulgu / her N aksiyon), güvenli pencere notu.
-- [ ] `evidence/log_window.py`: `LogBuffer` (son X dakika satırları, maskelenmiş) → `extract(t0, t1)`.
-- [ ] Bulgu yöneticisi kanıt isteklerini karşılar (`screenshot_now`, `ui_tree_now`, `log_window:-5s:+2s`).
-- [ ] `reporting/html_report.py` + `templates/report.html.j2`: yönetici özeti, sınırlamalar, bulgu kartları (rozetler, kanıt galerisi, katlanır stack trace, aksiyon zinciri, replay komutu kopyalama), keşif haritası (SVG), bellek/CPU zaman çizelgesi (SVG), Android rozetleri (HTTPS durumu — bu fazda "kapalı"), MASVS gruplama seçeneği; autoescape; tek dosya; `@media print`.
-- [ ] `aegis report <run_dir> [--format html,json]`.
-- [ ] `limitations` otomatiği: ağ kapalı, depolama incelemesi yok (release), log kesintisi, ağaçsız ekran sayısı, rapid tap zamanlama sapması.
-- [ ] Kullanıcı belgeleri: kurulum, ilk koşu, raporu okuma, sık sorunlar.
-- [ ] `v0.1.0` etiketi + sürüm notu (Doküman 3 Ek B şablonu).
+- [x] `evidence/store.py`: `put(bytes, kind, caption) -> EvidenceRef` (sha256 içerik adresi), halka tampon (`ring_size`), `pin(evidence_ids)`, kota ve en eski kalıcı olmayanı silme.
+- [x] `evidence/screenshots.py`: politika (yeni ekran / bulgu / her N aksiyon), güvenli pencere notu.
+- [x] `evidence/log_window.py`: `LogBuffer` (son X dakika satırları, maskelenmiş) → `extract(t0, t1)`.
+- [x] Bulgu yöneticisi kanıt isteklerini karşılar *(A9: `engine/evidence_collector.py`, `evidence` olayı — ADR 0022)* (`screenshot_now`, `ui_tree_now`, `log_window:-5s:+2s`).
+- [x] `reporting/html_report.py` + `templates/report.html.j2`: yönetici özeti, sınırlamalar, bulgu kartları (rozetler, kanıt galerisi, katlanır stack trace, aksiyon zinciri, replay komutu kopyalama), keşif haritası (SVG), bellek/CPU zaman çizelgesi (SVG), Android rozetleri (HTTPS durumu — bu fazda "kapalı"), MASVS gruplama seçeneği; autoescape; tek dosya; `@media print`.
+- [x] `aegis report <run_dir> [--format html,json]`.
+- [x] `limitations` otomatiği: ağ kapalı, depolama incelemesi yok (release), log kesintisi, ağaçsız ekran sayısı, rapid tap zamanlama sapması.
+- [x] Kullanıcı belgeleri: kurulum, ilk koşu, raporu okuma, sık sorunlar.
+- [ ] `v0.1.0` etiketi + sürüm notu (Doküman 3 Ek B şablonu). *(Sürüm notu ve `__version__` hazır — CHANGELOG `[0.1.0]`; etiket A7–A9 `main`'e birleşince atılır.)*
 
 **Kabul kriterleri:**
 - Rapor çevrimdışı açılıyor, dış istek yok; XSS payload'ı metin olarak görünüyor.
