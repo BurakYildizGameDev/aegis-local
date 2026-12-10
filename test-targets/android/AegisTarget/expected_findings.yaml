@@ -15,8 +15,8 @@ expected:
   - {id: T04, rule_id: STAB-CRASH-002, hint: "NativeScreen input 'boom' → abort()", via: fuzz, status: injected, inject: A5, verify: [A5, A7]}
   - {id: T05, rule_id: PERF-MEM-002, hint: "LeakyActivity static list", via: explore, status: injected, inject: A5, verify: [A5, A6]}
   - {id: T06, rule_id: NET-DUP-001, hint: "Save without debounce → duplicate POST /notes", via: stress, requires: [network], status: planned, inject: A13, verify: [A13]}
-  - {id: T07, rule_id: PRIV-LOG-001, hint: "Log.d(TAG, \"login $email $password\")", via: setup_flow|fuzz, status: planned, inject: A7, verify: [A7]}
-  - {id: T08, rule_id: PRIV-STORE-001, hint: "prefs.putString(\"pwd\", password)", via: fuzz, requires: [debuggable], status: planned, inject: A7, verify: [A7]}
+  - {id: T07, rule_id: PRIV-LOG-001, hint: "Log.d(TAG, \"login $email $password\")", via: setup_flow|fuzz, status: injected, inject: A7, verify: [A7]}
+  - {id: T08, rule_id: PRIV-STORE-001, hint: "prefs.putString(\"pwd\", password)", via: setup_flow|fuzz, requires: [debuggable], status: injected, inject: A7, verify: [A7]}
   - {id: T09, rule_id: NET-CLEAR-002, hint: "POST http://127.0.0.1:8000/login (cleartext)", via: setup_flow, requires: [network], status: planned, inject: A13, verify: [A13]}
   - {id: T10, rule_id: CMP-CRASH-001, hint: "ExportedDebugActivity without user_id extra → NPE", via: components, status: planned, inject: A11, verify: [A12]}
   - {id: T11, rule_id: CMP-CRASH-001, hint: "notes://open/abc → NumberFormatException", via: components, status: planned, inject: A11, verify: [A12]}
@@ -31,4 +31,4 @@ extra:      # TDD-2 §15.2 listesinde olmayan, faz kabulü için eklenmiş hatal
   - {id: X01, rule_id: STAB-CRASH-001, hint: "login arkası gizli çökme: Ayarlar'da 'Deneysel senkron' açıkken 'Şimdi senkronize et' → IllegalStateException", via: setup_flow+explore, status: injected, inject: A6, verify: [A6]}
 negative:   # BULUNMAMASI gerekenler (yanlış pozitif kontrolü)
   - {rule_id: NET-TLS-001, reason: "debug-overrides ile CA güvenilir olmalı", status: planned}
-  - {rule_id: PRIV-STORE-001, location: "EncryptedSharedPreferences 'secure_prefs'", status: planned}
+  - {rule_id: PRIV-STORE-001, location: "EncryptedSharedPreferences 'secure_prefs'", status: injected}

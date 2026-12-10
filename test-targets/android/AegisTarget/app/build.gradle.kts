@@ -19,8 +19,8 @@ android {
         // Bilinçli olarak 34: birincil test imajı API 34 (TDD-2 §3.2, §15). Play'in güncel
         // zorunlu seviyesi 36'dır; AegisTarget mağazaya gitmeyen bir test hedefidir.
         targetSdk = 34
-        versionCode = 2
-        versionName = "0.0.2"
+        versionCode = 3
+        versionName = "0.0.3"
 
         // T04 (native abort) için JNI kütüphanesi; derleme süresi için yalnızca emülatör/cihaz ABI'leri.
         ndk {
@@ -69,6 +69,7 @@ dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.fragment.ktx)
+    implementation(libs.androidx.security.crypto)
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.material3)
