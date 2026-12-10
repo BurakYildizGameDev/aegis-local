@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
 import androidx.core.view.isVisible
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.ViewModelProvider
 
 /**
  * Compose not listesi (TDD-2 §15.1). `testTagsAsResourceId = true` kökte bir kez açılır: tüm
@@ -113,6 +114,9 @@ class MainActivity : FragmentActivity() {
     private fun open(activity: Class<*>) = startActivity(Intent(this, activity))
 
     private fun openEditor(noteId: Int?) {
+        // T16: taslak yalnızca burada atanır; süreç ölümünden sonraki geri yüklemede atanmaz.
+        ViewModelProvider(this)[EditorDraftModel::class.java].draft =
+            Draft(noteId, if (noteId == null) "Yeni not" else "Not #$noteId")
         supportFragmentManager.beginTransaction()
             .replace(R.id.editor_container, EditorFragment.newInstance(noteId))
             .addToBackStack("editor")
