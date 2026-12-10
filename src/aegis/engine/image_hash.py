@@ -23,7 +23,7 @@ def average_hash(image: Path | bytes) -> str | None:
     try:
         with Image.open(io.BytesIO(data)) as img:
             small = img.convert("L").resize((HASH_SIZE, HASH_SIZE))
-            pixels = list(small.getdata())
+            pixels = list(small.tobytes())  # "L" kipi: piksel başına bir bayt
     except Exception:
         return None
     mean = sum(pixels) / len(pixels)
