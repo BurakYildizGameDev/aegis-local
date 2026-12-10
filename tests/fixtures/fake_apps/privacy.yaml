@@ -1,0 +1,49 @@
+# AegisTarget'ın A7 ikizi (fuzz + gizlilik): giriş her denemede girdileri loglar (T07) ve düz
+# SharedPreferences'a yazar (T08); Ayarlar'daki PIN şifreli depoya gider (negatif kontrol);
+# editörde başlık > 5000 karakterken Kaydet → çökme (T01, yalnızca gönderimde).
+app_id: com.aegis.fake.privacy
+start: login
+start_if: {logged_in: home}
+screens:
+  login:
+    window: .LoginActivity
+    elements:
+      - {id: email, type: input, hint: "E-posta"}
+      - {id: password, type: input, hint: "Parola", password: true}
+      - id: login_button
+        type: button
+        text: "Giriş yap"
+        logs_inputs: true
+        stores_inputs: {file: shared_prefs/login.xml}
+        requires_input: {element: password, equals: "Aegis-2026"}
+        sets_flag: logged_in
+        finish: true
+        goto: home
+  home:
+    window: .MainActivity
+    elements:
+      - {id: notes_list, type: list}
+      - {id: new_note, type: button, text: "Yeni not", goto: editor}
+      - {id: settings, type: button, text: "Ayarlar", goto: settings}
+  editor:
+    window: .MainActivity
+    elements:
+      - {id: title, type: input, hint: "Başlık"}
+      - {id: body, type: input, hint: "İçerik", max_length: 5000}
+      - {id: save, type: button, text: "Kaydet", goto: home}
+  settings:
+    window: .SettingsActivity
+    elements:
+      - {id: pin, type: input, hint: "PIN", password: true}
+      - id: save_pin
+        type: button
+        text: "PIN'i kaydet"
+        stores_inputs: {file: shared_prefs/secure_prefs.xml, encrypted: true}
+      - {id: logout, type: button, text: "Çıkış", clears_flag: logged_in, goto: login, finish: true}
+bugs:
+  - id: T01
+    when: {screen: editor, tap: save, field: {element: title, length_gt: 5000}}
+    then: crash_managed
+    exception: java.lang.IllegalArgumentException
+    message: "title too long"
+telemetry: {base_kb: 52000, per_action_kb: 0}

@@ -1,0 +1,163 @@
+# Fuzz payload kütüphanesi — TDD-1 §8.2. Doğrulama: `aegis payloads validate`.
+#
+# Alanlar:
+#   id            benzersiz, noktalı küçük harf (ör. len.10000); her INPUT_TEXT aksiyonu taşır (replay)
+#   category      fuzz.categories ile süzülür
+#   value | generator + params
+#                 üreteçler: repeat {char, count}, unicode_mix {length}, template {template},
+#                 canary {kind}. Üreteçler deterministiktir: payload_id + tohum → aynı bayt.
+#                 template: {canary} ve {ad*N} (ad: combining, zwj, rtl, zero_width, emoji, dotless_i,
+#                 dotted_I, a) yer tutucuları
+#   ui_injectable false → UI fuzz'da ASLA seçilmez (ağ kaosu / intent fuzz'da kullanılır)
+#   targets       alan tipleri (field_inference): free_text, email, password, number, phone, search,
+#                 url, chat; "*" = hepsi (varsayılan)
+#   expect_oracles bilgi amaçlı: bu payload hangi oracle'ları tetiklemeyi amaçlıyor
+version: 1
+payloads:
+  # ---------------------------------------------------------------- sınır (uzunluk)
+  - id: len.empty
+    category: boundary
+    value: ""
+    expect_oracles: [crash]
+  - id: len.256
+    category: boundary
+    generator: repeat
+    params: {char: "A", count: 256}
+    targets: [free_text, email, password, search, chat]
+    expect_oracles: [crash, anr, input_length]
+  - id: len.5001
+    category: boundary
+    generator: repeat
+    params: {char: "B", count: 5001}
+    targets: [free_text, search, chat]
+    expect_oracles: [crash, input_length]
+  - id: len.10000
+    category: boundary
+    generator: repeat
+    params: {char: "A", count: 10000}
+    expect_oracles: [crash, anr, input_length]
+  - id: space.only
+    category: boundary
+    value: "     "
+    expect_oracles: [crash]
+
+  # ---------------------------------------------------------------- kodlama / Unicode
+  - id: unicode.rtl_override
+    category: encoding
+    value: "‮evil.txt"
+  - id: unicode.emoji_zwj
+    category: encoding
+    value: "👩‍👩‍👧‍👦👩‍👩‍👧‍👦👩‍👩‍👧‍👦"
+  - id: unicode.combining_flood
+    category: encoding
+    generator: template
+    params: {template: "a{combining*500}"}
+  - id: unicode.zero_width
+    category: encoding
+    generator: template
+    params: {template: "ae{zero_width*50}gis"}
+  - id: unicode.mix
+    category: encoding
+    generator: unicode_mix
+    params: {length: 64}
+  - id: ctrl.null_byte
+    category: encoding
+    value: "abc\u0000def"
+    ui_injectable: false          # IME ile girilemez → yalnızca ağ mutasyonu ve intent extra'larında
+  - id: ctrl.newlines
+    category: encoding
+    value: "satır1\nsatır2\r\nsatır3"
+    targets: [free_text, search, chat]
+
+  # Türkçe harf dönüşümü: "İSTANBUL".lower() Java'da Locale'e göre "i̇stanbul" (i + U+0307) ya da
+  # "istanbul" olur; "ı".upper() → "I", "i".upper() tr-TR'de "İ". Locale'siz toLowerCase/equals
+  # karşılaştırmaları, uzunluk varsayımları ve indeks hesapları bozulur.
+  - id: tr.istanbul_upper
+    category: encoding
+    value: "İSTANBUL"
+  - id: tr.dotless_i
+    category: encoding
+    value: "ıiIİ ılık ışık"
+  - id: tr.g_breve
+    category: encoding
+    value: "ğĞüÜşŞöÖçÇ dağ"
+  - id: tr.case_flood
+    category: encoding
+    generator: template
+    params: {template: "{dotted_I*100}{dotless_i*100}"}
+  - id: tr.email
+    category: encoding
+    value: "ılgın.öztürk@örnek.com.tr"
+    targets: [email]
+
+  # ---------------------------------------------------------------- tip uyuşmazlığı
+  - id: type.number_symbols
+    category: type_mismatch
+    value: "-0.0e-999999"
+    targets: [number, phone]
+  - id: type.number_overflow
+    category: type_mismatch
+    value: "99999999999999999999999999"
+    targets: [number, phone]
+  - id: type.number_negative
+    category: type_mismatch
+    value: "-1"
+    targets: [number]
+  - id: type.letters_in_number
+    category: type_mismatch
+    value: "on iki"
+    targets: [number, phone]
+  - id: type.email_no_at
+    category: type_mismatch
+    value: "aegis.example.com"
+    targets: [email]
+  - id: type.url_javascript
+    category: type_mismatch
+    value: "javascript:alert(1)"
+    targets: [url, free_text]
+
+  # ---------------------------------------------------------------- biçim dizesi / enjeksiyon
+  - id: fmt.printf
+    category: format_string
+    value: "%s%s%s%n%x%x"
+  - id: fmt.java
+    category: format_string
+    value: "{0} %1$s ${user.home}"
+  - id: sqli.quote
+    category: injection
+    value: "' OR '1'='1' --"
+    expect_oracles: [crash, server_error, reflection]
+  - id: sqli.unbalanced
+    category: injection
+    value: "aegis'\""
+    expect_oracles: [crash, server_error]
+  - id: xss.basic
+    category: injection
+    value: "<img src=x onerror=alert(1)>"
+    expect_oracles: [reflection, webview_dialog]
+  - id: path.traversal
+    category: injection
+    value: "../../../../../../etc/hosts"
+  - id: json.break
+    category: injection
+    value: "\"}],\"x\":{\"y\":["
+
+  # ---------------------------------------------------------------- canary (gizlilik oracle'ları)
+  - id: canary.free
+    category: canary
+    generator: canary
+    params: {kind: free_text}
+    targets: [free_text, search, chat, url]
+    expect_oracles: [canary_leak, storage_plaintext]
+  - id: canary.password
+    category: canary
+    generator: canary
+    params: {kind: password}
+    targets: [password]
+    expect_oracles: [canary_leak, storage_plaintext]
+  - id: canary.email
+    category: canary
+    generator: template
+    params: {template: "aegis+{canary}@example.com"}
+    targets: [email]
+    expect_oracles: [canary_leak, storage_plaintext]

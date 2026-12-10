@@ -1,0 +1,191 @@
+"""Fuzzer birim testleri: vaka yapısı (girdi → geçerli değerler → gönder), gönderim adayı, plan, gezinme."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from aegis.core.config import FuzzSection
+from aegis.core.models import (
+    Action,
+    ActionType,
+    Bounds,
+    Capability,
+    ElementType,
+    Locator,
+    ScreenState,
+    UIElement,
+)
+from aegis.engine.canary import CanaryFactory, CanaryRegistry
+from aegis.engine.fuzzer import Fuzzer, _is_submit
+from aegis.engine.payloads import load_library
+from aegis.engine.screen_graph import ScreenGraph
+
+REPO = Path(__file__).resolve().parents[3]
+LIBRARY = load_library(REPO / "payloads" / "fuzz_payloads.yaml")
+CAPS = frozenset(Capability)
+
+
+def _el(
+    rid: str, *, editable: bool = False, text: str = "", hint: str = "", password: bool = False, y: int = 0
+) -> UIElement:
+    bounds = Bounds(x1=0, y1=y, x2=500, y2=y + 80)
+    return UIElement(
+        element_id=rid,
+        element_type=ElementType.INPUT if editable else ElementType.BUTTON,
+        text=text,
+        hint=hint,
+        bounds=bounds,
+        clickable=not editable,
+        editable=editable,
+        password=password,
+        locator=Locator(
+            resource_id=f"p:id/{rid}", text=text or None, class_name="W", structural_path=rid, bounds=bounds
+        ),
+    )
+
+
+def _screen(h: str, *elements: UIElement) -> ScreenState:
+    return ScreenState(
+        screen_hash=h,
+        abstraction_level=1,
+        foreground_app="p",
+        is_target_app=True,
+        elements=elements,
+        captured_at=0,
+    )
+
+
+LOGIN = _screen(
+    "s:login",
+    _el("email", editable=True, hint="E-posta", y=100),
+    _el("password", editable=True, password=True, y=200),
+    _el("help", text="Yardım", y=300),
+    _el("login_button", text="Giriş yap", y=400),
+    _el("logout", text="Çıkış", y=500),
+)
+HOME = _screen("s:home", _el("open", text="Formu aç", y=100))
+
+
+def _fuzzer(**cfg: object) -> Fuzzer:
+    return Fuzzer(
+        LIBRARY,
+        FuzzSection.model_validate({"max_payloads_per_field": 3, **cfg}),
+        CanaryRegistry(CanaryFactory("abcdef")),
+        5,
+        CAPS,
+    )
+
+
+def _drain_case(fuzzer: Fuzzer, screen: ScreenState) -> list[Action]:
+    steps = [fuzzer.next_action(screen, ScreenGraph())]
+    while fuzzer._queue:
+        steps.append(fuzzer.next_action(screen, ScreenGraph()))
+    return [s for s in steps if s is not None]
+
+
+def test_submit_detection() -> None:
+    assert _is_submit(_el("x", text="Kaydet"))
+    assert _is_submit(_el("x", text="GİRİŞ YAP"))
+    assert _is_submit(_el("btn_send"))
+    assert _is_submit(_el("loginButton"))
+    assert not _is_submit(_el("x", text="Yardım"))
+    assert not _is_submit(_el("x", editable=True, hint="Kaydet"))
+
+
+def test_case_is_input_fill_submit_and_skips_dangerous() -> None:
+    fuzzer = _fuzzer()
+    steps = _drain_case(fuzzer, LOGIN)
+    assert [s.type for s in steps] == [ActionType.INPUT_TEXT, ActionType.INPUT_TEXT, ActionType.TAP]
+    first, fill, submit = steps
+    assert first.origin == fill.origin == submit.origin == "fuzzer"
+    assert first.payload_id is not None
+    assert not first.payload_id.startswith("valid.")
+    assert fill.params["fill"] is True
+    assert fill.payload_id in {"valid.email", "valid.password"}
+    assert submit.target is not None
+    assert submit.target.resource_id == "p:id/login_button"
+    assert submit.params == {"submit": True}
+
+
+def test_valid_password_fill_is_a_password_canary() -> None:
+    fuzzer = _fuzzer()
+    fills = []
+    while fuzzer.has_work(LOGIN):
+        fills += [s for s in _drain_case(fuzzer, LOGIN) if s.params.get("fill")]
+    pwd = next(s for s in fills if s.payload_id == "valid.password")
+    assert pwd.payload is not None
+    assert pwd.payload.startswith("Agc!")
+    info = fuzzer.registry.info(pwd.params["canary"])  # type: ignore[arg-type]
+    assert info is not None
+    assert info.kind == "password"
+    assert info.origin == "valid_value"
+
+
+def test_plan_round_robins_fields_and_is_seeded() -> None:
+    def targets(seed: int) -> list[str]:
+        f = Fuzzer(
+            LIBRARY,
+            FuzzSection(max_payloads_per_field=3),
+            CanaryRegistry(CanaryFactory("abcdef")),
+            seed,
+            CAPS,
+        )
+        out = []
+        while f.has_work(LOGIN):
+            first = _drain_case(f, LOGIN)[0]
+            out.append(f"{first.target.resource_id}|{first.payload_id}")  # type: ignore[union-attr]
+        return out
+
+    a = targets(5)
+    assert len(a) == 6
+    assert [t.split("|")[0] for t in a[:2]] == ["p:id/email", "p:id/password"]
+    assert a == targets(5)
+    assert a != targets(6)
+
+
+def test_no_submit_when_disabled_and_inline_budget() -> None:
+    fuzzer = _fuzzer(submit_after_input=False, inline_cases_per_screen=1)
+    assert fuzzer.wants_inline(LOGIN)
+    steps = [fuzzer.next_action(LOGIN, ScreenGraph(), inline=True)]
+    assert [s.type for s in steps if s] == [ActionType.INPUT_TEXT]
+    assert not fuzzer.wants_inline(LOGIN)  # satır içi bütçe bitti
+    assert fuzzer.has_work(LOGIN)  # fuzz fazında devam eder
+
+
+def test_navigates_back_to_unfinished_form() -> None:
+    fuzzer = _fuzzer()
+    graph = ScreenGraph()
+    graph.observe("s:home")
+    graph.observe("s:login")
+    open_form = Action(
+        action_id="A1",
+        type=ActionType.TAP,
+        target=HOME.elements[0].locator,
+        origin="explorer",
+        screen_hash_before="s:home",
+    )
+    graph.record("s:home", open_form, "s:login")
+    _drain_case(fuzzer, LOGIN)  # plan oluşur, iş kalır
+    step = fuzzer.next_action(HOME, graph)
+    assert step is not None
+    assert step.type is ActionType.TAP
+    assert step.target == open_form.target
+    assert step.origin == "fuzzer"
+    assert step.action_id == ""
+
+
+def test_queue_dropped_when_screen_changes() -> None:
+    fuzzer = _fuzzer()
+    first = fuzzer.next_action(LOGIN, ScreenGraph())
+    assert first is not None
+    assert fuzzer._queue
+    assert fuzzer.next_action(HOME, ScreenGraph()) is None  # yol yok, iş yok
+    assert fuzzer._queue == []
+
+
+def test_disabled_without_input_capability() -> None:
+    f = Fuzzer(
+        LIBRARY, FuzzSection(), CanaryRegistry(CanaryFactory("abcdef")), 1, frozenset({Capability.TAP})
+    )
+    assert not f.enabled
+    assert f.next_action(LOGIN, ScreenGraph()) is None
