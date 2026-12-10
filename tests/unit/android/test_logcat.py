@@ -266,17 +266,33 @@ def test_deaths_pidof_lmk_and_dedupe() -> None:
     assert assembler.poll(60.0) == []
 
 
-def test_watch_matches_only_target_pids() -> None:
+def test_watch_marks_own_and_foreign_processes() -> None:
+    """A7: hedef dışı süreçteki eşleşme de olay olur (`own=False` → PRIV-LOG-003)."""
     assembler = EventAssembler(PKG)
-    assembler.watch(("AGC-7f3a", ""))
+    assembler.watch(("AGC-7f3a", "", "Agc!x"))
     assembler.feed(
         "events", "  1.0  543  573 I am_proc_start: [0,4125,10192,com.aegis.target,top-activity,{x}]"
     )
-    assembler.feed("main", "  2.0  4125  4130 D OkHttp: Authorization: AGC-7f3a")
+    assembler.feed("main", "  2.0  4125  4130 D OkHttp: Authorization: AGC-7f3a Agc!x")
     assembler.feed("main", "  2.1  999  999 D other: AGC-7f3a")
-    [match] = assembler.poll(3.0)
-    assert match.type is DeviceEventType.LOG_MATCH
-    assert (match.pid, match.metadata["value"], match.metadata["tag"]) == (4125, "AGC-7f3a", "OkHttp")
+    assembler.feed("main", "  2.2  4125  4130 D Login: nothing here")
+    assembler.feed("main", "  2.3  6611  6640 D UiObject2: Setting text to 'AGC-7f3a'.")  # aracın kendi logu
+    own_a, own_b, foreign = assembler.poll(3.0)
+    assert own_a.type is DeviceEventType.LOG_MATCH
+    assert (own_a.pid, own_a.metadata["value"], own_a.metadata["tag"]) == (4125, "AGC-7f3a", "OkHttp")
+    assert own_a.metadata["own"] is True
+    assert own_b.metadata["value"] == "Agc!x"
+    assert (foreign.pid, foreign.metadata["own"]) == (999, False)
+
+
+def test_main_filter_uses_watch_automaton() -> None:
+    from aegis.core.textsearch import AhoCorasick
+    from aegis.drivers.android.logcat import _main_filter
+
+    watch = AhoCorasick(["AGC-1"])
+    assert _main_filter("D x: AGC-1", watch)
+    assert _main_filter("E AndroidRuntime: FATAL", watch)
+    assert not _main_filter("D x: hello", watch)
 
 
 def test_pid_tracker() -> None:

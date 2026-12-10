@@ -129,8 +129,30 @@ def test_capabilities_are_honest(tmp_path: Path) -> None:
     assert Capability.RAPID_TAP in caps
     assert {Capability.CRASH_EVENTS, Capability.MEMORY_METRICS, Capability.CPU_METRICS} <= caps
     assert Capability.EXIT_REASON in caps  # fixture cihazı API 34
-    for not_yet in (Capability.NETWORK_PROXY, Capability.RESET_SNAPSHOT, Capability.APP_STORAGE_READ):
+    for not_yet in (Capability.NETWORK_PROXY, Capability.RESET_SNAPSHOT):
         assert not_yet not in caps
+    assert Capability.APP_STORAGE_READ in caps  # A7: debuggable fixture APK → run-as
+
+
+def test_storage_capability_follows_config_and_debuggable(tmp_path: Path) -> None:
+    driver, *_ = build(tmp_path, [fixture("ui_compose_main.xml")])
+    driver.config = driver.config.model_copy(
+        update={
+            "platform": driver.config.platform.model_copy(
+                update={
+                    "android": driver.config.platform.android.model_copy(
+                        update={
+                            "storage": driver.config.platform.android.storage.model_copy(
+                                update={"scan": False}
+                            )
+                        }
+                    )
+                }
+            )
+        }
+    )
+    assert Capability.APP_STORAGE_READ not in driver.capabilities()
+    assert driver.scan_storage(("x",)).supported is False
 
 
 def test_full_lifecycle_with_permission_dialog(tmp_path: Path) -> None:
