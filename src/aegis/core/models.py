@@ -205,6 +205,14 @@ class ActionResult(ContractModel):
 
 
 # ---------------------------------------------------------------- Telemetri & Cihaz Olayları
+class AppLogLine(ContractModel):
+    """(A9, ADR 0022) Hedef uygulamanın bir log satırı — kanıt log penceresi için. `timestamp` motor
+    saatindedir; `text` biçimlenmiş satırdır (Android: `I/Tag(pid): mesaj`), maskelenmemiş."""
+
+    timestamp: float
+    text: str
+
+
 class TelemetrySnapshot(ContractModel):
     timestamp: float
     process_alive: bool
