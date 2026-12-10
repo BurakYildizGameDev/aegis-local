@@ -33,14 +33,25 @@ explore:
   inline_fuzz: true
 fuzz:
   payload_file: payloads/fuzz_payloads.yaml
-  categories: [boundary, encoding, type_mismatch, injection, format_string, canary]
+  prompt_injection_file: payloads/prompt_injection.yaml   # yalnızca sohbet/asistan alanlarında
+  categories: [boundary, encoding, type_mismatch, injection, format_string, canary, prompt_injection]
   max_payloads_per_field: 12
   submit_after_input: true
-  valid_values:
+  inline_cases_per_screen: 2     # explore.inline_fuzz: keşifte yeni form ekranında hemen çalışan vaka
+  valid_values:                  # gönderimde diğer alanlara; {canary} → yeni canary
     email: "aegis+{canary}@example.com"
+    password: "{canary}"
     phone: "+905551112233"
     number: "42"
+    search: "aegis"
+    url: "https://example.com/aegis"
+    chat: "Merhaba"
     free_text: "Aegis {canary}"
+privacy:                         # canary tabanlı gizlilik oracle'ları (ADR 0010)
+  storage_scan_interval_s: 120   # uygulama depolaması taraması (yetenek varsa) + koşu sonu
+  storage_scan_after_submit_s: 5 # parola canary'li gönderimden sonra
+  watch_setup_secrets: true      # setup flow `secret: true` değerleri de izlenir
+  min_secret_length: 6
 stress:
   rapid_tap: {count: 20, interval_ms: 50}
   rotate_probability: 0.15
@@ -120,8 +131,9 @@ platform:
       meminfo_every_n_actions: 5
       fd_metrics: auto           # debuggable ise açık
     storage:
-      scan: auto                 # debuggable ise açık
-      scan_interval_s: 120
+      scan: auto                 # debuggable ise açık (run-as)
+      max_file_kb: 1024          # prefs/files
+      max_db_kb: 51200           # databases/*.db
     components:
       enabled: true
       budget_ratio: 0.10
