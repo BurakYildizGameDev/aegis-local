@@ -27,6 +27,7 @@ from aegis.core.models import (
     ActionResult,
     ActionType,
     AppInfo,
+    AppLogLine,
     Bounds,
     Capability,
     DeviceEvent,
@@ -101,6 +102,7 @@ class FakeDriver(BaseDriver):
         self._leak_kb = 0
         self._actions_done = 0
         self._events: list[DeviceEvent] = []
+        self._log: list[AppLogLine] = []  # uygulama log satırları (kanıt log penceresi)
         self._watched: tuple[str, ...] = ()
         self._flags: set[str] = set()  # kalıcı ("disk") bayraklar
         self._storage: dict[str, dict[str, str]] = {}  # dosya → {anahtar: değer} ("disk")
@@ -239,6 +241,14 @@ class FakeDriver(BaseDriver):
         events, self._events = self._events, []
         return events
 
+    def drain_log_lines(self) -> list[AppLogLine]:
+        lines, self._log = self._log, []
+        return lines
+
+    def _logline(self, text: str) -> None:
+        if self._running:
+            self._log.append(AppLogLine(timestamp=self.clock.now(), text=f"{text}"[:4000]))
+
     def watch_strings(self, values: tuple[str, ...]) -> None:
         self._watched = tuple(values)
 
@@ -247,6 +257,8 @@ class FakeDriver(BaseDriver):
         started = self.clock.now()
         self.clock.sleep(self.model.action_cost_ms / 1000)
         self._actions_done += 1
+        target = action.target.resource_id if action.target is not None else ""
+        self._logline(f"D/FakeRuntime({self._pid}): {action.type.value} {target or ''}".rstrip())
         try:
             extra = self._apply(action)
         except _ActionFailed as failure:
@@ -329,6 +341,7 @@ class FakeDriver(BaseDriver):
     def _log_inputs(self, screen: str, element: FakeElement) -> None:
         tag = self._window(screen).lstrip(".") or screen
         line = f"{element.id} " + " ".join(value for _, value in self._screen_inputs(screen))
+        self._logline(f"D/{tag}({self._pid}): {line}")
         for value in AhoCorasick(self._watched).found_values(line):
             self._events.append(
                 DeviceEvent(
@@ -633,6 +646,8 @@ class FakeDriver(BaseDriver):
             if bug.then == "duplicate_request":
                 continue
             screen = self._nav[-1] if self._nav else self.model.start
+            for raw_line in self._raw(bug, screen, handler).splitlines():
+                self._logline(f"E/AndroidRuntime({self._pid}): {raw_line}")
             self._events.append(
                 DeviceEvent(
                     type=_DEVICE_EVENT_FOR[bug.then],

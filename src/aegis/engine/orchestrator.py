@@ -53,6 +53,7 @@ from aegis.core.severity import SeverityRules
 from aegis.drivers.base import BaseDriver
 from aegis.engine.budget import Budget
 from aegis.engine.canary import CanaryFactory, CanaryRegistry, canary_namespace
+from aegis.engine.evidence_collector import EvidenceCollector
 from aegis.engine.findings_manager import FindingsManager
 from aegis.engine.fuzzer import Fuzzer
 from aegis.engine.image_hash import average_hash
@@ -157,6 +158,7 @@ class Orchestrator:
         run_info: dict[str, Any] | None = None,
         scratch_dir: Path | None = None,
         payloads: PayloadLibrary | None = None,
+        evidence_root: Path | None = None,
     ) -> None:
         self.driver = driver
         self.strategy = strategy
@@ -236,6 +238,21 @@ class Orchestrator:
         self._scan_due: float | None = None  # parola canary'li gönderim sonrası tarama zamanı
         self._password_typed = False  # son gönderimden beri parola canary'si / sır girildi mi
         self.storage_scans = 0
+        # ---- A9: kanıt deposu (koşu dizini yoksa — ör. birim testleri — kapalı)
+        redactor = self._device_redactor
+        self.evidence = (
+            EvidenceCollector(
+                config.evidence,
+                evidence_root,
+                driver,
+                caps,
+                ctx.clock,
+                self._emit,
+                redactor.redact_obj if redactor is not None else None,
+            )
+            if evidence_root is not None and config.evidence.enabled
+            else None
+        )
         # ---- A8: stres
         self.stress = StressEngine(
             config.stress,
@@ -305,6 +322,7 @@ class Orchestrator:
                 "duration_s": self.config.run.duration_s,
                 "strategy": self.strategy.name,
                 "oracles": [type(o).__name__ for o in self.oracles],
+                "capabilities": sorted(c.value for c in self.caps),
                 "phase_plan": [
                     {"phase": s.phase.value, "duration_s": s.duration_s} for s in self.budget.plan
                 ],
@@ -369,6 +387,8 @@ class Orchestrator:
             self._recover(Problem.DRIVER, error=f"{type(exc).__name__}: {exc}"[:300])
 
     def _tick_inner(self) -> None:
+        if self.evidence is not None:
+            self.evidence.flush()
         self._maybe_scan()
         if self._rerun_flows:
             self._rerun_flows = False
@@ -453,8 +473,11 @@ class Orchestrator:
             if digest is not None:
                 raw = raw.model_copy(update={"screen_hash": f"img:{digest}", "abstraction_level": 0})
         screen = self.abstraction.apply(raw)
+        new_screen = screen.screen_hash != self._last_screen
         self._current = screen
         self._observe(screen)
+        if self.evidence is not None:
+            self.evidence.on_screen(screen, new_screen)
         self._settle(screen)
         return screen
 
@@ -494,8 +517,8 @@ class Orchestrator:
             return
         before, digest, action, result = self._pending
         self._pending = None
-        if action.origin == "stress":
-            return  # stres aksiyonu gezinme kenarı ve "etkisiz aksiyon" sayılmaz
+        if action.params.get("stress"):
+            return  # stres senaryosu aksiyonu kenar ve "etkisiz aksiyon" sayılmaz (gezinme adımı sayılır)
         self.graph.record(before.screen_hash, action, screen.screen_hash)
         if action.origin == "explorer":
             self.strategy.on_result(action, result, screen)
@@ -668,6 +691,8 @@ class Orchestrator:
         crashed = False
         for notice in self.driver.drain_notices():
             self._emit("technical", {**notice, "source": "driver"})
+        if self.evidence is not None:
+            self.evidence.on_log_lines(self.driver.drain_log_lines())
         for device_event in self.driver.drain_events():
             is_crash = device_event.type.value.startswith("crash")
             crashed = crashed or is_crash
@@ -708,6 +733,8 @@ class Orchestrator:
                 finding = self.findings.submit(candidate, event.seq, related, list(self._since_reset))
                 if finding is not None:
                     self.budget.record_finding()
+                    if self.evidence is not None:
+                        self.evidence.on_finding(finding, candidate.evidence_requests, event, self._current)
 
     @staticmethod
     def _lookback(event: RunEvent) -> float:
@@ -742,6 +769,12 @@ class Orchestrator:
                 self._emit(
                     "technical", {"name": "storage_scan_failed", "error": f"{type(exc).__name__}: {exc}"}
                 )
+        if self.evidence is not None and self.app is not None and self._stop_requests < 2:
+            try:
+                self._drain(context=None)
+                self.evidence.flush(force=True)
+            except Exception as exc:  # kanıt hatası teardown'u engellemesin
+                self._emit("technical", {"name": "evidence_failed", "error": f"{type(exc).__name__}: {exc}"})
         try:
             self.driver.teardown()
         except Exception as exc:  # teardown hatası raporu engellemesin
@@ -763,6 +796,7 @@ class Orchestrator:
                 "watched_values": len(self.registry),
                 "storage_scans": self.storage_scans,
                 "stress": self.stress.summary() if self.stress.stats.scenarios else None,
+                "evidence": self.evidence.summary() if self.evidence is not None else None,
             },
         )
 
