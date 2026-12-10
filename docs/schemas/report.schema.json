@@ -609,6 +609,11 @@
       "title": "Static",
       "type": "object"
     },
+    "stress": {
+      "additionalProperties": true,
+      "title": "Stress",
+      "type": "object"
+    },
     "summary": {
       "$ref": "#/$defs/ReportSummary"
     }

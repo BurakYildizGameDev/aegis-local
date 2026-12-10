@@ -15,7 +15,7 @@ from aegis.core.models import ContractModel
 CanaryKind = Literal["password", "email", "phone", "number", "free_text", "search", "url", "other"]
 # fuzzer: fuzz payload'u; explorer: keşif sırasında satır içi fuzz; valid_value: formu geçirmek için
 # diğer alanlara yazılan geçerli değer; setup_flow: setup flow'daki `secret: true` değer (ADR 0010).
-CanaryOrigin = Literal["fuzzer", "explorer", "valid_value", "setup_flow"]
+CanaryOrigin = Literal["fuzzer", "explorer", "valid_value", "setup_flow", "stress"]
 StoreKind = Literal["prefs", "db", "files", "other"]
 
 # Biçim: `AGC-<ad alanı 6 hex>-<sıra ≥4 hane>-<crc 2>`; parola sürümü `Agc!…` (büyük/küçük harf,

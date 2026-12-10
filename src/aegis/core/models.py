@@ -61,6 +61,8 @@ class Capability(StrEnum):
     COMPONENT_LAUNCH = "component_launch"  # Android exported Activity/Service/Receiver
     APP_STORAGE_READ = "app_storage_read"  # Android run-as, Windows AppData
     HANDLE_METRICS = "handle_metrics"  # Windows handle/GDI sayaçları
+    MEMORY_PRESSURE = "memory_pressure"  # bellek baskısı bildirimi (Android send-trim-memory)
+    PROCESS_KILL = "process_kill"  # arka plandaki hedef süreci öldür + son görevden geri dön
 
 
 # ---------------------------------------------------------------- UI
@@ -162,6 +164,15 @@ class ActionType(StrEnum):
     WAIT = "wait"
     OPEN_DEEP_LINK = "open_deep_link"
     START_COMPONENT = "start_component"
+    # Platforma özgü sistem komutu: `params.command` ∈ SYSTEM_COMMANDS (TDD-1 §9; ADR 0021).
+    SYSTEM = "system"
+
+
+# `ActionType.SYSTEM` komutları ve gerektirdikleri yetenek.
+SYSTEM_COMMANDS: dict[str, str] = {
+    "trim_memory": "memory_pressure",  # params.level: RUNNING_CRITICAL, BACKGROUND, COMPLETE…
+    "kill_background": "process_kill",  # yalnızca hedef ARKA PLANDAYKEN; önde ise reddedilir
+}
 
 
 ActionOrigin = Literal["explorer", "fuzzer", "stress", "static", "llm", "replay", "recovery", "setup_flow"]

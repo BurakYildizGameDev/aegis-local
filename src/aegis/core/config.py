@@ -249,18 +249,46 @@ class RapidTapConfig(ConfigModel):
     interval_ms: int = Field(default=50, gt=0)
 
 
+class RapidBackConfig(ConfigModel):
+    count: int = Field(default=5, gt=0)
+    interval_ms: int = Field(default=100, gt=0)
+
+
 class StressSection(ConfigModel):
+    """Stres senaryoları (TDD-1 §9, TDD-2 §10; ADR 0021). `*_probability` değerleri senaryo seçim
+    ağırlığıdır; kalan pay (1 − toplam) rapid tap'e gider. Yeteneği olmayan senaryo seçilmez."""
+
     rapid_tap: RapidTapConfig = Field(default_factory=RapidTapConfig)
-    rotate_probability: float = Field(default=0.15, ge=0, le=1)
+    rotate_probability: float = Field(default=0.15, ge=0, le=1)  # işlem sırasında döndürme
+    rotate_after_tap_ms: tuple[int, int] = (100, 500)  # gönderim dokunuşundan sonra döndürme gecikmesi
     background_probability: float = Field(default=0.10, ge=0, le=1)
     background_duration_ms: tuple[int, int] = (200, 5000)
+    rapid_back: RapidBackConfig = Field(default_factory=RapidBackConfig)
+    rapid_back_probability: float = Field(default=0.05, ge=0, le=1)
+    memory_pressure_probability: float = Field(default=0.05, ge=0, le=1)
+    trim_memory_levels: tuple[str, ...] = ("RUNNING_CRITICAL", "RUNNING_LOW")
+    process_death_probability: float = Field(default=0.10, ge=0, le=1)  # HOME → kill → son görev
+    process_death_background_ms: int = Field(default=1000, ge=0)
 
-    @field_validator("background_duration_ms")
+    @field_validator("background_duration_ms", "rotate_after_tap_ms")
     @classmethod
     def _ordered(cls, v: tuple[int, int]) -> tuple[int, int]:
         if not 0 <= v[0] <= v[1]:
             raise ValueError("[en az, en çok] ve 0 <= en az <= en çok olmalı")
         return v
+
+    @model_validator(mode="after")
+    def _weights(self) -> StressSection:
+        total = (
+            self.rotate_probability
+            + self.background_probability
+            + self.rapid_back_probability
+            + self.memory_pressure_probability
+            + self.process_death_probability
+        )
+        if total > 1 + 1e-9:
+            raise ValueError(f"stres olasılıklarının toplamı 1'i aşamaz ({total:.2f})")
+        return self
 
 
 class MemoryTrendConfig(ConfigModel):
