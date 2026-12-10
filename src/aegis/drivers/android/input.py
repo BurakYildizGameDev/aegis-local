@@ -28,6 +28,13 @@ from aegis.drivers.base import UNSUPPORTED
 
 ELEMENT_NOT_FOUND = "ELEMENT_NOT_FOUND"
 ACTION_FAILED = "ACTION_FAILED"
+TARGET_IN_FOREGROUND = "TARGET_IN_FOREGROUND"  # kill_background: hedef önde → öldürülmez
+RECENTS_SETTLE_S = 1.0
+RESTORE_WAIT_S = 4.0
+KILL_WAIT_S = 2.0
+_PROC_START = re.compile(
+    r"am_proc_start: \[\d+,(?P<pid>\d+),\d+,(?P<pkg>[^,]+),(?P<why>[^,]*),\{(?P<comp>[^}]*)\}"
+)
 TEXT_AFTER_LIMIT = 4096
 ROTATION_SETTLE_S = 0.8
 _TOTAL_TIME = re.compile(r"^TotalTime:\s*(\d+)", re.MULTILINE)
@@ -42,8 +49,11 @@ _KEYS = {
     "home": "home",
     "space": "space",
     "escape": "escape",
+    "recent": "recent",
+    "app_switch": "recent",
 }
 _KEYCODES = {
+    "recent": "KEYCODE_APP_SWITCH",
     "back": "KEYCODE_BACK",
     "home": "KEYCODE_HOME",
     "enter": "KEYCODE_ENTER",
@@ -181,6 +191,8 @@ class InputPerformer:
         guard: DeviceStateGuard | None = None,
         on_ime_needed: Callable[[], None] | None = None,
         on_reset: Callable[[Action], None] | None = None,
+        current_app: Callable[[], tuple[str, str]] | None = None,
+        on_tool_kill: Callable[[], None] | None = None,
     ) -> None:
         self.d = device
         self.adb = adb
@@ -191,6 +203,8 @@ class InputPerformer:
         self.guard = guard
         self.on_ime_needed = on_ime_needed
         self.on_reset = on_reset
+        self.current_app = current_app
+        self.on_tool_kill = on_tool_kill  # süreç ölümü bulgu sayılmasın diye PID'ler önceden işaretlenir
         self.handlers: dict[ActionType, Callable[[Action, ScreenState], dict[str, Any]]] = {
             ActionType.TAP: self._tap,
             ActionType.LONG_PRESS: self._long_press,
@@ -198,10 +212,10 @@ class InputPerformer:
             ActionType.CLEAR_TEXT: self._clear_text,
             ActionType.SWIPE: self._swipe,
             ActionType.SCROLL: self._scroll,
-            ActionType.BACK: lambda a, s: self._key("back"),
+            ActionType.BACK: self._back,
             ActionType.KEY: lambda a, s: self._key(str(a.params.get("key") or a.payload or "enter")),
             ActionType.ROTATE: self._rotate,
-            ActionType.BACKGROUND: lambda a, s: self._key("home"),
+            ActionType.BACKGROUND: self._background,
             ActionType.FOREGROUND: self._foreground,
             ActionType.RAPID_TAP: self._rapid_tap,
             ActionType.LAUNCH: lambda a, s: self.launch(),
@@ -209,6 +223,7 @@ class InputPerformer:
             ActionType.OPEN_DEEP_LINK: self._deep_link,
             ActionType.START_COMPONENT: self._start_component,
             ActionType.RESET: self._reset,
+            ActionType.SYSTEM: self._system,
         }
 
     # ------------------------------------------------------------ giriş noktası
@@ -223,6 +238,8 @@ class InputPerformer:
             return self._result(
                 action, started, ok=False, error_code=ELEMENT_NOT_FOUND, error_detail=str(exc)
             )
+        except _Refused as exc:
+            return self._result(action, started, ok=False, error_code=exc.code, error_detail=exc.detail)
         except AegisError as exc:
             return self._result(action, started, ok=False, error_code=ACTION_FAILED, error_detail=str(exc))
         except Exception as exc:  # uiautomator2 / HTTP hataları: kurtarılabilir
@@ -256,11 +273,29 @@ class InputPerformer:
     def _tap(self, action: Action, screen: ScreenState) -> dict[str, Any]:
         found = self._resolve(action, screen)
         x, y = found.bounds.center
+        tapped = time.perf_counter()
         try:
             self.d.click(x, y)
         except Exception:
             self.adb.shell("input", "tap", str(x), str(y))
-        return self._resolved(found)
+        extra = self._resolved(found)
+        if action.params.get("rotate_after_ms") is not None:
+            extra["achieved"] = self._rotate_after(tapped, float(action.params["rotate_after_ms"]), screen)
+        return extra
+
+    def _rotate_after(self, tapped: float, delay_ms: float, screen: ScreenState) -> dict[str, Any]:
+        """İşlem sırasında döndürme (TDD-1 §9): dokunuştan `delay_ms` sonra; gerçekleşen gecikme ölçülür."""
+        remaining = delay_ms / 1000 - (time.perf_counter() - tapped)
+        if remaining > 0:
+            time.sleep(remaining)
+        issued = (time.perf_counter() - tapped) * 1000
+        rotated = self._rotate_to("")
+        return {
+            "rotate_after_ms": round(issued),
+            "target_rotate_after_ms": round(delay_ms),
+            "orientation": rotated["orientation"],
+            "method": rotated["method"],
+        }
 
     def _long_press(self, action: Action, screen: ScreenState) -> dict[str, Any]:
         found = self._resolve(action, screen)
@@ -399,6 +434,102 @@ class InputPerformer:
         return {**extra, "achieved": {"points": list(points)}}
 
     # ------------------------------------------------------------ tuşlar ve sistem
+    def _back(self, action: Action, screen: ScreenState) -> dict[str, Any]:
+        count = int(action.params.get("count", 1))
+        if count <= 1:
+            return self._key("back")
+        interval_s = float(action.params.get("interval_ms", 100)) / 1000
+        stamps: list[float] = []
+        for _ in range(count):
+            stamps.append(time.perf_counter())
+            self._key("back")
+            remaining = interval_s - (time.perf_counter() - stamps[-1])
+            if remaining > 0:
+                time.sleep(remaining)
+        intervals = [round((b - a) * 1000) for a, b in itertools.pairwise(stamps)]
+        return {
+            "achieved": {
+                "count": count,
+                "target_interval_ms": round(interval_s * 1000),
+                "intervals_ms": intervals,
+                "mean_interval_ms": round(sum(intervals) / len(intervals), 1) if intervals else None,
+            }
+        }
+
+    def _background(self, action: Action, screen: ScreenState) -> dict[str, Any]:
+        self._key("home")
+        duration_ms = int(action.params.get("duration_ms", 0))
+        if duration_ms:
+            self.clock.sleep(duration_ms / 1000)
+        return {"achieved": {"duration_ms": duration_ms}}
+
+    def _system(self, action: Action, screen: ScreenState) -> dict[str, Any]:
+        command = str(action.params.get("command") or "")
+        if command == "trim_memory":
+            level = str(action.params.get("level") or "RUNNING_CRITICAL").upper()
+            out = self.adb.shell("am", "send-trim-memory", self.app.package, level, check=False)
+            if out.rc != 0 or "Error" in out.output:
+                raise DriverError(f"send-trim-memory başarısız: {out.output.strip()[-200:]}")
+            return {"achieved": {"level": level}}
+        if command == "kill_background":
+            return self._kill_background()
+        raise DriverError(f"bilinmeyen sistem komutu: {command or '?'}")
+
+    def _kill_background(self) -> dict[str, Any]:
+        """TDD-2 §10 adım 3: `am kill` yalnızca hedef ARKA PLANDAYKEN (görev korunur). Önde ise hiç
+        çağrılmaz. PID'ler önce araç kaynaklı ölüm olarak işaretlenir (STAB-DEATH-001 değil)."""
+        if self.current_app is None:
+            raise DriverError("ön plan okunamıyor: kill_background desteklenmiyor")
+        foreground, _ = self.current_app()
+        if foreground == self.app.package:
+            raise _Refused(TARGET_IN_FOREGROUND, "hedef önde: yalnızca arka plandaki süreç öldürülür")
+        pids = self._pids()
+        if not pids:
+            return {"achieved": {"killed": False, "reason": "not_running", "foreground": foreground}}
+        if self.on_tool_kill is not None:
+            self.on_tool_kill()
+        self.adb.shell("am", "kill", self.app.package, check=False)
+        deadline = self.clock.now() + KILL_WAIT_S
+        alive = self._pids()
+        while alive and self.clock.now() < deadline:
+            self.clock.sleep(0.2)
+            alive = self._pids()
+        return {"achieved": {"killed": not alive, "pids": list(pids), "foreground": foreground}}
+
+    def _pids(self) -> tuple[int, ...]:
+        out = self.adb.shell("pidof", self.app.package, check=False, timeout_s=10).stdout.split()
+        return tuple(int(p) for p in out if p.isdigit())
+
+    def _proc_starts(self) -> list[dict[str, str]]:
+        out = self.adb.shell("logcat", "-d", "-b", "events", "-s", "am_proc_start", check=False, timeout_s=15)
+        return [m.groupdict() for m in _PROC_START.finditer(out.stdout) if m.group("pkg") == self.app.package]
+
+    def _from_recents(self) -> dict[str, Any] | None:
+        """Son görevler → en son görev kartı (ekran ortası). Başarı: hedef öne geldi ya da yeni süreç
+        başladı (geri yüklenen süreç hemen çökebilir; son görevler de başlatıcının içinde olduğundan
+        ön plan adı tek başına yetmez)."""
+        seen = len(self._proc_starts())
+        self._key("recent")
+        self.clock.sleep(RECENTS_SETTLE_S)
+        width, height = self.screen_size
+        self.d.click(width // 2, height // 2)
+        deadline = self.clock.now() + RESTORE_WAIT_S
+        while True:
+            starts = self._proc_starts()
+            if len(starts) > seen:
+                start = starts[-1]
+                return {
+                    "method": "recents",
+                    "process_started": True,
+                    "component": start["comp"],
+                    "start_reason": start["why"],
+                }
+            if self.current_app is not None and self.current_app()[0] == self.app.package and self._pids():
+                return {"method": "recents", "process_started": False}
+            if self.clock.now() >= deadline:
+                return None
+            self.clock.sleep(0.3)
+
     def _key(self, key: str) -> dict[str, Any]:
         name = _KEYS.get(key.lower(), key.lower())
         try:
@@ -408,7 +539,9 @@ class InputPerformer:
         return {}
 
     def _rotate(self, action: Action, screen: ScreenState) -> dict[str, Any]:
-        wanted = str(action.params.get("orientation") or "")
+        return {"achieved": self._rotate_to(str(action.params.get("orientation") or ""))}
+
+    def _rotate_to(self, wanted: str) -> dict[str, Any]:
         if not wanted:  # yön verilmezse portre ↔ yatay
             width, height = self.screen_size
             wanted = "l" if width <= height else "n"
@@ -427,9 +560,16 @@ class InputPerformer:
             self.guard.set_setting("system", "accelerometer_rotation", "0")
             self.guard.set_setting("system", "user_rotation", _ORIENTATIONS.get(wanted, "0"))
         self.clock.sleep(ROTATION_SETTLE_S)
-        return {"achieved": {"orientation": wanted, "method": method}}
+        return {"orientation": wanted, "method": method}
 
     def _foreground(self, action: Action, screen: ScreenState) -> dict[str, Any]:
+        method = "launcher"
+        if action.params.get("via") == "recents":
+            restored = self._from_recents()
+            if restored is not None:
+                return {"achieved": restored}
+            self._key("home")  # son görevler ekranı açık kalmasın
+            method = "launcher_fallback"
         result = self.adb.shell(
             "monkey", "-p", self.app.package, "-c", "android.intent.category.LAUNCHER", "1", check=False
         )
@@ -437,7 +577,7 @@ class InputPerformer:
             if not self.app.launcher:
                 raise DriverError(f"öne getirilemedi: {result.output[-200:]}")
             self.adb.shell("am", "start", "-n", f"{self.app.package}/{self.app.launcher}")
-        return {}
+        return {"achieved": {"method": method}}
 
     def launch(self) -> dict[str, Any]:
         """`am start -W` → TotalTime (ms); launcher yoksa monkey."""
@@ -496,6 +636,13 @@ class InputPerformer:
 
 class _NotFound(Exception):
     pass
+
+
+class _Refused(Exception):
+    def __init__(self, code: str, detail: str) -> None:
+        super().__init__(detail)
+        self.code = code
+        self.detail = detail
 
 
 def _swipe_points(region: Bounds, direction: str) -> tuple[int, int, int, int]:
