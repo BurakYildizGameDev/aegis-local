@@ -6,6 +6,38 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 ## [Unreleased]
 
 ### Eklendi
+- **A-Faz 8 — Stres Modu ve Süreç Ölümü Senaryosu** (ADR 0021)
+  - `engine/stress.py`: stres fazında tohumlu senaryo seçimi:
+    - rapid tap;
+    - işlem sırasında döndürme (gönderim dokunuşundan 100–500 ms sonra);
+    - arka plan → ön plan;
+    - art arda BACK;
+    - bellek baskısı;
+    - süreç ölümü + son görevden geri yükleme.
+
+    Gönderim adaylı ekranlar önce seçilir ve gerekirse `path_to` ile oraya gidilir. Süreç ölümünde forma
+    canary yazılır; geri yüklenen ekran ve alan karşılaştırılır.
+  - Yeni aksiyon türü `SYSTEM` (`trim_memory`, `kill_background`) ve `MEMORY_PRESSURE`/`PROCESS_KILL`
+    yetenekleri. `kill_background` hedef öndeyse `am kill`'i hiç çağırmaz (`TARGET_IN_FOREGROUND`).
+    PID'ler önce araç kaynaklı ölüm olarak işaretlenir, bu yüzden STAB-DEATH-001 üretilmez.
+  - Android sürücüsü:
+    - `FOREGROUND via=recents`: son görevlerden dönüş; başarı `am_proc_start` ile doğrulanır, olmazsa
+      başlatıcıya düşülür.
+    - `TAP rotate_after_ms`: dokunuştan sonra döndürme, gecikme ölçülür.
+    - `BACK count`/`interval_ms`: art arda BACK, aralıklar ölçülür.
+    - `BACKGROUND duration_ms`.
+  - Rapor: `report.stress`:
+    - rapid tap aralığının hedefi ile gerçekleşen ortalama, p95 ve en büyük değeri;
+    - dokunuştan döndürmeye gecikme;
+    - süreç ölümü ve geri yükleme sonuçları.
+
+    Rapid tap tekil dokunuşlara düştüyse ya da süreç ölümü çalışmadıysa bu `limitations`'a yazılır.
+    CLI özeti aynı satırları gösterir.
+  - Mod profilleri: varsayılan ve aggressive senaryo ağırlıkları.
+  - Fake sürücü: `SYSTEM`, son görevden geri yükleme (`when.restore`), dokunuştan sonra döndürme
+    (`when.rotate_after_tap`), art arda BACK; senaryo `stress.yaml`.
+  - AegisTarget v5 (0.0.4): **T16**. Düzenleyici taslağı ViewModel'de `lateinit` tutuluyor; süreç
+    ölümünden sonra geri yüklemede atanmamış olduğu için `UninitializedPropertyAccessException`.
 - **A-Faz 7 — Fuzzing, Payload Kütüphanesi ve Canary** (ADR 0010)
   - `payloads/fuzz_payloads.yaml` (33 payload: sınır/uzunluk, Unicode, Türkçe İ/ı/ğ dönüşümleri, tip
     uyuşmazlığı, biçim dizesi, enjeksiyon, canary) ve `payloads/prompt_injection.yaml` (yalnızca sohbet
@@ -222,6 +254,10 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
   - `LICENSE` (MIT).
   - Kurulum betiği mevcut SDK'yı bulur, yalnızca eksik paketleri kurar ve diskte doğrular; yeni Android CLI
     (`android sdk`, `--no-metrics`) ve klasik sdkmanager ile çalışır; `-AcceptLicenses`.
+
+### Değişti (A8)
+- Rapordaki "fuzz ve stres keşifle yürüdü" sınırlaması kaldırıldı (A7'den beri eskiydi); yalnızca bileşen
+  fazı için kaldı.
 
 ### Düzeltildi (A7)
 - Tehlikeli aksiyonlar (çıkış, hesabı sil) artık yol planında kullanılmıyor (A6 hatası): fake'te
