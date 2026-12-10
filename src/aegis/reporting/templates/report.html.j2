@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<meta name="referrer" content="no-referrer">
+<title>AegisLocal raporu — {{ report.run.app.app_id if report.run.app else report.run.run_id }}</title>
+<style>
+:root{--bg:#f7f7f5;--fg:#1d1d1f;--muted:#5f6368;--card:#fff;--line:#dadce0;--code:#f1f3f4;--accent:#1a73e8;
+--critical:#a50e0e;--high:#d93025;--medium:#e37400;--low:#188038;--info:#5f6368}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#17181a;--fg:#e8eaed;--muted:#9aa0a6;--card:#202124;--line:#3c4043;--code:#2a2b2e;--accent:#8ab4f8}}
+:root[data-theme=dark]{--bg:#17181a;--fg:#e8eaed;--muted:#9aa0a6;--card:#202124;--line:#3c4043;--code:#2a2b2e;--accent:#8ab4f8}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:1100px;margin:0 auto;padding:24px 20px 60px}
+h1{font-size:24px;margin:0 0 4px}h2{font-size:19px;margin:36px 0 12px;border-bottom:1px solid var(--line);padding-bottom:6px}
+h3{font-size:16px;margin:0}
+.muted{color:var(--muted)}.mono,code,pre{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:13px}
+pre{background:var(--code);padding:10px;border-radius:6px;overflow:auto;max-height:420px;white-space:pre-wrap;word-break:break-word;margin:6px 0}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px}
+.stat b{display:block;font-size:22px}
+.bar{display:flex;height:14px;border-radius:7px;overflow:hidden;background:var(--line);margin:12px 0 4px}
+.bar span{display:block;height:100%}
+.sev-critical{background:var(--critical)}.sev-high{background:var(--high)}.sev-medium{background:var(--medium)}.sev-low{background:var(--low)}.sev-info{background:var(--info)}
+.badge{display:inline-block;padding:1px 8px;border-radius:10px;font-size:12px;color:#fff;margin-right:4px;vertical-align:middle}
+.badge.plain{background:var(--line);color:var(--fg)}
+.limits{background:var(--card);border:1px solid var(--medium);border-left:5px solid var(--medium);border-radius:8px;padding:10px 16px}
+.limits li{margin:4px 0}
+.toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin-bottom:12px}
+.toolbar label{white-space:nowrap}
+.finding{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px 16px;margin:10px 0}
+.finding header{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.finding .meta{font-size:13px;color:var(--muted);margin:4px 0 8px}
+.gallery{display:flex;flex-wrap:wrap;gap:10px;margin:8px 0}
+.gallery figure{margin:0;max-width:280px}.gallery img{max-width:270px;border:1px solid var(--line);border-radius:4px;display:block}
+.gallery figcaption{font-size:12px;color:var(--muted)}
+details{margin:6px 0}summary{cursor:pointer;color:var(--accent)}
+.copy{border:1px solid var(--line);background:var(--code);color:var(--fg);border-radius:4px;padding:2px 8px;cursor:pointer;font-size:12px}
+table{border-collapse:collapse;width:100%;background:var(--card)}td,th{border:1px solid var(--line);padding:5px 8px;text-align:left;vertical-align:top;font-size:14px}
+th{background:var(--code)}
+.group-title{margin:20px 0 4px;font-weight:600}
+svg text{fill:var(--fg);font:12px system-ui,sans-serif}
+.node rect{fill:var(--card);stroke:var(--accent)}.node.root rect{stroke-width:3}
+.edge{stroke:var(--muted);stroke-opacity:.5}.edge.faulty{stroke:var(--high);stroke-opacity:.9;stroke-width:2}
+.theme{float:right}
+@media print{.toolbar,.theme,.copy{display:none}details{display:block}details>summary{display:none}details>*{display:block}
+body{background:#fff;color:#000}.finding,.stat{break-inside:avoid}pre{max-height:none}}
+</style>
+</head>
+<body>
+<main>
+<button class="copy theme" type="button" id="theme">tema</button>
+<h1>AegisLocal raporu</h1>
+<div class="muted">
+  {% if report.run.app %}<span class="mono">{{ report.run.app.app_id }}</span>
+  {% if report.run.app.version_name %} · sürüm {{ report.run.app.version_name }}{% if report.run.app.version_code %} ({{ report.run.app.version_code }}){% endif %}{% endif %}{% endif %}
+  · {{ report.run.mode }} mod · tohum {{ report.run.master_seed }} · {{ report.run.duration_s | round | int }} sn
+  · {{ report.run.started_at }}
+</div>
+<div style="margin-top:8px">
+  {% if report.run.app and report.run.app.debuggable is not none %}<span class="badge plain">debuggable: {{ "evet" if report.run.app.debuggable else "hayır" }}</span>{% endif %}
+  {% if report.run.device %}<span class="badge plain">{{ report.run.device.platform }}{% if report.run.device.api_level %} API {{ report.run.device.api_level }}{% endif %}{% if report.run.device.abi %} · {{ report.run.device.abi }}{% endif %}{% if report.run.device.is_emulator %} · emülatör{% endif %}</span>{% endif %}
+  <span class="badge plain">HTTPS yakalama: {{ network_badge }}</span>
+  {% if strategy %}<span class="badge plain">strateji: {{ strategy }}</span>{% endif %}
+</div>
+
+<h2>Yönetici özeti</h2>
+<div class="cards">
+  <div class="stat"><b>{{ total }}</b>bulgu</div>
+  <div class="stat"><b>{{ report.summary.unique_crashes }}</b>farklı çökme ({{ report.summary.crashes }} kez)</div>
+  <div class="stat"><b>{{ report.summary.screens_discovered }}</b>ekran keşfedildi</div>
+  <div class="stat"><b>{% if report.summary.screen_coverage is not none %}%{{ (report.summary.screen_coverage * 100) | round | int }}{% else %}—{% endif %}</b>Activity kapsamı ({{ report.coverage.get("visited_declared", []) | length }}/{{ report.summary.declared_screens }})</div>
+  <div class="stat"><b>{{ report.summary.actions }}</b>aksiyon</div>
+  <div class="stat"><b>{% if report.summary.peak_memory_kb %}{{ (report.summary.peak_memory_kb / 1024) | round | int }} MB{% else %}—{% endif %}</b>en yüksek bellek</div>
+</div>
+{% if total %}
+<div class="bar" role="img" aria-label="şiddet dağılımı">
+  {% for key, label, count in severities if count %}<span class="sev-{{ key }}" style="width:{{ (count / total * 100) | round(2) }}%" title="{{ label }}: {{ count }}"></span>{% endfor %}
+</div>
+<div class="muted">{% for key, label, count in severities if count %}<span class="badge sev-{{ key }}">{{ label }} {{ count }}</span>{% endfor %}</div>
+{% endif %}
+
+<h2>Sınırlamalar</h2>
+<div class="limits">
+  <p class="muted" style="margin:4px 0">Aracın bu koşuda yapamadıkları. "0 bulgu" bu alanlarda "sorun yok" demek değildir.</p>
+  <ul>{% for item in report.limitations %}<li>{{ item }}</li>{% endfor %}</ul>
+</div>
+
+<h2>Bulgular</h2>
+{% if cards %}
+<div class="toolbar" id="toolbar">
+  {% for key, label, count in severities if count %}<label><input type="checkbox" class="sev-filter" value="{{ key }}" checked> {{ label }} ({{ count }})</label>{% endfor %}
+  <label>Grupla: <select id="group"><option value="none">yok</option><option value="category">kategori</option><option value="masvs">MASVS</option></select></label>
+  <label><input type="search" id="q" placeholder="ara (kural, başlık…)"></label>
+</div>
+<div id="findings">
+{% for card in cards %}{% set f = card.finding %}
+<article class="finding" id="{{ f.finding_id }}" data-severity="{{ f.severity.value }}" data-category="{{ f.category.value }}" data-masvs="{{ card.masvs_group }}" data-search="{{ (f.rule_id ~ ' ' ~ f.title ~ ' ' ~ f.finding_id) | lower }}">
+  <header>
+    <span class="badge sev-{{ f.severity.value }}">{{ card.severity_label }}</span>
+    <span class="badge plain" title="güven">{{ {"confirmed": "doğrulandı", "likely": "güçlü belirti", "possible": "olası"}.get(f.confidence.value, f.confidence.value) }}</span>
+    <h3>{{ f.finding_id }} · {{ f.title }}</h3>
+  </header>
+  <div class="meta mono">{{ f.rule_id }} · {{ f.category.value }}{% if f.occurrences > 1 %} · ×{{ f.occurrences }}{% endif %}{% if f.cwe %} · {{ f.cwe }}{% endif %}{% if f.masvs %} · {{ f.masvs }}{% endif %}</div>
+  <p>{{ f.description }}</p>
+  {% set shots = card.evidence | selectattr("kind", "equalto", "screenshot") | list %}
+  {% if shots %}<div class="gallery">{% for ev in shots %}<figure>
+    {% if ev.thumb %}<a href="{{ ev.path }}"><img src="{{ ev.thumb }}" alt="{{ ev.caption }}" loading="lazy"></a>{% else %}<a href="{{ ev.path }}">{{ ev.path }}</a>{% endif %}
+    <figcaption>{{ ev.caption }}{% if ev.missing %} (dosya yok){% endif %}</figcaption></figure>{% endfor %}</div>{% endif %}
+  {% for ev in card.evidence if ev.kind != "screenshot" %}
+  <details{% if ev.kind == "stacktrace" %} open{% endif %}><summary>{{ {"stacktrace": "Ham kayıt", "log_excerpt": "Log penceresi", "ui_tree": "UI ağacı", "file_excerpt": "Depolama alıntısı"}.get(ev.kind, ev.kind) }} — {{ ev.caption }} <a href="{{ ev.path }}" class="mono">{{ ev.path }}</a></summary>
+    {% if ev.text is not none %}<pre>{{ ev.text }}</pre>{% elif ev.missing %}<p class="muted">Dosya bulunamadı.</p>{% endif %}
+  </details>
+  {% endfor %}
+  {% if card.actions %}<details><summary>Aksiyon zinciri ({{ card.actions | length }})</summary><pre>{% for a in card.actions %}{{ a }}
+{% endfor %}</pre></details>{% endif %}
+  {% if f.repro %}<div class="mono">Replay: <code>{{ f.repro.replay_command }}</code> <button class="copy" type="button" data-copy="{{ f.repro.replay_command }}">kopyala</button></div>{% endif %}
+  {% if f.remediation %}<p><b>Öneri:</b> {{ f.remediation }}</p>{% endif %}
+</article>
+{% endfor %}
+</div>
+{% else %}<p class="muted">Bulgu yok.</p>{% endif %}
+
+{% if stress %}
+<h2>Stres</h2>
+<table>
+  <tr><th>Senaryolar</th><td>{% for k, v in stress.get("scenarios", {}).items() %}{{ k }} {{ v }}{% if not loop.last %}, {% endif %}{% endfor %}</td></tr>
+  {% set rt = stress.get("rapid_tap") %}{% if rt and rt.get("intervals") %}<tr><th>Rapid tap aralığı (gerçekleşen)</th><td>ort {{ rt.mean_interval_ms }} ms · p95 {{ rt.p95_interval_ms }} ms · maks {{ rt.max_interval_ms }} ms (hedef {{ rt.target_interval_ms | join("/") }} ms, {{ rt.runs }} kez)</td></tr>{% endif %}
+  {% set tr = stress.get("tap_rotate") %}{% if tr %}<tr><th>Dokunuştan döndürmeye</th><td>{{ tr.min_ms }}–{{ tr.max_ms }} ms, ort {{ tr.mean_ms }} ms (hedef {{ tr.target_ms[0] }}–{{ tr.target_ms[1] }} ms)</td></tr>{% endif %}
+  {% set pd = stress.get("process_death") %}{% if pd %}<tr><th>Süreç ölümü</th><td>{{ pd.runs }} deneme · {{ pd.killed }} öldürme · {{ pd.restored }} geri yükleme · dönüş: {% for k, v in pd.restore_methods.items() %}{{ k }} {{ v }}{% if not loop.last %}, {% endif %}{% endfor %} · aynı ekran {{ pd.same_screen }} · alan kaybı {{ pd.field_lost }}</td></tr>{% endif %}
+</table>
+{% endif %}
+
+<h2>Keşif haritası</h2>
+{% if map_svg %}
+<div style="overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:8px">
+<svg xmlns="http://www.w3.org/2000/svg" width="{{ map_svg.width }}" height="{{ map_svg.height }}" role="img" aria-label="ekran grafiği">
+  {% for l in map_svg.lines %}<line class="edge{% if l.faulty %} faulty{% endif %}" x1="{{ l.x1 }}" y1="{{ l.y1 }}" x2="{{ l.x2 }}" y2="{{ l.y2 }}"/>{% endfor %}
+  {% for b in map_svg.boxes %}<g class="node{% if b.root %} root{% endif %}"><title>{{ b.title }}</title><rect x="{{ b.x }}" y="{{ b.y }}" width="150" height="40" rx="6"/><text x="{{ b.x + 8 }}" y="{{ b.y + 25 }}">{{ b.label }}</text></g>{% endfor %}
+</svg></div>
+<p class="muted">Kalın çerçeve: başlangıç ekranı. Kırmızı kenar: çökme/ANR ile ilişkilenen geçiş.{% if map_svg.hidden %} {{ map_svg.hidden }} ekran sığmadığı için gösterilmedi.{% endif %}</p>
+{% else %}<p class="muted">Ekran grafiği yok.</p>{% endif %}
+
+<h2>Bellek ve CPU</h2>
+{% if timeline %}
+<svg xmlns="http://www.w3.org/2000/svg" width="100%" viewBox="0 0 {{ timeline.width }} {{ timeline.height }}" role="img" aria-label="bellek ve CPU zaman çizelgesi" style="background:var(--card);border:1px solid var(--line);border-radius:8px">
+  {% for x in timeline.crashes %}<line x1="{{ x }}" x2="{{ x }}" y1="{{ timeline.pad }}" y2="{{ timeline.height - timeline.pad }}" stroke="var(--high)" stroke-dasharray="3,3"/>{% endfor %}
+  {% if timeline.mem %}<polyline fill="none" stroke="var(--accent)" stroke-width="2" points="{{ timeline.mem }}"/>{% endif %}
+  {% if timeline.cpu %}<polyline fill="none" stroke="var(--medium)" stroke-width="1.5" points="{{ timeline.cpu }}"/>{% endif %}
+  <text x="{{ timeline.pad }}" y="16">bellek (mavi, {{ timeline.mem_min }}–{{ timeline.mem_max }} MB) · CPU % (turuncu) · kesikli: çökme/ANR</text>
+  <text x="{{ timeline.pad }}" y="{{ timeline.height - 8 }}">0 sn</text><text x="{{ timeline.width - timeline.pad - 40 }}" y="{{ timeline.height - 8 }}">{{ timeline.duration }} sn</text>
+</svg>
+<p class="muted">En yüksek bellek: {{ timeline.peak_mb }} MB.</p>
+{% else %}<p class="muted">Telemetri örneği yok.</p>{% endif %}
+
+<h2>Koşu bilgileri</h2>
+<table>
+  <tr><th>Koşu</th><td class="mono">{{ report.run.run_id }}</td></tr>
+  <tr><th>Araç sürümü</th><td>{{ report.run.tool_version }} (şema {{ report.schema_version }}, parmak izi v{{ report.fingerprint_version }})</td></tr>
+  {% if report.run.config_sha256 %}<tr><th>Yapılandırma</th><td class="mono">sha256 {{ report.run.config_sha256[:16] }}…</td></tr>{% endif %}
+  {% if report.run.device %}<tr><th>Cihaz</th><td>{{ report.run.device.model }} · Android {{ report.run.device.os_version }} · {{ report.run.device.screen_width }}×{{ report.run.device.screen_height }}</td></tr>{% endif %}
+  {% if phase_plan %}<tr><th>Faz planı</th><td>{% for p in phase_plan %}{{ p.phase }} {{ p.duration_s | round | int }} sn{% if not loop.last %} → {% endif %}{% endfor %}</td></tr>{% endif %}
+  {% if capabilities %}<tr><th>Sürücü yetenekleri</th><td class="mono">{{ capabilities | join(", ") }}</td></tr>{% endif %}
+  {% if report.coverage.get("unvisited_declared") %}<tr><th>Ziyaret edilmeyen Activity'ler</th><td class="mono">{{ report.coverage.unvisited_declared | join(", ") }}</td></tr>{% endif %}
+</table>
+<p class="muted">Bu rapor <span class="mono">events.jsonl</span>'dan üretildi; <span class="mono">aegis report &lt;koşu dizini&gt;</span> ile yeniden üretilebilir. Tam boyut kanıtlar <span class="mono">evidence/</span> altında.</p>
+</main>
+<script>
+(function(){
+  var root=document.documentElement, themeBtn=document.getElementById("theme");
+  themeBtn.addEventListener("click",function(){root.dataset.theme=root.dataset.theme==="dark"?"light":"dark";});
+  document.querySelectorAll("button[data-copy]").forEach(function(b){
+    b.addEventListener("click",function(){
+      var text=b.getAttribute("data-copy");
+      if(navigator.clipboard){navigator.clipboard.writeText(text).then(function(){b.textContent="kopyalandı";});}
+    });
+  });
+  var list=document.getElementById("findings"); if(!list) return;
+  var cards=Array.prototype.slice.call(list.querySelectorAll("article.finding"));
+  var group=document.getElementById("group"), q=document.getElementById("q");
+  function apply(){
+    var on={}; document.querySelectorAll(".sev-filter").forEach(function(c){on[c.value]=c.checked;});
+    var term=(q.value||"").toLowerCase();
+    list.querySelectorAll(".group-title").forEach(function(g){g.remove();});
+    var key=group.value, sorted=cards.slice();
+    if(key!=="none"){sorted.sort(function(a,b){return (a.dataset[key]||"").localeCompare(b.dataset[key]||"");});}
+    var last=null;
+    sorted.forEach(function(c){
+      var visible=on[c.dataset.severity]!==false && (!term || c.dataset.search.indexOf(term)>=0);
+      c.style.display=visible?"":"none";
+      if(key!=="none" && visible && c.dataset[key]!==last){
+        last=c.dataset[key]; var h=document.createElement("div"); h.className="group-title"; h.textContent=last; list.appendChild(h);
+      }
+      list.appendChild(c);
+    });
+  }
+  document.querySelectorAll(".sev-filter").forEach(function(c){c.addEventListener("change",apply);});
+  group.addEventListener("change",apply); q.addEventListener("input",apply);
+})();
+</script>
+</body>
+</html>
