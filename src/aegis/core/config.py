@@ -87,10 +87,24 @@ class RunSection(ConfigModel):
         return v
 
 
+class GridConfig(ConfigModel):
+    rows: int = Field(default=8, ge=1, le=40)
+    cols: int = Field(default=4, ge=1, le=40)
+
+
 class ExploreSection(ConfigModel):
     strategy: str = "unvisited_first"
-    abstraction_level: Literal["auto"] | Annotated[int, Field(ge=1, le=3)] = "auto"
+    abstraction_level: Literal["auto"] | Annotated[int, Field(ge=0, le=3)] = "auto"
+    # auto: bir L1 ekranının altında bu sayıdan FAZLA farklı L2 görülürse o ekran L2'ye inceltilir.
+    refine_threshold: int = Field(default=4, ge=1)
     max_actions_per_screen: int = Field(default=40, gt=0)
+    # Ekran içeriği bu kadar ardışık aksiyonda hiç değişmezse "donuk": BACK, sonra RESTART.
+    stuck_after_actions: int = Field(default=8, ge=2)
+    # Aynı parmak izli başlatma çökmesi art arda bu kadar olursa çökme döngüsü: CLEAR_DATA.
+    crash_loop_threshold: int = Field(default=3, ge=1)
+    dangerous_probability: float = Field(default=0.05, ge=0, le=1)  # tehlikeli öğeye dokunma olasılığı
+    foreign_app_max_actions: int = Field(default=3, ge=0)  # izinli dış uygulamada en fazla aksiyon
+    grid: GridConfig = Field(default_factory=GridConfig)  # coordinate_grid (ağaçsız ekranlar)
     dangerous_patterns: list[str] = Field(
         default_factory=lambda: [
             "(?i)log ?out|sign ?out|çıkış|oturumu kapat",
@@ -116,6 +130,72 @@ class ExploreSection(ConfigModel):
             except re.error as exc:
                 raise ValueError(f"geçersiz düzenli ifade {pattern!r}: {exc}") from exc
         return v
+
+
+# ---------------------------------------------------------------- setup flow'lar (TDD-1 §11.2)
+FlowTrigger = Literal["after_launch", "after_clear_data", "after_reinstall", "after_snapshot"]
+DEFAULT_FLOW_TRIGGERS: tuple[FlowTrigger, ...] = ("after_launch",)
+FlowActionName = Literal["tap", "long_press", "input_text", "clear_text", "back", "wait"]
+
+
+class FlowLocator(ConfigModel):
+    """Akış adımındaki öğe seçici: verilen alanların HEPSİ eşleşmeli (en az biri zorunlu)."""
+
+    resource_id: str | None = None
+    text: str | None = None
+    text_contains: str | None = None
+    content_desc: str | None = None
+    class_name: str | None = None
+
+    @model_validator(mode="after")
+    def _not_empty(self) -> FlowLocator:
+        if not any(v is not None for v in self.model_dump().values()):
+            raise ValueError("locator en az bir alan içermeli")
+        return self
+
+
+class FlowCondition(ConfigModel):
+    """Ekran koşulu: verilenlerin hepsi doğru olmalı. `timeout_s` yalnızca `expect` için kullanılır."""
+
+    window_name_contains: str | None = None
+    element: FlowLocator | None = None
+    element_gone: FlowLocator | None = None
+    timeout_s: float = Field(default=10.0, ge=0)
+
+    @model_validator(mode="after")
+    def _not_empty(self) -> FlowCondition:
+        if self.window_name_contains is None and self.element is None and self.element_gone is None:
+            raise ValueError("koşul window_name_contains, element veya element_gone içermeli")
+        return self
+
+
+class FlowStep(ConfigModel):
+    action: FlowActionName | None = None
+    locator: FlowLocator | None = None
+    value: str | None = None  # input_text metni (`${env:VAR}` önerilir)
+    secret: bool = False  # değer olaylara/rapora maskelenerek yazılır
+    ms: int | None = Field(default=None, ge=0)  # wait süresi
+    timeout_s: float = Field(default=5.0, ge=0)  # öğenin görünmesi için en fazla bekleme
+    expect: FlowCondition | None = None
+
+    @model_validator(mode="after")
+    def _shape(self) -> FlowStep:
+        if (self.action is None) == (self.expect is None):
+            raise ValueError("adım ya action ya da expect içermeli (ikisi birden değil)")
+        needs_locator = {"tap", "long_press", "input_text", "clear_text"}
+        if self.action in needs_locator and self.locator is None:
+            raise ValueError(f"{self.action} için locator gerekli")
+        if self.action == "input_text" and self.value is None:
+            raise ValueError("input_text için value gerekli")
+        if self.action == "wait" and self.ms is None:
+            raise ValueError("wait için ms gerekli")
+        return self
+
+
+class SetupFlow(ConfigModel):
+    when: list[FlowTrigger] = Field(default_factory=lambda: list(DEFAULT_FLOW_TRIGGERS), min_length=1)
+    only_if: FlowCondition | None = None  # verilirse akış yalnızca koşul o an doğruysa çalışır
+    steps: list[FlowStep] = Field(min_length=1)
 
 
 class FuzzSection(ConfigModel):
@@ -343,6 +423,7 @@ class RunConfig(ConfigModel):
     redaction: RedactionSection = Field(default_factory=RedactionSection)
     static: StaticSection = Field(default_factory=StaticSection)
     platform: PlatformSection = Field(default_factory=PlatformSection)
+    setup_flows: dict[str, SetupFlow] = Field(default_factory=dict)
 
     _secret_values: tuple[str, ...] = PrivateAttr(default=())
 

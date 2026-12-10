@@ -1,0 +1,131 @@
+"""`unvisited_first` (varsayılan) — TDD-1 §7.3.
+
+Sıra:
+1. Bu ekranda hiç denenmemiş aksiyon varsa onlardan biri (tohumlu rastgele).
+2. Yoksa: denenmemiş aksiyonu kalmış ve bilinen yoldan ulaşılabilen ekrana git (en yakın; eşitse en
+   az ziyaret edilen). Yol `ScreenGraph.path_to` ile (BFS) bulunur ve adım adım oynatılır; ekran
+   beklenenden farklı çıkarsa plan bırakılır.
+3. Yoksa: bu ekranda doymamış (her aday < `SATURATION` kez denenmiş) ise en az denenen aksiyon.
+   Çökme/ANR ile ilişkilenmiş aksiyonlar cezalıdır: aynı hatayı tekrar tekrar tetikleyip bütçe
+   harcanmaz (A5'te T02: 16 aksiyonda 13 ANR).
+4. Hepsi doymuşsa: ulaşılabilen, ziyaret sayısı en az ekrana git; o da yoksa en az denenen.
+
+Tehlikeli öğeler (`dangerous_patterns`) yalnızca `dangerous_probability` ile seçilir. Ağaçsız
+ekranda `coordinate_grid`'e devredilir.
+"""
+
+from __future__ import annotations
+
+import random
+from typing import ClassVar
+
+from aegis.core.config import ExploreSection
+from aegis.core.models import Action, ActionResult, Capability, DeviceInfo, ScreenState
+from aegis.engine.strategies.base import BudgetView, ExplorationStrategy, ScreenGraphView
+from aegis.engine.strategies.candidates import ActionPolicy, Candidate, build_candidates
+from aegis.engine.strategies.coordinate_grid import CoordinateGrid
+
+SATURATION = 2
+FAULTY_PENALTY = 3
+BACK_SIG = "back"
+
+
+class UnvisitedFirst(ExplorationStrategy):
+    name: ClassVar[str] = "unvisited_first"
+
+    def __init__(self, capabilities: frozenset[Capability], explore: ExploreSection | None = None) -> None:
+        self.capabilities = capabilities
+        self.policy = ActionPolicy.from_config(explore)
+        self.dangerous_p = explore.dangerous_probability if explore else 0.05
+        self.grid = CoordinateGrid(capabilities, explore)
+        self.frontier: dict[str, int] = {}  # ekran → son görüldüğünde denenmemiş (güvenli) aday sayısı
+        self._plan: list[Action] = []
+
+    def on_device(self, device: DeviceInfo) -> None:
+        self.grid.on_device(device)
+
+    def reset_plan(self) -> None:
+        self._plan = []
+
+    def on_result(self, action: Action, result: ActionResult, new_screen: ScreenState) -> None:
+        if self._plan and self._plan[0].screen_hash_before != new_screen.screen_hash:
+            self._plan = []  # yol beklenen ekrana çıkmadı
+
+    # ------------------------------------------------------------ seçim
+    def next_action(
+        self, screen: ScreenState, graph: ScreenGraphView, rng: random.Random, budget: BudgetView
+    ) -> Action | None:
+        if not screen.tree_available:
+            self._plan = []
+            return self.grid.next_action(screen, graph, rng, budget)
+        h = screen.screen_hash
+        if self._plan:
+            if self._plan[0].screen_hash_before == h:
+                return self._fresh(self._plan.pop(0))
+            self._plan = []
+
+        candidates = build_candidates(screen, self.capabilities, self.policy, rng, include_rotate=True)
+        safe = [c for c in candidates if not c.dangerous]
+        risky = [c for c in candidates if c.dangerous]
+        untried = [c for c in safe if c.signature != BACK_SIG and graph.tried_count(h, c.signature) == 0]
+        self.frontier[h] = len(untried)
+
+        if risky and rng.random() < self.dangerous_p:
+            fresh = [c for c in risky if graph.tried_count(h, c.signature) == 0] or risky
+            return rng.choice(fresh).action
+        if untried:
+            return rng.choice(untried).action
+
+        goal = self._goal_with_frontier(h, graph)
+        if goal is not None and (step := self._start_plan(goal, h, graph)) is not None:
+            return step
+
+        if safe and not self._saturated(h, safe, graph):
+            return self._least_tried(h, safe, graph, rng)
+
+        goal = self._least_visited(h, graph)
+        if goal is not None and (step := self._start_plan(goal, h, graph)) is not None:
+            return step
+        return self._least_tried(h, safe, graph, rng) if safe else None
+
+    # ------------------------------------------------------------ yardımcılar
+    @staticmethod
+    def _fresh(template: Action) -> Action:
+        return template.model_copy(update={"action_id": "", "origin": "explorer"})
+
+    def _start_plan(self, goal: str, here: str, graph: ScreenGraphView) -> Action | None:
+        path = graph.path_to(goal, here)
+        if not path:
+            return None
+        self._plan = list(path[1:])
+        return self._fresh(path[0])
+
+    def _goal_with_frontier(self, here: str, graph: ScreenGraphView) -> str | None:
+        reachable = graph.reachable(here)
+        options = [
+            (dist, graph.visit_count(h), h)
+            for h, dist in reachable.items()
+            if h != here and self.frontier.get(h, 0) > 0
+        ]
+        return min(options)[2] if options else None
+
+    def _least_visited(self, here: str, graph: ScreenGraphView) -> str | None:
+        reachable = graph.reachable(here)
+        options = [(graph.visit_count(h), dist, h) for h, dist in reachable.items() if h != here]
+        if not options:
+            return None
+        best = min(options)
+        return best[2] if best[0] < graph.visit_count(here) else None
+
+    @staticmethod
+    def _score(here: str, c: Candidate, graph: ScreenGraphView) -> int:
+        return graph.tried_count(here, c.signature) + FAULTY_PENALTY * graph.faulty_count(here, c.signature)
+
+    def _saturated(self, here: str, safe: list[Candidate], graph: ScreenGraphView) -> bool:
+        return all(self._score(here, c, graph) >= SATURATION for c in safe if c.signature != BACK_SIG)
+
+    def _least_tried(
+        self, here: str, safe: list[Candidate], graph: ScreenGraphView, rng: random.Random
+    ) -> Action:
+        best = min(self._score(here, c, graph) for c in safe)
+        return rng.choice([c for c in safe if self._score(here, c, graph) == best]).action

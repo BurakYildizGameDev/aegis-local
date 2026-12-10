@@ -24,7 +24,17 @@ raporlayıcı gerçek cihaz olmadan bu modelle saniyeler içinde test edilir.
     telemetry: {base_kb: 50000, per_action_kb: 0}
 
 Bir `when` koşulu `screen` ve en fazla bir tetikleyici içerir: `tap`, `input`, `rapid_tap`,
-`rotate`, `background`, `visit_count_gt`, `launch`.
+`rotate`, `background`, `visit_count_gt`, `launch`. İsteğe bağlı `flag` koşulu hatayı yalnızca o
+kalıcı bayrak açıkken tetikler.
+
+A6 eklentileri (keşif/kurtarma senaryoları):
+- Kalıcı bayraklar ("disk"): öğe `sets_flag` / `clears_flag` / `toggles_flag`; RESTART'ta kalır,
+  CLEAR_DATA/REINSTALL/SNAPSHOT'ta silinir. `start_if: {logged_in: home}` → bayrak açıksa başlangıç
+  ekranı farklıdır (oturum hatırlanır).
+- `opens_app: com.android.chrome` → dokunma dış uygulamayı öne getirir; BACK/FOREGROUND geri döner.
+- Ekran `back_blocked: true` → BACK etkisiz (donuk ekran senaryosu).
+- Öğe `requires_input: {element: password, equals: "s3cret"}` → yalnızca o alana o değer girildiyse
+  `goto`/bayrak uygulanır (zorunlu giriş).
 """
 
 from __future__ import annotations
@@ -45,6 +55,11 @@ class _Strict(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
 
+class RequiredInput(_Strict):
+    element: str
+    equals: str
+
+
 class FakeElement(_Strict):
     id: str
     type: ElementKind = "button"
@@ -52,6 +67,11 @@ class FakeElement(_Strict):
     hint: str = ""
     goto: str | None = None  # TAP / LONG_PRESS sonrası gidilecek ekran
     password: bool = False
+    sets_flag: str | None = None
+    clears_flag: str | None = None
+    toggles_flag: str | None = None
+    opens_app: str | None = None  # dokunma bu dış uygulamayı öne getirir
+    requires_input: RequiredInput | None = None
 
     @property
     def clickable(self) -> bool:
@@ -66,6 +86,7 @@ class FakeScreen(_Strict):
     window: str = ""  # Android: Activity adı; boşsa ekran adı
     elements: tuple[FakeElement, ...] = ()
     leak_kb: int = 0  # her ziyarette kalıcı bellek artışı (sızıntı benzetimi)
+    back_blocked: bool = False  # BACK etkisiz
 
 
 class InputTrigger(_Strict):
@@ -94,6 +115,7 @@ class When(_Strict):
     background: bool = False
     visit_count_gt: int | None = None
     launch: bool = False
+    flag: str | None = None  # yalnızca bu kalıcı bayrak açıkken
 
     @model_validator(mode="after")
     def _single_trigger(self) -> Self:
@@ -129,6 +151,7 @@ class FakeAppModel(_Strict):
     app_id: str = "com.aegis.fake"
     version_name: str = "1.0"
     start: str
+    start_if: dict[str, str] = Field(default_factory=dict)  # bayrak → başlangıç ekranı (ilk eşleşen)
     screens: dict[str, FakeScreen]
     bugs: tuple[FakeBug, ...] = ()
     deep_links: dict[str, str] = Field(default_factory=dict)  # URI öneki → ekran
@@ -151,7 +174,7 @@ class FakeAppModel(_Strict):
             for element in screen.elements:
                 if element.goto is not None and element.goto not in names:
                     raise ValueError(f"{name}.{element.id}: goto tanımsız ekrana: {element.goto!r}")
-        for target in (*self.deep_links.values(), *self.components.values()):
+        for target in (*self.deep_links.values(), *self.components.values(), *self.start_if.values()):
             if target not in names:
                 raise ValueError(f"tanımsız ekran: {target!r}")
         for index, bug in enumerate(self.bugs):
