@@ -424,6 +424,12 @@ def test_hub_main_filter_and_open_error() -> None:
     hub.stop()
     assert adb.calls == []
     assert [line.split()[-1] for _, line in hub.drain_lines()] == ["com.aegis.target", "token=AGC-1"]
+    assert [line.split()[-1] for line in hub.drain_context()] == [
+        "com.aegis.target",
+        "gürültü",
+        "token=AGC-1",
+    ]
+    assert hub.drain_context() == []  # (A9) kanıt tamponu süzgeçsiz ve bir kez verilir
     assert any("error" in n for n in hub.drain_notices())
 
 

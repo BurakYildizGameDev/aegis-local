@@ -509,3 +509,20 @@ def test_telemetry_memory_cpu_and_fds(tmp_path: Path) -> None:
     adb.pid = None
     dead = driver.collect_telemetry()
     assert (dead.process_alive, dead.memory_kb, dead.metrics) == (False, None, {})
+
+
+def test_drain_log_lines_keeps_only_target_pids_in_host_time(tmp_path: Path) -> None:
+    driver, _adb, hub = _setup(tmp_path)
+    assembler = driver._assembler
+    assert assembler is not None
+    assembler.pids.started(4242)
+    now = driver._device_now()
+    hub.push_context(
+        f"  {now - 1:.3f}  4242  4242 D AegisLogin: login a@b.c gizli\n"
+        f"  {now - 1:.3f}  77  77 I OtherApp: gürültü\n"
+        "--------- beginning of main"
+    )
+    lines = driver.drain_log_lines()
+    assert [line.text for line in lines] == ["D/AegisLogin(4242): login a@b.c gizli"]
+    assert lines[0].timestamp == pytest.approx(driver.clock.now() - 1, abs=0.05)
+    assert driver.drain_log_lines() == []
