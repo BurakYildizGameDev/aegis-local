@@ -4,7 +4,8 @@ Sıra:
 1. Bu ekranda hiç denenmemiş aksiyon varsa onlardan biri (tohumlu rastgele).
 2. Yoksa: denenmemiş aksiyonu kalmış ve bilinen yoldan ulaşılabilen ekrana git (en yakın; eşitse en
    az ziyaret edilen). Yol `ScreenGraph.path_to` ile (BFS) bulunur ve adım adım oynatılır; ekran
-   beklenenden farklı çıkarsa plan bırakılır.
+   beklenenden farklı çıkarsa plan bırakılır; aynı hedefe giden plan `MAX_GOAL_FAILURES` kez saparsa o
+   hedef bir daha seçilmez (gezinme döngüsü koruması).
 3. Yoksa: bu ekranda doymamış (her aday < `SATURATION` kez denenmiş) ise en az denenen aksiyon.
    Çökme/ANR ile ilişkilenmiş aksiyonlar cezalıdır: aynı hatayı tekrar tekrar tetikleyip bütçe
    harcanmaz (A5'te T02: 16 aksiyonda 13 ANR).
@@ -27,6 +28,7 @@ from aegis.engine.strategies.coordinate_grid import CoordinateGrid
 
 SATURATION = 2
 FAULTY_PENALTY = 3
+MAX_GOAL_FAILURES = 3
 BACK_SIG = "back"
 
 
@@ -40,29 +42,44 @@ class UnvisitedFirst(ExplorationStrategy):
         self.grid = CoordinateGrid(capabilities, explore)
         self.frontier: dict[str, int] = {}  # ekran → son görüldüğünde denenmemiş (güvenli) aday sayısı
         self._plan: list[Action] = []
+        self._goal: str | None = None
+        self.goal_failures: dict[str, int] = {}
 
     def on_device(self, device: DeviceInfo) -> None:
         self.grid.on_device(device)
 
     def reset_plan(self) -> None:
         self._plan = []
+        self._goal = None
 
     def on_result(self, action: Action, result: ActionResult, new_screen: ScreenState) -> None:
-        if self._plan and self._plan[0].screen_hash_before != new_screen.screen_hash:
-            self._plan = []  # yol beklenen ekrana çıkmadı
+        self._check_plan(new_screen.screen_hash)
+
+    def _check_plan(self, here: str) -> None:
+        """Plan beklenen ekrandan devam etmiyorsa bırakılır ve hedefin başarısızlığı sayılır."""
+        if self._goal is None:
+            return
+        expected = self._plan[0].screen_hash_before if self._plan else self._goal
+        if here == expected:
+            if not self._plan:
+                self.goal_failures.pop(self._goal, None)  # hedefe varıldı
+                self._goal = None
+            return
+        self.goal_failures[self._goal] = self.goal_failures.get(self._goal, 0) + 1
+        self._plan = []
+        self._goal = None
 
     # ------------------------------------------------------------ seçim
     def next_action(
         self, screen: ScreenState, graph: ScreenGraphView, rng: random.Random, budget: BudgetView
     ) -> Action | None:
         if not screen.tree_available:
-            self._plan = []
+            self.reset_plan()
             return self.grid.next_action(screen, graph, rng, budget)
         h = screen.screen_hash
+        self._check_plan(h)
         if self._plan:
-            if self._plan[0].screen_hash_before == h:
-                return self._fresh(self._plan.pop(0))
-            self._plan = []
+            return self._fresh(self._plan.pop(0))
 
         candidates = build_candidates(screen, self.capabilities, self.policy, rng, include_rotate=True)
         safe = [c for c in candidates if not c.dangerous]
@@ -98,6 +115,7 @@ class UnvisitedFirst(ExplorationStrategy):
         if not path:
             return None
         self._plan = list(path[1:])
+        self._goal = goal
         return self._fresh(path[0])
 
     def _goal_with_frontier(self, here: str, graph: ScreenGraphView) -> str | None:
@@ -105,17 +123,22 @@ class UnvisitedFirst(ExplorationStrategy):
         options = [
             (dist, graph.visit_count(h), h)
             for h, dist in reachable.items()
-            if h != here and self.frontier.get(h, 0) > 0
+            if h != here and self.frontier.get(h, 0) > 0 and self._usable(h)
         ]
         return min(options)[2] if options else None
 
     def _least_visited(self, here: str, graph: ScreenGraphView) -> str | None:
         reachable = graph.reachable(here)
-        options = [(graph.visit_count(h), dist, h) for h, dist in reachable.items() if h != here]
+        options = [
+            (graph.visit_count(h), dist, h) for h, dist in reachable.items() if h != here and self._usable(h)
+        ]
         if not options:
             return None
         best = min(options)
         return best[2] if best[0] < graph.visit_count(here) else None
+
+    def _usable(self, goal: str) -> bool:
+        return self.goal_failures.get(goal, 0) < MAX_GOAL_FAILURES
 
     @staticmethod
     def _score(here: str, c: Candidate, graph: ScreenGraphView) -> int:
