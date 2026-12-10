@@ -25,7 +25,7 @@ LIMITATION_FAKE = (
 )
 LIMITATION_NO_NETWORK = "Ağ yakalama kapalıydı: ağ, gizlilik (3. taraf) ve yetkilendirme bulguları aranmadı."
 LIMITATION_COMPOSE_COVERAGE = (
-    "Uygulama tek Activity'li (ör. Compose) görünüyor: Activity kapsama oranı anlamsız; ana kapsam ölçüsü "
+    "Uygulama tek pencereli görünüyor: pencere kapsama oranı anlamsız; ana kapsam ölçüsü "
     "ekran (hash) sayısıdır."
 )
 LIMITATION_EXPLORE_ONLY = (

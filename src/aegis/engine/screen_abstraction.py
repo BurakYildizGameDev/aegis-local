@@ -11,7 +11,7 @@ motor burada platformdan bağımsız bir `screen_hash` üretir:
 | L3 | L2 + işaretli/etkin durumları |
 
 `auto` modunda her ekran L1 ile başlar. Bir L1 hash'inin altında `refine_threshold`'dan fazla farklı
-L2 görülürse (ör. tek Activity'li Compose uygulaması) o L1 için kalıcı olarak L2'ye geçilir. Karar
+L2 görülürse (ör. tek pencereli, bildirimsel UI'lı uygulama) o L1 için kalıcı olarak L2'ye geçilir. Karar
 `screen_observed.data.abstraction_level` alanına yazılır; replay aynı kararı oradan okur.
 
 Ağaçsız ekranlarda (canvas/oyun) yapısal hash anlamsızdır: sürücünün verdiği hash korunur (seviye 0)

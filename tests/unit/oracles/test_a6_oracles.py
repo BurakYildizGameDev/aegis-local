@@ -1,0 +1,101 @@
+"""A6 oracle'ları: UX-STUCK-001, UX-ERRDLG-001, çökme döngüsü (STAB-CRASH-003)."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+
+from aegis.core.events import RunEvent
+from aegis.oracles.crash import CrashOracle
+from aegis.oracles.error_dialog import ErrorDialogOracle, match_error
+from aegis.oracles.ui_stuck import UiStuckOracle
+
+from .test_crash import Ctx
+
+
+class RecentCtx(Ctx):
+    def __init__(self, recent: list[RunEvent]) -> None:
+        super().__init__()
+        self.recent = recent
+
+    def recent_events(self, kinds: set[str], window_s: float) -> list[RunEvent]:
+        return [e for e in self.recent if e.kind in kinds]
+
+
+def ev(kind: str, seq: int = 1, **data: Any) -> RunEvent:
+    return RunEvent(seq=seq, ts=1.0, kind=kind, data=data)
+
+
+def stuck(effective: bool) -> RunEvent:
+    return ev(
+        "recovery", 5, reason="ui_stuck", step="back", back_effective=effective, actions=8, screen_hash="s1:k"
+    )
+
+
+def test_ui_stuck_only_when_back_is_ineffective() -> None:
+    oracle = UiStuckOracle()
+    ctx = Ctx()
+    oracle.on_event(ctx, ev("screen_observed", screen_hash="s1:k", window_name=".Kiosk", is_target_app=True))
+    assert oracle.on_event(ctx, stuck(True)) == []
+    assert oracle.on_event(ctx, ev("recovery", reason="ui_stuck", step="restart")) == []
+    [finding] = oracle.on_event(ctx, stuck(False))
+    assert finding.rule_id == "UX-STUCK-001"
+    assert finding.fingerprint_key == "stuck|.Kiosk"
+    assert "8 aksiyonda" in finding.description
+
+
+def test_ui_stuck_suppressed_by_recent_anr() -> None:
+    anr = ev("device_event", event={"type": "anr"})
+    assert UiStuckOracle().on_event(RecentCtx([anr]), stuck(False)) == []
+
+
+@pytest.mark.parametrize(
+    ("text", "ident"),
+    [
+        ("Something went wrong. Please try again.", "generic_en"),
+        ("An error occurred", "generic_en"),
+        ("Bir şeyler ters gitti", "generic_tr"),
+        ("Beklenmeyen bir hata oluştu", "generic_tr"),
+        ("null", "raw_null"),
+        (" NaN ", "raw_null"),
+        ("java.lang.NullPointerException: Attempt to invoke", "raw_exception"),
+        ("IllegalStateException: not attached", "raw_exception"),
+        ("Kaydedildi", None),
+        ("Hata ayıklama modu", None),
+        ("nullable alanlar", None),
+    ],
+)
+def test_error_patterns(text: str, ident: str | None) -> None:
+    assert match_error(text) == ident
+
+
+def test_error_dialog_one_finding_per_pattern_and_target_only() -> None:
+    oracle = ErrorDialogOracle()
+    ctx = Ctx()
+    texts = ["Bir hata oluştu", "Bilinmeyen bir hata", "Tamam"]
+    findings = oracle.on_event(
+        ctx, ev("screen_observed", window_name=".Main", is_target_app=True, texts=texts)
+    )
+    assert [f.fingerprint_key for f in findings] == ["errdlg|.Main|generic_tr"]
+    foreign = ev(
+        "screen_observed", window_name=".Browser", is_target_app=False, texts=["Something went wrong"]
+    )
+    assert oracle.on_event(ctx, foreign) == []
+
+
+def test_crash_loop_is_separate_stab_crash_003() -> None:
+    oracle = CrashOracle()
+    event = ev(
+        "recovery",
+        7,
+        reason="app_died",
+        step="crash_loop_detected",
+        fingerprint_key="java.lang.X|a.B.c",
+        launches=3,
+    )
+    [finding] = oracle.on_event(Ctx(), event)
+    assert finding.rule_id == "STAB-CRASH-003"
+    assert finding.fingerprint_key == "crash_loop|java.lang.X|a.B.c"
+    assert "kalıcı bozuk durum" in finding.description
+    assert oracle.on_event(Ctx(), ev("recovery", reason="app_died", step="clear_data")) == []

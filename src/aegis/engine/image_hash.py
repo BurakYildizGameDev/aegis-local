@@ -2,7 +2,7 @@
 
 Ağaçsız ekranlarda (canvas/oyun) ekran kimliği ekran görüntüsünden çıkarılır: 8×8 gri ölçek ortalama
 hash (aHash, 64 bit). Küçük farklar (imleç, sayaç) hash'i çoğunlukla değiştirmez; farklı sahneler
-değiştirir. Ek bağımlılık istemez: Pillow varsa kullanılır (Android ekstrası onu zaten getirir), yoksa
+değiştirir. Ek bağımlılık istemez: Pillow varsa kullanılır (cihaz sürücüsü ekstrası onu zaten getirir), yoksa
 `None` döner ve sürücünün hash'i korunur.
 """
 

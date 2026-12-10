@@ -135,7 +135,7 @@
           "$ref": "#/$defs/AndroidUiConfig"
         },
         "use_snapshot": {
-          "default": true,
+          "default": false,
           "title": "Use Snapshot",
           "type": "boolean"
         }
@@ -307,7 +307,7 @@
             },
             {
               "maximum": 3,
-              "minimum": 1,
+              "minimum": 0,
               "type": "integer"
             }
           ],
@@ -328,12 +328,34 @@
           "title": "Avoid Patterns",
           "type": "array"
         },
+        "crash_loop_threshold": {
+          "default": 3,
+          "minimum": 1,
+          "title": "Crash Loop Threshold",
+          "type": "integer"
+        },
         "dangerous_patterns": {
           "items": {
             "type": "string"
           },
           "title": "Dangerous Patterns",
           "type": "array"
+        },
+        "dangerous_probability": {
+          "default": 0.05,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Dangerous Probability",
+          "type": "number"
+        },
+        "foreign_app_max_actions": {
+          "default": 3,
+          "minimum": 0,
+          "title": "Foreign App Max Actions",
+          "type": "integer"
+        },
+        "grid": {
+          "$ref": "#/$defs/GridConfig"
         },
         "inline_fuzz": {
           "default": true,
@@ -346,13 +368,226 @@
           "title": "Max Actions Per Screen",
           "type": "integer"
         },
+        "refine_threshold": {
+          "default": 4,
+          "minimum": 1,
+          "title": "Refine Threshold",
+          "type": "integer"
+        },
         "strategy": {
           "default": "unvisited_first",
           "title": "Strategy",
           "type": "string"
+        },
+        "stuck_after_actions": {
+          "default": 8,
+          "minimum": 2,
+          "title": "Stuck After Actions",
+          "type": "integer"
         }
       },
       "title": "ExploreSection",
+      "type": "object"
+    },
+    "FlowCondition": {
+      "additionalProperties": false,
+      "description": "Ekran koşulu: verilenlerin hepsi doğru olmalı. `timeout_s` yalnızca `expect` için kullanılır.",
+      "properties": {
+        "element": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FlowLocator"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "element_gone": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FlowLocator"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "timeout_s": {
+          "default": 10.0,
+          "minimum": 0,
+          "title": "Timeout S",
+          "type": "number"
+        },
+        "window_name_contains": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Window Name Contains"
+        }
+      },
+      "title": "FlowCondition",
+      "type": "object"
+    },
+    "FlowLocator": {
+      "additionalProperties": false,
+      "description": "Akış adımındaki öğe seçici: verilen alanların HEPSİ eşleşmeli (en az biri zorunlu).",
+      "properties": {
+        "class_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Class Name"
+        },
+        "content_desc": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Content Desc"
+        },
+        "resource_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Resource Id"
+        },
+        "text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Text"
+        },
+        "text_contains": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Text Contains"
+        }
+      },
+      "title": "FlowLocator",
+      "type": "object"
+    },
+    "FlowStep": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "anyOf": [
+            {
+              "enum": [
+                "tap",
+                "long_press",
+                "input_text",
+                "clear_text",
+                "back",
+                "wait"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Action"
+        },
+        "expect": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FlowCondition"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "locator": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FlowLocator"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "ms": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ms"
+        },
+        "secret": {
+          "default": false,
+          "title": "Secret",
+          "type": "boolean"
+        },
+        "timeout_s": {
+          "default": 5.0,
+          "minimum": 0,
+          "title": "Timeout S",
+          "type": "number"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value"
+        }
+      },
+      "title": "FlowStep",
       "type": "object"
     },
     "FuzzSection": {
@@ -390,6 +625,27 @@
         }
       },
       "title": "FuzzSection",
+      "type": "object"
+    },
+    "GridConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "cols": {
+          "default": 4,
+          "maximum": 40,
+          "minimum": 1,
+          "title": "Cols",
+          "type": "integer"
+        },
+        "rows": {
+          "default": 8,
+          "maximum": 40,
+          "minimum": 1,
+          "title": "Rows",
+          "type": "integer"
+        }
+      },
+      "title": "GridConfig",
       "type": "object"
     },
     "LlmSection": {
@@ -678,6 +934,49 @@
       "title": "RunSection",
       "type": "object"
     },
+    "SetupFlow": {
+      "additionalProperties": false,
+      "properties": {
+        "only_if": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FlowCondition"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "steps": {
+          "items": {
+            "$ref": "#/$defs/FlowStep"
+          },
+          "minItems": 1,
+          "title": "Steps",
+          "type": "array"
+        },
+        "when": {
+          "items": {
+            "enum": [
+              "after_launch",
+              "after_clear_data",
+              "after_reinstall",
+              "after_snapshot"
+            ],
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "When",
+          "type": "array"
+        }
+      },
+      "required": [
+        "steps"
+      ],
+      "title": "SetupFlow",
+      "type": "object"
+    },
     "StaticSection": {
       "additionalProperties": false,
       "properties": {
@@ -807,6 +1106,13 @@
       "default": 1,
       "title": "Schema Version",
       "type": "integer"
+    },
+    "setup_flows": {
+      "additionalProperties": {
+        "$ref": "#/$defs/SetupFlow"
+      },
+      "title": "Setup Flows",
+      "type": "object"
     },
     "static": {
       "$ref": "#/$defs/StaticSection"
