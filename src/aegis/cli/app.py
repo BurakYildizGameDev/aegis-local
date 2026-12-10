@@ -8,6 +8,7 @@ from aegis import __version__
 from aegis.cli.commands import payloads, schema
 from aegis.cli.commands.devices import devices
 from aegis.cli.commands.doctor import doctor
+from aegis.cli.commands.report import report
 from aegis.cli.commands.run import run
 
 app = typer.Typer(
@@ -21,6 +22,7 @@ app.add_typer(payloads.app, name="payloads")
 app.command("run")(run)
 app.command("devices")(devices)
 app.command("doctor")(doctor)
+app.command("report")(report)
 
 
 def _version_callback(value: bool) -> None:

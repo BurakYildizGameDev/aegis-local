@@ -56,6 +56,7 @@ from aegis.oracles.process_death import ProcessDeathOracle
 from aegis.oracles.storage_plaintext import StoragePlaintextOracle
 from aegis.oracles.ui_stuck import UiStuckOracle
 from aegis.reporting.builder import SEVERITY_ORDER, build_report
+from aegis.reporting.html_report import write_html_report
 from aegis.reporting.json_report import write_json_report
 
 FALLBACK_STRATEGY = "random_walk"
@@ -234,6 +235,7 @@ def _orchestrate(
             run_info=run_info,
             scratch_dir=run_dir.scratch_dir,
             payloads=payloads,
+            evidence_root=run_dir.root,
         )
         with _sigint(orchestrator):
             result = orchestrator.run()
@@ -313,7 +315,9 @@ def _report(run_dir: RunDir, orchestrator: Orchestrator) -> None:
         json.dumps(orchestrator.graph.to_json(), ensure_ascii=False, indent=1), encoding="utf-8"
     )
     # Yazıcı her satırdan sonra flush eder; rapor aynı süreçte dosyadan güvenle okunur.
-    write_json_report(build_report(run_dir), run_dir)
+    built = build_report(run_dir)
+    write_json_report(built, run_dir)
+    write_html_report(built, run_dir)
 
 
 def _over_threshold(result: RunResult, fail_on: FailOn) -> bool:
