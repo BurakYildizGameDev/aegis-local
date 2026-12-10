@@ -185,8 +185,17 @@ def _stress_limitations(stress: dict[str, Any]) -> list[str]:
     if not stress:
         return []
     notes: list[str] = []
-    if (stress.get("rapid_tap") or {}).get("fallback_runs"):
+    rapid = stress.get("rapid_tap") or {}
+    if rapid.get("fallback_runs"):
         notes.append(LIMITATION_RAPID_FALLBACK)
+    targets = rapid.get("target_interval_ms") or []
+    mean = rapid.get("mean_interval_ms")
+    if targets and mean is not None and mean > 2 * max(targets):
+        notes.append(
+            f"Rapid tap hedef aralığı tutturulamadı: gerçekleşen ortalama {mean} ms, hedef "
+            f"{max(targets)} ms (sürücünün dokunma gecikmesi). Daha dar zamanlama gerektiren yarış "
+            "hataları kaçmış olabilir."
+        )
     if not (stress.get("weights") or {}).get("process_death"):
         notes.append(LIMITATION_NO_PROCESS_DEATH)
     return notes

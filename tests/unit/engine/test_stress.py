@@ -139,6 +139,12 @@ def test_report_limitations_for_stress() -> None:
     notes = _stress_limitations({"weights": {"process_death": 0}, "rapid_tap": {"fallback_runs": 2}})
     assert notes == [LIMITATION_RAPID_FALLBACK, LIMITATION_NO_PROCESS_DEATH]
     assert _stress_limitations({"weights": {"process_death": 0.1}}) == []
+    slow = {
+        "weights": {"process_death": 0.1},
+        "rapid_tap": {"target_interval_ms": [30], "mean_interval_ms": 163.6},
+    }
+    assert len(_stress_limitations(slow)) == 1
+    assert "163.6 ms" in _stress_limitations(slow)[0]
 
 
 def _button() -> Any:
