@@ -27,6 +27,8 @@ expected:
   - {id: T16, rule_id: STAB-CRASH-001, hint: "process death restore: EditorFragment draft lateinit not restored", via: stress, status: planned, inject: A8, verify: [A8]}
   - {id: T17, rule_id: AUTHZ-IDOR-001, hint: "backend GET /notes/{id} no ownership check", via: authz, requires: [network, scope], status: planned, inject: A13, verify: [A15]}
   - {id: T18, rule_id: AUTHZ-NOAUTH-001, hint: "backend GET /admin/stats unauthenticated", via: authz, requires: [network, scope], status: planned, inject: A13, verify: [A15]}
+extra:      # TDD-2 §15.2 listesinde olmayan, faz kabulü için eklenmiş hatalar (Doküman 4, Ek A)
+  - {id: X01, rule_id: STAB-CRASH-001, hint: "login arkası gizli çökme: Ayarlar'da 'Deneysel senkron' açıkken 'Şimdi senkronize et' → IllegalStateException", via: setup_flow+explore, status: injected, inject: A6, verify: [A6]}
 negative:   # BULUNMAMASI gerekenler (yanlış pozitif kontrolü)
   - {rule_id: NET-TLS-001, reason: "debug-overrides ile CA güvenilir olmalı", status: planned}
   - {rule_id: PRIV-STORE-001, location: "EncryptedSharedPreferences 'secure_prefs'", status: planned}

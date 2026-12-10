@@ -75,11 +75,10 @@ def judge(oracle: Oracle, events: list[DeviceEvent]) -> list[FindingCandidate]:
 def driver(adb: AdbClient, tmp_path: Path) -> Iterator[AndroidDriver]:
     if not AEGIS_APK.is_file():
         pytest.skip("AegisTarget derlenmemiş")
-    instance = AndroidDriver(
-        adb, RunConfig(), SystemClock(), random.Random(0), tmp_path / "guard.json", "dev"
-    )
+    config = RunConfig.model_validate({"platform": {"android": {"use_snapshot": False}}})
+    instance = AndroidDriver(adb, config, SystemClock(), random.Random(0), tmp_path / "guard.json", "dev")
     instance.setup(TargetSpec(artifact_path=AEGIS_APK, platform=Platform.ANDROID), None)
-    instance.launch()
+    instance.reset_app_state(ResetLevel.CLEAR_DATA)  # A6: oturum hatırlanır; her test girişten başlar
     yield instance
     instance.teardown()
     assert instance.guard is not None
@@ -115,7 +114,17 @@ def type_into(driver: AndroidDriver, rid: str, text: str) -> None:
     driver.performer.hide_keyboard()
 
 
+DEMO_EMAIL = "demo@aegis.test"
+DEMO_PASSWORD = "Aegis-2026"
+
+
 def login(driver: AndroidDriver) -> None:
+    """A6: giriş zorunlu (demo hesabı); oturum açıksa uygulama doğrudan not listesini açar."""
+    screen = driver.get_screen()
+    if any(e.locator.resource_id == "new_note" for e in screen.elements):
+        return
+    type_into(driver, f"{PKG}:id/email", DEMO_EMAIL)
+    type_into(driver, f"{PKG}:id/password", DEMO_PASSWORD)
     tap(driver, f"{PKG}:id/login_button")
     wait_for(driver, "new_note")
 
@@ -262,7 +271,7 @@ def test_tool_force_stop_is_not_death_but_kill9_is(driver: AndroidDriver, adb: A
     login(driver)
     driver.drain_events()
     driver.reset_app_state(ResetLevel.RESTART)
-    wait_for(driver, f"{PKG}:id/login_button")
+    wait_for(driver, "new_note")  # oturum hatırlanır
     assert collect(driver, set(), timeout_s=6) == []  # araç durdurdu: olay yok
     pid = adb.shell("pidof", PKG).stdout.strip()
     # Araç dışı ölüm: API 34'te run-as yeterli; API 30'da izin yok → emülatörün su'su.

@@ -12,7 +12,7 @@ import pytest
 
 from aegis.core.clock import SystemClock
 from aegis.core.config import RunConfig
-from aegis.core.models import Action, ActionType, Platform, ScreenState, TargetSpec
+from aegis.core.models import Action, ActionType, Platform, ResetLevel, ScreenState, TargetSpec
 from aegis.drivers.android.adb import AdbClient
 from aegis.drivers.android.driver import AndroidDriver
 
@@ -27,12 +27,10 @@ PKG = "com.aegis.target"
 def driver(adb: AdbClient, tmp_path: Path) -> Iterator[AndroidDriver]:
     if not AEGIS_APK.is_file():
         pytest.skip("AegisTarget derlenmemiş")
-    instance = AndroidDriver(
-        adb, RunConfig(), SystemClock(), random.Random(0), tmp_path / "guard.json", "dev"
-    )
+    config = RunConfig.model_validate({"platform": {"android": {"use_snapshot": False}}})
+    instance = AndroidDriver(adb, config, SystemClock(), random.Random(0), tmp_path / "guard.json", "dev")
     instance.setup(TargetSpec(artifact_path=AEGIS_APK, platform=Platform.ANDROID), None)
-    adb.shell("am", "force-stop", PKG)
-    instance.launch()
+    instance.reset_app_state(ResetLevel.CLEAR_DATA)  # A6: oturum hatırlanır; her test girişten başlar
     yield instance
     instance.teardown()
     assert instance.guard is not None
