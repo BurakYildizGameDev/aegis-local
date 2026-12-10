@@ -100,6 +100,8 @@ class FakeDriver(BaseDriver):
         self._actions_done = 0
         self._events: list[DeviceEvent] = []
         self._watched: tuple[str, ...] = ()
+        self._flags: set[str] = set()  # kalıcı ("disk") bayraklar
+        self._foreign: str | None = None  # öndeki dış uygulama
         self.network_log: list[NetworkRecord] = []
         self.torn_down = False
 
@@ -153,8 +155,10 @@ class FakeDriver(BaseDriver):
             self._pid = self._next_pid
             self._next_pid += 1
             self._nav = []
-            self._navigate(self.model.start, action_id=None)
+            start = next((s for f, s in self.model.start_if.items() if f in self._flags), self.model.start)
+            self._navigate(start, action_id=None)
             self._fire(self._matching(lambda b: b.when.launch), action_id=None, handler="onCreate")
+        self._foreign = None
         self._in_foreground = self._running
 
     def reset_app_state(self, level: ResetLevel) -> None:
@@ -162,6 +166,7 @@ class FakeDriver(BaseDriver):
         if level is not ResetLevel.RESTART:
             self._inputs.clear()
             self._visits.clear()
+            self._flags.clear()
             self._leak_kb = 0
         self.launch()
 
@@ -172,6 +177,16 @@ class FakeDriver(BaseDriver):
     # ------------------------------------------------------------ gözlem
     def get_screen(self) -> ScreenState:
         now = self.clock.now()
+        if self._foreign is not None:
+            return ScreenState(
+                screen_hash="s:" + hashlib.sha256(self._foreign.encode()).hexdigest()[:8],
+                abstraction_level=1,
+                foreground_app=self._foreign,
+                window_name=".Browser",
+                is_target_app=False,
+                elements=(),
+                captured_at=now,
+            )
         if not (self._running and self._in_foreground):
             return ScreenState(
                 screen_hash="s:launcher",
@@ -250,14 +265,33 @@ class FakeDriver(BaseDriver):
         screen, index, element = self._resolve(action)
         if not element.clickable:
             return self._resolved(screen, index, element)
+        accepted = self._input_ok(screen, element)
+        if accepted:
+            self._apply_flags(element)  # "diske yazma" tıklama işleyicisinde, olası çökmeden önce
         self._fire(
             self._matching(lambda b: b.when.screen == screen and b.when.tap == element.id),
             action.action_id,
             f"onClick_{element.id}",
         )
-        if self._running and element.goto is not None:
-            self._navigate(element.goto, action.action_id)
+        if self._running and accepted:
+            if element.opens_app is not None:
+                self._foreign = element.opens_app
+                self._in_foreground = False
+            elif element.goto is not None:
+                self._navigate(element.goto, action.action_id)
         return self._resolved(screen, index, element)
+
+    def _input_ok(self, screen: str, element: FakeElement) -> bool:
+        need = element.requires_input
+        return need is None or self._inputs.get((screen, need.element)) == need.equals
+
+    def _apply_flags(self, element: FakeElement) -> None:
+        if element.sets_flag:
+            self._flags.add(element.sets_flag)
+        if element.clears_flag:
+            self._flags.discard(element.clears_flag)
+        if element.toggles_flag:
+            self._flags ^= {element.toggles_flag}
 
     def _input(self, action: Action) -> dict[str, Any]:
         screen, index, element = self._resolve(action)
@@ -357,11 +391,18 @@ class FakeDriver(BaseDriver):
     def _foreground(self, action: Action) -> dict[str, Any]:
         if not self._running:
             raise _ActionFailed("APP_NOT_RUNNING", "uygulama çalışmıyor")
+        self._foreign = None
         self._in_foreground = True
         return {}
 
     def _back(self, action: Action) -> dict[str, Any]:
+        if self._foreign is not None:
+            self._foreign = None  # dış uygulamadan geri: hedef uygulama tekrar önde
+            self._in_foreground = self._running
+            return {}
         if self._running and self._in_foreground:
+            if self.model.screens[self._nav[-1]].back_blocked:
+                return {}
             if len(self._nav) > 1:
                 self._nav.pop()
             else:
@@ -446,7 +487,11 @@ class FakeDriver(BaseDriver):
         )
 
     def _matching(self, predicate: Any) -> list[FakeBug]:
-        return [bug for bug in self.model.bugs if predicate(bug)]
+        return [
+            bug
+            for bug in self.model.bugs
+            if predicate(bug) and (bug.when.flag is None or bug.when.flag in self._flags)
+        ]
 
     def _fire(self, bugs: list[FakeBug], action_id: str | None, handler: str) -> None:
         for bug in bugs:
@@ -495,6 +540,7 @@ class FakeDriver(BaseDriver):
     def _kill(self) -> None:
         self._running = False
         self._in_foreground = False
+        self._foreign = None
         self._pid = None
         self._nav = []
 

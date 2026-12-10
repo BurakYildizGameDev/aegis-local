@@ -1,0 +1,34 @@
+# A6 senaryosu: zorunlu giriş + giriş arkasında gizli çökme (AegisTarget'ın sahte ikizi).
+# Gizli çökme: Ayarlar'da "Deneysel senkron" anahtarı açıkken "Şimdi senkronize et".
+# Giriş için parola alanına tam olarak "s3cret" yazılmalı: rastgele keşif bunu tahmin edemez.
+app_id: com.aegis.fake.gate
+start: login
+start_if: {logged_in: home}
+screens:
+  login:
+    window: .LoginActivity
+    elements:
+      - {id: email, type: input, hint: "E-posta"}
+      - {id: password, type: input, hint: "Parola", password: true}
+      - {id: login, type: button, text: "Giriş", goto: home, sets_flag: logged_in,
+         requires_input: {element: password, equals: "s3cret"}}
+  home:
+    window: .MainActivity
+    elements:
+      - {id: add, type: button, text: "Yeni not", goto: editor}
+      - {id: settings, type: button, text: "Ayarlar", goto: settings}
+      - {id: help, type: button, text: "Yardım", opens_app: com.android.chrome}
+  editor:
+    window: .EditorActivity
+    elements:
+      - {id: title, type: input, hint: "Başlık"}
+      - {id: save, type: button, text: "Kaydet", goto: home}
+  settings:
+    window: .SettingsActivity
+    elements:
+      - {id: exp_sync, type: switch, text: "Deneysel senkron", toggles_flag: exp_sync}
+      - {id: sync_now, type: button, text: "Şimdi senkronize et"}
+      - {id: logout, type: button, text: "Çıkış", goto: login, clears_flag: logged_in}
+bugs:
+  - {id: HIDDEN, when: {screen: settings, tap: sync_now, flag: exp_sync}, then: crash_managed,
+     exception: java.lang.IllegalStateException, message: "experimental sync without token"}

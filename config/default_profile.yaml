@@ -16,8 +16,14 @@ run:
   output_dir: reports
 explore:
   strategy: unvisited_first
-  abstraction_level: auto        # 1 | 2 | 3 | auto
+  abstraction_level: auto        # 0 | 1 | 2 | 3 | auto (TDD-1 §7.1)
+  refine_threshold: 4            # auto: bir L1 ekranında bundan fazla farklı L2 → o ekran L2'ye inceltilir
   max_actions_per_screen: 40
+  stuck_after_actions: 8         # ekran içeriği bu kadar aksiyonda değişmezse donuk: BACK, sonra RESTART
+  crash_loop_threshold: 3        # aynı başlatma çökmesi art arda bu kadar → CLEAR_DATA (+ setup flow'lar)
+  dangerous_probability: 0.05    # dangerous_patterns ile eşleşen öğeye dokunma olasılığı
+  foreign_app_max_actions: 3     # allowed_foreign_apps içinde en fazla bu kadar aksiyon, sonra geri dön
+  grid: {rows: 8, cols: 4}       # coordinate_grid: ağaçsız (canvas/oyun) ekranlarda dokunma ızgarası
   dangerous_patterns: ['(?i)log ?out|sign ?out|çıkış|oturumu kapat', '(?i)delete account|hesabı sil']
   avoid_patterns: []
   allowed_foreign_apps:
@@ -76,13 +82,25 @@ static:
   timeout_s: 300
   required_target_sdk: 36        # STATIC-AND-011 eşiği (Play zorunlu seviyesi, 2026-12)
   ignore_packages: ["androidx.", "android.support.", "com.google.", "kotlin.", "kotlinx.", "okhttp3.", "okio.", "retrofit2.", "com.squareup."]
+# Ön koşul akışları (TDD-1 §11.2): login gibi adımlar, keşiften önce ve sıfırlamalardan sonra çalışır.
+# Değerleri `${env:VAR}` ile verin; `secret: true` değerler olaylara maskelenerek yazılır. Örnek:
+#   setup_flows:
+#     login:
+#       when: [after_launch, after_clear_data, after_reinstall, after_snapshot]
+#       only_if: {element: {resource_id: "com.x:id/email"}}   # yalnızca giriş ekranı görünüyorsa
+#       steps:
+#         - {action: input_text, locator: {resource_id: "com.x:id/email"}, value: "${env:AEGIS_USER_A_EMAIL}"}
+#         - {action: input_text, locator: {resource_id: "com.x:id/password"}, value: "${env:AEGIS_USER_A_PASSWORD}", secret: true}
+#         - {action: tap, locator: {text: "Giriş"}}
+#         - {expect: {window_name_contains: "Main", timeout_s: 15}}
+setup_flows: {}
 platform:
   android:
     device_serial: null          # birden çok cihaz varsa zorunlu
     avd_name: null               # verilirse ve cihaz yoksa emülatör başlatılır (ör. aegis34)
     headless: false
     boot_timeout_s: 180
-    use_snapshot: true
+    use_snapshot: false          # true → kurtarmada SNAPSHOT (emülatör; ~RAM boyutunda disk). WHPX'te kararsız (ADR 0020)
     snapshot_name: auto          # aegis_<pkg>_<port>_<apkhash8>
     disable_animations: true
     grant_runtime_permissions: true   # install -g

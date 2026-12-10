@@ -203,6 +203,7 @@ def test_screen_when_tree_unreadable(tmp_path: Path) -> None:
 def test_reset_levels(tmp_path: Path) -> None:
     driver, adb, _device, target = build(tmp_path, [fixture("ui_compose_main.xml")])
     driver.setup(target, None)
+    assert Capability.RESET_SNAPSHOT not in driver.capabilities()  # varsayılan: use_snapshot=false
     driver.reset_app_state(ResetLevel.RESTART)
     assert ("shell", f"am force-stop {PKG}") in adb.calls
     driver.reset_app_state(ResetLevel.CLEAR_DATA)
@@ -215,6 +216,70 @@ def test_reset_levels(tmp_path: Path) -> None:
         Action(action_id="A3", type=ActionType.RESET, params={"level": "restart"}, origin="recovery")
     )
     assert via_action.ok
+
+
+RUNTIME_PERMS = """    User 0: ceDataInode=1 installed=true
+      runtime permissions:
+        android.permission.POST_NOTIFICATIONS: granted=true, flags=[ USER_SET|USER_SENSITIVE_WHEN_GRANTED]
+        android.permission.CAMERA: granted=false, flags=[ USER_SET]
+    install permissions:
+      android.permission.INTERNET: granted=true
+"""
+
+
+def test_clear_data_regrants_permissions_and_snapshot_reset(tmp_path: Path) -> None:
+    driver, adb, device, target = build(tmp_path, [fixture("ui_compose_main.xml")], use_snapshot=True)
+    boot = {
+        ("getprop", "sys.boot_completed"): "1\n",
+        ("getprop", "init.svc.bootanim"): "stopped\n",
+        ("pm", "path", "android"): "package:/system/framework/framework-res.apk\n",
+    }
+
+    def answer(argv: list[str]) -> Any:
+        if argv[:2] == ["dumpsys", "package"]:
+            return done("    versionCode=1 minSdk=26 targetSdk=34\n" + RUNTIME_PERMS)
+        if tuple(argv) in boot:
+            return done(boot[tuple(argv)])
+        return adb._answer(argv)
+
+    adb.shell_handler = answer
+    adb.responses[("get-state",)] = [done("device\n")] * 5
+    driver.setup(target, None)
+    name = driver._snapshot
+    assert name is not None
+    assert name.startswith("aegis_com.aegis.target_0_")
+    assert ("emu", "avd", "snapshot", "save", name) in adb.calls
+    assert Capability.RESET_SNAPSHOT in driver.capabilities()
+    notices = driver.drain_notices()
+    assert {"name": "snapshot_ready", "snapshot": name, "reused": False} in notices
+
+    driver.reset_app_state(ResetLevel.CLEAR_DATA)
+    assert ("shell", f"pm grant {PKG} android.permission.POST_NOTIFICATIONS") in adb.calls
+    assert not any(
+        "CAMERA" in " ".join(c) or "INTERNET" in " ".join(c)
+        for c in adb.calls
+        if c[0] == "shell" and "grant" in c[1]
+    )
+
+    old_hub = driver._hub
+    driver.reset_app_state(ResetLevel.SNAPSHOT)
+    assert ("emu", "avd", "snapshot", "load", name) in adb.calls
+    assert driver._hub is not old_hub
+    assert old_hub is not None
+    assert old_hub.stopped
+
+    adb.fail_on = lambda args: (
+        DriverError("KO: snapshot doesn't exist") if args[:4] == ("emu", "avd", "snapshot", "load") else None
+    )
+    with pytest.raises(DriverError, match="snapshot'a dönülemedi"):
+        driver.reset_app_state(ResetLevel.SNAPSHOT)
+    assert Capability.RESET_SNAPSHOT not in driver.capabilities()  # bozuk yükleme bir daha denenmez
+    adb.fail_on = None
+    device.stop_uiautomator = lambda: (_ for _ in ()).throw(RuntimeError("x"))  # type: ignore[method-assign]
+    assert driver.reconnect() is True
+    driver._u2_connect = lambda serial: (_ for _ in ()).throw(RuntimeError("bağlanamadı"))
+    assert driver.reconnect() is False
+    assert driver.drain_notices()[-1]["name"] == "reconnect_failed"
 
 
 def test_install_not_verified(tmp_path: Path) -> None:

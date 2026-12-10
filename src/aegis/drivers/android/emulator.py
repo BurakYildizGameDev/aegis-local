@@ -226,3 +226,7 @@ def kill(adb: AdbClient, handle: EmulatorHandle, timeout_s: float = 30.0) -> boo
             handle.process.kill()
             handle.process.wait(timeout=10)
     return True
+
+
+def snapshot_delete(adb: AdbClient, name: str) -> None:
+    _emu_ok(adb, "avd", "snapshot", "delete", name, timeout_s=60)

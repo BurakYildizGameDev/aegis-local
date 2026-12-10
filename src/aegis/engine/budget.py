@@ -51,7 +51,8 @@ class Budget:
         self._start = clock.now()
         self._phase_index = 0
         self._phase_start = self._start
-        self._per_screen: dict[str, int] = {}
+        self._streak_screen: str | None = None
+        self._streak = 0
         self._consecutive_recoveries = 0
         self.actions_done = 0
         self.findings = 0
@@ -91,11 +92,20 @@ class Budget:
 
     # ---- aksiyon / ekran
     def allow_action(self, screen_hash: str) -> bool:
-        return self._per_screen.get(screen_hash, 0) < self._config.explore.max_actions_per_screen
+        """Aynı ekranda ART ARDA en fazla `max_actions_per_screen` aksiyon (tek ekranda takılmayı önler).
+        A6: toplam değil ardışık sayılır; çok ziyaret edilen merkez ekran (ana liste) gezinmede
+        kullanılmaya devam edebilsin."""
+        if screen_hash != self._streak_screen:
+            return True
+        return self._streak < self._config.explore.max_actions_per_screen
 
     def record_action(self, screen_hash: str) -> None:
         self.actions_done += 1
-        self._per_screen[screen_hash] = self._per_screen.get(screen_hash, 0) + 1
+        if screen_hash == self._streak_screen:
+            self._streak += 1
+        else:
+            self._streak_screen = screen_hash
+            self._streak = 1
 
     # ---- bulgu
     def allow_new_finding(self) -> bool:

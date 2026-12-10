@@ -1,9 +1,9 @@
 # Yapılanlar
 
 AegisLocal'ın Android sürümünde bugüne kadar tamamlanan işler. Plan: [Doküman 4 — Android yol haritası](tdd/4_AegisLocal_Yol_Haritasi_Android.md).
-Her faz tek bir PR olarak `main`'e birleşti. Ayrıntılı değişiklik listesi için [CHANGELOG](../CHANGELOG.md).
+Her faz tek bir PR olarak `main`'e birleşiyor. Ayrıntılı değişiklik listesi için [CHANGELOG](../CHANGELOG.md).
 
-Son güncelleme: 10 Aralık 2026 (A-Faz 5 sonrası).
+Son güncelleme: 10 Aralık 2026 (A-Faz 6 PR'ı açıldı).
 
 ## Durum özeti
 
@@ -15,7 +15,7 @@ Son güncelleme: 10 Aralık 2026 (A-Faz 5 sonrası).
 | A3 | ADB katmanı, emülatör, cihaz ayarı guard'ı, APK kurulumu, `doctor` | #4 | birleşti |
 | A4 | UI ağacı, girdi, sistem diyalogları, `AndroidDriver`, AegisTarget v1 | #5 | birleşti |
 | A5 | Çökme/ANR olayları, bellek ve CPU, ilgili oracle'lar, AegisTarget v2 | #7 | birleşti |
-| A6 | Keşif, ekran soyutlama, kurtarma, setup flow'lar | — | sırada |
+| A6 | Keşif, ekran soyutlama, kurtarma, setup flow'lar, AegisTarget v3 | #9 | incelemede |
 
 ## Şu an çalışanlar
 
@@ -24,13 +24,15 @@ aegis doctor --platform android          # ortam tanısı: adb, hızlandırma, A
 aegis devices                            # bağlı cihazlar ve AVD'ler
 aegis run --platform fake --artifact tests/fixtures/fake_apps/notes.yaml --duration 60
 aegis run --platform android --artifact <apk> --duration 120 --mode quick --avd aegis34
+aegis run --platform android --artifact <apk> --duration 600 --config <setup_flows.yaml>  # girişli uygulama
+aegis run ... --strategy random_walk|unvisited_first|weighted_novelty|coordinate_grid
 aegis doctor --check-clean <koşu_dizini>  # cihaz ayarları koşu öncesiyle aynı mı?
 aegis doctor --restore <koşu_dizini>      # yarım kalan koşunun cihaz ayarlarını geri al
 aegis schema export --check              # report/events/config şemaları güncel mi?
 ```
 
 Bir koşu `reports/<paket>_<zaman>/` altına `run.json`, `events.jsonl`, `report.json`, `findings.json`
-ve gerekiyorsa `device_state_guard.json` yazar.
+`screen_graph.json` ve gerekiyorsa `device_state_guard.json` yazar.
 
 ## Faz faz
 
@@ -83,12 +85,34 @@ ve gerekiyorsa `device_state_guard.json` yazar.
 - Kabul (aegis34 API 34 ve aegis30 API 30): T01–T05 hedefli tetiklemede doğru kuralla yakalandı; her çökme tek olay; araç force-stop'ı bulgu üretmedi, `kill -9` STAB-DEATH-001 oldu; koşu ortasında `adb kill-server` sonrası okuyucular yeniden bağlandı ve sonraki çökme yakalandı.
 - Uçtan uca (aegis34, 150 sn, `random_walk`): keşif kendi başına T03 çökmesini, T02 ANR'sini, T05 Activity sızıntısını ve bellek artış trendini buldu; koşu sonrası `--check-clean` temiz, logcat tampon boyutları özgün değerine döndü.
 
+### A6 — Keşif, ekran soyutlama, kurtarma ve setup flow'lar
+- Ekran kimliği artık motorda (ADR 0020): L0 pencere, L1 etkileşimli öğeler, L2 normalize metinler, L3 işaretli/etkin durumlar. Varsayılan `auto`: L1 ile başlar; aynı L1 altında çok farklı L2 görülürse o ekran L2'ye inceltilir ve karar olaya yazılır.
+- Ekran grafiği: düğüm, kenar, deneme ve hatalı aksiyon kayıtları; BFS ile en kısa yol. Yol planında yalnızca güvenilir kenarlar kullanılıyor (cihazda aynı dokunuş 113/115 klavyeye, 2/115 listeye gitti; nadir sonucu yol saymak keşfi döngüye sokuyordu).
+- Stratejiler: `unvisited_first` (varsayılan), `weighted_novelty`, `coordinate_grid` (ağaçsız ekranlar için ızgara + 8×8 algısal hash). Tehlikeli desenler ("çıkış", "hesabı sil") düşük olasılıkla seçiliyor, ardından giriş akışı yeniden çalışıyor; yasak desenler hiç seçilmiyor.
+- Kurtarma merdiveni: uygulama dışı → BACK ×2 → öne getir; süreç ölü → başlat; ekran değişmiyor → BACK → yeniden başlat; aynı açılış çökmesi tekrarlanırsa → veriyi sil (+ setup flow) → yeniden kur → koşuyu bitir. Her basamak olay günlüğünde.
+- Setup flow'lar: deklaratif giriş adımları, `${env:}` değerleri ve `secret: true` ile olaylarda maskeleniyor; veri silindikten sonra otomatik yeniden giriş.
+- Veri silmeden sonra kurulumda verilmiş çalışma zamanı izinleri geri veriliyor. Snapshot isteğe bağlı (WHPX'te yükleme emülatörü çökertti).
+- Yeni oracle'lar: takılan ekran (UX-STUCK-001), hata diyaloğu/Snackbar/Toast (UX-ERRDLG-001, TR+EN), çökme döngüsü (STAB-CRASH-003).
+- Rapor: kapsam bölümü (ziyaret edilen/edilmeyen Activity'ler, soyutlama seviyeleri, grafik özeti).
+- AegisTarget v3: giriş zorunlu; Ayarlar'da "Deneysel senkron" açıkken "Şimdi senkronize et" → gizli çökme (X01).
+- Kabul (aegis34, 10 dk'lık koşular, seed 11/12/13, setup flow'lu):
+
+  | Ölçüt | `unvisited_first` | `random_walk` |
+  |---|---|---|
+  | Ekran (seed 11 / 12 / 13) | 14 / 15 / 11 | 10 / 10 / 10 |
+  | Ortalama ekran | 13,3 (**+%33**, eşik %30) | 10 |
+  | Ortalama kenar | 93 | 52 |
+  | Activity kapsamı | 5/5, 5/5, 5/5 | 5/5, 4/5, 5/5 |
+
+  - Gizli çökme X01 setup flow'lu altı koşunun altısında bulundu; flow'suz koşular (seed 7 ve 11) giriş ekranını geçemedi ve bulamadı.
+  - Uygulama dışına 161 çıkışın hepsinden en fazla 3 aksiyonda dönüldü; art arda en fazla 1 yeniden başlatma, hiçbir koşu kilitlenmedi. T02 (ağır ekran) artık keşfi kilitlemiyor.
+
 ## Test durumu
 
 | Takım | Sonuç |
 |---|---|
-| Birim + entegrasyon (`pytest -m "not device and not e2e"`) | 512 geçti, kapsam %96 |
-| Cihaz (`pytest -m device`) | 40 geçti — aegis34 (API 34) ve aegis30 (API 30) |
+| Birim + entegrasyon (`pytest -m "not device and not e2e"`) | 570 geçti, kapsam %96 |
+| Cihaz (`pytest -m device`) | 42 geçti, 1 atlandı (snapshot, ADR 0020) — aegis34 (API 34), A6 sonrası; A5 takımı aegis30 (API 30) üzerinde de geçmişti |
 | Sözleşme testleri | fake ve Android sürücüsü aynı testleri geçiyor |
 
 ## Cihazda öğrenilenler
@@ -105,9 +129,9 @@ ve gerekiyorsa `device_state_guard.json` yazar.
 
 ## Bilinen sınırlamalar
 
-- Rastgele keşif donmuş bir ekranda takılabiliyor (T02'de 150 sn'de 13 ANR, 16 aksiyon). Takılmadan kurtulma A6'da.
 - ANR ana thread stack'i okunmuyor (root gerektiriyor); ANR parmak izi sebep + Activity adıyla kuruluyor.
-- Varsayılan keşif stratejisi `unvisited_first` A6'da gelecek; şimdilik `random_walk` kullanılıyor (uyarıyla).
-- Ekran kimliği şimdilik basit (L1); uyarlamalı soyutlama A6'da.
+- `unvisited_first`'ün üstünlüğü tohuma bağlı: seed 13'te fark yalnızca +%10 (11'e 10). Ortalama eşiği geçiyor ama payı küçük.
+- Anahtarların açık/kapalı durumu L1 ekran kimliğine girmiyor (tasarım gereği L3'te). Bu yüzden anahtarın konumu yeni bir ekran sayılmıyor; X01 gibi sıra bağımlı hatalar rastlantıyla bulunuyor (240 sn'lik seed 7 koşusu kaçırdı).
+- Snapshot ile sıfırlama varsayılan olarak kapalı (WHPX'te yükleme emülatörü çökertti, ADR 0020).
 - `.apks`/`.aab` tanınıyor ama kurulmuyor.
 - Fuzz (A7), stres (A8) ve ağ yakalama (A13) henüz yok.

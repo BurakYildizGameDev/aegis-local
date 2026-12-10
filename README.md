@@ -5,16 +5,19 @@ emülatöründe kurar; statik analiz, ekran keşfi, girdi fuzzing'i, stres, ağ 
 yetkilendirme (IDOR) testlerini **tek bir olay zaman çizelgesinde** birleştirir ve her
 bulguyu kanıt + tekrar üretme komutuyla raporlar.
 
-> **Durum:** geliştirme aşamasında — A-Faz 0–5 tamam (M1). Android emülatöründe koşu yapılabiliyor:
-> APK kurulur, ekranlar rastgele keşfedilir; çökme, native çökme, ANR, süreç ölümü, bellek trendi ve
-> Activity sızıntısı bulunup JSON rapora yazılır. Akıllı keşif, fuzz, stres ve ağ testleri sonraki
-> fazlarda. Ayrıntı: [docs/yapilanlar.md](docs/yapilanlar.md).
+> **Durum:** geliştirme aşamasında — A-Faz 0–5 tamam (M1), A-Faz 6 incelemede. Android emülatöründe
+> koşu yapılabiliyor: APK kurulur, setup flow ile giriş yapılır, ekranlar ziyaret edilmemiş aksiyonlara
+> öncelik veren stratejiyle keşfedilir; takılınca ya da uygulamadan çıkılınca kurtarma merdiveni devreye
+> girer. Çökme, native çökme, ANR, süreç ölümü, bellek trendi, Activity sızıntısı, takılan ekran ve hata
+> diyaloğu bulunup JSON rapora (kapsam bölümüyle) yazılır. Fuzz, stres ve ağ testleri sonraki fazlarda.
+> Ayrıntı: [docs/yapilanlar.md](docs/yapilanlar.md).
 
 ## Hızlı başlangıç
 
 ```bash
 uv run aegis doctor --platform android                  # adb, emülatör, hızlandırma, cihaz kontrolü
 uv run aegis run --platform android --artifact app.apk --duration 120 --avd aegis34
+uv run aegis run --platform android --artifact app.apk --duration 600 --config aegis_setup_flows.yaml  # girişli uygulama
 uv run aegis doctor --check-clean reports/<koşu_dizini>  # cihaz ayarları koşu öncesiyle aynı mı?
 uv run aegis run --platform fake --artifact tests/fixtures/fake_apps/notes.yaml --duration 60  # cihazsız deneme
 ```

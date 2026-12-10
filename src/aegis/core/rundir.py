@@ -1,7 +1,7 @@
 """Koşu dizini — TDD-2 §5 "Koşu Dizini Düzeni".
 
     reports/<app_id>_<YYYYMMDDTHHMMSS>/
-        run.json  events.jsonl  findings.json  device_state_guard.json  aegis.log
+        run.json  events.jsonl  findings.json  device_state_guard.json  aegis.log  screen_graph.json
         evidence/  static/  network/  report.json  report.html  report.sarif  junit.xml
 
 Duvar saati (`now`) yalnızca dizin adı için, çağıran tarafından (CLI) verilir; motor saatine
@@ -61,6 +61,15 @@ class RunDir:
     @property
     def network_dir(self) -> Path:
         return self.root / "network"
+
+    @property
+    def screen_graph_path(self) -> Path:
+        return self.root / "screen_graph.json"
+
+    @property
+    def scratch_dir(self) -> Path:
+        """Geçici dosyalar (ör. algısal hash için son ekran görüntüsü); rapora girmez."""
+        return self.root / "tmp"
 
     @property
     def report_json_path(self) -> Path:
