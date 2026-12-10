@@ -1,0 +1,17 @@
+# AegisTarget için setup flow (TDD-1 §11.2, A-Faz 6). Kullanım:
+#   AEGIS_TARGET_EMAIL=demo@aegis.test AEGIS_TARGET_PASSWORD=Aegis-2026 \
+#   aegis run --platform android --artifact app-debug.apk --config test-targets/android/AegisTarget/aegis_setup_flows.yaml
+# Giriş zorunludur ve yalnızca demo hesabı kabul edilir; oturum hatırlandığı için akış yalnızca giriş
+# ekranı görünüyorsa çalışır (only_if). Parola olaylara maskelenerek yazılır (secret + ${env:}).
+setup_flows:
+  login:
+    when: [after_launch, after_clear_data, after_reinstall, after_snapshot]
+    only_if: {element: {resource_id: "com.aegis.target:id/login_button"}}
+    steps:
+      - {action: input_text, locator: {resource_id: "com.aegis.target:id/email"}, value: "${env:AEGIS_TARGET_EMAIL}"}
+      - action: input_text
+        locator: {resource_id: "com.aegis.target:id/password"}
+        value: "${env:AEGIS_TARGET_PASSWORD}"
+        secret: true
+      - {action: tap, locator: {resource_id: "com.aegis.target:id/login_button"}}
+      - {expect: {element: {resource_id: "new_note"}, timeout_s: 15}}

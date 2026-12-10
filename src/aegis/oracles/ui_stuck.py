@@ -1,0 +1,61 @@
+"""Donuk arayüz oracle'ı — TDD-1 §10 (UX-STUCK-001).
+
+Orkestratör, ekran içeriği `explore.stuck_after_actions` ardışık aksiyonda hiç değişmediğinde kurtarma
+merdivenine girer (`recovery`, `reason: ui_stuck`) ve önce BACK dener. BACK de ekranı değiştirmediyse
+(`back_effective: false`) kullanıcı bu ekranda gerçekten sıkışmıştır: hiçbir aksiyon etki etmiyor ve
+geri dönülemiyor. Bu bir UX bulgusudur; aynı pencere için bir kez (parmak izi: pencere adı).
+
+Yanlış pozitif önlemi: son `ANR_WINDOW_S` içinde ANR/çökme olduysa donukluk onun belirtisidir; ayrı bulgu
+üretilmez (sebep zaten STAB-ANR-001 / STAB-CRASH-*).
+"""
+
+from __future__ import annotations
+
+from typing import ClassVar
+
+from aegis.core.events import RunEvent
+from aegis.core.findings import Confidence, FindingCandidate, FindingCategory
+from aegis.oracles.base import Oracle, OracleContext
+
+RULE = "UX-STUCK-001"
+ANR_WINDOW_S = 30.0
+EVIDENCE = ("screenshot_now", "ui_tree_now")
+_CAUSES = frozenset({"anr", "crash_managed", "crash_native"})
+
+
+class UiStuckOracle(Oracle):
+    rule_ids: ClassVar[tuple[str, ...]] = (RULE,)
+
+    def __init__(self) -> None:
+        self._windows: dict[str, str] = {}  # screen_hash → pencere adı
+
+    def on_event(self, ctx: OracleContext, event: RunEvent) -> list[FindingCandidate]:
+        if event.kind == "screen_observed":
+            self._windows[str(event.data.get("screen_hash"))] = str(event.data.get("window_name") or "")
+            return []
+        if event.kind != "recovery" or event.data.get("reason") != "ui_stuck":
+            return []
+        if event.data.get("step") != "back" or event.data.get("back_effective") is not False:
+            return []
+        recent = ctx.recent_events({"device_event"}, ANR_WINDOW_S)
+        if any((e.data.get("event") or {}).get("type") in _CAUSES for e in recent):
+            return []
+        screen_hash = str(event.data.get("screen_hash") or "")
+        window = self._windows.get(screen_hash, "")
+        actions = event.data.get("actions")
+        return [
+            FindingCandidate(
+                rule_id=RULE,
+                title=f"Ekran donuk: aksiyonlar etkisiz ve geri dönülemiyor ({window or screen_hash})",
+                category=FindingCategory.STABILITY,
+                confidence=Confidence.POSSIBLE,
+                fingerprint_key=f"stuck|{window or screen_hash}",
+                description=(
+                    f"Ekran içeriği art arda {actions} aksiyonda değişmedi ve BACK de ekranı değiştirmedi. "
+                    "Kullanıcı bu ekranda sıkışabilir (sonsuz yükleme, kilitli diyalog, işlenmeyen BACK)."
+                ),
+                related_seqs=(event.seq,),
+                evidence_requests=EVIDENCE,
+                extra={"screen_hash": screen_hash, "window_name": window, "actions": actions},
+            )
+        ]

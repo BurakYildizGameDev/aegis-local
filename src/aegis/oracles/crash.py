@@ -5,6 +5,10 @@ Olay tabanlıdır: sürücünün bildirdiği `CRASH_MANAGED` / `CRASH_NATIVE` ci
 STAB-CRASH-003'tür. Parmak izi anahtarı `core/fingerprint.py` ile normalize edilir (ADR 0013);
 şiddet burada belirlenmez (ADR 0006).
 
+Çökme döngüsü (A6, TDD-1 §11.1): kurtarma merdiveni aynı başlatma çökmesini art arda gördüğünde
+`recovery` olayı (`step: crash_loop_detected`) yazar; bu ayrı bir STAB-CRASH-003 bulgusudur ("kalıcı
+bozuk durum": uygulama çoğunlukla bozuk veriyi diske yazmıştır).
+
 Cihaz log akışı koptuğunda olay yalnızca `am_crash` ya da exit-info'dan gelebilir (stack yok): anahtar
 bu durumda olayın `metadata.exception` / `metadata.signal` alanından kurulur.
 """
@@ -30,6 +34,8 @@ class CrashOracle(Oracle):
     required_capabilities: ClassVar[frozenset[Capability]] = frozenset({Capability.CRASH_EVENTS})
 
     def on_event(self, ctx: OracleContext, event: RunEvent) -> list[FindingCandidate]:
+        if event.kind == "recovery":
+            return self._crash_loop(event)
         if event.kind != "device_event":
             return []
         device_event: dict[str, Any] = event.data.get("event") or {}
@@ -75,3 +81,27 @@ class CrashOracle(Oracle):
                 },
             )
         ]
+
+    @staticmethod
+    def _crash_loop(event: RunEvent) -> list[FindingCandidate]:
+        if event.data.get("step") == "crash_loop_detected":
+            key = str(event.data.get("fingerprint_key") or "unknown")
+            launches = event.data.get("launches")
+            return [
+                FindingCandidate(
+                    rule_id=ON_LAUNCH,
+                    title=f"Çökme döngüsü: her başlatmada aynı çökme ({key.split('|', 1)[0]})",
+                    category=FindingCategory.STABILITY,
+                    confidence=Confidence.CONFIRMED,
+                    fingerprint_key=f"crash_loop|{key}",
+                    description=(
+                        f"Uygulama art arda {launches} başlatmada aynı şekilde çöktü: kalıcı bozuk durum. "
+                        "Uygulama büyük olasılıkla bozuk veriyi diske yazdı ve her açılışta okuyor; "
+                        "kullanıcı uygulamayı ancak verisini silerek kullanabilir."
+                    ),
+                    related_seqs=(event.seq,),
+                    evidence_requests=EVIDENCE,
+                    extra={"root_cause": key.split("|", 1)[0], "crash_loop": True, "launches": launches},
+                )
+            ]
+        return []

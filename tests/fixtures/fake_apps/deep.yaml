@@ -1,0 +1,24 @@
+# Keşif karşılaştırması: derin bir ağaç (3 dal × 3 seviye) + her ekranda dikkat dağıtan ölü düğmeler.
+app_id: com.aegis.fake.deep
+start: root
+screens:
+  root:
+    elements:
+      - {id: a, type: button, text: "A", goto: a1}
+      - {id: b, type: button, text: "B", goto: b1}
+      - {id: c, type: button, text: "C", goto: c1}
+      - {id: n1, type: button, text: "n1"}
+      - {id: n2, type: button, text: "n2"}
+      - {id: n3, type: button, text: "n3"}
+  a1: {elements: [{id: next, type: button, goto: a2}, {id: x1, type: button}, {id: x2, type: button}, {id: x3, type: button}]}
+  a2: {elements: [{id: next, type: button, goto: a3}, {id: x1, type: button}, {id: x2, type: button}, {id: x3, type: button}]}
+  a3: {elements: [{id: next, type: button, goto: a4}, {id: x1, type: button}, {id: x2, type: button}, {id: x3, type: button}]}
+  a4: {elements: [{id: x1, type: button}, {id: x2, type: button}]}
+  b1: {elements: [{id: next, type: button, goto: b2}, {id: x1, type: button}, {id: x2, type: button}, {id: x3, type: button}]}
+  b2: {elements: [{id: next, type: button, goto: b3}, {id: x1, type: button}, {id: x2, type: button}, {id: x3, type: button}]}
+  b3: {elements: [{id: next, type: button, goto: b4}, {id: x1, type: button}, {id: x2, type: button}, {id: x3, type: button}]}
+  b4: {elements: [{id: x1, type: button}, {id: x2, type: button}]}
+  c1: {elements: [{id: next, type: button, goto: c2}, {id: x1, type: button}, {id: x2, type: button}, {id: x3, type: button}]}
+  c2: {elements: [{id: next, type: button, goto: c3}, {id: x1, type: button}, {id: x2, type: button}, {id: x3, type: button}]}
+  c3: {elements: [{id: next, type: button, goto: c4}, {id: x1, type: button}, {id: x2, type: button}, {id: x3, type: button}]}
+  c4: {elements: [{id: x1, type: button}, {id: x2, type: button}]}

@@ -91,6 +91,11 @@ class BaseDriver(ABC):
         olarak yazar; oracle'lara gitmez. BLOKLAMAZ. Varsayılan: bildirim yok."""
         return []
 
+    def reconnect(self) -> bool:
+        """(A6) Sürücü yanıt vermiyorsa bağlantıyı yeniler (Android: uiautomator2 sunucusu). Başarılıysa
+        True. Varsayılan: yenilenecek bir bağlantı yok → False (kurtarma merdiveni koşuyu bitirir)."""
+        return False
+
     # ---- eylem ----
     @abstractmethod
     def perform(self, action: Action) -> ActionResult:

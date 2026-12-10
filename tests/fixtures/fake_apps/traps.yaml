@@ -1,0 +1,21 @@
+# A6 kurtarma senaryoları: donuk ekran (BACK etkisiz), çökme döngüsü (kalıcı bozuk veri), dış uygulama.
+app_id: com.aegis.fake.traps
+start: home
+screens:
+  home:
+    window: .MainActivity
+    elements:
+      - {id: kiosk, type: button, text: "Kiosk", goto: kiosk}
+      - {id: browser, type: button, text: "Web", opens_app: com.android.chrome}
+      - {id: corrupt, type: button, text: "Bozuk kaydet", sets_flag: corrupt}
+  kiosk:
+    window: .KioskActivity
+    back_blocked: true
+    elements:
+      - {id: dead1, type: button, text: "Bekleniyor"}
+      - {id: dead2, type: button, text: "Lütfen bekleyin"}
+bugs:
+  - {id: WRITE, when: {screen: home, tap: corrupt}, then: crash_managed,
+     exception: java.lang.NumberFormatException, message: "bad record"}
+  - {id: LOOP, when: {screen: home, launch: true, flag: corrupt}, then: crash_managed,
+     exception: java.lang.IllegalStateException, message: "corrupt prefs"}

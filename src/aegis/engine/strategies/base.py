@@ -1,8 +1,9 @@
 """Keşif stratejisi arayüzü — TDD-2 §5 "Keşif Stratejisi Arayüzü".
 
-`ScreenGraph` (A3) ve `Budget` (A2) motor tipleridir; strateji onların yalnızca okuduğu dar
-kısmını görür. Somut sınıflar bu protokolleri yapısal olarak karşılar; ihtiyaç doğdukça
-protokollere ÜYE EKLENİR (eklemeli değişiklik).
+`ScreenGraph` ve `Budget` motor tipleridir; strateji onların yalnızca okuduğu dar kısmını görür.
+Somut sınıflar bu protokolleri yapısal olarak karşılar; ihtiyaç doğdukça protokollere ÜYE EKLENİR
+(eklemeli değişiklik). A6: grafik görünümüne aksiyon imzası, hatalı (çökme/ANR'ye karışmış) aksiyon,
+kenar hedefleri ve BFS yolu eklendi.
 """
 
 from __future__ import annotations
@@ -11,13 +12,27 @@ import random
 from abc import ABC, abstractmethod
 from typing import ClassVar, Protocol
 
-from aegis.core.models import Action, ActionResult, ScreenState
+from aegis.core.models import Action, ActionResult, DeviceInfo, ScreenState
 
 
 class ScreenGraphView(Protocol):
     def visit_count(self, screen_hash: str) -> int: ...
 
-    def tried_count(self, screen_hash: str, element_id: str) -> int: ...
+    def tried_count(self, screen_hash: str, signature: str) -> int:
+        """`signature` = `screen_graph.action_signature(action)`."""
+        ...
+
+    def faulty_count(self, screen_hash: str, signature: str) -> int: ...
+
+    def targets(self, screen_hash: str, signature: str) -> dict[str, int]:
+        """Bu aksiyonun daha önce götürdüğü ekranlar → gözlem sayısı."""
+        ...
+
+    def is_target(self, screen_hash: str) -> bool: ...
+
+    def path_to(self, target: str, start: str) -> list[Action] | None: ...
+
+    def reachable(self, start: str) -> dict[str, int]: ...
 
 
 class BudgetView(Protocol):
@@ -39,4 +54,12 @@ class ExplorationStrategy(ABC):
 
     def on_result(self, action: Action, result: ActionResult, new_screen: ScreenState) -> None:
         """Strateji kendi iç modelini (ör. ödül/ziyaret sayıları) günceller. Varsayılan: no-op."""
+        return None
+
+    def on_device(self, device: DeviceInfo) -> None:
+        """(A6) Kurulumdan sonra cihaz bilgisi (ör. ızgara için ekran boyutu). Varsayılan: no-op."""
+        return None
+
+    def reset_plan(self) -> None:
+        """(A6) Kurtarma/sıfırlama sonrası yarım kalmış gezinme planını bırak. Varsayılan: no-op."""
         return None

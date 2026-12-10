@@ -14,7 +14,7 @@ hiçbir ADR değişmezse CI başarısız olur (`scripts/check_schema_adr.py`).
 | [0006](0006-oracle-siddet-belirlemez.md) | Oracle şiddet belirlemez; şiddet tablosu yapılandırmada | Kabul edildi | A1 |
 | 0007 | mitmproxy ayrı süreçte; kaos eklenti içinde | Planlandı | A13 |
 | 0008 | IDOR yalnızca gerçek backend + kapsam dosyası | Planlandı | A15 |
-| 0009 | Ekran soyutlama seviyeleri ve uyarlamalı inceltme | Planlandı | A6 |
+| 0009 | Ekran soyutlama seviyeleri ve uyarlamalı inceltme | ADR 0020 ile karşılandı | A6 |
 | 0010 | Canary tabanlı gizlilik oracle'ları | Planlandı | A7 |
 | 0011 | Windows izolasyonu için ajan mimarisi | Kapsam dışı (tam proje Faz 15) | — |
 | 0012 | LLM yalnızca loopback, karar yetkisi yok | Kapsam dışı (tam proje Faz 18) | — |
@@ -25,3 +25,4 @@ hiçbir ADR değişmezse CI başarısız olur (`scripts/check_schema_adr.py`).
 | [0017](0017-watch-strings.md) | Canary eşlemesi için `BaseDriver.watch_strings` | Kabul edildi | A1 |
 | [0018](0018-surucu-teknik-bildirimleri.md) | Sürücü teknik bildirimleri: `BaseDriver.drain_notices` | Kabul edildi | A5 |
 | [0019](0019-parmak-izi-v2-apk-gomulu-native.md) | Parmak izi sürüm 2: APK'ya gömülü native frame'ler, D8/R8 lambda köprüleri | Kabul edildi | A5 |
+| [0020](0020-ekran-soyutlama-kurtarma-setup-flow.md) | Ekran soyutlama motorda, kurtarma merdiveni, setup flow'lar, isteğe bağlı snapshot | Kabul edildi | A6 |

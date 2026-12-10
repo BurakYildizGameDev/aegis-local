@@ -6,6 +6,53 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 ## [Unreleased]
 
 ### Eklendi
+- **A-Faz 6 — Keşif, Ekran Soyutlama, Kurtarma ve Setup Flow'lar**
+  - `engine/screen_abstraction.py` (ADR 0020): ekran kimliği artık motorda. L0 (uygulama + pencere),
+    L1 (+ etkileşimli öğelerin sınıf/kimlik çoklu kümesi, tekrar 3'te kesilir), L2 (+ normalize statik
+    metinler; kullanıcı girdisi, parola ve kaydırılabilir liste içeriği hariç), L3 (+ işaretli/etkin
+    durumları). Normalizasyon: canary → `<canary>`, e-posta → `<email>`, tarih/saat → `<dt>`, 24+
+    karakterlik token → `<tok>`, rakam → `#`. `abstraction_level: auto`: bir L1 altında
+    `refine_threshold`'dan fazla farklı L2 görülürse o ekran kalıcı olarak L2'ye inceltilir; karar
+    `screen_observed.abstraction_level`'a yazılır.
+  - `engine/screen_graph.py`: düğüm/kenar (aksiyon imzası: tür + kararlı locator, sınır yok)/deneme/
+    hatalı aksiyon kayıtları, `path_to` (BFS, yalnızca tekrar oynatılabilir hedef içi kenarlar),
+    `reachable`, `screen_graph.json` (koşu dizininde).
+  - Stratejiler: `unvisited_first` (**varsayılan**; denenmemiş aksiyon → denenmemiş aksiyonu kalmış en
+    yakın ekrana BFS yolu → en az denenen → en az ziyaret edilen ekran; çökme/ANR'ye karışmış aksiyonlar
+    cezalı), `weighted_novelty` (yenilik/dış uygulama/hata/tehlike ağırlıkları), `coordinate_grid`
+    (ağaçsız ekranlarda ızgara, üst %8 hariç; ekran kimliği 8×8 ortalama algısal hash). Tehlikeli
+    desenler (`çıkış`, `hesabı sil`…) `dangerous_probability` ile seçilir ve ardından setup flow'lar
+    yeniden çalışır; `avoid_patterns` hiç seçilmez. `allowed_foreign_apps` içinde en fazla
+    `foreign_app_max_actions` aksiyon.
+  - `engine/recovery.py`: kurtarma merdiveni — hedef dışı → BACK ×2 → FOREGROUND; süreç ölü → LAUNCH;
+    içerik `stuck_after_actions` aksiyondur değişmiyorsa → BACK → RESTART; aynı başlatma çökmesi art
+    arda `crash_loop_threshold` kez → CLEAR_DATA (+ setup flow) → SNAPSHOT/REINSTALL → koşuyu bitir;
+    sürücü hatası (`DriverError`) → `reconnect()`. Her basamak `recovery` olayı.
+  - `engine/setup_flows.py`: deklaratif akışlar (`tap`, `long_press`, `input_text`, `clear_text`, `back`,
+    `wait`, `expect`), `when: [after_launch, after_clear_data, after_reinstall, after_snapshot]`,
+    `only_if` (oturum hatırlanıyorsa atla), öğeyi `timeout_s` boyunca bekleme, `secret: true` ve
+    `${env:}` değerleri olaylarda `***REDACTED:…***`. Başarısız akış koşuyu durdurmaz (rapor sınırlaması).
+  - Oracle'lar: `ui_stuck.py` (UX-STUCK-001: içerik değişmiyor ve BACK de etkisiz; yakın zamanda
+    ANR/çökme varsa üretmez), `error_dialog.py` (UX-ERRDLG-001: TR+EN genel hata metinleri, tek başına
+    `null`/`undefined`/`NaN`, ekrana sızmış istisna adı), çökme döngüsü bulgusu (STAB-CRASH-003,
+    "kalıcı bozuk durum").
+  - `AndroidDriver`: CLEAR_DATA sonrası kurulumda okunan çalışma zamanı izinleri `pm grant` ile geri
+    verilir (`dumpsys package` ayrıştırıcısı); SNAPSHOT (`aegis_<pkg>_<port>_<apkhash8>`, isteğe bağlı);
+    `reconnect()`; `declared_screens` kısa adla (launcher ve kütüphane Activity'leri hariç).
+  - Rapor: kapsam bölümü (ziyaret edilen/edilmeyen Activity'ler, seviye dağılımı, inceltilen ekran
+    sayısı, grafik özeti); tek Activity'li uygulamada kapsam sınırlaması; başarısız setup flow ve
+    kullanılamayan snapshot sınırlama olarak.
+  - Fake sürücü: kalıcı bayraklar (`sets_flag`/`clears_flag`/`toggles_flag`, `start_if`), dış uygulama
+    (`opens_app`), BACK'i engelleyen ekran (`back_blocked`), zorunlu giriş (`requires_input`), hata
+    koşulu `when.flag`. Senaryolar: `login_gate.yaml`, `traps.yaml`, `deep.yaml`.
+  - AegisTarget v3 (0.0.2): giriş zorunlu (yalnızca demo hesabı; oturum hatırlanır), Ayarlar'da
+    "Deneysel senkron" açıkken "Şimdi senkronize et" → `IllegalStateException` (X01, giriş arkasında);
+    `aegis_setup_flows.yaml`.
+  - Kabul (aegis34, API 34, WHPX; 10 dk'lık koşular, seed 11/12/13, setup flow'lu): `unvisited_first`
+    ortalama 13,3 ekran (14/15/11), `random_walk` 10 (10/10/10) → +%33; kenar sayısı 93 / 52. Gizli
+    çökme X01 setup flow'lu 6 on dakikalık koşunun 6'sında bulundu; flow'suz koşular (seed 7 ve 11)
+    giriş ekranını geçemedi ve bulamadı. Uygulama dışına 161 çıkışın hepsinden ≤ 3 aksiyonda dönüldü;
+    art arda en fazla 1 yeniden başlatma, hiçbir koşu kilitlenmedi.
 - **A-Faz 5 — Olaylar, Telemetri ve Kararlılık Oracle'ları**
   - `drivers/android/logcat.py`: `-v epoch` satır ve `am_*` ayrıştırıcıları (API 30'un 8 alanlı
     `am_crash`'i dahil); saatsiz `EventAssembler` — Java `FATAL EXCEPTION` / native tombstone /
@@ -153,6 +200,18 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 - Klavye tespiti `mInputShown`'ı esas alır: API 30'da `mIsInputViewShown=true` klavye kapandıktan
   sonra da kalıyor, gereksiz BACK uygulamadan çıkarıyordu.
 
+### Değişti (A6)
+- Varsayılan keşif stratejisi `unvisited_first` (A2–A5'teki `random_walk` geri düşüşü kalktı).
+- `explore.max_actions_per_screen` art arda sayılır (toplam değil).
+- `platform.android.use_snapshot` varsayılanı **false** (ADR 0020: WHPX'te snapshot yükleme emülatörü
+  çökertti / Android sistemini bozdu; her snapshot ~RAM boyutunda disk).
+- `screen_observed` olayına `abstraction_level`, `visits`, `texts`; olay metin değişince de yazılır.
+- `recovery` olayları oracle'lara verilir.
+
+### Düzeltildi (A6)
+- Activity kapsamı her zaman 0'dı: `declared_screens` tam adla, ziyaret edilen pencereler kısa adla
+  (`.MainActivity`) karşılaştırılıyordu.
+
 ### Değişti (cihaz doğrulamasından)
 - AegisTarget `compileSdk` 36 → **37.2**: Compose BOM 2026.12.00 kütüphaneleri 37.1+ şart koşuyor
   (`checkDebugAarMetadata`). `targetSdk 34` ve `minSdk 26` değişmedi.
@@ -166,6 +225,8 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
   opsiyonel `aegis36` AVD, Windows host notları.
 
 ### Şema
+- A6: `config.schema.json` yeniden üretildi (`setup_flows`, yeni `explore` alanları; ADR 0020).
+  `report.json` ve olay şemaları değişmedi (yeni alanlar `data` içinde).
 - SCHEMA_VERSION: 1.0 · FINGERPRINT_VERSION: **2** (ADR 0019: APK'ya gömülü native frame'ler
   `base.apk!libx.so (offset …)` ve D8/R8 `$r8$lambda$<karma>` köprü frame'leri) · olay biçimi v1 ·
   yapılandırma şeması 1

@@ -347,9 +347,13 @@ def test_crash_on_launch_is_stab_crash_003(tmp_path: Path) -> None:
         "screens": {"home": {"elements": [{"id": "x", "type": "button"}]}},
         "bugs": [{"when": {"screen": "home", "launch": True}, "then": "crash_managed"}],
     }
-    result, _, _ = run_fake(tmp_path, model, cfg=config(duration_s=5, max_recoveries=4))
-    assert [f.rule_id for f in result.findings] == ["STAB-CRASH-003"]
-    assert result.reason == "max_recoveries"
+    result, events, _ = run_fake(tmp_path, model, cfg=config(duration_s=5, max_recoveries=6))
+    # A6: 3 başlatma çökmesi → çökme döngüsü (ayrı bulgu) → CLEAR_DATA → SNAPSHOT → koşu biter
+    assert [f.rule_id for f in result.findings] == ["STAB-CRASH-003", "STAB-CRASH-003"]
+    assert sum(1 for f in result.findings if "Çökme döngüsü" in f.title) == 1
+    assert result.reason == "crash_loop"
+    steps = [e.data["step"] for e in events if e.kind == "recovery"]
+    assert steps[-4:] == ["crash_loop_detected", "clear_data", "snapshot", "give_up"]
 
 
 @pytest.mark.parametrize("reason", ["budget_exhausted"])

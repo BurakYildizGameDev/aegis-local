@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+import json
 import platform as host_platform
 import signal
 import sys
@@ -46,8 +47,10 @@ from aegis.oracles.anr import AnrOracle
 from aegis.oracles.base import Oracle
 from aegis.oracles.cpu_hang import CpuHangOracle
 from aegis.oracles.crash import CrashOracle
+from aegis.oracles.error_dialog import ErrorDialogOracle
 from aegis.oracles.memory_trend import MemoryTrendOracle
 from aegis.oracles.process_death import ProcessDeathOracle
+from aegis.oracles.ui_stuck import UiStuckOracle
 from aegis.reporting.builder import SEVERITY_ORDER, build_report
 from aegis.reporting.json_report import write_json_report
 
@@ -56,7 +59,15 @@ FALLBACK_STRATEGY = "random_walk"
 
 def default_oracles() -> list[Oracle]:
     """Koşu başına taze oracle örnekleri; yeteneği eksik olanları motor kapatır (ADR 0005)."""
-    return [CrashOracle(), AnrOracle(), ProcessDeathOracle(), MemoryTrendOracle(), CpuHangOracle()]
+    return [
+        CrashOracle(),
+        AnrOracle(),
+        ProcessDeathOracle(),
+        MemoryTrendOracle(),
+        CpuHangOracle(),
+        UiStuckOracle(),
+        ErrorDialogOracle(),
+    ]
 
 
 class FailOn(StrEnum):
@@ -197,14 +208,15 @@ def _orchestrate(
         orchestrator = Orchestrator(
             driver=driver,
             oracles=default_oracles(),
-            strategy=STRATEGIES.get(chosen)(driver.capabilities()),
+            strategy=STRATEGIES.get(chosen)(driver.capabilities(), config.explore),
             ctx=ctx,
             writer=writer,
             config=config,
             severity=severity,
             target=TargetSpec(artifact_path=artifact, platform=platform, app_id=app_id),
-            report_hook=lambda: _report(run_dir),
+            report_hook=lambda: _report(run_dir, orchestrator),
             run_info=run_info,
+            scratch_dir=run_dir.scratch_dir,
         )
         with _sigint(orchestrator):
             result = orchestrator.run()
@@ -278,7 +290,11 @@ def _android_driver(
     )
 
 
-def _report(run_dir: RunDir) -> None:
+def _report(run_dir: RunDir, orchestrator: Orchestrator) -> None:
+    # Keşif haritası raporla birlikte yazılır (rapor kapsam bölümü olaylardan türetilir).
+    run_dir.screen_graph_path.write_text(
+        json.dumps(orchestrator.graph.to_json(), ensure_ascii=False, indent=1), encoding="utf-8"
+    )
     # Yazıcı her satırdan sonra flush eder; rapor aynı süreçte dosyadan güvenle okunur.
     write_json_report(build_report(run_dir), run_dir)
 

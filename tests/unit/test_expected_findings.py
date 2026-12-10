@@ -28,7 +28,10 @@ def test_expected_ids_are_t01_to_t18_unique() -> None:
 
 
 def test_expected_items_are_well_formed() -> None:
-    for item in _load()["expected"]:
+    data = _load()
+    extra = data.get("extra") or []
+    assert [item["id"] for item in extra] == [f"X{n:02d}" for n in range(1, len(extra) + 1)]
+    for item in [*data["expected"], *extra]:
         assert item["rule_id"], item
         assert item["status"] in STATUSES, item
         assert item["inject"] in PHASES, item
