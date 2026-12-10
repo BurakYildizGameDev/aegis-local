@@ -37,6 +37,7 @@ EVENT_KINDS: frozenset[str] = frozenset(
         "finding",
         "finding_minimized",
         "recovery",
+        "storage_scan",  # (A7) uygulama depolaması taraması: data.trigger, data.scan (StorageScan)
         "technical",  # aracın kendi durumu; data.name: log_stream_restarted, ui_dump_failed, proxy_died, ...
         "llm_call",
         "run_finished",

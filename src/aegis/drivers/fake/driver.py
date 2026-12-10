@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from aegis.core.canary import StorageHit, StorageScan, StoreKind
 from aegis.core.clock import Clock
 from aegis.core.errors import AppNotRunning
 from aegis.core.models import (
@@ -43,8 +44,9 @@ from aegis.core.models import (
     TelemetrySnapshot,
     UIElement,
 )
+from aegis.core.textsearch import AhoCorasick
 from aegis.drivers.base import UNSUPPORTED, BaseDriver
-from aegis.drivers.fake.app_model import FakeAppModel, FakeBug, FakeElement
+from aegis.drivers.fake.app_model import FakeAppModel, FakeBug, FakeElement, InputTrigger
 
 LAUNCHER_APP = "fake.launcher"
 _ELEMENT_TYPES: dict[str, ElementType] = {
@@ -101,13 +103,17 @@ class FakeDriver(BaseDriver):
         self._events: list[DeviceEvent] = []
         self._watched: tuple[str, ...] = ()
         self._flags: set[str] = set()  # kalıcı ("disk") bayraklar
+        self._storage: dict[str, dict[str, str]] = {}  # dosya → {anahtar: değer} ("disk")
         self._foreign: str | None = None  # öndeki dış uygulama
         self.network_log: list[NetworkRecord] = []
         self.torn_down = False
 
     # ------------------------------------------------------------ yaşam döngüsü
     def capabilities(self) -> frozenset[Capability]:
-        return frozenset(Capability) - {Capability.NETWORK_PROXY, Capability.HANDLE_METRICS}
+        missing = {Capability.NETWORK_PROXY, Capability.HANDLE_METRICS}
+        if not self.model.debuggable:
+            missing.add(Capability.APP_STORAGE_READ)
+        return frozenset(Capability) - missing
 
     def preflight(self) -> PreflightReport:
         return PreflightReport(
@@ -143,7 +149,7 @@ class FakeDriver(BaseDriver):
             version_code="1",
             launcher_entry=self._window(self.model.start),
             declared_screens=tuple(windows),
-            debuggable=True,
+            debuggable=self.model.debuggable,
         )
 
     def launch(self) -> None:
@@ -167,6 +173,7 @@ class FakeDriver(BaseDriver):
             self._inputs.clear()
             self._visits.clear()
             self._flags.clear()
+            self._storage.clear()
             self._leak_kb = 0
         self.launch()
 
@@ -266,10 +273,20 @@ class FakeDriver(BaseDriver):
         if not element.clickable:
             return self._resolved(screen, index, element)
         accepted = self._input_ok(screen, element)
+        if element.logs_inputs:
+            self._log_inputs(screen, element)  # doğrulamadan ÖNCE (T07 benzeri)
+        if element.stores_inputs is not None:
+            self._store_inputs(screen, element)
         if accepted:
             self._apply_flags(element)  # "diske yazma" tıklama işleyicisinde, olası çökmeden önce
         self._fire(
-            self._matching(lambda b: b.when.screen == screen and b.when.tap == element.id),
+            self._matching(
+                lambda b: (
+                    b.when.screen == screen
+                    and b.when.tap == element.id
+                    and (b.when.field is None or self._field_matches(screen, b.when.field))
+                )
+            ),
             action.action_id,
             f"onClick_{element.id}",
         )
@@ -278,8 +295,62 @@ class FakeDriver(BaseDriver):
                 self._foreign = element.opens_app
                 self._in_foreground = False
             elif element.goto is not None:
+                if element.finish and self._nav:
+                    self._nav.pop()
                 self._navigate(element.goto, action.action_id)
         return self._resolved(screen, index, element)
+
+    def _field_matches(self, screen: str, trig: InputTrigger) -> bool:
+        return _text_matches(trig, self._inputs.get((screen, trig.element), ""))
+
+    def _screen_inputs(self, screen: str) -> list[tuple[str, str]]:
+        ids = [e.id for e in self.model.screens[screen].elements if e.editable]
+        return [(i, self._inputs[(screen, i)]) for i in ids if (screen, i) in self._inputs]
+
+    def _log_inputs(self, screen: str, element: FakeElement) -> None:
+        tag = self._window(screen).lstrip(".") or screen
+        line = f"{element.id} " + " ".join(value for _, value in self._screen_inputs(screen))
+        for value in AhoCorasick(self._watched).found_values(line):
+            self._events.append(
+                DeviceEvent(
+                    type=DeviceEventType.LOG_MATCH,
+                    timestamp=self.clock.now(),
+                    pid=self._pid,
+                    summary=f"{tag}: izlenen değer logda göründü",
+                    raw=f"D {tag}: {line}"[:4000],
+                    metadata={"value": value, "tag": tag, "level": "D", "own": True},
+                )
+            )
+
+    def _store_inputs(self, screen: str, element: FakeElement) -> None:
+        spec = element.stores_inputs
+        assert spec is not None
+        content = self._storage.setdefault(spec.file, {})
+        for key, value in self._screen_inputs(screen):
+            content[key] = hashlib.sha256(value.encode()).hexdigest() if spec.encrypted else value
+
+    def scan_storage(self, values: tuple[str, ...]) -> StorageScan:
+        if not self.model.debuggable:
+            return StorageScan(supported=False)
+        automaton = AhoCorasick(values)
+        hits: list[StorageHit] = []
+        size = 0
+        for path in sorted(self._storage):
+            for key, stored in sorted(self._storage[path].items()):
+                size += len(key) + len(stored)
+                for value in automaton.found_values(stored):
+                    hits.append(
+                        StorageHit(
+                            value=value,
+                            path=path,
+                            store=_store_kind(path),
+                            location=key,
+                            excerpt=f"{key}={stored.replace(value, '«…»')}"[:200],
+                        )
+                    )
+        return StorageScan(
+            supported=True, files_scanned=len(self._storage), bytes_scanned=size, hits=tuple(hits)
+        )
 
     def _input_ok(self, screen: str, element: FakeElement) -> bool:
         need = element.requires_input
@@ -298,27 +369,15 @@ class FakeDriver(BaseDriver):
         if not element.editable:
             raise _ActionFailed("NOT_EDITABLE", f"{element.id} düzenlenebilir değil")
         text = action.payload or ""
+        if element.max_length is not None:
+            text = text[: element.max_length]
         self._inputs[(screen, element.id)] = text
-        for value in self._watched:
-            if value and value in text and element.password:
-                self._events.append(
-                    DeviceEvent(
-                        type=DeviceEventType.LOG_MATCH,
-                        timestamp=self.clock.now(),
-                        pid=self._pid,
-                        summary=f"izlenen dize logda: {element.id}",
-                        raw=f"D/Login: password={text}",
-                        metadata={"match": value},
-                    )
-                )
 
         def matches(bug: FakeBug) -> bool:
             trig = bug.when.input
             if bug.when.screen != screen or trig is None or trig.element != element.id:
                 return False
-            if trig.length_gt is not None:
-                return len(text) > trig.length_gt
-            return trig.contains is not None and trig.contains in text
+            return _text_matches(trig, text)
 
         self._fire(self._matching(matches), action.action_id, f"onInput_{element.id}")
         result = self._resolved(screen, index, element)
@@ -578,6 +637,17 @@ class FakeDriver(BaseDriver):
                 bounds=bounds,
             ),
         )
+
+
+def _text_matches(trig: InputTrigger, text: str) -> bool:
+    if trig.length_gt is not None:
+        return len(text) > trig.length_gt
+    return trig.contains is not None and trig.contains in text
+
+
+def _store_kind(path: str) -> StoreKind:
+    head = path.split("/", 1)[0]
+    return {"shared_prefs": "prefs", "databases": "db", "files": "files"}.get(head, "other")  # type: ignore[return-value]
 
 
 class _ActionFailed(Exception):
