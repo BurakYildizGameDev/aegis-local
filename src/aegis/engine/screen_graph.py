@@ -19,6 +19,10 @@ from typing import Any
 
 from aegis.core.models import Action, ActionType
 
+# Yol planında bir kenar, aksiyon o hedefe en az bu oranda götürdüyse kullanılır (A6 cihaz ölçümü:
+# yatay editörde aynı dokunuş 115 denemenin 113'ünde tam ekran klavyeye, 2'sinde listeye gitti; nadir
+# sonucu "yol" saymak keşfi sonsuz döngüye soktu).
+RELIABLE_EDGE = 0.5
 # Ekran değiştirmesi beklenmeyen, yol planında kullanılmayan aksiyonlar.
 _NON_NAVIGATING = frozenset({ActionType.WAIT, ActionType.ROTATE, ActionType.RESET, ActionType.LAUNCH})
 
@@ -161,14 +165,15 @@ class ScreenGraph:
         return {h: d for h, d in distance.items() if self.is_target(h)}
 
     def _adjacency(self) -> dict[str, list[tuple[str, str]]]:
-        """Yalnızca şablonu olan (tekrar oynatılabilir) ve hedef-uygulama içi kenarlar; her (kaynak,
-        hedef) için en çok gözlenen imza; sıra deterministik."""
+        """Yalnızca şablonu olan (tekrar oynatılabilir), hedef-uygulama içi ve güvenilir (`RELIABLE_EDGE`)
+        kenarlar; her (kaynak, hedef) için en çok gözlenen imza; sıra deterministik."""
         best: dict[tuple[str, str], tuple[int, str]] = {}
         for (source, sig), targets in self.edges.items():
             if (source, sig) not in self.templates:
                 continue
+            total = sum(targets.values())
             for target, count in targets.items():
-                if target == source or not self.is_target(target):
+                if target == source or not self.is_target(target) or count / total < RELIABLE_EDGE:
                     continue
                 key = (source, target)
                 if key not in best or (-count, sig) < (-best[key][0], best[key][1]):

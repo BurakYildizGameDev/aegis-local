@@ -438,3 +438,34 @@ def test_crash_key_normalizes_like_oracle() -> None:
     assert (
         crash_key({"type": "crash_native", "raw": "", "metadata": {"signal": "SIGSEGV"}}, None) == "SIGSEGV"
     )
+
+
+def test_unreliable_edge_is_not_a_path_and_failing_goal_is_dropped() -> None:
+    """A6 cihaz regresyonu: yatay editörde aynı dokunuş 113/115 klavyeye, 2/115 listeye gitti."""
+    g = ScreenGraph()
+    for h in ("editor", "ime", "list"):
+        g.observe(h)
+    rare = tap("frame", "editor")
+    for _ in range(113):
+        g.record("editor", rare, "ime")
+    for _ in range(2):
+        g.record("editor", rare, "list")
+    assert g.path_to("list", "editor") is None
+    assert g.path_to("ime", "editor") is not None
+
+    strategy = UnvisitedFirst(
+        frozenset({Capability.TAP, Capability.BACK}), ExploreSection(dangerous_probability=0)
+    )
+    g2 = ScreenGraph()
+    for h in ("a", "b"):
+        g2.observe(h)
+    g2.record("a", tap("go", "a"), "b")
+    strategy.frontier["b"] = 1
+    a = screen(el("0/0", "go", "Git")).model_copy(update={"screen_hash": "a"})
+    for attempt in range(1, 4):
+        action = strategy.next_action(a, g2, random.Random(attempt), _Budget())
+        assert action is not None
+        assert action_signature(action) == "tap:id=go"
+        strategy.on_result(action, ActionResult(action_id="", ok=True, started_at=0, ended_at=0), a)  # sapma
+        assert strategy.goal_failures["b"] == attempt
+    assert strategy._goal_with_frontier("a", g2) is None  # hedef bırakıldı
