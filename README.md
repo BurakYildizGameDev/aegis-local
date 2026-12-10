@@ -5,11 +5,13 @@ emülatöründe kurar; statik analiz, ekran keşfi, girdi fuzzing'i, stres, ağ 
 yetkilendirme (IDOR) testlerini **tek bir olay zaman çizelgesinde** birleştirir ve her
 bulguyu kanıt + tekrar üretme komutuyla raporlar.
 
-> **Durum:** geliştirme aşamasında — A-Faz 0–5 tamam (M1), A-Faz 6 incelemede. Android emülatöründe
+> **Durum:** geliştirme aşamasında — A-Faz 0–6 tamam, A-Faz 7 incelemede. Android emülatöründe
 > koşu yapılabiliyor: APK kurulur, setup flow ile giriş yapılır, ekranlar ziyaret edilmemiş aksiyonlara
 > öncelik veren stratejiyle keşfedilir; takılınca ya da uygulamadan çıkılınca kurtarma merdiveni devreye
-> girer. Çökme, native çökme, ANR, süreç ölümü, bellek trendi, Activity sızıntısı, takılan ekran ve hata
-> diyaloğu bulunup JSON rapora (kapsam bölümüyle) yazılır. Fuzz, stres ve ağ testleri sonraki fazlarda.
+> girer. Formlar tip farkındalıklı payload'larla fuzz'lanıp gönderilir; girilen canary'ler sistem
+> logunda ve uygulama depolamasında aranır. Çökme, native çökme, ANR, süreç ölümü, bellek trendi,
+> Activity sızıntısı, takılan ekran, hata diyaloğu, loga/diske düşen parola ve girdi bulunup JSON rapora
+> (kapsam bölümüyle) yazılır. Stres ve ağ testleri sonraki fazlarda.
 > Ayrıntı: [docs/yapilanlar.md](docs/yapilanlar.md).
 
 ## Hızlı başlangıç

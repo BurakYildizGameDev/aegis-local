@@ -197,8 +197,8 @@ class Orchestrator:
         self._no_effect = 0  # içeriği değiştirmeyen ardışık aksiyon sayısı
         self._foreign_actions = 0
         self._rerun_flows = False
-        # Sırlar: `${env:}` ile çözülen değerler + setup flow'da `secret: true` işaretli değerler (düz yazılmış
-        # olsa bile). Aksiyonlarda, cihaz olaylarında ve depolama taramasında maskelenir.
+        # Sırlar: `${env:}` ile çözülen değerler + setup flow'da `secret: true` işaretli değerler (düz
+        # yazılmış olsa bile). Aksiyonlarda, cihaz olaylarında ve depolama taramasında maskelenir.
         flow_secrets = {
             step.value
             for flow in config.setup_flows.values()
