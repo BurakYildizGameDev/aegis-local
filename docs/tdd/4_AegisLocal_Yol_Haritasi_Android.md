@@ -344,15 +344,15 @@ Bitirirken: kabul kriterlerinin her birini nasıl doğruladığını göster; bi
 **Amaç:** Tip farkındalıklı, tekrarlanabilir girdi fuzzing'i; canary tabanlı gizlilik oracle'ları.
 
 **Görevler:**
-- [ ] `payloads/fuzz_payloads.yaml` (TDD-1 §8.2 içeriği + Türkçe karakter/İ-ı vakaları: `İSTANBUL`.lower(), `ı`, `ğ` → büyük/küçük harf dönüşüm hataları için), `payloads/prompt_injection.yaml`.
-- [ ] `engine/payloads.py`: yükleme, şema doğrulama, üreteçler, `ui_injectable` filtresi; `aegis payloads list|validate`.
-- [ ] `engine/field_inference.py`: Android `inputType` (attributes'tan; uiautomator2 bazı sürümlerde vermez → hint/ID/etiket yedekleri), TR+EN anahtar kelime sözlüğü.
-- [ ] `engine/fuzzer.py`: alan×payload planı (seçim tohumlu), gönderim adayı tespiti, geçerli değer doldurma, `submit_after_input`, `inline_fuzz`, ekrana geri dönüş (`path_to`).
-- [ ] `engine/canary.py`: `CanaryFactory(run_id)` → `AGC-<run6>-<seq4>-<crc2>`; parola varyantı; `CanaryRegistry` + Aho-Corasick (`pyahocorasick` veya saf Python uygulaması — bağımlılık kararı ADR).
-- [ ] Motor canary listesini `BaseDriver.watch_strings()` ile sürücüye bildirir (ADR 0017); logcat `main` okuyucusu eşleşmede `LOG_MATCH` üretir.
-- [ ] `drivers/android/storage.py`: `list_files`, `read_file` (exec-out), sqlite tarama (host'ta geçici dosya, tüm TEXT/BLOB), boyut sınırı 1 MB (db için 50 MB), tarama zamanlaması.
-- [ ] Oracle'lar: `input_length.py` (INP-LEN-001), `canary_leak.py` (PRIV-LOG-001/002/003), `storage_plaintext.py` (PRIV-STORE-001/002).
-- [ ] **AegisTarget:** T07 (`Log.d` parola), T08 (prefs'e parola), negatif kontrol (`EncryptedSharedPreferences` "secure_prefs").
+- [x] `payloads/fuzz_payloads.yaml` (TDD-1 §8.2 içeriği + Türkçe karakter/İ-ı vakaları: `İSTANBUL`.lower(), `ı`, `ğ` → büyük/küçük harf dönüşüm hataları için), `payloads/prompt_injection.yaml`.
+- [x] `engine/payloads.py`: yükleme, şema doğrulama, üreteçler, `ui_injectable` filtresi; `aegis payloads list|validate`.
+- [x] `engine/field_inference.py`: Android `inputType` (attributes'tan; uiautomator2 bazı sürümlerde vermez → hint/ID/etiket yedekleri), TR+EN anahtar kelime sözlüğü.
+- [x] `engine/fuzzer.py`: alan×payload planı (seçim tohumlu), gönderim adayı tespiti, geçerli değer doldurma, `submit_after_input`, `inline_fuzz`, ekrana geri dönüş (`path_to`).
+- [x] `engine/canary.py`: `CanaryFactory(run_id)` → `AGC-<run6>-<seq4>-<crc2>`; parola varyantı; `CanaryRegistry` + Aho-Corasick (`pyahocorasick` veya saf Python uygulaması — bağımlılık kararı ADR). *(A7: ad alanı tohumdan türetilir, Aho-Corasick saf Python `core/textsearch.py` — ADR 0010.)*
+- [x] Motor canary listesini `BaseDriver.watch_strings()` ile sürücüye bildirir (ADR 0017); logcat `main` okuyucusu eşleşmede `LOG_MATCH` üretir.
+- [x] `drivers/android/storage.py`: `list_files`, `read_file` (exec-out), sqlite tarama (host'ta geçici dosya, tüm TEXT/BLOB), boyut sınırı 1 MB (db için 50 MB), tarama zamanlaması.
+- [x] Oracle'lar: `input_length.py` (INP-LEN-001), `canary_leak.py` (PRIV-LOG-001/002/003), `storage_plaintext.py` (PRIV-STORE-001/002).
+- [x] **AegisTarget:** T07 (`Log.d` parola), T08 (prefs'e parola), negatif kontrol (`EncryptedSharedPreferences` "secure_prefs").
 
 **Testler:**
 - Birim: üreteç determinizmi (payload_id + seed → aynı bayt); alan tipi çıkarımı tablosu; canary format/CRC; Aho-Corasick çoklu eşleşme.
