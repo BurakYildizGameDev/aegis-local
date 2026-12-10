@@ -66,7 +66,7 @@ class _ScreenPlan:
     field_types: dict[str, FieldType] = field(default_factory=dict)
 
 
-def _is_submit(element: UIElement) -> bool:
+def is_submit(element: UIElement) -> bool:
     if element.editable or not element.clickable or element.checkable:
         return False
     labels = (element.text, element.content_desc, element.locator.resource_id or "")
@@ -287,7 +287,7 @@ class Fuzzer:
             for e in screen.elements
             if e.enabled and e.clickable and not e.editable and self.policy.classify(e) == "ok"
         ]
-        chosen = next((e for e in buttons if _is_submit(e)), None)
+        chosen = next((e for e in buttons if is_submit(e)), None)
         if chosen is None:
             return None
         return Action(

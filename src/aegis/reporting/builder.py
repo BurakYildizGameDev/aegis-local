@@ -29,8 +29,16 @@ LIMITATION_COMPOSE_COVERAGE = (
     "ekran (hash) sayısıdır."
 )
 LIMITATION_EXPLORE_ONLY = (
-    "Fuzz, stres ve bileşen fazları henüz kendi motorlarıyla çalışmıyor; "
-    "tüm fazlar keşif stratejisiyle yürüdü."
+    "Bileşen fazı (dışa açık Activity/Service/Receiver) henüz kendi motoruyla çalışmıyor; "
+    "o süre keşif stratejisiyle geçti."
+)
+LIMITATION_RAPID_FALLBACK = (
+    "Sürücü hızlı dokunmayı desteklemediği için rapid tap ardışık tekil dokunuşlarla yapıldı; "
+    "aralıklar garanti edilemedi (yarış hataları kaçmış olabilir)."
+)
+LIMITATION_NO_PROCESS_DEATH = (
+    "Süreç ölümü + geri yükleme senaryosu çalışmadı (sürücü desteklemiyor ya da kapalı); "
+    "savedInstanceState hataları aranmadı."
 )
 
 
@@ -60,6 +68,7 @@ def build_report(run_dir: RunDir) -> Report:
     visited_declared = sorted(windows & set(declared))
     coverage = len(visited_declared) / len(declared) if declared else None
     graph = finished.data.get("graph", {}) if finished else {}
+    stress: dict[str, Any] = (finished.data.get("stress") or {}) if finished else {}
 
     return Report(
         run=ReportRun(
@@ -93,8 +102,10 @@ def build_report(run_dir: RunDir) -> Report:
             "refined_screens": finished.data.get("refined_screens", 0) if finished else 0,
             "graph": graph,
         },
+        stress=stress,
         limitations=tuple(
             _limitations(events, started, finished)
+            + _stress_limitations(stress)
             + ([LIMITATION_COMPOSE_COVERAGE] if len(windows - {""}) == 1 and len(screens) >= 3 else [])
         ),
     )
@@ -168,6 +179,17 @@ def _limitations(events: list[RunEvent], started: RunEvent | None, finished: Run
     elif finished.data.get("reason") not in {"budget_exhausted"}:
         notes.append(f"Koşu erken bitti: {finished.data.get('reason')}.")
     return list(dict.fromkeys(notes))  # aynı sınırlama (ör. tekrarlayan akış kopması) bir kez
+
+
+def _stress_limitations(stress: dict[str, Any]) -> list[str]:
+    if not stress:
+        return []
+    notes: list[str] = []
+    if (stress.get("rapid_tap") or {}).get("fallback_runs"):
+        notes.append(LIMITATION_RAPID_FALLBACK)
+    if not (stress.get("weights") or {}).get("process_death"):
+        notes.append(LIMITATION_NO_PROCESS_DEATH)
+    return notes
 
 
 def _first(events: list[RunEvent], kind: str) -> RunEvent | None:

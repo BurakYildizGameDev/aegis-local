@@ -16,7 +16,7 @@ from aegis.core.models import (
     UIElement,
 )
 from aegis.engine.canary import CanaryFactory, CanaryRegistry
-from aegis.engine.fuzzer import Fuzzer, _is_submit
+from aegis.engine.fuzzer import Fuzzer, is_submit
 from aegis.engine.payloads import load_library
 from aegis.engine.screen_graph import ScreenGraph
 
@@ -84,12 +84,12 @@ def _drain_case(fuzzer: Fuzzer, screen: ScreenState) -> list[Action]:
 
 
 def test_submit_detection() -> None:
-    assert _is_submit(_el("x", text="Kaydet"))
-    assert _is_submit(_el("x", text="GİRİŞ YAP"))
-    assert _is_submit(_el("btn_send"))
-    assert _is_submit(_el("loginButton"))
-    assert not _is_submit(_el("x", text="Yardım"))
-    assert not _is_submit(_el("x", editable=True, hint="Kaydet"))
+    assert is_submit(_el("x", text="Kaydet"))
+    assert is_submit(_el("x", text="GİRİŞ YAP"))
+    assert is_submit(_el("btn_send"))
+    assert is_submit(_el("loginButton"))
+    assert not is_submit(_el("x", text="Yardım"))
+    assert not is_submit(_el("x", editable=True, hint="Kaydet"))
 
 
 def test_case_is_input_fill_submit_and_skips_dangerous() -> None:

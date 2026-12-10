@@ -1,0 +1,472 @@
+"""Stres modu — TDD-1 §9, TDD-2 §10; ADR 0021.
+
+Stres fazında aksiyonları bu motor seçer: her seferinde tohumlu ağırlıklarla bir **senaryo** seçilir
+ve adımları sırayla döndürülür. Hedef seçimi gönderim adaylarına öncelik verir (kaydet/gönder: çift
+gönderim ve yarış hataları orada anlamlıdır). Senaryolar:
+
+- `rapid_tap`: gönderim adayına `RAPID_TAP` (yetenek yoksa ardışık `TAP` — zamanlama garantisiz).
+- `tap_rotate`: gönderim dokunuşundan `rotate_after_tap_ms` sonra döndürme (sürücü içinde, tek aksiyon:
+  motorun ekran okuması araya girmesin) → doğal yöne geri döndürme.
+- `background`: `BACKGROUND` (rastgele süre) → `FOREGROUND`.
+- `rapid_back`: art arda `BACK`.
+- `memory_pressure`: `SYSTEM trim_memory`.
+- `process_death`: formdaki ilk alana işaret değeri (canary) → `BACKGROUND` → `SYSTEM kill_background`
+  (sürücü hedef öndeyse reddeder) → son görevlerden `FOREGROUND` → geri yüklenen ekran ve alan
+  karşılaştırılır (bilgi; çökme zaten çökme oracle'ının işi).
+
+Uygulama arka plandayken (`holds_background`) orkestratör kurtarma yapmaz, sıradaki adımı çalıştırır.
+Gerçekleşen zamanlamalar (`achieved`) özetlenip `run_finished` → `report.stress`'e gider. Saat ya da
+global rastgelelik kullanılmaz (K3): bütün seçimler `derive_seed(master_seed, "stress")`'ten.
+"""
+
+from __future__ import annotations
+
+import random
+from collections import Counter
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from typing import Any
+
+from aegis.core.config import StressSection
+from aegis.core.models import Action, ActionResult, ActionType, Capability, ScreenState, UIElement
+from aegis.core.seeds import derive_seed
+from aegis.engine.fuzzer import is_submit
+from aegis.engine.strategies.base import ScreenGraphView
+from aegis.engine.strategies.candidates import ActionPolicy
+
+SCENARIOS: tuple[str, ...] = (
+    "rapid_tap",
+    "tap_rotate",
+    "background",
+    "rapid_back",
+    "memory_pressure",
+    "process_death",
+)
+_NEEDS_TARGET = frozenset({"rapid_tap", "tap_rotate"})
+MAX_NAV_FAILURES = 2
+FALLBACK_TAPS_MAX = 10  # RAPID_TAP yeteneği yoksa en fazla bu kadar ardışık TAP
+
+
+@dataclass
+class _Step:
+    action: Action
+    background_ok: bool = False  # uygulama arka plandayken de çalıştırılır (kurtarma yok)
+
+
+@dataclass
+class _Restore:
+    """Süreç ölümü senaryosunun geri yükleme karşılaştırması için bekleyen bilgi."""
+
+    screen_hash: str
+    marker: str | None
+    pending: bool = False  # FOREGROUND başarılı; bir sonraki ekran karşılaştırılacak
+
+
+@dataclass
+class _Stats:
+    scenarios: Counter[str] = field(default_factory=Counter)
+    interrupted: Counter[str] = field(default_factory=Counter)
+    rapid_intervals: list[int] = field(default_factory=list)
+    rapid_targets: list[int] = field(default_factory=list)
+    rapid_fallback: int = 0
+    back_intervals: list[int] = field(default_factory=list)
+    rotate_delays: list[int] = field(default_factory=list)
+    background_ms: list[int] = field(default_factory=list)
+    trim_levels: Counter[str] = field(default_factory=Counter)
+    failures: Counter[str] = field(default_factory=Counter)
+    kills: int = 0
+    kill_refused: int = 0
+    restore_methods: Counter[str] = field(default_factory=Counter)
+    restores: list[dict[str, Any]] = field(default_factory=list)
+
+
+class StressEngine:
+    def __init__(
+        self,
+        config: StressSection,
+        master_seed: int,
+        capabilities: frozenset[Capability],
+        policy: ActionPolicy | None = None,
+        marker: Callable[[str], str] | None = None,
+    ) -> None:
+        """`marker(screen_hash)` süreç ölümü senaryosunda forma yazılacak işaret değerini (canary) verir."""
+        self.config = config
+        self.caps = capabilities
+        self.policy = policy or ActionPolicy()
+        self.marker = marker
+        self.rng = random.Random(derive_seed(master_seed, "stress"))
+        self.weights = self._weights()
+        self.queue: list[_Step] = []
+        self.current: str | None = None
+        self.form_screens: dict[str, bool] = {}  # gönderim adayı görülen ekran → düzenlenebilir alan var mı
+        self.done_on: Counter[str] = Counter()  # ekran → orada yapılan senaryo sayısı
+        self.nav_failures: Counter[str] = Counter()
+        self._nav: list[Action] = []
+        self._goal: str | None = None
+        self._want: str | None = None  # hedef ekran bekleyen senaryo
+        self._restore: _Restore | None = None
+        self.stats = _Stats()
+
+    # ------------------------------------------------------------ durum
+    @property
+    def enabled(self) -> bool:
+        return any(w > 0 for w in self.weights.values())
+
+    def holds_background(self) -> bool:
+        return bool(self.queue) and self.queue[0].background_ok
+
+    def _weights(self) -> dict[str, float]:
+        c, caps = self.config, self.caps
+        others = {
+            "tap_rotate": c.rotate_probability if Capability.ROTATE in caps else 0.0,
+            "background": c.background_probability if Capability.BACKGROUND_FOREGROUND in caps else 0.0,
+            "rapid_back": c.rapid_back_probability if Capability.BACK in caps else 0.0,
+            "memory_pressure": c.memory_pressure_probability
+            if Capability.MEMORY_PRESSURE in caps and c.trim_memory_levels
+            else 0.0,
+            "process_death": c.process_death_probability
+            if {Capability.PROCESS_KILL, Capability.BACKGROUND_FOREGROUND} <= caps
+            else 0.0,
+        }
+        configured = (
+            c.rotate_probability
+            + c.background_probability
+            + c.rapid_back_probability
+            + c.memory_pressure_probability
+            + c.process_death_probability
+        )
+        rapid = max(0.0, 1.0 - configured) if Capability.TAP in caps else 0.0
+        return {"rapid_tap": rapid, **others}
+
+    # ------------------------------------------------------------ gözlem
+    def observe(self, screen: ScreenState) -> None:
+        """Her hedef ekran gözleminde çağrılır: gönderim adaylı ekranları öğrenir, geri yüklemeyi ölçer."""
+        if screen.is_target_app and self._submit(screen) is not None:
+            self.form_screens[screen.screen_hash] = any(e.editable and e.enabled for e in screen.elements)
+        restore = self._restore
+        if restore is not None and restore.pending and not self.queue:
+            self._restore = None
+            texts = " ".join(e.text or "" for e in screen.elements)
+            self.stats.restores.append(
+                {
+                    "restored": screen.is_target_app,
+                    "same_screen": screen.screen_hash == restore.screen_hash,
+                    "field_restored": (restore.marker in texts) if restore.marker else None,
+                }
+            )
+
+    def abort(self) -> None:
+        """Kurtarma başladı: yarım senaryo bırakılır."""
+        if self.current is not None and self.queue:
+            self.stats.interrupted[self.current] += 1
+        if self._restore is not None and self._restore.pending:
+            self.stats.restores.append({"restored": False, "same_screen": False, "field_restored": None})
+        self.queue = []
+        self.current = None
+        self._restore = None
+        self._nav = []
+        self._goal = None
+        self._want = None
+
+    # ------------------------------------------------------------ seçim
+    def next_action(self, screen: ScreenState, graph: ScreenGraphView) -> Action | None:
+        if self.queue:
+            step = self.queue.pop(0)
+            if not self.queue:
+                self.current = None
+            return step.action
+        if not screen.is_target_app or not self.enabled:
+            return None
+        scenario = self._want or self._pick()
+        self._want = None
+        target = self._target_screen(scenario)
+        if target is not None and target != screen.screen_hash:
+            nav = self._navigate(screen.screen_hash, target, graph)
+            if nav is not None:
+                self._want = scenario
+                return nav
+        self._nav, self._goal = [], None
+        steps = self._build(scenario, screen)
+        if not steps:
+            return None
+        self.stats.scenarios[scenario] += 1
+        self.done_on[screen.screen_hash] += 1
+        self.current = scenario
+        self.queue = steps[1:]
+        if not self.queue:
+            self.current = None
+        return steps[0].action
+
+    def _pick(self) -> str:
+        names = [n for n in SCENARIOS if self.weights.get(n, 0) > 0]
+        return self.rng.choices(names, weights=[self.weights[n] for n in names])[0]
+
+    def _target_screen(self, scenario: str) -> str | None:
+        """Gönderim adaylı (süreç ölümü için: alanlı) ekranlardan en az stres görmüş olan."""
+        if scenario in _NEEDS_TARGET:
+            pool = [h for h in self.form_screens if self.nav_failures[h] < MAX_NAV_FAILURES]
+        elif scenario == "process_death":
+            pool = [
+                h
+                for h, fields in self.form_screens.items()
+                if fields and self.nav_failures[h] < MAX_NAV_FAILURES
+            ]
+        else:
+            return None
+        if not pool:
+            return None
+        return min(pool, key=lambda h: (self.done_on[h], h))
+
+    def _navigate(self, here: str, goal: str, graph: ScreenGraphView) -> Action | None:
+        if self._nav and self._goal == goal:
+            template = self._nav.pop(0)
+            if template.screen_hash_before in (None, here):
+                return self._fresh(template)
+            self.nav_failures[goal] += 1
+        elif self._goal is not None and self._goal != goal:
+            self.nav_failures[self._goal] += 1
+        self._nav, self._goal = [], None
+        path = graph.path_to(goal, here)
+        if not path:
+            self.nav_failures[goal] += 1
+            return None
+        self._goal = goal
+        self._nav = list(path[1:])
+        return self._fresh(path[0])
+
+    @staticmethod
+    def _fresh(template: Action) -> Action:
+        return template.model_copy(update={"action_id": "", "origin": "stress"})
+
+    def _submit(self, screen: ScreenState) -> UIElement | None:
+        buttons = [
+            e
+            for e in screen.elements
+            if e.enabled and e.clickable and not e.editable and self.policy.classify(e) == "ok"
+        ]
+        return next((e for e in buttons if is_submit(e)), None)
+
+    def _any_button(self, screen: ScreenState) -> UIElement | None:
+        buttons = [
+            e
+            for e in screen.elements
+            if e.enabled and e.clickable and not e.editable and self.policy.classify(e) == "ok"
+        ]
+        return self.rng.choice(buttons) if buttons else None
+
+    # ------------------------------------------------------------ senaryolar
+    def _build(self, scenario: str, screen: ScreenState) -> list[_Step]:
+        c = self.config
+        if scenario in _NEEDS_TARGET:
+            element = self._submit(screen) or self._any_button(screen)
+            if element is None:
+                return []
+            submit = is_submit(element)
+            if scenario == "rapid_tap":
+                return self._rapid_tap(element, submit)
+            delay = self.rng.randint(*c.rotate_after_tap_ms)
+            return [
+                _Step(
+                    _action(
+                        ActionType.TAP,
+                        element,
+                        {"submit": submit, "stress": "tap_rotate", "rotate_after_ms": delay},
+                    )
+                ),
+                _Step(_bare(ActionType.ROTATE, {"orientation": "natural", "stress": "tap_rotate"})),
+            ]
+        if scenario == "background":
+            duration = self.rng.randint(*c.background_duration_ms)
+            return [
+                _Step(_bare(ActionType.BACKGROUND, {"duration_ms": duration, "stress": "background"})),
+                _Step(_bare(ActionType.FOREGROUND, {"stress": "background"}), background_ok=True),
+            ]
+        if scenario == "rapid_back":
+            return [
+                _Step(
+                    _bare(
+                        ActionType.BACK,
+                        {
+                            "count": c.rapid_back.count,
+                            "interval_ms": c.rapid_back.interval_ms,
+                            "stress": "rapid_back",
+                        },
+                    )
+                )
+            ]
+        if scenario == "memory_pressure":
+            level = self.rng.choice(c.trim_memory_levels)
+            return [
+                _Step(
+                    _bare(
+                        ActionType.SYSTEM,
+                        {"command": "trim_memory", "level": level, "stress": "memory_pressure"},
+                    )
+                )
+            ]
+        if scenario == "process_death":
+            return self._process_death(screen)
+        return []
+
+    def _rapid_tap(self, element: UIElement, submit: bool) -> list[_Step]:
+        c = self.config.rapid_tap
+        params = {"submit": submit, "stress": "rapid_tap"}
+        if Capability.RAPID_TAP in self.caps:
+            return [
+                _Step(
+                    _action(
+                        ActionType.RAPID_TAP,
+                        element,
+                        {**params, "count": c.count, "interval_ms": c.interval_ms},
+                    )
+                )
+            ]
+        self.stats.rapid_fallback += 1
+        taps = min(c.count, FALLBACK_TAPS_MAX)
+        return [
+            _Step(_action(ActionType.TAP, element, {**params, "rapid_fallback": True})) for _ in range(taps)
+        ]
+
+    def _process_death(self, screen: ScreenState) -> list[_Step]:
+        steps: list[_Step] = []
+        marker: str | None = None
+        field_el = next((e for e in screen.elements if e.editable and e.enabled), None)
+        if field_el is not None and self.marker is not None and Capability.INPUT_TEXT in self.caps:
+            marker = self.marker(screen.screen_hash)
+            steps.append(
+                _Step(
+                    Action(
+                        action_id="",
+                        type=ActionType.INPUT_TEXT,
+                        target=field_el.locator,
+                        payload=marker,
+                        params={"canary": marker, "stress": "process_death"},
+                        origin="stress",
+                    )
+                )
+            )
+        self._restore = _Restore(screen_hash=screen.screen_hash, marker=marker)
+        tag = {"stress": "process_death"}
+        steps += [
+            _Step(
+                _bare(ActionType.BACKGROUND, {**tag, "duration_ms": self.config.process_death_background_ms})
+            ),
+            _Step(_bare(ActionType.SYSTEM, {**tag, "command": "kill_background"}), background_ok=True),
+            _Step(_bare(ActionType.FOREGROUND, {**tag, "via": "recents"}), background_ok=True),
+        ]
+        return steps
+
+    # ------------------------------------------------------------ sonuç
+    def on_result(self, action: Action, result: ActionResult) -> None:
+        kind = str(action.params.get("stress") or "")
+        if not kind:
+            return
+        achieved = result.achieved or {}
+        if not result.ok:
+            self.stats.failures[f"{kind}:{action.type.value}:{result.error_code or '?'}"] += 1
+        if action.type is ActionType.RAPID_TAP and result.ok:
+            self.stats.rapid_intervals += [int(v) for v in achieved.get("intervals_ms") or []]
+            self.stats.rapid_targets.append(int(action.params.get("interval_ms", 0)))
+        elif action.type is ActionType.BACK and result.ok:
+            self.stats.back_intervals += [int(v) for v in achieved.get("intervals_ms") or []]
+        elif action.type is ActionType.TAP and "rotate_after_ms" in action.params and result.ok:
+            delay = achieved.get("rotate_after_ms")
+            if isinstance(delay, int | float):
+                self.stats.rotate_delays.append(round(delay))
+        elif action.type is ActionType.BACKGROUND and kind == "background" and result.ok:
+            self.stats.background_ms.append(
+                int(achieved.get("duration_ms", action.params.get("duration_ms", 0)))
+            )
+        elif action.type is ActionType.SYSTEM:
+            command = action.params.get("command")
+            if command == "trim_memory" and result.ok:
+                self.stats.trim_levels[str(action.params.get("level"))] += 1
+            elif command == "kill_background":
+                if result.ok and achieved.get("killed"):
+                    self.stats.kills += 1
+                else:
+                    self.stats.kill_refused += 1
+                    if self._restore is not None:  # öldürülmedi: geri yükleme ölçülmez
+                        self._restore = None
+        elif action.type is ActionType.FOREGROUND and kind == "process_death":
+            self.stats.restore_methods[
+                str(achieved.get("method") or ("failed" if not result.ok else "?"))
+            ] += 1
+            if self._restore is not None:
+                if result.ok:
+                    self._restore.pending = True
+                else:
+                    self._restore = None
+                    self.stats.restores.append(
+                        {"restored": False, "same_screen": False, "field_restored": None}
+                    )
+
+    def summary(self) -> dict[str, Any]:
+        s = self.stats
+        out: dict[str, Any] = {
+            "scenarios": dict(sorted(s.scenarios.items())),
+            "interrupted": dict(sorted(s.interrupted.items())),
+            "weights": {k: round(v, 3) for k, v in self.weights.items()},
+        }
+        if s.rapid_targets or s.rapid_fallback:
+            out["rapid_tap"] = {
+                "runs": len(s.rapid_targets),
+                "target_interval_ms": sorted(set(s.rapid_targets)),
+                **_interval_stats(s.rapid_intervals),
+                "fallback_runs": s.rapid_fallback,
+            }
+        if s.rotate_delays:
+            out["tap_rotate"] = {
+                "runs": len(s.rotate_delays),
+                "target_ms": list(self.config.rotate_after_tap_ms),
+                "min_ms": min(s.rotate_delays),
+                "mean_ms": round(sum(s.rotate_delays) / len(s.rotate_delays), 1),
+                "max_ms": max(s.rotate_delays),
+            }
+        if s.back_intervals:
+            out["rapid_back"] = {
+                "target_interval_ms": self.config.rapid_back.interval_ms,
+                **_interval_stats(s.back_intervals),
+            }
+        if s.background_ms:
+            out["background"] = {
+                "runs": len(s.background_ms),
+                "min_ms": min(s.background_ms),
+                "max_ms": max(s.background_ms),
+            }
+        if s.trim_levels:
+            out["memory_pressure"] = dict(sorted(s.trim_levels.items()))
+        if s.scenarios.get("process_death"):
+            out["process_death"] = {
+                "runs": s.scenarios["process_death"],
+                "killed": s.kills,
+                "kill_refused": s.kill_refused,
+                "restore_methods": dict(sorted(s.restore_methods.items())),
+                "restored": sum(1 for r in s.restores if r["restored"]),
+                "same_screen": sum(1 for r in s.restores if r["same_screen"]),
+                "field_lost": sum(1 for r in s.restores if r["field_restored"] is False),
+            }
+        if s.failures:
+            out["failures"] = dict(sorted(s.failures.items()))
+        return out
+
+
+def _interval_stats(values: list[int]) -> dict[str, Any]:
+    if not values:
+        return {"intervals": 0}
+    ordered = sorted(values)
+    p95 = ordered[min(len(ordered) - 1, round(0.95 * (len(ordered) - 1)))]
+    return {
+        "intervals": len(values),
+        "mean_interval_ms": round(sum(values) / len(values), 1),
+        "p95_interval_ms": p95,
+        "max_interval_ms": ordered[-1],
+    }
+
+
+def _action(kind: ActionType, element: UIElement, params: dict[str, Any]) -> Action:
+    return Action(action_id="", type=kind, target=element.locator, params=params, origin="stress")
+
+
+def _bare(kind: ActionType, params: dict[str, Any]) -> Action:
+    return Action(action_id="", type=kind, params=params, origin="stress")
