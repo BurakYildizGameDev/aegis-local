@@ -4,51 +4,75 @@ Tek thread'de çalışan ana döngü (ADR 0004). Her gözlem, aksiyon ve cihaz o
 yazılır; oracle'lar yazılan olayları okur ve aday üretir (ADR 0003). Platform adı bilinmez;
 farklılıklar sürücünün yetenek bayraklarıyla yönetilir (ADR 0005, K1).
 
-A2 kapsamı: tüm test fazları keşif stratejisiyle yürür (fuzz motoru A7, stres A8, bileşen A12);
-kurtarma yalnızca "uygulama öldüyse yeniden başlat / dışarıdaysak ön plana getir" (tam merdiven A6).
-Duvar saati ve koşu kimliği olaylara yazılmaz (run.json'dadır): aynı tohum + aynı sürücü →
-bayt bayt aynı `events.jsonl`.
+Tüm test fazları şimdilik keşif stratejisiyle yürür (fuzz motoru A7, stres A8, bileşen A12).
+A6: ekran kimliği motorda üretilir (`screen_abstraction`, L1 → gerektiğinde L2), gözlemler
+`ScreenGraph`'a işlenir, sorunlar kurtarma merdiveninden (`recovery`) geçer ve setup flow'lar
+başlatma/sıfırlama/tehlikeli aksiyon sonrası çalışır.
+
+Duvar saati ve koşu kimliği olaylara yazılmaz (run.json'dadır): aynı tohum + aynı sürücü → bayt bayt
+aynı `events.jsonl`.
 """
 
 from __future__ import annotations
 
 from collections import deque
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 from aegis import __version__
 from aegis.core.canary import CanaryHit, CanaryInfo
 from aegis.core.clock import Clock
 from aegis.core.config import RunConfig, config_sha256
+from aegis.core.errors import DriverError
 from aegis.core.events import EventWriter, RunEvent
 from aegis.core.findings import Finding
 from aegis.core.fingerprint import FINGERPRINT_VERSION
 from aegis.core.models import (
     SCHEMA_VERSION,
     Action,
+    ActionResult,
     ActionType,
     AppInfo,
+    Capability,
+    DeviceEvent,
+    DeviceEventType,
     DeviceInfo,
     NetworkSpec,
+    ResetLevel,
     ScreenState,
     TargetSpec,
 )
+from aegis.core.redaction import redaction_token
 from aegis.core.seeds import RunContext
 from aegis.core.severity import SeverityRules
 from aegis.drivers.base import BaseDriver
 from aegis.engine.budget import Budget
 from aegis.engine.findings_manager import FindingsManager
+from aegis.engine.image_hash import average_hash
+from aegis.engine.recovery import Problem, RecoveryLadder, crash_key
+from aegis.engine.screen_abstraction import ScreenAbstraction, content_digest, observed_texts
+from aegis.engine.screen_graph import ScreenGraph, action_signature
+from aegis.engine.setup_flows import SetupFlowRunner
 from aegis.engine.state_machine import TEST_PHASES, RunState, StateMachine
 from aegis.engine.strategies.base import ExplorationStrategy
 from aegis.oracles.base import CanaryLookup, Oracle
 
 RECENT_EVENTS = 500
 ANR_LOOKBACK_S = 10.0
+ANR_INPUT_TIMEOUT_S = 5.0  # ANR, tetikleyen girdiden en az bu kadar sonra ilan edilir
 # Oracle'lara verilen olay türleri; `finding` gibi motorun kendi ürettikleri geri beslenmez.
 _ORACLE_KINDS = frozenset(
-    {"device_event", "telemetry", "action_performed", "screen_observed", "network_flow"}
+    {"device_event", "telemetry", "action_performed", "screen_observed", "network_flow", "recovery"}
 )
+_FAULT_TYPES = frozenset({"crash_managed", "crash_native", "anr"})
+_RESET_TRIGGERS: dict[ResetLevel, tuple[str, ...]] = {
+    ResetLevel.RESTART: ("after_launch",),
+    ResetLevel.CLEAR_DATA: ("after_launch", "after_clear_data"),
+    ResetLevel.REINSTALL: ("after_launch", "after_reinstall"),
+    ResetLevel.SNAPSHOT: ("after_launch", "after_snapshot"),
+}
 
 
 @dataclass(frozen=True)
@@ -75,20 +99,6 @@ class _NoCanaries:
 
     def info(self, canary: str) -> CanaryInfo | None:
         return None
-
-
-@dataclass
-class _VisitGraph:
-    """ScreenGraphView'ın A2 karşılığı (tam ScreenGraph A6'da)."""
-
-    visits: dict[str, int] = field(default_factory=dict)
-    tried: dict[tuple[str, str], int] = field(default_factory=dict)
-
-    def visit_count(self, screen_hash: str) -> int:
-        return self.visits.get(screen_hash, 0)
-
-    def tried_count(self, screen_hash: str, element_id: str) -> int:
-        return self.tried.get((screen_hash, element_id), 0)
 
 
 class _OracleContext:
@@ -134,6 +144,7 @@ class Orchestrator:
         network: NetworkSpec | None = None,
         report_hook: Callable[[], None] | None = None,
         run_info: dict[str, Any] | None = None,
+        scratch_dir: Path | None = None,
     ) -> None:
         self.driver = driver
         self.strategy = strategy
@@ -144,13 +155,19 @@ class Orchestrator:
         self.network = network
         self.report_hook = report_hook
         self.run_info = dict(run_info or {})
+        self.scratch_dir = scratch_dir
         caps = driver.capabilities()
+        self.caps = caps
         self.oracles = [o for o in oracles if o.required_capabilities <= caps]
         self._disabled_oracles = [type(o).__name__ for o in oracles if not o.required_capabilities <= caps]
         self.sm = StateMachine()
         self.budget = Budget(config, ctx.clock)
         self.findings = FindingsManager(writer, severity, ctx.master_seed, config.run.max_findings)
-        self.graph = _VisitGraph()
+        self.graph = ScreenGraph()
+        explore = config.explore
+        self.abstraction = ScreenAbstraction(explore.abstraction_level, explore.refine_threshold)
+        self.flows = SetupFlowRunner(config.setup_flows, _FlowHost(self))
+        self.ladder = RecoveryLadder(_RecoveryHost(self), explore.crash_loop_threshold)
         self.recent: deque[RunEvent] = deque(maxlen=RECENT_EVENTS)
         self.action_log: deque[tuple[float, Action]] = deque(maxlen=RECENT_EVENTS)
         self.app: AppInfo | None = None
@@ -161,7 +178,15 @@ class Orchestrator:
         self._next_action = 1
         self._stop_requests = 0
         self._last_screen: str | None = None
+        self._last_texts: tuple[str, ...] = ()
+        self._current: ScreenState | None = None
+        self._was_target = True
         self._stop_reason: str | None = None
+        self._pending: tuple[ScreenState, str, Action] | None = None  # (önceki ekran, içerik özeti, aksiyon)
+        self._no_effect = 0  # içeriği değiştirmeyen ardışık aksiyon sayısı
+        self._foreign_actions = 0
+        self._rerun_flows = False
+        self._secrets = tuple(v for v in config.secret_values() if v)
 
     # ------------------------------------------------------------ dış kontrol
     def request_stop(self) -> int:
@@ -255,7 +280,11 @@ class Orchestrator:
             app=self.app.model_dump(mode="json"),
             device=self.device.model_dump(mode="json"),
         )
-        self._launch()
+        self.strategy.on_device(self.device)
+        crashes = self._launch(flows=False)
+        if not crashes and self.flows.has(["after_launch"]):
+            self._go(RunState.SETUP_FLOWS)
+            self.flows.run(["after_launch"])
         return None
 
     def _test_phases(self) -> str:
@@ -273,10 +302,42 @@ class Orchestrator:
 
     # ------------------------------------------------------------ tek adım
     def _tick(self) -> None:
-        screen = self.driver.get_screen()
-        self._observe(screen)
+        try:
+            self._tick_inner()
+        except DriverError as exc:
+            self._pending = None
+            self._recover(Problem.DRIVER, error=f"{type(exc).__name__}: {exc}"[:300])
+
+    def _tick_inner(self) -> None:
+        if self._rerun_flows:
+            self._rerun_flows = False
+            self.flows.run(["after_launch"])
+        screen = self._screen()
         if not screen.is_target_app:
-            self._recover("left_target_app" if self.driver.collect_telemetry().process_alive else "app_died")
+            alive = self.driver.collect_telemetry().process_alive
+            if alive and self._was_target:
+                self._emit_device(
+                    DeviceEvent(
+                        type=DeviceEventType.LEFT_TARGET_APP,
+                        timestamp=self.ctx.clock.now(),
+                        summary=f"ön planda hedef dışı uygulama: {screen.foreground_app}",
+                        metadata={"foreground_app": screen.foreground_app, "window_name": screen.window_name},
+                    )
+                )
+            self._was_target = False
+            if alive and self._foreign_ok(screen):
+                self._foreign_actions += 1
+                action = self.strategy.next_action(screen, self.graph, self._rng, self.budget)
+                self._perform(action or Action(action_id="", type=ActionType.BACK, origin="explorer"), screen)
+                return
+            self._recover(
+                Problem.LEFT_APP if alive else Problem.APP_DIED, foreground_app=screen.foreground_app
+            )
+            return
+        self._was_target = True
+        self._foreign_actions = 0
+        if self._no_effect >= self.config.explore.stuck_after_actions:
+            self._recover(Problem.STUCK, actions=self._no_effect, screen_hash=screen.screen_hash)
             return
         if self.budget.allow_action(screen.screen_hash):
             action = self.strategy.next_action(screen, self.graph, self._rng, self.budget)
@@ -286,91 +347,193 @@ class Orchestrator:
             action = Action(action_id="", type=ActionType.BACK, origin="explorer")
         self._perform(action, screen)
 
-    def _observe(self, screen: ScreenState) -> None:
-        if screen.screen_hash == self._last_screen:
-            return
-        self._last_screen = screen.screen_hash
-        if screen.is_target_app:
-            self.graph.visits[screen.screen_hash] = self.graph.visits.get(screen.screen_hash, 0) + 1
-        self._emit(
-            "screen_observed",
-            {
-                "screen_hash": screen.screen_hash,
-                "window_name": screen.window_name,
-                "foreground_app": screen.foreground_app,
-                "is_target_app": screen.is_target_app,
-                "element_count": len(screen.elements),
-                "tree_available": screen.tree_available,
-            },
+    def _foreign_ok(self, screen: ScreenState) -> bool:
+        return (
+            screen.foreground_app in self.config.explore.allowed_foreign_apps
+            and bool(screen.elements)
+            and self._foreign_actions < self.config.explore.foreign_app_max_actions
         )
 
-    def _perform(self, planned: Action, screen: ScreenState) -> None:
+    # ------------------------------------------------------------ gözlem
+    def _screen(self) -> ScreenState:
+        """Sürücü ekranı → motor kimliği (soyutlama / algısal hash) → gözlem + önceki aksiyonun sonucu."""
+        raw = self.driver.get_screen()
+        if not raw.tree_available and self.scratch_dir is not None and Capability.SCREENSHOT in self.caps:
+            digest = average_hash(self.driver.capture_screenshot(self.scratch_dir / "screen_hash.png"))
+            if digest is not None:
+                raw = raw.model_copy(update={"screen_hash": f"img:{digest}", "abstraction_level": 0})
+        screen = self.abstraction.apply(raw)
+        self._current = screen
+        self._observe(screen)
+        self._settle(screen)
+        return screen
+
+    def _observe(self, screen: ScreenState) -> None:
+        texts = tuple(observed_texts(screen)) if screen.is_target_app else ()
+        new_screen = screen.screen_hash != self._last_screen
+        if not new_screen and texts == self._last_texts:
+            return
+        self._last_screen = screen.screen_hash
+        self._last_texts = texts
+        node = self.graph.observe(
+            screen.screen_hash,
+            window_name=screen.window_name,
+            foreground_app=screen.foreground_app,
+            is_target_app=screen.is_target_app,
+            abstraction_level=screen.abstraction_level,
+            seq=self.writer.last_seq + 1,
+            new_visit=new_screen,
+        )
+        data: dict[str, Any] = {
+            "screen_hash": screen.screen_hash,
+            "abstraction_level": screen.abstraction_level,
+            "window_name": screen.window_name,
+            "foreground_app": screen.foreground_app,
+            "is_target_app": screen.is_target_app,
+            "element_count": len(screen.elements),
+            "tree_available": screen.tree_available,
+            "visits": node.visits,
+        }
+        if texts:
+            data["texts"] = list(texts)
+        self._emit("screen_observed", data)
+
+    def _settle(self, screen: ScreenState) -> None:
+        """Önceki aksiyonun sonucunu işler: grafik kenarı, strateji geri bildirimi, donukluk sayacı."""
+        if self._pending is None:
+            return
+        before, digest, action = self._pending
+        self._pending = None
+        self.graph.record(before.screen_hash, action, screen.screen_hash)
+        if action.type is ActionType.WAIT or action.origin == "recovery":
+            return
+        if content_digest(screen) == digest:
+            self._no_effect += 1
+        else:
+            self._no_effect = 0
+
+    def _perform(self, planned: Action, screen: ScreenState, secret: bool = False) -> ActionResult:
         action = planned.model_copy(
             update={"action_id": f"A{self._next_action:06d}", "screen_hash_before": screen.screen_hash}
         )
         self._next_action += 1
-        self._emit("action_planned", {"action": action.model_dump(mode="json", exclude_none=True)})
+        secret = secret or (action.payload is not None and action.payload in self._secrets)
+        logged = action
+        if secret and action.payload:
+            logged = action.model_copy(update={"payload": redaction_token(action.payload)})
+        self._emit("action_planned", {"action": logged.model_dump(mode="json", exclude_none=True)})
         started = self.ctx.clock.now()  # korelasyon başlangıca göre: donmuş uygulamada eylem uzun sürer
         result = self.driver.perform(action)
-        self._emit("action_performed", {"result": result.model_dump(mode="json", exclude_none=True)})
+        shown = result
+        if secret and result.text_after:
+            shown = result.model_copy(update={"text_after": redaction_token(result.text_after)})
+        self._emit("action_performed", {"result": shown.model_dump(mode="json", exclude_none=True)})
         self.budget.record_action(screen.screen_hash)
         self.action_log.append((started, action))
         self._since_reset.append(action.action_id)
-        if action.target is not None:
-            key = (screen.screen_hash, action.target.resource_id or action.target.structural_path)
-            self.graph.tried[key] = self.graph.tried.get(key, 0) + 1
+        self._pending = (screen, content_digest(screen), action)
+        if action.params.get("dangerous") and result.ok:
+            self._rerun_flows = True  # ör. çıkış → setup flow'lar (giriş) yeniden
         self.ctx.clock.sleep(self.config.run.settle_ms / 1000)
         crashed = self._drain(context=None)
+        if crashed:
+            self.graph.mark_tried(screen.screen_hash, action)
         if result.ok and not crashed:
             self.budget.reset_recoveries()
         if self.budget.actions_done % self.config.telemetry.sample_every_n_actions == 0:
             snapshot = self.driver.collect_telemetry()
             self._emit("telemetry", {"snapshot": snapshot.model_dump(mode="json")})
+        return result
 
-    def _launch(self) -> None:
+    def _launch(self, flows: bool = True) -> list[str]:
+        """Başlatır; başlatma sırasında çökme olduysa anahtarlarını döndürür (çökme döngüsü)."""
         # Önceki süreçten kalan olaylar (ör. gecikmeli gelen çökme bloğu) "launch" sayılmasın.
         self._drain(context=None)
         self.driver.launch()
-        self._since_reset = []
-        self._drain(context="launch")
+        return self._after_start(("after_launch",) if flows else ())
 
-    def _recover(self, reason: str) -> None:
-        resume = self.sm.state if self.sm.state in TEST_PHASES else None
+    def _reset(self, level: ResetLevel) -> list[str]:
+        self._drain(context=None)
+        self.driver.reset_app_state(level)
+        return self._after_start(_RESET_TRIGGERS[level])
+
+    def _after_start(self, triggers: tuple[str, ...]) -> list[str]:
+        self._since_reset = []
+        self._pending = None
+        self._no_effect = 0
+        self.strategy.reset_plan()
+        crashes: list[str] = []
+        self._drain(context="launch", crash_keys=crashes)
+        if not crashes and triggers:
+            self.flows.run(triggers)
+        return crashes
+
+    def _recover(self, problem: Problem, **detail: Any) -> None:
+        resume = self.sm.state if self.sm.state in TEST_PHASES else self.sm.resume_phase
         self._go(RunState.RECOVER)
+        self._pending = None
+        self._no_effect = 0
+        self._foreign_actions = 0
+        self.strategy.reset_plan()
         if not self.budget.record_recovery():
             self._emit(
                 "recovery",
-                {"reason": reason, "step": "give_up", "consecutive": self.budget.consecutive_recoveries},
+                {
+                    "reason": problem.value,
+                    "step": "give_up",
+                    "consecutive": self.budget.consecutive_recoveries,
+                },
             )
             self._stop_reason = "max_recoveries"
             return
-        if reason == "app_died":
-            step = "launch"
-            self._launch()
-        else:
-            step = "foreground"
-            self._perform(
-                Action(action_id="", type=ActionType.FOREGROUND, origin="recovery"),
-                self.driver.get_screen(),
+        try:
+            outcome = self.ladder.recover(problem, **detail)
+        except DriverError as exc:
+            self._emit(
+                "recovery",
+                {"reason": problem.value, "step": "failed", "error": f"{type(exc).__name__}: {exc}"[:300]},
             )
-        self._emit(
-            "recovery", {"reason": reason, "step": step, "consecutive": self.budget.consecutive_recoveries}
-        )
-        if resume is not None:
+            return  # sonraki tick yeniden dener (ardışık sayaç sınırı korur)
+        if not outcome.ok:
+            self._stop_reason = outcome.stop_reason or "unrecoverable"
+            return
+        if resume is not None and self.sm.can(resume):
             self._go(resume)
 
-    def _drain(self, context: str | None) -> bool:
-        """Cihaz olaylarını yazar ve oracle'lara verir; çökme olduysa True."""
+    def _emit_device(self, event: DeviceEvent, context: str | None = None) -> None:
+        data: dict[str, Any] = {"event": event.model_dump(mode="json")}
+        if context:
+            data["context"] = context
+        self._emit("device_event", data)
+
+    def _drain(self, context: str | None, crash_keys: list[str] | None = None) -> bool:
+        """Cihaz olaylarını yazar ve oracle'lara verir; çökme olduysa True. Çökme/ANR ile ilişkilenen
+        aksiyon grafikte "hatalı" işaretlenir (stratejiler aynı hatayı tekrar tetiklemesin)."""
         crashed = False
         for notice in self.driver.drain_notices():
             self._emit("technical", {**notice, "source": "driver"})
         for device_event in self.driver.drain_events():
-            data: dict[str, Any] = {"event": device_event.model_dump(mode="json")}
-            if context:
-                data["context"] = context
-            crashed = crashed or device_event.type.value.startswith("crash")
-            self._emit("device_event", data)
+            is_crash = device_event.type.value.startswith("crash")
+            crashed = crashed or is_crash
+            self._emit_device(device_event, context)
+            if is_crash and crash_keys is not None:
+                crash_keys.append(
+                    crash_key(device_event.model_dump(mode="json"), self.app.app_id if self.app else None)
+                )
+            if device_event.type.value in _FAULT_TYPES:
+                self._mark_faulty(device_event)
         return crashed
+
+    def _mark_faulty(self, event: DeviceEvent) -> None:
+        """Çökmede olaydan önceki son aksiyon; ANR'de girdi zaman aşımı kadar önceki son aksiyon."""
+        limit = min(event.timestamp, self.ctx.clock.now())
+        if event.type is DeviceEventType.ANR:
+            limit -= ANR_INPUT_TIMEOUT_S
+        for started, action in reversed(self.action_log):
+            if started <= limit and action.origin not in {"recovery", "setup_flow"}:
+                if action.screen_hash_before is not None:
+                    self.graph.mark_faulty(action.screen_hash_before, action_signature(action))
+                return
 
     # ------------------------------------------------------------ olay + oracle
     def _emit(self, kind: str, data: dict[str, Any]) -> int:
@@ -428,6 +591,68 @@ class Orchestrator:
                 "actions": self.budget.actions_done,
                 "findings": len(self.findings.findings),
                 "findings_dropped": self.findings.dropped,
-                "screens": len(self.graph.visits),
+                "screens": len(self.graph.target_screens),
+                "graph": self.graph.summary(),
+                "refined_screens": len(self.abstraction.refined),
+                "crash_loops": self.ladder.crash_loops,
             },
+        )
+
+
+class _FlowHost:
+    """`SetupFlowRunner`'ın orkestratöre dar bakışı."""
+
+    def __init__(self, orchestrator: Orchestrator) -> None:
+        self._o = orchestrator
+
+    @property
+    def clock(self) -> Clock:
+        return self._o.ctx.clock
+
+    def flow_screen(self) -> ScreenState:
+        return self._o._screen()
+
+    def flow_perform(self, action: Action, secret: bool) -> ActionResult:
+        o = self._o
+        return o._perform(action, o._current or o._screen(), secret=secret)
+
+    def flow_event(self, name: str, **data: Any) -> None:
+        self._o._emit("technical", {"name": name, **data})
+
+
+class _RecoveryHost:
+    """`RecoveryLadder`'ın orkestratöre dar bakışı (platform adı geçmez)."""
+
+    def __init__(self, orchestrator: Orchestrator) -> None:
+        self._o = orchestrator
+
+    def capabilities(self) -> frozenset[Capability]:
+        return self._o.caps
+
+    def rec_screen(self) -> ScreenState:
+        return self._o._screen()
+
+    def rec_act(self, action_type: ActionType) -> ActionResult:
+        o = self._o
+        return o._perform(
+            Action(action_id="", type=action_type, origin="recovery"), o._current or o._screen()
+        )
+
+    def rec_launch(self) -> list[str]:
+        return self._o._launch()
+
+    def rec_reset(self, level: ResetLevel) -> list[str]:
+        return self._o._reset(level)
+
+    def rec_reconnect(self) -> bool:
+        return self._o.driver.reconnect()
+
+    def rec_alive(self) -> bool:
+        return self._o.driver.collect_telemetry().process_alive
+
+    def rec_event(self, reason: str, step: str, **data: Any) -> None:
+        o = self._o
+        o._emit(
+            "recovery",
+            {"reason": reason, "step": step, "consecutive": o.budget.consecutive_recoveries, **data},
         )
