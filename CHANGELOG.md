@@ -48,6 +48,11 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
   - AegisTarget v3 (0.0.2): giriş zorunlu (yalnızca demo hesabı; oturum hatırlanır), Ayarlar'da
     "Deneysel senkron" açıkken "Şimdi senkronize et" → `IllegalStateException` (X01, giriş arkasında);
     `aegis_setup_flows.yaml`.
+  - Kabul (aegis34, API 34, WHPX; 10 dk'lık koşular, seed 11/12/13, setup flow'lu): `unvisited_first`
+    ortalama 13,3 ekran (14/15/11), `random_walk` 10 (10/10/10) → +%33; kenar sayısı 93 / 52. Gizli
+    çökme X01 setup flow'lu 6 on dakikalık koşunun 6'sında bulundu; flow'suz koşular (seed 7 ve 11)
+    giriş ekranını geçemedi ve bulamadı. Uygulama dışına 161 çıkışın hepsinden ≤ 3 aksiyonda dönüldü;
+    art arda en fazla 1 yeniden başlatma, hiçbir koşu kilitlenmedi.
 - **A-Faz 5 — Olaylar, Telemetri ve Kararlılık Oracle'ları**
   - `drivers/android/logcat.py`: `-v epoch` satır ve `am_*` ayrıştırıcıları (API 30'un 8 alanlı
     `am_crash`'i dahil); saatsiz `EventAssembler` — Java `FATAL EXCEPTION` / native tombstone /
