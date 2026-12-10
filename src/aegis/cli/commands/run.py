@@ -368,7 +368,8 @@ def _print_summary(result: RunResult, run_dir: RunDir) -> None:
 
 
 def _stress_lines(stress: dict[str, Any] | None) -> list[str]:
-    """Gerçekleşen stres zamanlamaları (TDD-1 §9: hedef değil, ölçülen)."""
+    """Gerçekleşen stres zamanlamaları (TDD-1 §9: hedef değil, ölçülen). Yalnızca Windows konsol kod
+    sayfasında (cp1254) da yazılabilen karakterler: borulanmış çıktı UTF-8 olmayabilir."""
     if not stress:
         return []
     runs = ", ".join(f"{k} {v}" for k, v in stress.get("scenarios", {}).items())
@@ -382,8 +383,8 @@ def _stress_lines(stress: dict[str, Any] | None) -> list[str]:
     rotate = stress.get("tap_rotate") or {}
     if rotate:
         lines.append(
-            f"  dokunuş→döndürme: {rotate['min_ms']}–{rotate['max_ms']} ms, ort {rotate['mean_ms']} ms "
-            f"(hedef {rotate['target_ms'][0]}–{rotate['target_ms'][1]} ms)"
+            f"  dokunuştan döndürmeye: {rotate['min_ms']}-{rotate['max_ms']} ms, ort {rotate['mean_ms']} ms "
+            f"(hedef {rotate['target_ms'][0]}-{rotate['target_ms'][1]} ms)"
         )
     death = stress.get("process_death") or {}
     if death:

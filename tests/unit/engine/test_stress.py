@@ -155,3 +155,27 @@ def _button() -> Any:
             resource_id="p:id/save", text="Kaydet", class_name="W", structural_path="save", bounds=bounds
         ),
     )
+
+
+def test_cli_stress_lines_are_console_safe() -> None:
+    from aegis.cli.commands.run import _stress_lines
+
+    lines = _stress_lines(
+        {
+            "scenarios": {"rapid_tap": 2, "tap_rotate": 1, "process_death": 1},
+            "rapid_tap": {
+                "intervals": 38,
+                "mean_interval_ms": 61.2,
+                "p95_interval_ms": 80,
+                "max_interval_ms": 95,
+                "target_interval_ms": [30],
+            },  # fmt: skip
+            "tap_rotate": {"min_ms": 120, "max_ms": 480, "mean_ms": 300.0, "target_ms": [100, 500]},
+            "process_death": {"runs": 1, "killed": 1, "restored": 1, "restore_methods": {"recents": 1}},
+        }
+    )
+    assert len(lines) == 4
+    assert "maks 95 ms" in lines[1]
+    for line in lines:
+        line.encode("cp1254")  # Windows konsolu (borulu çıktı) UnicodeEncodeError vermemeli
+    assert _stress_lines(None) == []
