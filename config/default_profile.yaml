@@ -67,10 +67,15 @@ stress:                          # senaryo ağırlıkları; kalan pay rapid tap 
 telemetry:
   sample_every_n_actions: 5
   memory_trend: {min_samples: 12, slope_kb_per_min: 2048, r2: 0.8}
-evidence:
+evidence:                        # kanıt deposu (ADR 0022)
+  enabled: true
   screenshot_on_new_screen: true
-  ring_size: 10
+  screenshot_every_n_actions: 10 # halka tampon için; 0 = kapalı
+  ring_size: 10                  # kalıcı olmayan son ekran görüntüleri
+  pin_preceding: 3               # bulguda kalıcılaştırılan önceki ekran görüntüleri
   max_mb: 500
+  log_buffer_s: 300              # log penceresi için tutulan geçmiş (maskelenmiş)
+  max_log_window_lines: 2000
 network:
   enabled: false
   mode: system_proxy             # system_proxy | wireguard | none

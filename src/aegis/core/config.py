@@ -303,9 +303,16 @@ class TelemetrySection(ConfigModel):
 
 
 class EvidenceSection(ConfigModel):
+    """Kanıt deposu (TDD-1 §16.1, ADR 0022)."""
+
+    enabled: bool = True
     screenshot_on_new_screen: bool = True
-    ring_size: int = Field(default=10, ge=0)
+    screenshot_every_n_actions: int = Field(default=10, ge=0)  # halka tampon için; 0 = kapalı
+    ring_size: int = Field(default=10, ge=0)  # kalıcı olmayan son ekran görüntüleri
+    pin_preceding: int = Field(default=3, ge=0)  # bulguda kalıcılaştırılan önceki ekran görüntüleri
     max_mb: int = Field(default=500, gt=0)
+    log_buffer_s: int = Field(default=300, gt=0)  # log penceresi için tutulan geçmiş
+    max_log_window_lines: int = Field(default=2000, gt=0)
 
 
 class ChaosConfig(ConfigModel):
