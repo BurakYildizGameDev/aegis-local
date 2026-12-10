@@ -116,7 +116,8 @@ body{background:#fff;color:#000}.finding,.stat{break-inside:avoid}pre{max-height
   {% endfor %}
   {% if card.actions %}<details><summary>Aksiyon zinciri ({{ card.actions | length }})</summary><pre>{% for a in card.actions %}{{ a }}
 {% endfor %}</pre></details>{% endif %}
-  {% if f.repro %}<div class="mono">Replay: <code>{{ f.repro.replay_command }}</code> <button class="copy" type="button" data-copy="{{ f.repro.replay_command }}">kopyala</button></div>{% endif %}
+  {% if f.repro %}<div class="mono">Tekrar: aynı tohumla (<code>--seed {{ f.repro.master_seed }}</code>) koşmak aynı aksiyon sırasını üretir.
+    Replay: <code>{{ f.repro.replay_command }}</code> <button class="copy" type="button" data-copy="{{ f.repro.replay_command }}">kopyala</button> <span class="muted">(replay komutu v1.0'da)</span></div>{% endif %}
   {% if f.remediation %}<p><b>Öneri:</b> {{ f.remediation }}</p>{% endif %}
 </article>
 {% endfor %}

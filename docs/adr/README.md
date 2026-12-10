@@ -27,3 +27,4 @@ hiçbir ADR değişmezse CI başarısız olur (`scripts/check_schema_adr.py`).
 | [0019](0019-parmak-izi-v2-apk-gomulu-native.md) | Parmak izi sürüm 2: APK'ya gömülü native frame'ler, D8/R8 lambda köprüleri | Kabul edildi | A5 |
 | [0020](0020-ekran-soyutlama-kurtarma-setup-flow.md) | Ekran soyutlama motorda, kurtarma merdiveni, setup flow'lar, isteğe bağlı snapshot | Kabul edildi | A6 |
 | [0021](0021-stres-modu-surec-olumu.md) | Stres modu, `SYSTEM` komutları ve süreç ölümü + son görevden geri yükleme | Kabul edildi | A8 |
+| [0022](0022-kanit-deposu-html-rapor.md) | Kanıt deposu (`evidence` olayı), log penceresi ve tek dosya HTML rapor | Kabul edildi | A9 |
