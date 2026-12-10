@@ -5,7 +5,7 @@ from typing import Annotated
 import typer
 
 from aegis import __version__
-from aegis.cli.commands import schema
+from aegis.cli.commands import payloads, schema
 from aegis.cli.commands.devices import devices
 from aegis.cli.commands.doctor import doctor
 from aegis.cli.commands.run import run
@@ -17,6 +17,7 @@ app = typer.Typer(
     add_completion=False,
 )
 app.add_typer(schema.app, name="schema")
+app.add_typer(payloads.app, name="payloads")
 app.command("run")(run)
 app.command("devices")(devices)
 app.command("doctor")(doctor)

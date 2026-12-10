@@ -4,10 +4,14 @@ Tek thread'de çalışan ana döngü (ADR 0004). Her gözlem, aksiyon ve cihaz o
 yazılır; oracle'lar yazılan olayları okur ve aday üretir (ADR 0003). Platform adı bilinmez;
 farklılıklar sürücünün yetenek bayraklarıyla yönetilir (ADR 0005, K1).
 
-Tüm test fazları şimdilik keşif stratejisiyle yürür (fuzz motoru A7, stres A8, bileşen A12).
 A6: ekran kimliği motorda üretilir (`screen_abstraction`, L1 → gerektiğinde L2), gözlemler
 `ScreenGraph`'a işlenir, sorunlar kurtarma merdiveninden (`recovery`) geçer ve setup flow'lar
 başlatma/sıfırlama/tehlikeli aksiyon sonrası çalışır.
+A7: fuzz fazında aksiyonları `Fuzzer` seçer (iş kalmazsa keşif stratejisi); keşifte yeni form ekranında
+satır içi fuzz vakaları çalışır. Canary'ler ve setup flow sırları `CanaryRegistry`'de tutulur ve
+`watch_strings` ile sürücüye bildirilir; uygulama depolaması yetenek varsa aralıklarla, parola
+canary'li gönderimden sonra ve koşu sonunda taranır (`storage_scan` olayı). Cihaz olaylarına ve
+tarama sonuçlarına sır değerleri maskelenerek yazılır. Stres A8, bileşen A12'de.
 
 Duvar saati ve koşu kimliği olaylara yazılmaz (run.json'dadır): aynı tohum + aynı sürücü → bayt bayt
 aynı `events.jsonl`.
@@ -22,7 +26,6 @@ from pathlib import Path
 from typing import Any
 
 from aegis import __version__
-from aegis.core.canary import CanaryHit, CanaryInfo
 from aegis.core.clock import Clock
 from aegis.core.config import RunConfig, config_sha256
 from aegis.core.errors import DriverError
@@ -44,19 +47,23 @@ from aegis.core.models import (
     ScreenState,
     TargetSpec,
 )
-from aegis.core.redaction import redaction_token
+from aegis.core.redaction import Redactor, redaction_token
 from aegis.core.seeds import RunContext
 from aegis.core.severity import SeverityRules
 from aegis.drivers.base import BaseDriver
 from aegis.engine.budget import Budget
+from aegis.engine.canary import CanaryFactory, CanaryRegistry, canary_namespace
 from aegis.engine.findings_manager import FindingsManager
+from aegis.engine.fuzzer import Fuzzer
 from aegis.engine.image_hash import average_hash
+from aegis.engine.payloads import PayloadLibrary
 from aegis.engine.recovery import Problem, RecoveryLadder, crash_key
 from aegis.engine.screen_abstraction import ScreenAbstraction, content_digest, observed_texts
 from aegis.engine.screen_graph import ScreenGraph, action_signature
 from aegis.engine.setup_flows import SetupFlowRunner
 from aegis.engine.state_machine import TEST_PHASES, RunState, StateMachine
 from aegis.engine.strategies.base import ExplorationStrategy
+from aegis.engine.strategies.candidates import ActionPolicy
 from aegis.oracles.base import CanaryLookup, Oracle
 
 RECENT_EVENTS = 500
@@ -64,9 +71,21 @@ ANR_LOOKBACK_S = 10.0
 ANR_INPUT_TIMEOUT_S = 5.0  # ANR, tetikleyen girdiden en az bu kadar sonra ilan edilir
 # Oracle'lara verilen olay türleri; `finding` gibi motorun kendi ürettikleri geri beslenmez.
 _ORACLE_KINDS = frozenset(
-    {"device_event", "telemetry", "action_performed", "screen_observed", "network_flow", "recovery"}
+    {
+        "device_event",
+        "telemetry",
+        "action_performed",
+        "screen_observed",
+        "network_flow",
+        "recovery",
+        "storage_scan",
+    }
 )
 _FAULT_TYPES = frozenset({"crash_managed", "crash_native", "anr"})
+# Olay günlüğünde uzun metinler kısaltılır (10.000 karakterlik payload'lar); tam değer payload_id +
+# tohumdan yeniden üretilir, uzunluk ve özet `params`/`achieved`'e yazılır.
+LOG_TEXT_MAX = 1000
+LOG_TEXT_HEAD = 200
 _RESET_TRIGGERS: dict[ResetLevel, tuple[str, ...]] = {
     ResetLevel.RESTART: ("after_launch",),
     ResetLevel.CLEAR_DATA: ("after_launch", "after_clear_data"),
@@ -89,16 +108,6 @@ class RunResult:
     @property
     def preflight_blocked(self) -> bool:
         return self.reason == "preflight_blocked"
-
-
-class _NoCanaries:
-    """A7'ye kadar canary kayıt defteri yok."""
-
-    def find(self, text: str) -> list[CanaryHit]:
-        return []
-
-    def info(self, canary: str) -> CanaryInfo | None:
-        return None
 
 
 class _OracleContext:
@@ -127,7 +136,7 @@ class _OracleContext:
         return [a for _, a in list(self._o.action_log)[-n:]] if n > 0 else []
 
     def canary_registry(self) -> CanaryLookup:
-        return _NoCanaries()
+        return self._o.registry
 
 
 class Orchestrator:
@@ -145,6 +154,7 @@ class Orchestrator:
         report_hook: Callable[[], None] | None = None,
         run_info: dict[str, Any] | None = None,
         scratch_dir: Path | None = None,
+        payloads: PayloadLibrary | None = None,
     ) -> None:
         self.driver = driver
         self.strategy = strategy
@@ -187,7 +197,43 @@ class Orchestrator:
         self._no_effect = 0  # içeriği değiştirmeyen ardışık aksiyon sayısı
         self._foreign_actions = 0
         self._rerun_flows = False
-        self._secrets = tuple(v for v in config.secret_values() if v)
+        # Sırlar: `${env:}` ile çözülen değerler + setup flow'da `secret: true` işaretli değerler (düz yazılmış
+        # olsa bile). Aksiyonlarda, cihaz olaylarında ve depolama taramasında maskelenir.
+        flow_secrets = {
+            step.value
+            for flow in config.setup_flows.values()
+            for step in flow.steps
+            if step.secret and step.value
+        }
+        self._secrets = tuple(sorted({v for v in config.secret_values() if v} | flow_secrets))
+        self._device_redactor = Redactor((), self._secrets) if self._secrets else None
+        # ---- A7: canary, fuzz, depolama
+        self.registry = CanaryRegistry(
+            CanaryFactory(canary_namespace(ctx.master_seed)), config.privacy.min_secret_length
+        )
+        if config.privacy.watch_setup_secrets:
+            for flow in config.setup_flows.values():
+                for step in flow.steps:
+                    if step.secret and step.value:
+                        self.registry.watch_secret(step.value, "password")
+        self.fuzzer = (
+            Fuzzer(
+                payloads,
+                config.fuzz,
+                self.registry,
+                ctx.master_seed,
+                caps,
+                ActionPolicy.from_config(config.explore),
+            )
+            if payloads is not None
+            else None
+        )
+        self._watched = -1  # sürücüye en son bildirilen izleme listesinin boyu
+        self._can_scan = Capability.APP_STORAGE_READ in caps
+        self._next_scan = config.privacy.storage_scan_interval_s
+        self._scan_due: float | None = None  # parola canary'li gönderim sonrası tarama zamanı
+        self._password_typed = False  # son gönderimden beri parola canary'si / sır girildi mi
+        self.storage_scans = 0
 
     # ------------------------------------------------------------ dış kontrol
     def request_stop(self) -> int:
@@ -282,6 +328,8 @@ class Orchestrator:
             device=self.device.model_dump(mode="json"),
         )
         self.strategy.on_device(self.device)
+        self._sync_watch()
+        self._next_scan = self.ctx.clock.now() + self.config.privacy.storage_scan_interval_s
         crashes = self._launch(flows=False)
         if not crashes and self.flows.has(["after_launch"]):
             self._go(RunState.SETUP_FLOWS)
@@ -310,6 +358,7 @@ class Orchestrator:
             self._recover(Problem.DRIVER, error=f"{type(exc).__name__}: {exc}"[:300])
 
     def _tick_inner(self) -> None:
+        self._maybe_scan()
         if self._rerun_flows:
             self._rerun_flows = False
             self.flows.run(["after_launch"])
@@ -340,13 +389,27 @@ class Orchestrator:
         if self._no_effect >= self.config.explore.stuck_after_actions:
             self._recover(Problem.STUCK, actions=self._no_effect, screen_hash=screen.screen_hash)
             return
-        if self.budget.allow_action(screen.screen_hash):
+        action = self._fuzz_action(screen)
+        if action is None and self.budget.allow_action(screen.screen_hash):
             action = self.strategy.next_action(screen, self.graph, self._rng, self.budget)
-        else:
-            action = None
         if action is None:
             action = Action(action_id="", type=ActionType.BACK, origin="explorer")
         self._perform(action, screen)
+
+    def _fuzz_action(self, screen: ScreenState) -> Action | None:
+        """Fuzz fazında fuzzer'ın sıradaki aksiyonu; keşifte yeni form ekranında satır içi vaka."""
+        fuzzer = self.fuzzer
+        if fuzzer is None or not fuzzer.enabled:
+            return None
+        if self.sm.state is RunState.FUZZ:
+            return fuzzer.next_action(screen, self.graph)
+        if (
+            self.sm.state is RunState.EXPLORE
+            and self.config.explore.inline_fuzz
+            and fuzzer.wants_inline(screen)
+        ):
+            return fuzzer.next_action(screen, self.graph, inline=True)
+        return None
 
     def _foreign_ok(self, screen: ScreenState) -> bool:
         return (
@@ -421,18 +484,28 @@ class Orchestrator:
         )
         self._next_action += 1
         secret = secret or (action.payload is not None and action.payload in self._secrets)
-        logged = action
+        canary = action.params.get("canary")
+        if isinstance(canary, str):
+            self.registry.bind_action(canary, action.action_id)
+        self._sync_watch()  # yeni canary sürücüye girdiden ÖNCE bildirilir
+        if self._scan_due is not None and action.type is ActionType.TAP:
+            # Bekleyen tarama, yeni bir gönderim depodaki değerin üzerine yazmadan önce yapılır.
+            self._scan_storage("after_submit")
+        logged = _compact_action(action)
         if secret and action.payload:
-            logged = action.model_copy(update={"payload": redaction_token(action.payload)})
+            logged = logged.model_copy(update={"payload": redaction_token(action.payload)})
         self._emit("action_planned", {"action": logged.model_dump(mode="json", exclude_none=True)})
         started = self.ctx.clock.now()  # korelasyon başlangıca göre: donmuş uygulamada eylem uzun sürer
         result = self.driver.perform(action)
-        shown = result
+        self.action_log.append((started, action))  # oracle'lar action_performed'da aksiyonu görebilsin
+        shown = _compact_result(result)
         if secret and result.text_after:
-            shown = result.model_copy(update={"text_after": redaction_token(result.text_after)})
+            shown = shown.model_copy(update={"text_after": redaction_token(result.text_after)})
         self._emit("action_performed", {"result": shown.model_dump(mode="json", exclude_none=True)})
+        if action.origin == "fuzzer" and self.fuzzer is not None:
+            self.fuzzer.on_result(action, result)
+        self._note_privacy(action, secret)
         self.budget.record_action(screen.screen_hash)
-        self.action_log.append((started, action))
         self._since_reset.append(action.action_id)
         self._pending = (screen, content_digest(screen), action, result)
         if action.params.get("dangerous") and result.ok:
@@ -447,6 +520,48 @@ class Orchestrator:
             snapshot = self.driver.collect_telemetry()
             self._emit("telemetry", {"snapshot": snapshot.model_dump(mode="json")})
         return result
+
+    def _note_privacy(self, action: Action, secret: bool) -> None:
+        """Parola canary'si / sır girildikten sonraki ilk dokunuş "gönderim"dir: `after_submit_s` sonra ya
+        da (fuzz döngüsünde daha önce gelirse) bir sonraki dokunuştan hemen önce depolama taranır
+        (TDD-2 §6.11; ADR 0010)."""
+        if action.type is ActionType.INPUT_TEXT:
+            canary = action.params.get("canary")
+            info = self.registry.info(canary) if isinstance(canary, str) else None
+            if secret or (info is not None and info.kind == "password"):
+                self._password_typed = True
+        elif action.type is ActionType.TAP and self._password_typed:
+            self._password_typed = False
+            if self._can_scan and self._scan_due is None:
+                self._scan_due = self.ctx.clock.now() + self.config.privacy.storage_scan_after_submit_s
+
+    def _sync_watch(self) -> None:
+        if len(self.registry) != self._watched:
+            self._watched = len(self.registry)
+            self.driver.watch_strings(self.registry.values())
+
+    # ------------------------------------------------------------ depolama taraması
+    def _maybe_scan(self) -> None:
+        if not self._can_scan:
+            return
+        now = self.ctx.clock.now()
+        if self._scan_due is not None and now >= self._scan_due:
+            self._scan_storage("after_submit")
+        elif now >= self._next_scan:
+            self._scan_storage("interval")
+
+    def _scan_storage(self, trigger: str) -> None:
+        self._scan_due = None
+        self._next_scan = self.ctx.clock.now() + self.config.privacy.storage_scan_interval_s
+        values = self.registry.values()
+        if not values:
+            return
+        scan = self.driver.scan_storage(values)
+        self.storage_scans += 1
+        data = scan.model_dump(mode="json")
+        if self._device_redactor is not None:
+            data = self._device_redactor.redact_obj(data)
+        self._emit("storage_scan", {"trigger": trigger, "scan": data})
 
     def _launch(self, flows: bool = True) -> list[str]:
         """Başlatır; başlatma sırasında çökme olduysa anahtarlarını döndürür (çökme döngüsü)."""
@@ -465,6 +580,8 @@ class Orchestrator:
         self._pending = None
         self._no_effect = 0
         self.strategy.reset_plan()
+        if self.fuzzer is not None:
+            self.fuzzer.reset_plan()
         crashes: list[str] = []
         self._drain(context="launch", crash_keys=crashes)
         if not crashes and triggers:
@@ -478,6 +595,8 @@ class Orchestrator:
         self._no_effect = 0
         self._foreign_actions = 0
         self.strategy.reset_plan()
+        if self.fuzzer is not None:
+            self.fuzzer.reset_plan()
         if not self.budget.record_recovery():
             self._emit(
                 "recovery",
@@ -504,7 +623,10 @@ class Orchestrator:
             self._go(resume)
 
     def _emit_device(self, event: DeviceEvent, context: str | None = None) -> None:
-        data: dict[str, Any] = {"event": event.model_dump(mode="json")}
+        dumped = event.model_dump(mode="json")
+        if self._device_redactor is not None:
+            dumped = self._device_redactor.redact_obj(dumped)  # ör. logda görünen giriş parolası
+        data: dict[str, Any] = {"event": dumped}
         if context:
             data["context"] = context
         self._emit("device_event", data)
@@ -581,6 +703,14 @@ class Orchestrator:
     def _teardown(self, reason: str) -> None:
         if self.sm.can(RunState.TEARDOWN):
             self._go(RunState.TEARDOWN, reason=reason)
+        if self._can_scan and self.app is not None and self._stop_requests < 2:
+            try:
+                self._drain(context=None)
+                self._scan_storage("final")
+            except Exception as exc:  # tarama hatası teardown'u engellemesin
+                self._emit(
+                    "technical", {"name": "storage_scan_failed", "error": f"{type(exc).__name__}: {exc}"}
+                )
         try:
             self.driver.teardown()
         except Exception as exc:  # teardown hatası raporu engellemesin
@@ -598,8 +728,34 @@ class Orchestrator:
                 "graph": self.graph.summary(),
                 "refined_screens": len(self.abstraction.refined),
                 "crash_loops": self.ladder.crash_loops,
+                "fuzz": self.fuzzer.summary() if self.fuzzer is not None else None,
+                "watched_values": len(self.registry),
+                "storage_scans": self.storage_scans,
             },
         )
+
+
+def _compact_action(action: Action) -> Action:
+    payload = action.payload
+    if payload is None or len(payload) <= LOG_TEXT_MAX:
+        return action
+    return action.model_copy(
+        update={
+            "payload": f"{payload[:LOG_TEXT_HEAD]}…",
+            "params": {**action.params, "payload_len": len(payload), "payload_truncated": True},
+        }
+    )
+
+
+def _compact_result(result: ActionResult) -> ActionResult:
+    text = result.text_after
+    if text is None:
+        return result
+    # Sürücü metni özetlemiş olabilir (Android): onun verdiği gerçek uzunluk korunur.
+    achieved = {"text_after_length": len(text), **result.achieved}
+    if len(text) <= LOG_TEXT_MAX:
+        return result.model_copy(update={"achieved": achieved})
+    return result.model_copy(update={"text_after": f"{text[:LOG_TEXT_HEAD]}…", "achieved": achieved})
 
 
 class _FlowHost:

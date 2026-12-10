@@ -44,9 +44,10 @@ path = "src/aegis/__init__.py"
 [tool.hatch.build.targets.wheel]
 packages = ["src/aegis"]
 
-# Yapılandırma dosyaları pakete gömülür (aegis/_data/config); kaynak ağaçta config/ kullanılır.
+# Yapılandırma ve payload dosyaları pakete gömülür (aegis/_data/...); kaynak ağaçta config/ ve payloads/.
 [tool.hatch.build.targets.wheel.force-include]
 "config" = "aegis/_data/config"
+"payloads" = "aegis/_data/payloads"
 
 # ---------------------------------------------------------------- ruff
 [tool.ruff]

@@ -16,6 +16,7 @@ from aegis.drivers.base import BaseDriver
 from aegis.drivers.fake.app_model import FakeAppModel
 from aegis.drivers.fake.driver import FakeDriver
 from aegis.engine.orchestrator import Orchestrator, RunResult
+from aegis.engine.payloads import PayloadLibrary
 from aegis.engine.strategies.base import ExplorationStrategy
 from aegis.engine.strategies.random_walk import RandomWalk
 from aegis.oracles.base import Oracle
@@ -40,6 +41,7 @@ def run_fake(
     report_hook: Any = None,
     name: str = "events.jsonl",
     on_orchestrator: Any = None,
+    payloads: PayloadLibrary | None = None,
 ) -> tuple[RunResult, list[RunEvent], Orchestrator]:
     clock = FakeClock()
     app = model if isinstance(model, FakeAppModel) else FakeAppModel.model_validate(model)
@@ -56,6 +58,7 @@ def run_fake(
             severity=RULES,
             target=TargetSpec(artifact_path=Path("model.yaml"), platform=Platform.FAKE),
             report_hook=report_hook,
+            payloads=payloads,
         )
         if on_orchestrator is not None:
             on_orchestrator(orch)
