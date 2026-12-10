@@ -4,7 +4,7 @@
 uygulamadaki belirli bir hatayı bulabildiğiyle kanıtlanır (TDD-2 §15). Mağazaya gitmez;
 yalnızca emülatörde test hedefidir.
 
-> **Durum (A-Faz 7, v4 — 0.0.3):** `LoginActivity` (View, giriş noktası; **giriş zorunlu**: yalnızca
+> **Durum (A-Faz 8, v5 — 0.0.4):** `LoginActivity` (View, giriş noktası; **giriş zorunlu**: yalnızca
 > `demo@aegis.test` / `Aegis-2026`; oturum hatırlanır, `pm clear` ile silinir; yanlış girişte hata metni)
 > → `MainActivity` (Compose not listesi, "+" ile yeni not, "Ayarlar", "Ağır" / "Native" / "Galeri";
 > API 33+ bildirim izni ister) → `EditorFragment` (View; açıkken alttaki liste gizlenir),
@@ -22,6 +22,10 @@ yalnızca emülatörde test hedefidir.
 > - **T08** her giriş denemesi doğrulamadan önce düz `SharedPreferences`'a (`login_draft.xml`, `pwd`)
 > - **Negatif kontrol:** başarılı girişte parola `EncryptedSharedPreferences` (`secure_prefs.xml`) içine de
 >   yazılır; şifreli olduğu için PRIV-STORE-001 ÇIKMAMALI
+> - **T16** düzenleyici taslağı Activity'ye bağlı bir ViewModel'de `lateinit`; yalnızca listeden açılırken
+>   atanır. Döndürmede hayatta kalır, ama süreç arka planda öldürülüp son görevlerden dönülünce sistem
+>   `EditorFragment`'ı kayıtlı durumdan geri yükler ve taslak atanmamıştır →
+>   `UninitializedPropertyAccessException` (`EditorDraft.kt`)
 >
 > Giriş için setup flow: [`aegis_setup_flows.yaml`](aegis_setup_flows.yaml) (`AEGIS_TARGET_EMAIL`,
 > `AEGIS_TARGET_PASSWORD` ortam değişkenleriyle).

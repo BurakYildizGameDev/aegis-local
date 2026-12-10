@@ -24,7 +24,7 @@ expected:
   - {id: T13, rule_id: STATIC-AND-002, hint: "allowBackup=true", via: static, status: planned, inject: A11, verify: [A11]}
   - {id: T14, rule_id: STATIC-AND-004-SENSITIVE, hint: "ExportedDebugActivity", via: static, status: planned, inject: A11, verify: [A11]}
   - {id: T15, rule_id: STATIC-SECRET-AWS, hint: "fake AWS key in strings.xml: AKIA + 16 chars", via: static, status: planned, inject: A11, verify: [A11]}
-  - {id: T16, rule_id: STAB-CRASH-001, hint: "process death restore: EditorFragment draft lateinit not restored", via: stress, status: planned, inject: A8, verify: [A8]}
+  - {id: T16, rule_id: STAB-CRASH-001, hint: "process death restore: EditorFragment draft lateinit not restored", via: stress, status: injected, inject: A8, verify: [A8]}
   - {id: T17, rule_id: AUTHZ-IDOR-001, hint: "backend GET /notes/{id} no ownership check", via: authz, requires: [network, scope], status: planned, inject: A13, verify: [A15]}
   - {id: T18, rule_id: AUTHZ-NOAUTH-001, hint: "backend GET /admin/stats unauthenticated", via: authz, requires: [network, scope], status: planned, inject: A13, verify: [A15]}
 extra:      # TDD-2 §15.2 listesinde olmayan, faz kabulü için eklenmiş hatalar (Doküman 4, Ek A)
