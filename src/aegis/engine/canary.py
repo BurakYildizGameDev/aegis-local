@@ -91,6 +91,22 @@ class CanaryRegistry:
         self._automaton = None
         return value
 
+    def adopt(
+        self,
+        value: str,
+        kind: CanaryKind,
+        origin: CanaryOrigin = "fuzzer",
+        *,
+        payload_id: str | None = None,
+    ) -> bool:
+        """(A10) Kayıtlı bir koşunun canary'sini AYNI değerle izlemeye alır (replay). Fabrika sayacı
+        değişmez; değer zaten izleniyorsa False."""
+        if value in self._infos or not is_valid_canary(value):
+            return False
+        self._infos[value] = CanaryInfo(canary=value, kind=kind, origin=origin, payload_id=payload_id)
+        self._automaton = None
+        return True
+
     def bind_action(self, value: str, action_id: str) -> None:
         """Canary'yi giren aksiyonun kimliği (aksiyon numarası gönderimden hemen önce bellidir)."""
         info = self._infos.get(value)

@@ -25,6 +25,7 @@ class RunState(StrEnum):
     FUZZ = "fuzz"
     STRESS = "stress"
     NET_CHAOS = "net_chaos"
+    REPLAY = "replay"  # (A10) kayıtlı aksiyonların yeniden oynatılması (ADR 0024)
     RECOVER = "recover"
     TEARDOWN = "teardown"
     REPORT = "report"
@@ -33,7 +34,14 @@ class RunState(StrEnum):
 
 
 TEST_PHASES: frozenset[RunState] = frozenset(
-    {RunState.COMPONENTS, RunState.EXPLORE, RunState.FUZZ, RunState.STRESS, RunState.NET_CHAOS}
+    {
+        RunState.COMPONENTS,
+        RunState.EXPLORE,
+        RunState.FUZZ,
+        RunState.STRESS,
+        RunState.NET_CHAOS,
+        RunState.REPLAY,
+    }
 )
 _AFTER_LAUNCH = {RunState.SETUP_FLOWS, *TEST_PHASES, RunState.TEARDOWN}
 

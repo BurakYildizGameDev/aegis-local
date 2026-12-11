@@ -19,6 +19,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from aegis.core.events import POST_RUN_KINDS
+
 _SAFE = re.compile(r"[^A-Za-z0-9._-]+")
 
 
@@ -102,7 +104,7 @@ class RunDir:
                 return False
             if isinstance(guard, dict) and guard.get("restored") is False:
                 return False
-        return _last_event_kind(self.events_path) == "run_finished"
+        return _last_event_kind(self.events_path) == "run_finished"  # koşu sonrası ekler atlanır
 
 
 def safe_app_id(app_id: str) -> str:
@@ -152,5 +154,8 @@ def _last_event_kind(path: Path) -> str | None:
             obj = json.loads(line)
         except (json.JSONDecodeError, UnicodeDecodeError):
             continue  # yarım son satır
-        return obj.get("kind") if isinstance(obj, dict) else None
+        kind = obj.get("kind") if isinstance(obj, dict) else None
+        if kind in POST_RUN_KINDS:
+            continue  # `aegis minimize` ekleri (ADR 0024): bitmişliği değiştirmez
+        return kind
     return None
