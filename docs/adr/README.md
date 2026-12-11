@@ -28,3 +28,4 @@ hiçbir ADR değişmezse CI başarısız olur (`scripts/check_schema_adr.py`).
 | [0020](0020-ekran-soyutlama-kurtarma-setup-flow.md) | Ekran soyutlama motorda, kurtarma merdiveni, setup flow'lar, isteğe bağlı snapshot | Kabul edildi | A6 |
 | [0021](0021-stres-modu-surec-olumu.md) | Stres modu, `SYSTEM` komutları ve süreç ölümü + son görevden geri yükleme | Kabul edildi | A8 |
 | [0022](0022-kanit-deposu-html-rapor.md) | Kanıt deposu (`evidence` olayı), log penceresi ve tek dosya HTML rapor | Kabul edildi | A9 |
+| [0023](0023-activity-sayimi-oncesi-gc.md) | Activity sızıntısı ölçümünden önce zorunlu GC (`run-as kill -10`) | Kabul edildi | A9 |

@@ -222,6 +222,30 @@ def test_activity_count_stable_is_fine() -> None:
     assert not [c for n in (2, 2, 3) for c in slow.on_event(ctx, tele(1.0, activities=n))]
 
 
+def test_activity_leak_with_forced_gc_tolerates_flat_samples() -> None:
+    oracle = MemoryTrendOracle()
+    ctx = Ctx()
+    oracle.on_event(ctx, screen(".MainActivity"))
+    out = [c for n in (1, 1, 2, 2) for c in oracle.on_event(ctx, tele(1.0, activities=n, gc_forced=1.0))]
+    assert out == []  # bir artış: henüz değil
+    [c] = oracle.on_event(ctx, tele(2.0, activities=3, gc_forced=1.0))
+    assert c.extra["activities"] == [1, 1, 2, 2, 3]
+
+
+def test_activity_count_with_forced_gc_drop_restarts_series() -> None:
+    oracle = MemoryTrendOracle()
+    ctx = Ctx()
+    oracle.on_event(ctx, screen(".MainActivity"))
+    counts = (1, 2, 1, 2, 1, 2)  # başka Activity açık/kapalı: tutulan yok
+    assert not [c for n in counts for c in oracle.on_event(ctx, tele(1.0, activities=n, gc_forced=1.0))]
+    other = MemoryTrendOracle()
+    other.on_event(ctx, screen(".MainActivity"))
+    other.on_event(ctx, tele(1.0, activities=1, gc_forced=1.0))
+    other.on_event(ctx, tele(1.0, activities=2, gc_forced=1.0))
+    other.on_event(ctx, tele(1.0, pid=2, activities=3, gc_forced=1.0))  # yeni süreç: seri sıfır
+    assert other.on_event(ctx, tele(1.0, pid=2, activities=4, gc_forced=1.0)) == []
+
+
 # ---------------------------------------------------------------- CPU
 def test_cpu_hang_three_samples_same_screen() -> None:
     oracle = CpuHangOracle()

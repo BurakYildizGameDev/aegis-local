@@ -203,6 +203,25 @@
           "default": "auto",
           "title": "Fd Metrics"
         },
+        "gc_before_meminfo": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "const": "auto",
+              "type": "string"
+            }
+          ],
+          "default": "auto",
+          "title": "Gc Before Meminfo"
+        },
+        "gc_settle_ms": {
+          "default": 100,
+          "minimum": 0,
+          "title": "Gc Settle Ms",
+          "type": "integer"
+        },
         "meminfo_every_n_actions": {
           "default": 5,
           "exclusiveMinimum": 0,
