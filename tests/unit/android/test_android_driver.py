@@ -492,7 +492,7 @@ def test_benign_exit_reason_drops_death_and_unavailable_exit_info_notice(tmp_pat
 
 
 def test_telemetry_memory_cpu_and_fds(tmp_path: Path) -> None:
-    driver, adb, _hub = _setup(tmp_path)
+    driver, adb, _hub = _setup(tmp_path, telemetry={"gc_settle_ms": 0})  # CPU aralığı tam 2 sn kalsın
     first = driver.collect_telemetry()
     assert first.memory_kb == 66376
     assert first.metrics["activities"] == 2
@@ -509,6 +509,28 @@ def test_telemetry_memory_cpu_and_fds(tmp_path: Path) -> None:
     adb.pid = None
     dead = driver.collect_telemetry()
     assert (dead.process_alive, dead.memory_kb, dead.metrics) == (False, None, {})
+
+
+def _shells(adb: Any) -> list[str]:
+    return [c[1] for c in adb.calls if c[0] == "shell"]
+
+
+def test_telemetry_forces_gc_before_meminfo_on_debuggable_app(tmp_path: Path) -> None:
+    driver, adb, _hub = _setup(tmp_path)
+    adb.calls.clear()
+    before = driver.clock.now()
+    snapshot = driver.collect_telemetry()
+    shells = _shells(adb)
+    gc = shells.index(f"run-as {PKG} kill -10 4242")
+    assert gc < next(i for i, c in enumerate(shells) if c.startswith("dumpsys meminfo"))
+    assert snapshot.metrics["gc_forced"] == 1.0
+    assert driver.clock.now() - before == pytest.approx(0.1)  # gc_settle_ms
+
+    (tmp_path / "off").mkdir()
+    off, adb_off, _ = _setup(tmp_path / "off", telemetry={"gc_before_meminfo": False, "fd_metrics": False})
+    adb_off.calls.clear()
+    assert "gc_forced" not in off.collect_telemetry().metrics
+    assert not any(c.startswith("run-as") for c in _shells(adb_off))
 
 
 def test_drain_log_lines_keeps_only_target_pids_in_host_time(tmp_path: Path) -> None:

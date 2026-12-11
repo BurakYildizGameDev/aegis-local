@@ -424,6 +424,10 @@ class AndroidInputConfig(ConfigModel):
 class AndroidTelemetryConfig(ConfigModel):
     meminfo_every_n_actions: int = Field(default=5, gt=0)
     fd_metrics: bool | Literal["auto"] = "auto"  # auto → debuggable ise açık
+    # meminfo'dan önce `run-as <paket> kill -10 <pid>` (ART: SIGUSR1 → GC); ADR 0023. Toplanmamış
+    # Activity'ler "Activities" sayısını oynatır; GC sonrası sayı yalnızca tutulanları gösterir.
+    gc_before_meminfo: bool | Literal["auto"] = "auto"  # auto → debuggable ise açık
+    gc_settle_ms: int = Field(default=100, ge=0)
 
 
 class AndroidStorageConfig(ConfigModel):
