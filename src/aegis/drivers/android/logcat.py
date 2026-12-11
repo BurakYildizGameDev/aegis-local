@@ -44,6 +44,8 @@ LIBC_FALLBACK_S = 3.0  # DEBUG tombstone gelmezse libc "Fatal signal" satırı t
 ANR_BLOCK_MAX_LINES = 60
 
 CONTEXT_LINES = 20_000  # kanıt log penceresi için okuyucuda tutulan en fazla satır
+# Log penceresine giren akışlar: `FATAL EXCEPTION` + stack yalnızca crash tamponunda (main/system'de yok).
+CONTEXT_STREAMS = frozenset({"main", "crash"})
 STREAMS: dict[str, tuple[str, ...]] = {
     "crash": ("logcat", "-b", "crash", "-v", "epoch"),
     "events": (
@@ -812,10 +814,10 @@ class LogcatHub:
                         if ts != last_ts:
                             last_ts, seen_at_last = ts, set()
                         seen_at_last.add(raw)
-                    if name == "main":
+                    if name in CONTEXT_STREAMS:
                         self._context.append(raw)
-                        if not _main_filter(raw, self._watch_ac):
-                            continue
+                    if name == "main" and not _main_filter(raw, self._watch_ac):
+                        continue
                     self._lines.put((name, raw))
                 with contextlib.suppress(Exception):
                     proc.terminate()
