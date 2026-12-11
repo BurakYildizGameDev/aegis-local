@@ -359,10 +359,41 @@ def _print_summary(result: RunResult, run_dir: RunDir) -> None:
             f"  [{finding.severity.value}] {finding.finding_id} {finding.rule_id} ×{finding.occurrences}"
             f" — {finding.title}"
         )
+    for line in _stress_lines(result.stress):
+        typer.echo(line)
     if result.error:
         typer.echo(f"motor hatası: {result.error}", err=True)
     if result.report_written:
         typer.echo(f"rapor: {run_dir.report_json_path}")
+
+
+def _stress_lines(stress: dict[str, Any] | None) -> list[str]:
+    """Gerçekleşen stres zamanlamaları (TDD-1 §9: hedef değil, ölçülen). Yalnızca Windows konsol kod
+    sayfasında (cp1254) da yazılabilen karakterler: borulanmış çıktı UTF-8 olmayabilir."""
+    if not stress:
+        return []
+    runs = ", ".join(f"{k} {v}" for k, v in stress.get("scenarios", {}).items())
+    lines = [f"stres: {runs}"]
+    rapid = stress.get("rapid_tap") or {}
+    if rapid.get("intervals"):
+        lines.append(
+            f"  rapid tap aralığı: ort {rapid['mean_interval_ms']} ms, p95 {rapid['p95_interval_ms']} ms, "
+            f"maks {rapid['max_interval_ms']} ms (hedef {'/'.join(map(str, rapid['target_interval_ms']))} ms)"
+        )
+    rotate = stress.get("tap_rotate") or {}
+    if rotate:
+        lines.append(
+            f"  dokunuştan döndürmeye: {rotate['min_ms']}-{rotate['max_ms']} ms, ort {rotate['mean_ms']} ms "
+            f"(hedef {rotate['target_ms'][0]}-{rotate['target_ms'][1]} ms)"
+        )
+    death = stress.get("process_death") or {}
+    if death:
+        methods = ", ".join(f"{k} {v}" for k, v in death["restore_methods"].items())
+        lines.append(
+            f"  süreç ölümü: {death['runs']} deneme, {death['killed']} öldürme, "
+            f"{death['restored']} geri yükleme ({methods})"
+        )
+    return lines
 
 
 class _sigint:

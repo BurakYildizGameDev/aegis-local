@@ -50,4 +50,7 @@ class Report(ContractModel):
     static: dict[str, Any] = Field(default_factory=dict)
     network: dict[str, Any] = Field(default_factory=dict)
     coverage: dict[str, Any] = Field(default_factory=dict)
+    # Stres senaryoları ve GERÇEKLEŞEN zamanlamalar (rapid tap aralığı ort/p95/maks, döndürme gecikmesi,
+    # süreç ölümü/geri yükleme) — TDD-1 §9 dürüstlük kuralı; ADR 0021.
+    stress: dict[str, Any] = Field(default_factory=dict)
     limitations: tuple[str, ...]

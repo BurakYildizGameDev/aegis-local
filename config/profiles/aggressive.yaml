@@ -4,4 +4,7 @@ run:
 stress:
   rapid_tap: {count: 40, interval_ms: 30}
   rotate_probability: 0.30
-  background_probability: 0.20
+  background_probability: 0.15
+  rapid_back_probability: 0.05
+  memory_pressure_probability: 0.05
+  process_death_probability: 0.20

@@ -105,6 +105,7 @@ class FakeDriver(BaseDriver):
         self._flags: set[str] = set()  # kalıcı ("disk") bayraklar
         self._storage: dict[str, dict[str, str]] = {}  # dosya → {anahtar: değer} ("disk")
         self._foreign: str | None = None  # öndeki dış uygulama
+        self._task: list[str] | None = None  # arka planda öldürülen sürecin görev yığını (geri yükleme için)
         self.network_log: list[NetworkRecord] = []
         self.torn_down = False
 
@@ -290,6 +291,21 @@ class FakeDriver(BaseDriver):
             action.action_id,
             f"onClick_{element.id}",
         )
+        achieved: dict[str, Any] = {}
+        if "rotate_after_ms" in action.params and self._running:
+            # İşlem sırasında döndürme (T03 benzeri): tıklama işleyicisinin başlattığı iş sürerken.
+            delay = int(action.params["rotate_after_ms"])
+            self.clock.sleep(delay / 1000)
+            self._landscape = not self._landscape
+            achieved = {
+                "rotate_after_ms": delay,
+                "orientation": "landscape" if self._landscape else "portrait",
+            }
+            self._fire(
+                self._matching(lambda b: b.when.screen == screen and b.when.rotate_after_tap == element.id),
+                action.action_id,
+                f"onClick_{element.id}$lambda",
+            )
         if self._running and accepted:
             if element.opens_app is not None:
                 self._foreign = element.opens_app
@@ -298,7 +314,10 @@ class FakeDriver(BaseDriver):
                 if element.finish and self._nav:
                     self._nav.pop()
                 self._navigate(element.goto, action.action_id)
-        return self._resolved(screen, index, element)
+        result = self._resolved(screen, index, element)
+        if achieved:
+            result["achieved"] = achieved
+        return result
 
     def _field_matches(self, screen: str, trig: InputTrigger) -> bool:
         return _text_matches(trig, self._inputs.get((screen, trig.element), ""))
@@ -424,7 +443,10 @@ class FakeDriver(BaseDriver):
 
     def _rotate(self, action: Action) -> dict[str, Any]:
         self._require_app()
-        self._landscape = not self._landscape
+        wanted = str(action.params.get("orientation") or "")[:1]
+        self._landscape = {"n": False, "p": False, "u": False, "l": True, "r": True}.get(
+            wanted, not self._landscape
+        )
         screen = self._nav[-1]
         self._fire(
             self._matching(lambda b: b.when.screen == screen and b.when.rotate),
@@ -445,16 +467,68 @@ class FakeDriver(BaseDriver):
         duration_ms = int(action.params.get("duration_ms", 0))
         if duration_ms:
             self.clock.sleep(duration_ms / 1000)
-        return {}
+        return {"achieved": {"duration_ms": duration_ms}}
 
     def _foreground(self, action: Action) -> dict[str, Any]:
+        method = "recents" if action.params.get("via") == "recents" else "launcher"
+        if not self._running and self._task:
+            return self._restore_task(action, method)
         if not self._running:
             raise _ActionFailed("APP_NOT_RUNNING", "uygulama çalışmıyor")
         self._foreign = None
         self._in_foreground = True
-        return {}
+        return {"achieved": {"method": method}}
+
+    def _restore_task(self, action: Action, method: str) -> dict[str, Any]:
+        """Süreç ölümü sonrası: yeni süreç, görev yığını kayıtlı durumdan (aynı ekran) geri yüklenir."""
+        assert self._task is not None
+        self._running = True
+        self._in_foreground = True
+        self._foreign = None
+        self._pid = self._next_pid
+        self._next_pid += 1
+        self._nav, self._task = self._task, None
+        top = self._nav[-1]
+        self._fire(
+            self._matching(lambda b: b.when.screen == top and b.when.restore),
+            action.action_id,
+            "onCreate",
+        )
+        return {"achieved": {"method": method, "restored": True}}
+
+    def _system(self, action: Action) -> dict[str, Any]:
+        command = action.params.get("command")
+        if command == "trim_memory":
+            if not self._running:
+                raise _ActionFailed("APP_NOT_RUNNING", "uygulama çalışmıyor")
+            return {"achieved": {"level": str(action.params.get("level") or "RUNNING_CRITICAL")}}
+        if command == "kill_background":
+            if self._running and self._in_foreground and self._foreign is None:
+                raise _ActionFailed(
+                    "TARGET_IN_FOREGROUND", "hedef önde: yalnızca arka plandaki süreç öldürülür"
+                )
+            if not self._running:
+                return {"achieved": {"killed": False}}
+            pid = self._pid
+            self._task = list(self._nav)
+            self._running = False
+            self._in_foreground = False
+            self._pid = None
+            return {"achieved": {"killed": True, "pid": pid}}
+        raise _ActionFailed(UNSUPPORTED, f"bilinmeyen sistem komutu: {command}")
 
     def _back(self, action: Action) -> dict[str, Any]:
+        count = int(action.params.get("count", 1))
+        if count > 1:
+            interval_ms = int(action.params.get("interval_ms", 100))
+            for i in range(count):
+                if i:
+                    self.clock.sleep(interval_ms / 1000)
+                self._back_once()
+            return {"achieved": {"count": count, "intervals_ms": [interval_ms] * (count - 1)}}
+        return self._back_once()
+
+    def _back_once(self) -> dict[str, Any]:
         if self._foreign is not None:
             self._foreign = None  # dış uygulamadan geri: hedef uygulama tekrar önde
             self._in_foreground = self._running
@@ -597,6 +671,7 @@ class FakeDriver(BaseDriver):
         )
 
     def _kill(self) -> None:
+        self._task = None
         self._running = False
         self._in_foreground = False
         self._foreign = None
@@ -675,4 +750,5 @@ _HANDLERS: dict[ActionType, Callable[[FakeDriver, Action], dict[str, Any]]] = {
     ActionType.RESET: FakeDriver._reset_action,
     ActionType.OPEN_DEEP_LINK: FakeDriver._deep_link,
     ActionType.START_COMPONENT: FakeDriver._component,
+    ActionType.SYSTEM: FakeDriver._system,
 }

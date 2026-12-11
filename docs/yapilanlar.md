@@ -3,7 +3,7 @@
 AegisLocal'ın Android sürümünde bugüne kadar tamamlanan işler. Plan: [Doküman 4 — Android yol haritası](tdd/4_AegisLocal_Yol_Haritasi_Android.md).
 Her faz tek bir PR olarak `main`'e birleşiyor. Ayrıntılı değişiklik listesi için [CHANGELOG](../CHANGELOG.md).
 
-Son güncelleme: 10 Aralık 2026 (A-Faz 7 PR'ı açıldı).
+Son güncelleme: 10 Aralık 2026 (A-Faz 8 PR'ı açıldı).
 
 ## Durum özeti
 
@@ -17,6 +17,7 @@ Son güncelleme: 10 Aralık 2026 (A-Faz 7 PR'ı açıldı).
 | A5 | Çökme/ANR olayları, bellek ve CPU, ilgili oracle'lar, AegisTarget v2 | #7 | birleşti |
 | A6 | Keşif, ekran soyutlama, kurtarma, setup flow'lar, AegisTarget v3 | #9 | birleşti |
 | A7 | Fuzzing, payload kütüphanesi, canary, depolama taraması, AegisTarget v4 | #10 | incelemede |
+| A8 | Stres modu, süreç ölümü + son görevden geri yükleme, AegisTarget v5 | #11 | incelemede |
 
 ## Şu an çalışanlar
 
@@ -131,12 +132,53 @@ Bir koşu `reports/<paket>_<zaman>/` altına `run.json`, `events.jsonl`, `report
   - Giriş parolası üç koşunun hiçbirinin olay günlüğünde düz geçmiyor.
   - Hedefli cihaz testleri: T07/T08 hem setup flow sırrıyla hem fuzz canary'siyle bulunuyor; T01 fuzz gönderimiyle tetikleniyor ve 10.000 karakterlik girdi INP-LEN-001 veriyor.
 
+### A8 — Stres modu ve süreç ölümü senaryosu
+- Stres fazını artık kendi motoru (`engine/stress.py`) yürütüyor. Her seferinde tohumdan bir senaryo seçiliyor:
+  - hızlı dokunma (rapid tap);
+  - işlem sırasında döndürme: Kaydet'e basıldıktan 100–500 ms sonra;
+  - arka plan → ön plan;
+  - art arda BACK;
+  - bellek baskısı (`send-trim-memory`);
+  - süreç ölümü + son görevlerden geri dönüş.
+
+  Gönderim düğmesi olan ekranlar önce seçiliyor; motor gerekirse oraya kendisi gidiyor.
+- Süreç ölümü senaryosu:
+  1. Forma işaret değeri (canary) yazılır.
+  2. HOME'a basılır.
+  3. Uygulama arka planda öldürülür (`am kill`).
+  4. Son görevler ekranından geri dönülür.
+  5. Geri yüklenen ekran ve alan karşılaştırılır.
+- Senaryonun güvenceleri:
+  - `am kill` uygulama öndeyken hiç çağrılmıyor.
+  - Aracın kendi öldürmesi "süreç beklenmedik öldü" bulgusu üretmiyor.
+  - Uygulama bilerek arka plandayken kurtarma devreye girmiyor.
+- Rapor (`report.stress`) hedeflenen değil, gerçekleşen zamanlamaları gösteriyor:
+  - rapid tap aralığının ortalaması, p95'i ve en büyüğü;
+  - dokunuştan döndürmeye gecikme;
+  - süreç ölümü ve geri yükleme sonuçları.
+
+  Aynı özet CLI çıktısında da var. Hedef aralık tutturulamazsa rapora sınırlama olarak yazılıyor.
+- AegisTarget v5 (0.0.4): **T16**. Düzenleyici taslağı ViewModel'de `lateinit` tutuluyor. Süreç ölümünden sonra geri yüklemede taslak atanmamış oluyor ve uygulama `UninitializedPropertyAccessException` ile çöküyor.
+- Kabul (aegis34, aggressive mod 5 dk, setup flow'lu):
+
+  | | seed 21 | seed 22 | seed 23 |
+  |---|---|---|---|
+  | T03 Kaydet sırasında döndürme → `Fragment not attached` | ✓ | ✓ | ✓ |
+  | T16 süreç ölümünden sonra geri yükleme → `lateinit` çökmesi | ✓ | ✓ | ✓ |
+  | Süreç ölümü: öldürme / son görevden dönüş | 2/2 | 2/2 | 2/2 |
+  | Aracın kendi öldürmesinden STAB-DEATH-001 | yok | yok | yok |
+  | Rapid tap gerçekleşen aralık (ort / maks, hedef 30 ms) | 164 / 198 ms | 165 / 216 ms | 169 / 216 ms |
+  | Dokunuştan döndürmeye (en az–en çok) | 159–190 ms | 163–414 ms | 193–488 ms |
+
+  - Her öldürmede ön plandaki uygulama başlatıcıydı.
+  - Geri dönüşte başlatılan bileşen `MainActivity` oldu (giriş noktası `LoginActivity` değil); yani uygulama kayıtlı durumdan geri yüklendi.
+
 ## Test durumu
 
 | Takım | Sonuç |
 |---|---|
-| Birim + entegrasyon (`pytest -m "not device and not e2e"`) | 642 geçti, kapsam %96 |
-| Cihaz (`pytest -m device`) | 45 geçti, 1 atlandı (snapshot, ADR 0020) — aegis34 (API 34), A7 sonrası; A5 takımı aegis30 (API 30) üzerinde de geçmişti |
+| Birim + entegrasyon (`pytest -m "not device and not e2e"`) | 655 geçti, kapsam %96 |
+| Cihaz (`pytest -m device`) | 48 geçti, 1 atlandı (snapshot, ADR 0020) — aegis34 (API 34), A8 sonrası (performans bütçesi testi uzun açık emülatörde 0,506 sn ile sınırı aştı, temiz açılışta 0,480 sn ile geçti); A5 takımı aegis30 (API 30) üzerinde de geçmişti |
 | Sözleşme testleri | fake ve Android sürücüsü aynı testleri geçiyor |
 
 ## Cihazda öğrenilenler
@@ -151,6 +193,8 @@ Bir koşu `reports/<paket>_<zaman>/` altına `run.json`, `events.jsonl`, `report
 - Cihaz ya da uygulama yataydayken UI dökümündeki koordinatlar döndürülmüş ekrana göre; boyut her dökümde `rotation` değerine göre çevriliyor.
 - Uzun süre açık kalan emülatör yavaşlıyor (dokunma + bekleme 0,55 sn'ye çıktı); temiz açılışta bütçe içinde.
 - uiautomator2'nin kendi süreci her metin girişinde `UiObject2: Setting text to '<değer>'` logluyor. Bu aracın kendi logu; sızıntı sayılmıyor (aksi halde her girdi PRIV-LOG-003 olurdu).
+- Son görevler ekranı başlatıcının (launcher) içinde, bu yüzden ön plandaki pencereye bakarak geri dönüşün olup olmadığı anlaşılamıyor. Geri yüklenen süreç de ~1,4 sn içinde çökebiliyor. Bu nedenle dönüşün başarısı `am_proc_start` kaydıyla doğrulanıyor.
+- u2 ile bir dokunuş emülatörde ~150–170 ms sürüyor. Rapid tap'te 30 ms hedef tutturulamıyor; gerçekleşen ortalama ~165 ms. Rapor bunu sınırlama olarak gösteriyor.
 - Fuzz döngüsü aynı forma art arda gönderim yaptığında uygulamanın diske yazdığı değer bir sonraki denemede eziliyor; bu yüzden bekleyen depolama taraması bir sonraki dokunuştan önce yapılıyor.
 
 ## Bilinen sınırlamalar
@@ -163,4 +207,6 @@ Bir koşu `reports/<paket>_<zaman>/` altına `run.json`, `events.jsonl`, `report
 - 5 dakikalık standard koşuda fuzz fazı (~105 sn) form başına payload planının ancak bir kısmını bitiriyor (seed 11'de 38 vaka yapıldı, 22 kaldı); 10.000 karakterlik girdi her koşuda denenmiyor.
 - Fuzzer giriş ekranını setup flow yüzünden nadiren görüyor; T07/T08 standard koşuda setup flow sırrıyla bulunuyor (fuzz canary'siyle yolu cihaz testi doğruluyor).
 - Prompt injection şablonları yüklü, ama yanıtta canary arayan oracle ağ katmanıyla (A13+) gelecek.
-- Stres (A8) ve ağ yakalama (A13) henüz yok.
+- Rapid tap cihazda hedef aralığın ~5 katında; daha dar zamanlama gerektiren yarış hataları kaçabilir.
+- Son görevlerden dönüş, görev kartının ekranın ortasında durduğu başlatıcılarda çalışıyor; diğerlerinde başlatıcı yoluyla açılıyor ve bu rapora `launcher_fallback` olarak yazılıyor.
+- Ağ yakalama (A13) henüz yok.

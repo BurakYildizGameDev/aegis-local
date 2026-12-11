@@ -10,6 +10,7 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.Toast
 import androidx.fragment.app.Fragment
+import androidx.lifecycle.ViewModelProvider
 
 /**
  * View tabanlı not düzenleyici. BİLEREK HATALI (expected_findings.yaml):
@@ -17,6 +18,8 @@ import androidx.fragment.app.Fragment
  * - T03: Kaydet 1,5 sn süren "eşzamansız" bir iş başlatır; bu sürede ekran döndürülürse fragment
  *   yeniden yaratılır, eski örnek bağlamını kaybeder ve geri çağırma `requireContext()` ile
  *   IllegalStateException fırlatır.
+ * - T16 (A-Faz 8): taslak `EditorDraftModel`'den okunur; süreç ölümünden sonra geri yüklenen fragment'ta
+ *   `lateinit` taslak atanmamıştır → `UninitializedPropertyAccessException` (bkz. EditorDraft.kt).
  */
 class EditorFragment : Fragment() {
     private val handler = Handler(Looper.getMainLooper())
@@ -29,6 +32,8 @@ class EditorFragment : Fragment() {
         val title = view.findViewById<EditText>(R.id.note_title)
         val body = view.findViewById<EditText>(R.id.note_body)
         val save = view.findViewById<Button>(R.id.save_button)
+        val draft = ViewModelProvider(requireActivity())[EditorDraftModel::class.java].draft // T16
+        view.tag = draft.label // ekranda görünmez: ekran kimliğini/alan çıkarımını değiştirmesin
         if (savedInstanceState == null) {
             NotesRepo.find(noteId ?: -1)?.let {
                 title.setText(it.title)

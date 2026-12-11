@@ -849,6 +849,25 @@
       "title": "PrivacySection",
       "type": "object"
     },
+    "RapidBackConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "count": {
+          "default": 5,
+          "exclusiveMinimum": 0,
+          "title": "Count",
+          "type": "integer"
+        },
+        "interval_ms": {
+          "default": 100,
+          "exclusiveMinimum": 0,
+          "title": "Interval Ms",
+          "type": "integer"
+        }
+      },
+      "title": "RapidBackConfig",
+      "type": "object"
+    },
     "RapidTapConfig": {
       "additionalProperties": false,
       "properties": {
@@ -1062,6 +1081,7 @@
     },
     "StressSection": {
       "additionalProperties": false,
+      "description": "Stres senaryoları (TDD-1 §9, TDD-2 §10; ADR 0021). `*_probability` değerleri senaryo seçim\nağırlığıdır; kalan pay (1 − toplam) rapid tap'e gider. Yeteneği olmayan senaryo seçilmez.",
       "properties": {
         "background_duration_ms": {
           "default": [
@@ -1088,8 +1108,56 @@
           "title": "Background Probability",
           "type": "number"
         },
+        "memory_pressure_probability": {
+          "default": 0.05,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Memory Pressure Probability",
+          "type": "number"
+        },
+        "process_death_background_ms": {
+          "default": 1000,
+          "minimum": 0,
+          "title": "Process Death Background Ms",
+          "type": "integer"
+        },
+        "process_death_probability": {
+          "default": 0.1,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Process Death Probability",
+          "type": "number"
+        },
+        "rapid_back": {
+          "$ref": "#/$defs/RapidBackConfig"
+        },
+        "rapid_back_probability": {
+          "default": 0.05,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Rapid Back Probability",
+          "type": "number"
+        },
         "rapid_tap": {
           "$ref": "#/$defs/RapidTapConfig"
+        },
+        "rotate_after_tap_ms": {
+          "default": [
+            100,
+            500
+          ],
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "integer"
+            }
+          ],
+          "title": "Rotate After Tap Ms",
+          "type": "array"
         },
         "rotate_probability": {
           "default": 0.15,
@@ -1097,6 +1165,17 @@
           "minimum": 0,
           "title": "Rotate Probability",
           "type": "number"
+        },
+        "trim_memory_levels": {
+          "default": [
+            "RUNNING_CRITICAL",
+            "RUNNING_LOW"
+          ],
+          "items": {
+            "type": "string"
+          },
+          "title": "Trim Memory Levels",
+          "type": "array"
         }
       },
       "title": "StressSection",
