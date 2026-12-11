@@ -52,11 +52,18 @@ privacy:                         # canary tabanlı gizlilik oracle'ları (ADR 00
   storage_scan_after_submit_s: 5 # parola canary'li gönderimden sonra
   watch_setup_secrets: true      # setup flow `secret: true` değerleri de izlenir
   min_secret_length: 6
-stress:
+stress:                          # senaryo ağırlıkları; kalan pay rapid tap (ADR 0021)
   rapid_tap: {count: 20, interval_ms: 50}
-  rotate_probability: 0.15
+  rotate_probability: 0.15       # gönderim dokunuşundan rotate_after_tap_ms sonra döndür
+  rotate_after_tap_ms: [100, 500]
   background_probability: 0.10
   background_duration_ms: [200, 5000]
+  rapid_back: {count: 5, interval_ms: 100}
+  rapid_back_probability: 0.05
+  memory_pressure_probability: 0.05
+  trim_memory_levels: [RUNNING_CRITICAL, RUNNING_LOW]
+  process_death_probability: 0.10  # HOME → arka planda öldür → son görevden dön (TDD-2 §10)
+  process_death_background_ms: 1000
 telemetry:
   sample_every_n_actions: 5
   memory_trend: {min_samples: 12, slope_kb_per_min: 2048, r2: 0.8}

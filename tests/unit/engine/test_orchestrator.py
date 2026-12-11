@@ -64,7 +64,7 @@ def kinds(events: list[Any]) -> list[str]:
 def test_repeated_crash_is_one_finding_with_occurrences(tmp_path: Path) -> None:
     cfg = config(max_recoveries=100)
     result, events, _ = run_fake(tmp_path, ALWAYS_CRASH, strategy=TapFirst(), cfg=cfg)
-    crashes = [e for e in events if e.kind == "device_event"]
+    crashes = [e for e in events if e.kind == "device_event" and e.data["event"]["type"] == "crash_managed"]
     assert len(crashes) >= 10
     assert len(result.findings) == 1
     finding = result.findings[0]
@@ -72,8 +72,8 @@ def test_repeated_crash_is_one_finding_with_occurrences(tmp_path: Path) -> None:
     assert finding.occurrences == len(crashes)
     assert finding.repro is not None
     assert finding.repro.action_ids == ("A000001",)  # son başlatmadan beri tek aksiyon
-    recoveries = [e.data for e in events if e.kind == "recovery"]
-    assert recoveries
+    recoveries = [e.data for e in events if e.kind == "recovery" and e.data["reason"] == "app_died"]
+    assert len(recoveries) >= len(crashes)
     assert all(r["step"] == "launch" for r in recoveries)
 
 

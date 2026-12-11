@@ -371,11 +371,11 @@ Bitirirken: kabul kriterlerinin her birini nasıl doğruladığını göster; bi
 **Amaç:** Yarış, yaşam döngüsü ve süreç ölümü sonrası geri yükleme hataları.
 
 **Görevler:**
-- [ ] `engine/stress.py`: hedef seçimi (gönderim adayları önce), rapid tap, işlem sırasında rotate (TAP'ten 100–500 ms sonra), background/foreground (süre aralığı), hızlı BACK, bellek baskısı (`am send-trim-memory`), **süreç ölümü + geri yükleme** (TDD-2 §10: HOME → `am kill` → son görevden dönüş).
-- [ ] Android sürücüde `params` ile özel komutlar: `trim_memory`, `kill_background`.
-- [ ] Gerçekleşen zamanlama özetinin rapora aktarımı.
-- [ ] Mod profilleri stres parametreleri.
-- [ ] **AegisTarget:** T16 (`lateinit` taslak, süreç ölümünde geri yüklenmiyor).
+- [x] `engine/stress.py`: hedef seçimi (gönderim adayları önce), rapid tap, işlem sırasında rotate (TAP'ten 100–500 ms sonra), background/foreground (süre aralığı), hızlı BACK, bellek baskısı (`am send-trim-memory`), **süreç ölümü + geri yükleme** (TDD-2 §10: HOME → `am kill` → son görevden dönüş).
+- [x] Android sürücüde `params` ile özel komutlar: `trim_memory`, `kill_background`. *(A8: `ActionType.SYSTEM` + `params.command`; `kill_background` hedef öndeyse reddeder — ADR 0021.)*
+- [x] Gerçekleşen zamanlama özetinin rapora aktarımı.
+- [x] Mod profilleri stres parametreleri.
+- [x] **AegisTarget:** T16 (`lateinit` taslak, süreç ölümünde geri yüklenmiyor).
 
 **Kabul kriterleri:**
 - T03 ve T16 aggressive modda 3 seed'in ≥ 2'sinde.

@@ -102,6 +102,7 @@ BASE_CAPABILITIES = frozenset(
         Capability.ROTATE,
         Capability.BACKGROUND_FOREGROUND,
         Capability.RAPID_TAP,
+        Capability.MEMORY_PRESSURE,
         Capability.RESET_RESTART,
         Capability.RESET_CLEAR_DATA,
         Capability.RESET_REINSTALL,
@@ -183,6 +184,8 @@ class AndroidDriver(BaseDriver):
             caps.add(Capability.RESET_SNAPSHOT)
         if self._storage_enabled():
             caps.add(Capability.APP_STORAGE_READ)
+        if self.cfg.stress.process_death_restore:
+            caps.add(Capability.PROCESS_KILL)
         return frozenset(caps)
 
     def _storage_enabled(self) -> bool:
@@ -335,6 +338,7 @@ class AndroidDriver(BaseDriver):
     def _build_ui(self) -> None:
         """uiautomator2 bağlantısı üzerinde okuyucu ve girdi katmanını (yeniden) kurar."""
         assert self.apk_meta is not None
+        package = self.apk_meta.package
         device = self._connect()
         if self.reader is not None:
             self.reader.close()
@@ -351,6 +355,8 @@ class AndroidDriver(BaseDriver):
             guard=self.guard,
             on_ime_needed=self._track_ime,
             on_reset=lambda action: self.reset_app_state(ResetLevel(action.params.get("level", "restart"))),
+            current_app=self.reader.current_app,
+            on_tool_kill=lambda: self._mark_tool_kill(package),
         )
 
     def _prepare_snapshot(self, package: str, paths: Sequence[Path]) -> None:
@@ -710,7 +716,7 @@ class AndroidDriver(BaseDriver):
         performer, _, _ = self._require()
         screen = self._last_screen or self.get_screen()
         result = performer.perform(action, screen)
-        if action.type is ActionType.ROTATE and result.ok:
+        if result.ok and (action.type is ActionType.ROTATE or "rotate_after_ms" in action.params):
             self._refresh_size()
         return result
 

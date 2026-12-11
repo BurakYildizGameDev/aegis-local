@@ -64,6 +64,7 @@ from aegis.engine.setup_flows import SetupFlowRunner
 from aegis.engine.state_machine import TEST_PHASES, RunState, StateMachine
 from aegis.engine.strategies.base import ExplorationStrategy
 from aegis.engine.strategies.candidates import ActionPolicy
+from aegis.engine.stress import StressEngine
 from aegis.oracles.base import CanaryLookup, Oracle
 
 RECENT_EVENTS = 500
@@ -104,6 +105,7 @@ class RunResult:
     device: DeviceInfo | None = None
     report_written: bool = False
     error: str | None = None
+    stress: dict[str, Any] | None = None  # stres özeti (report.stress ile aynı)
 
     @property
     def preflight_blocked(self) -> bool:
@@ -234,6 +236,14 @@ class Orchestrator:
         self._scan_due: float | None = None  # parola canary'li gönderim sonrası tarama zamanı
         self._password_typed = False  # son gönderimden beri parola canary'si / sır girildi mi
         self.storage_scans = 0
+        # ---- A8: stres
+        self.stress = StressEngine(
+            config.stress,
+            ctx.master_seed,
+            caps,
+            ActionPolicy.from_config(config.explore),
+            marker=self._stress_marker,
+        )
 
     # ------------------------------------------------------------ dış kontrol
     def request_stop(self) -> int:
@@ -278,6 +288,7 @@ class Orchestrator:
             device=self.device,
             report_written=report_written,
             error=error,
+            stress=self.stress.summary() if self.stress.stats.scenarios else None,
         )
 
     def _start(self) -> None:
@@ -363,6 +374,13 @@ class Orchestrator:
             self._rerun_flows = False
             self.flows.run(["after_launch"])
         screen = self._screen()
+        self.stress.observe(screen)
+        if self.stress.holds_background():
+            # Stres senaryosu uygulamayı bilerek arka plana aldı (ör. süreç ölümü): kurtarma yok.
+            step = self.stress.next_action(screen, self.graph)
+            if step is not None:
+                self._perform(step, screen)
+                return
         if not screen.is_target_app:
             alive = self.driver.collect_telemetry().process_alive
             if alive and self._was_target:
@@ -389,12 +407,20 @@ class Orchestrator:
         if self._no_effect >= self.config.explore.stuck_after_actions:
             self._recover(Problem.STUCK, actions=self._no_effect, screen_hash=screen.screen_hash)
             return
-        action = self._fuzz_action(screen)
+        action = self._stress_action(screen) or self._fuzz_action(screen)
         if action is None and self.budget.allow_action(screen.screen_hash):
             action = self.strategy.next_action(screen, self.graph, self._rng, self.budget)
         if action is None:
             action = Action(action_id="", type=ActionType.BACK, origin="explorer")
         self._perform(action, screen)
+
+    def _stress_action(self, screen: ScreenState) -> Action | None:
+        if self.sm.state is not RunState.STRESS or not self.stress.enabled:
+            return None
+        return self.stress.next_action(screen, self.graph)
+
+    def _stress_marker(self, screen_hash: str) -> str:
+        return self.registry.issue("free_text", "stress", screen_hash=screen_hash)
 
     def _fuzz_action(self, screen: ScreenState) -> Action | None:
         """Fuzz fazında fuzzer'ın sıradaki aksiyonu; keşifte yeni form ekranında satır içi vaka."""
@@ -468,6 +494,8 @@ class Orchestrator:
             return
         before, digest, action, result = self._pending
         self._pending = None
+        if action.origin == "stress":
+            return  # stres aksiyonu gezinme kenarı ve "etkisiz aksiyon" sayılmaz
         self.graph.record(before.screen_hash, action, screen.screen_hash)
         if action.origin == "explorer":
             self.strategy.on_result(action, result, screen)
@@ -504,6 +532,8 @@ class Orchestrator:
         self._emit("action_performed", {"result": shown.model_dump(mode="json", exclude_none=True)})
         if action.origin == "fuzzer" and self.fuzzer is not None:
             self.fuzzer.on_result(action, result)
+        elif action.origin == "stress":
+            self.stress.on_result(action, result)
         self._note_privacy(action, secret)
         self.budget.record_action(screen.screen_hash)
         self._since_reset.append(action.action_id)
@@ -597,6 +627,7 @@ class Orchestrator:
         self.strategy.reset_plan()
         if self.fuzzer is not None:
             self.fuzzer.reset_plan()
+        self.stress.abort()
         if not self.budget.record_recovery():
             self._emit(
                 "recovery",
@@ -731,6 +762,7 @@ class Orchestrator:
                 "fuzz": self.fuzzer.summary() if self.fuzzer is not None else None,
                 "watched_values": len(self.registry),
                 "storage_scans": self.storage_scans,
+                "stress": self.stress.summary() if self.stress.stats.scenarios else None,
             },
         )
 
