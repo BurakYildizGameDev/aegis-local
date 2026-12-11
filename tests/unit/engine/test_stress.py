@@ -61,6 +61,21 @@ def test_weights_follow_capabilities_and_remainder_goes_to_rapid_tap() -> None:
         StressSection(rotate_after_tap_ms=(500, 100))
 
 
+def test_every_enabled_scenario_is_tried_once_before_weighted_picks() -> None:
+    for seed in range(20):
+        engine = StressEngine(StressSection(), seed, ALL)
+        first = [engine._pick() for _ in range(6)]
+        assert sorted(first) == sorted(engine.weights)  # süreç ölümü (%10) dahil, her biri bir kez
+        assert engine._pick() in engine.weights
+    orders = {tuple(StressEngine(StressSection(), seed, ALL)._first_pass) for seed in range(20)}
+    assert len(orders) > 1  # sıra tohuma bağlı
+    assert (
+        StressEngine(StressSection(), 5, ALL)._first_pass == StressEngine(StressSection(), 5, ALL)._first_pass
+    )
+    limited = StressEngine(StressSection(), 1, ALL - {Capability.PROCESS_KILL})
+    assert "process_death" not in limited._first_pass
+
+
 def test_stress_finds_rotate_during_save_and_process_death_restore(tmp_path: Path) -> None:
     stress = {"rotate_probability": 0.4, "process_death_probability": 0.4, "rapid_back_probability": 0.0}
     result, events, _ = run_fake(tmp_path, model(), seed=3, cfg=cfg(stress))

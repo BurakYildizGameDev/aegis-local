@@ -1,7 +1,8 @@
 """Stres modu — TDD-1 §9, TDD-2 §10; ADR 0021.
 
-Stres fazında aksiyonları bu motor seçer: her seferinde tohumlu ağırlıklarla bir **senaryo** seçilir
-ve adımları sırayla döndürülür. Hedef seçimi gönderim adaylarına öncelik verir (kaydet/gönder: çift
+Stres fazında aksiyonları bu motor seçer: her seferinde bir **senaryo** seçilir ve adımları sırayla
+döndürülür. Önce etkin her senaryo tohumlu bir sırayla bir kez denenir, sonra seçim tohumlu
+ağırlıklarla yapılır. Hedef seçimi gönderim adaylarına öncelik verir (kaydet/gönder: çift
 gönderim ve yarış hataları orada anlamlıdır). Senaryolar:
 
 - `rapid_tap`: gönderim adayına `RAPID_TAP` (yetenek yoksa ardışık `TAP` — zamanlama garantisiz).
@@ -96,6 +97,10 @@ class StressEngine:
         self.marker = marker
         self.rng = random.Random(derive_seed(master_seed, "stress"))
         self.weights = self._weights()
+        # Önce etkin her senaryo bir kez (tohumlu sırayla), sonra ağırlıklı seçim: kısa koşuda düşük
+        # olasılıklı senaryo (ör. süreç ölümü %10) hiç denenmeden kalmasın.
+        self._first_pass = [n for n in SCENARIOS if self.weights.get(n, 0) > 0]
+        self.rng.shuffle(self._first_pass)
         self.queue: list[_Step] = []
         self.current: str | None = None
         self.form_screens: dict[str, bool] = {}  # gönderim adayı görülen ekran → düzenlenebilir alan var mı
@@ -198,6 +203,8 @@ class StressEngine:
         return steps[0].action
 
     def _pick(self) -> str:
+        if self._first_pass:
+            return self._first_pass.pop(0)
         names = [n for n in SCENARIOS if self.weights.get(n, 0) > 0]
         return self.rng.choices(names, weights=[self.weights[n] for n in names])[0]
 
