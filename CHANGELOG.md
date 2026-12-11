@@ -296,6 +296,19 @@ uygular ve bulguları kanıtlarıyla tek dosya HTML rapora yazar. Kurulumdan ilk
   yalnızca stres senaryosu aksiyonları hariç (keşif haritasında eksik geçişler).
 - Raporda "Replay" komutunun v1.0'da geleceği belirtiliyor; v0.1'de tekrar üretmek için aynı tohumla
   koşulur.
+- Android telemetrisi debuggable uygulamada her bellek örneğinden önce GC zorluyor
+  (`run-as <paket> kill -10 <pid>`, `telemetry.gc_before_meminfo`, ADR 0023). PERF-MEM-002 GC'li örneklerde
+  "düşmeden en az 2 artış" kuralını kullanıyor; toplanmamış Activity'lerin gürültüsü T05'i kaçırtıyordu.
+  `telemetry.fd_metrics` artık gerçekten okunuyor.
+
+### Düzeltildi (A9)
+- Halka tampondan silinen ekran görüntüsü aynı içerikle yeniden yazılınca motor `list.remove` hatasıyla
+  duruyordu (30 dk'lık kabul koşusu 9. dakikada kesildi).
+- Çökmenin log penceresinde istisna satırı yoktu: `FATAL EXCEPTION` + stack yalnızca crash tamponunda.
+  Artık crash akışı da kanıt bağlamına giriyor (cihaz testi `test_android_a9_device` bunu yakaladı).
+- `scripts/detection_matrix.py` koşu dizinini de kabul ediyor (önceden `PermissionError`).
+- Stres fazı etkin her senaryoyu önce bir kez deniyor; kısa koşuda süreç ölümü (%10) hiç seçilmeyebiliyordu
+  (A8 dalında düzeltildi).
 
 ### Değişti (A8)
 - Rapordaki "fuzz ve stres keşifle yürüdü" sınırlaması kaldırıldı (A7'den beri eskiydi); yalnızca bileşen
@@ -341,7 +354,8 @@ uygular ve bulguları kanıtlarıyla tek dosya HTML rapora yazar. Kurulumdan ilk
 ### Şema
 - A7–A9: olay türleri `storage_scan`, `evidence`; aksiyon türü `system`; yetenekler `memory_pressure`,
   `process_kill`; `report.stress`; yapılandırmada `privacy`, `stress`, `evidence` alanları (ADR 0010,
-  0021, 0022). Hepsi isteğe bağlı alanlar: eski olay dosyalarından rapor üretilebilir.
+  0021, 0022). Hepsi isteğe bağlı alanlar: eski olay dosyalarından rapor üretilebilir. A9:
+  `platform.android.telemetry.gc_before_meminfo`, `gc_settle_ms` (ADR 0023).
 - A6: `config.schema.json` yeniden üretildi (`setup_flows`, yeni `explore` alanları; ADR 0020).
   `report.json` ve olay şemaları değişmedi (yeni alanlar `data` içinde).
 - SCHEMA_VERSION: 1.0 · FINGERPRINT_VERSION: **2** (ADR 0019: APK'ya gömülü native frame'ler
@@ -350,8 +364,9 @@ uygular ve bulguları kanıtlarıyla tek dosya HTML rapora yazar. Kurulumdan ilk
 - Statik kurallarda alt kimlikler: `STATIC-AND-004-SENSITIVE`, `STATIC-AND-NSC-004-EXPIRED` (ADR 0006).
 
 ### Tespit matrisi
-- Android, v0.1 kümesi (T01, T02, T03, T04, T05, T07, T08, T16): aggressive modda keşifle %88 (7/8), 3 seed'in
-  3'ünde. Kaçırılan: T04 (native çökme yalnızca `boom` girdisiyle; hedefli cihaz testi buluyor). Yanlış
-  pozitif: yok (`secure_prefs` negatif kontrolü temiz). Sonraki fazlara kalanlar: T06, T09–T15, T17, T18 (ağ,
+- Android, v0.1 kümesi (T01, T02, T03, T04, T05, T07, T08, T16), aggressive mod 5 dk: seed 41 %88, seed 42
+  %88, seed 43 %75 (kriter ≥ %85, 3 seed'in 2'si: sağlandı); 30 dk'lık koşu (seed 31) %88. Her koşuda kaçırılan
+  T04 (native çökme yalnızca `boom` girdisiyle; hedefli cihaz testi buluyor); seed 43'te ayrıca T05 (sızıntılı
+  ekrana tek ziyaret). Yanlış pozitif: yok (`secure_prefs` negatif kontrolü temiz). Sonraki fazlara kalanlar: T06, T09–T15, T17, T18 (ağ,
   bileşen, statik, yetkilendirme).
 - A5: 5/18 hedefli tetiklemede (T01–T05, A5 cihaz testleri; API 34 ve API 30).
