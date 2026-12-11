@@ -3,7 +3,7 @@
 AegisLocal'ın Android sürümünde bugüne kadar tamamlanan işler. Plan: [Doküman 4 — Android yol haritası](tdd/4_AegisLocal_Yol_Haritasi_Android.md).
 Her faz tek bir PR olarak `main`'e birleşiyor. Ayrıntılı değişiklik listesi için [CHANGELOG](../CHANGELOG.md).
 
-Son güncelleme: 11 Aralık 2026 (A-Faz 9 PR'ı açıldı).
+Son güncelleme: 12 Aralık 2026 (A7–A9 birleşti; A-Faz 10 sürüyor).
 
 ## Durum özeti
 
@@ -16,9 +16,10 @@ Son güncelleme: 11 Aralık 2026 (A-Faz 9 PR'ı açıldı).
 | A4 | UI ağacı, girdi, sistem diyalogları, `AndroidDriver`, AegisTarget v1 | #5 | birleşti |
 | A5 | Çökme/ANR olayları, bellek ve CPU, ilgili oracle'lar, AegisTarget v2 | #7 | birleşti |
 | A6 | Keşif, ekran soyutlama, kurtarma, setup flow'lar, AegisTarget v3 | #9 | birleşti |
-| A7 | Fuzzing, payload kütüphanesi, canary, depolama taraması, AegisTarget v4 | #10 | incelemede |
-| A8 | Stres modu, süreç ölümü + son görevden geri yükleme, AegisTarget v5 | #11 | incelemede |
-| A9 | Kanıt deposu, HTML rapor, `aegis report`, kullanıcı belgeleri → v0.1.0 | #12 | incelemede |
+| A7 | Fuzzing, payload kütüphanesi, canary, depolama taraması, AegisTarget v4 | #10 | birleşti |
+| A8 | Stres modu, süreç ölümü + son görevden geri yükleme, AegisTarget v5 | #11 | birleşti |
+| A9 | Kanıt deposu, HTML rapor, `aegis report`, kullanıcı belgeleri → v0.1.0 | #12 | birleşti |
+| A10 | Replay, minimizasyon (ddmin), `aegis diff` | — | geliştiriliyor |
 
 ## Şu an çalışanlar
 
@@ -33,6 +34,10 @@ aegis payloads list|validate             # fuzz payload kütüphanesi
 aegis doctor --check-clean <koşu_dizini>  # cihaz ayarları koşu öncesiyle aynı mı?
 aegis doctor --restore <koşu_dizini>      # yarım kalan koşunun cihaz ayarlarını geri al
 aegis schema export --check              # report/events/config şemaları güncel mi?
+aegis report <koşu_dizini>                # raporu olaylardan yeniden üret
+aegis replay <koşu_dizini> --until F-0003 --attempts 5   # bulguyu yeniden oynat (A10)
+aegis minimize <koşu_dizini> --finding F-0003            # repro zincirini küçült (A10)
+aegis diff <koşu_a> <koşu_b>              # yeni / kapanan / süren bulgular (A10)
 ```
 
 Bir koşu `reports/<paket>_<zaman>/` altına `run.json`, `events.jsonl`, `report.json`, `findings.json`

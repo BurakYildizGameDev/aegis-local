@@ -43,9 +43,17 @@ Bu durumlarda "0 bulgu", "sorun yok" anlamına gelmez. Bu bölümü atlamayın.
   - Parolalar ve `secret` değerler bu dosyalarda **maskelidir** (`***REDACTED:…***`, `«…»`).
 - **Aksiyon zinciri:** bulgudan hemen önce yapılan aksiyonlar. Hatayı elle tekrar üretmek için en hızlı
   yol budur.
-- **Tekrar üretme:** aynı `--seed` ile koşmak aynı aksiyon sırasını üretir.
-  - Kartta görünen `aegis replay … --until F-000N` komutu v1.0'da gelecek (A-Faz 10).
-  - v0.1'de bu komut henüz çalışmaz.
+- **Tekrar üretme:** aynı `--seed` ile koşmak aynı aksiyon sırasını üretir. Daha hızlısı, karttaki komut:
+  `aegis replay <koşu> --until F-000N`. Uygulamayı sıfırlar, giriş akışını çalıştırır ve yalnızca bu
+  bulguya giden aksiyonları oynatır; yeni bir koşu dizini ve raporu yazar ("Replay" bölümü: yeniden
+  üretildi mi, hangi adımda saptı).
+  - Setup flow'da `${env:...}` sır varsa özgün yapılandırmayı da verin: `--config <dosya>`.
+  - Zamanlamaya bağlı hatalar her denemede çıkmayabilir: `--attempts 5` oranı gösterir.
+- **Minimal adımlar:** `aegis minimize <koşu> --finding F-000N` zinciri bulgu hâlâ çıkarken küçültür
+  (her deneme bir replay; en çok 30). Sonuç bu rapora "Minimal adımlar" olarak eklenir ve kart
+  "küçültüldü" rozeti alır.
+- **İki koşuyu karşılaştırma:** `aegis diff <eski> <yeni>` bulguları yeni / kapanan / süren diye ayırır.
+  "Kapanan", yeni koşuda görülmedi demektir; iki tam koşuyu karşılaştırın.
 
 Üstteki çubuktan şiddete göre süzebilir, metinle arayabilir, bulguları kategoriye ya da MASVS grubuna
 göre gruplayabilirsiniz.
