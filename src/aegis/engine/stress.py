@@ -101,6 +101,7 @@ class StressEngine:
         # olasılıklı senaryo (ör. süreç ölümü %10) hiç denenmeden kalmasın.
         self._first_pass = [n for n in SCENARIOS if self.weights.get(n, 0) > 0]
         self.rng.shuffle(self._first_pass)
+        self._unbuilt = set(self._first_pass)  # ilk turda henüz bir kez bile kurulamamış senaryolar
         self.queue: list[_Step] = []
         self.current: str | None = None
         self.form_screens: dict[str, bool] = {}  # gönderim adayı görülen ekran → düzenlenebilir alan var mı
@@ -193,7 +194,10 @@ class StressEngine:
         self._nav, self._goal = [], None
         steps = self._build(scenario, screen)
         if not steps:
+            if scenario in self._unbuilt:
+                self._first_pass.append(scenario)  # bu ekranda kurulamadı (düğme yok): ilk turda kalsın
             return None
+        self._unbuilt.discard(scenario)
         self.stats.scenarios[scenario] += 1
         self.done_on[screen.screen_hash] += 1
         self.current = scenario
