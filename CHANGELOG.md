@@ -15,8 +15,9 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
     - bellek baskısı;
     - süreç ölümü + son görevden geri yükleme.
 
-    Gönderim adaylı ekranlar önce seçilir ve gerekirse `path_to` ile oraya gidilir. Süreç ölümünde forma
-    canary yazılır; geri yüklenen ekran ve alan karşılaştırılır.
+    Etkin her senaryo önce bir kez denenir (tohumlu sıra), sonra ağırlıklı seçime geçilir; kısa
+    koşuda süreç ölümü atlanmaz. Gönderim adaylı ekranlar önce seçilir ve gerekirse `path_to` ile oraya
+    gidilir. Süreç ölümünde forma canary yazılır; geri yüklenen ekran ve alan karşılaştırılır.
   - Yeni aksiyon türü `SYSTEM` (`trim_memory`, `kill_background`) ve `MEMORY_PRESSURE`/`PROCESS_KILL`
     yetenekleri. `kill_background` hedef öndeyse `am kill`'i hiç çağırmaz (`TARGET_IN_FOREGROUND`).
     PID'ler önce araç kaynaklı ölüm olarak işaretlenir, bu yüzden STAB-DEATH-001 üretilmez.
