@@ -43,6 +43,7 @@ def run_fake(
     on_orchestrator: Any = None,
     payloads: PayloadLibrary | None = None,
     evidence_root: Path | None = None,
+    replay: Any = None,
 ) -> tuple[RunResult, list[RunEvent], Orchestrator]:
     clock = FakeClock()
     app = model if isinstance(model, FakeAppModel) else FakeAppModel.model_validate(model)
@@ -61,6 +62,7 @@ def run_fake(
             report_hook=report_hook,
             payloads=payloads,
             evidence_root=evidence_root,
+            replay=replay,
         )
         if on_orchestrator is not None:
             on_orchestrator(orch)
