@@ -49,8 +49,10 @@ sorular:
   yazılır. Art arda BACK `BACK` + `params.count`/`interval_ms` ile yapılır; aralıklar ölçülür.
   `BACKGROUND` artık `params.duration_ms` alır.
 - **Stres motoru** (`engine/stress.py`) stres fazında aksiyonları seçer.
-  - Her seferinde tohumlu ağırlıklarla bir senaryo seçilir. `*_probability` değerleri ağırlıktır;
-    kalan pay rapid tap'e gider.
+  - Önce etkin her senaryo tohumlu bir sırayla bir kez denenir; sonra her seferinde tohumlu
+    ağırlıklarla bir senaryo seçilir. `*_probability` değerleri ağırlıktır; kalan pay rapid tap'e gider.
+    İlk tur, 5 dakikalık koşuda stres fazının yalnızca ~10 senaryo seçebilmesinden geliyor: ağırlığı
+    0,10 olan süreç ölümü koşuların ~%35'inde hiç denenmiyordu (A9 kabulü, seed 41/42).
   - Yeteneği olmayan senaryonun ağırlığı sıfırlanır ve payı başka senaryoya kaymaz.
   - Gönderim adayı gerektiren senaryolar (rapid tap, döndürme) gönderim adayı görülmüş ekranlardan en az
     stres görmüş olanına `path_to` ile gider.
