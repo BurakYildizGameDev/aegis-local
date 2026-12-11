@@ -31,6 +31,7 @@ from typing import IO, Any, Protocol
 
 from aegis.core.fingerprint import anr_category
 from aegis.core.models import DeviceEvent, DeviceEventType
+from aegis.core.textsearch import AhoCorasick
 from aegis.drivers.android.adb import AdbClient
 
 RAW_LIMIT = 64 * 1024
@@ -249,12 +250,12 @@ class EventAssembler:
         self._libc: list[tuple[LogLine, re.Match[str]]] = []
         self._emitted: list[_Emitted] = []
         self._ready: list[DeviceEvent] = []
-        self._watch: tuple[str, ...] = ()
+        self._watch: AhoCorasick = AhoCorasick(())
         self.latest = 0.0  # görülen en yeni cihaz zamanı
 
     # ---- giriş
     def watch(self, values: Iterable[str]) -> None:
-        self._watch = tuple(v for v in values if v)
+        self._watch = AhoCorasick(values)
 
     def feed_many(self, stream: str, lines: Iterable[str]) -> None:
         for line in lines:
@@ -302,20 +303,31 @@ class EventAssembler:
 
     # ---- satır işleme
     def _match_watch(self, line: LogLine) -> None:
-        if line.pid not in self.pids.known:
-            return  # yalnızca hedef uygulamanın kendi logları (PRIV-LOG)
-        for value in self._watch:
-            if value in line.msg:
-                self._ready.append(
-                    DeviceEvent(
-                        type=DeviceEventType.LOG_MATCH,
-                        timestamp=self._to_host(line.ts),
-                        pid=line.pid,
-                        summary=f"{line.tag}: izlenen değer logda göründü",
-                        raw=_cap(f"{line.level} {line.tag}: {line.msg}"),
-                        metadata={"value": value, "tag": line.tag, "level": line.level, "device_ts": line.ts},
-                    )
+        """İzlenen değerler (Aho-Corasick, ADR 0010). Hedef dışı süreçteki eşleşme de raporlanır
+        (`own=False` → PRIV-LOG-003): sızıntı uygulamadan değil sistemden olabilir (TDD-2 §6.7)."""
+        found = self._watch.found_values(line.msg)
+        if not found:
+            return
+        own = line.pid in self.pids.known
+        if not own and line.tag in TOOL_LOG_TAGS:
+            return  # aracın kendi girdisi (uiautomator2: "UiObject2: Setting text to '…'")
+        for value in found:
+            self._ready.append(
+                DeviceEvent(
+                    type=DeviceEventType.LOG_MATCH,
+                    timestamp=self._to_host(line.ts),
+                    pid=line.pid,
+                    summary=f"{line.tag}: izlenen değer logda göründü",
+                    raw=_cap(f"{line.level} {line.tag}: {line.msg}"),
+                    metadata={
+                        "value": value,
+                        "tag": line.tag,
+                        "level": line.level,
+                        "device_ts": line.ts,
+                        "own": own,
+                    },
                 )
+            )
 
     def _on_log(self, line: LogLine) -> None:
         key = (line.pid, line.tid)
@@ -666,9 +678,16 @@ def parse_buffer_sizes(text: str) -> dict[str, int]:
     return {m["buf"]: int(float(m["n"]) * _UNIT[m["unit"]]) for m in _RING.finditer(text)}
 
 
-def _main_filter(line: str, watch: tuple[str, ...]) -> bool:
+# Aracın kendi UI otomasyon sürecinin etiketleri: girdiğimiz metni loglarlar (A7 cihaz ölçümü, API 34:
+# her set_text için `D UiObject2: Setting text to '<değer>'`). Bunlar uygulamanın sızıntısı değildir.
+TOOL_LOG_TAGS = frozenset(
+    {"UiObject2", "UiObject", "UiDevice", "QueryController", "InteractionController", "UiAutomation"}
+)
+
+
+def _main_filter(line: str, watch: AhoCorasick) -> bool:
     """`main,system` akışı saniyede binlerce satır: kuyruğa yalnızca işe yarayanlar girer."""
-    return "ActivityManager" in line or "AndroidRuntime" in line or any(w in line for w in watch)
+    return "ActivityManager" in line or "AndroidRuntime" in line or watch.contains_any(line)
 
 
 class LogcatHub:
@@ -693,8 +712,17 @@ class LogcatHub:
         self._threads: list[threading.Thread] = []
         self._procs: dict[str, _Stream] = {}
         self._lock = threading.Lock()
-        self.watch: tuple[str, ...] = ()
+        self._watch_ac = AhoCorasick(())
         self._restore_sizes: dict[str, int] = {}
+
+    @property
+    def watch(self) -> tuple[str, ...]:
+        return self._watch_ac.values
+
+    @watch.setter
+    def watch(self, values: Iterable[str]) -> None:
+        # Okuyucu thread'i referansı tek adımda görür (atama atomik); otomaton değişmezdir.
+        self._watch_ac = AhoCorasick(values)
 
     def start(self, clear: bool = True) -> None:
         if clear:
@@ -771,7 +799,7 @@ class LogcatHub:
                         if ts != last_ts:
                             last_ts, seen_at_last = ts, set()
                         seen_at_last.add(raw)
-                    if name == "main" and not _main_filter(raw, self.watch):
+                    if name == "main" and not _main_filter(raw, self._watch_ac):
                         continue
                     self._lines.put((name, raw))
                 with contextlib.suppress(Exception):

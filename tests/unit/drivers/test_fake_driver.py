@@ -274,13 +274,12 @@ def test_telemetry_curve_and_leak(driver: FakeDriver) -> None:
     assert snap.metrics["leak_kb"] == 100.0
 
 
-def test_watch_strings_on_password_input(driver: FakeDriver) -> None:
+def test_password_input_alone_is_not_logged(driver: FakeDriver) -> None:
+    """A7: log sızıntısı yalnızca modelde `logs_inputs` olan düğmeyle olur (test_fake_a7.py)."""
     driver.watch_strings(("AGC-1",))
     driver.perform(act(ActionType.TAP, "open"))
     driver.perform(act(ActionType.INPUT_TEXT, "pin", "x AGC-1"))
-    events = driver.drain_events()
-    assert [e.type for e in events] == [DeviceEventType.LOG_MATCH]
-    assert events[0].metadata == {"match": "AGC-1"}
+    assert driver.drain_events() == []
 
 
 def test_capabilities_and_teardown(driver: FakeDriver) -> None:

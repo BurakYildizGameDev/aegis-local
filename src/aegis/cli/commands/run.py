@@ -42,19 +42,31 @@ from aegis.drivers.base import BaseDriver
 from aegis.drivers.fake.app_model import load_app_model
 from aegis.drivers.fake.driver import FakeDriver
 from aegis.engine.orchestrator import Orchestrator, RunResult
+from aegis.engine.payloads import PayloadLibrary, load_library, resolve_payload_path
 from aegis.engine.strategies.registry import STRATEGIES
 from aegis.oracles.anr import AnrOracle
 from aegis.oracles.base import Oracle
+from aegis.oracles.canary_leak import CanaryLeakOracle
 from aegis.oracles.cpu_hang import CpuHangOracle
 from aegis.oracles.crash import CrashOracle
 from aegis.oracles.error_dialog import ErrorDialogOracle
+from aegis.oracles.input_length import InputLengthOracle
 from aegis.oracles.memory_trend import MemoryTrendOracle
 from aegis.oracles.process_death import ProcessDeathOracle
+from aegis.oracles.storage_plaintext import StoragePlaintextOracle
 from aegis.oracles.ui_stuck import UiStuckOracle
 from aegis.reporting.builder import SEVERITY_ORDER, build_report
 from aegis.reporting.json_report import write_json_report
 
 FALLBACK_STRATEGY = "random_walk"
+
+
+def load_run_payloads(config: RunConfig) -> PayloadLibrary:
+    """`fuzz.payload_file` (+ varsa `prompt_injection_file`); hatalı dosya koşuyu başlatmaz."""
+    paths = [resolve_payload_path(config.fuzz.payload_file)]
+    if config.fuzz.prompt_injection_file:
+        paths.append(resolve_payload_path(config.fuzz.prompt_injection_file))
+    return load_library(*paths)
 
 
 def default_oracles() -> list[Oracle]:
@@ -67,6 +79,9 @@ def default_oracles() -> list[Oracle]:
         CpuHangOracle(),
         UiStuckOracle(),
         ErrorDialogOracle(),
+        InputLengthOracle(),
+        CanaryLeakOracle(),
+        StoragePlaintextOracle(),
     ]
 
 
@@ -204,6 +219,7 @@ def _orchestrate(
         raise AssertionError  # pragma: no cover
 
     severity = load_severity_rules(default_config_dir() / "severity_rules.yaml")
+    payloads = load_run_payloads(config)
     with EventWriter(run_dir.events_path, ctx.clock) as writer:
         orchestrator = Orchestrator(
             driver=driver,
@@ -217,6 +233,7 @@ def _orchestrate(
             report_hook=lambda: _report(run_dir, orchestrator),
             run_info=run_info,
             scratch_dir=run_dir.scratch_dir,
+            payloads=payloads,
         )
         with _sigint(orchestrator):
             result = orchestrator.run()

@@ -6,6 +6,35 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 ## [Unreleased]
 
 ### Eklendi
+- **A-Faz 7 — Fuzzing, Payload Kütüphanesi ve Canary** (ADR 0010)
+  - `payloads/fuzz_payloads.yaml` (33 payload: sınır/uzunluk, Unicode, Türkçe İ/ı/ğ dönüşümleri, tip
+    uyuşmazlığı, biçim dizesi, enjeksiyon, canary) ve `payloads/prompt_injection.yaml` (yalnızca sohbet
+    alanlarında). `engine/payloads.py`: şema doğrulama, deterministik üreteçler (`repeat`, `unicode_mix`,
+    `template`, `canary`; aynı `payload_id` + tohum → aynı bayt), alan tipine göre tohumlu seçim,
+    `ui_injectable: false` süzgeci. `aegis payloads list|validate`.
+  - `engine/field_inference.py`: parola bayrağı → giriş tipi → ipucu/kimlik/içerik açıklaması → yakın
+    etiket (TR+EN anahtar kelimeler, kelime düzeyinde, Türkçe harf sadeleştirme) → `free_text`.
+  - `engine/fuzzer.py`: alan × payload planı (tohumlu, alanlar arasında sırayla), vaka = girdi → diğer
+    alanlara geçerli değer → gönderim düğmesi; bitmemiş forma `path_to` ile dönüş; keşifte satır içi
+    fuzz (`inline_cases_per_screen`). Fuzz fazında aksiyonları fuzzer seçer, iş kalmazsa keşif.
+  - `engine/canary.py` + `core/textsearch.py`: `AGC-<ad alanı>-<sıra>-<crc>` (parola: `Agc!…`), ad alanı
+    tohumdan; `CanaryRegistry` (`CanaryLookup`), saf Python Aho-Corasick. Setup flow `secret: true`
+    değerleri de izlenir (maske belirteciyle).
+  - Depolama: `BaseDriver.scan_storage` + `storage_scan` olayı; Android `drivers/android/storage.py`
+    (`run-as find/stat/cat`; prefs anahtarı, SQLite TEXT/BLOB + WAL, boyut sınırları, maskeli alıntı).
+    Tarama her 120 sn, parola canary'li gönderimden sonra (en geç sonraki dokunuştan önce) ve koşu sonunda.
+  - Logcat: izlenen değerler Aho-Corasick ile; hedef dışı süreç eşleşmesi `own=false` (PRIV-LOG-003);
+    uiautomator2'nin kendi `UiObject2: Setting text to` logu elenir.
+  - Oracle'lar: `canary_leak` (PRIV-LOG-001/002/003), `storage_plaintext` (PRIV-STORE-001/002),
+    `input_length` (INP-LEN-001).
+  - Sırlar (`${env:}` + flow `secret: true`) cihaz olaylarında ve depolama taramasında da maskelenir;
+    olay günlüğünde 1000 karakteri aşan payload/`text_after` kısaltılır (`payload_len`,
+    `text_after_length`).
+  - Fake sürücü: `max_length`, `logs_inputs`, `stores_inputs` (+`encrypted`), gönderimde tetiklenen
+    hata koşulu (`when.field`), `finish`, `debuggable`; senaryo `privacy.yaml`.
+  - AegisTarget v4 (0.0.3): T07 (giriş denemesi `Log.d`'ye parolayla), T08 (parola düz
+    `login_draft.xml`'e), negatif kontrol (`EncryptedSharedPreferences` `secure_prefs`).
+
 - **A-Faz 6 — Keşif, Ekran Soyutlama, Kurtarma ve Setup Flow'lar**
   - `engine/screen_abstraction.py` (ADR 0020): ekran kimliği artık motorda. L0 (uygulama + pencere),
     L1 (+ etkileşimli öğelerin sınıf/kimlik çoklu kümesi, tekrar 3'te kesilir), L2 (+ normalize statik
@@ -193,6 +222,13 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
   - `LICENSE` (MIT).
   - Kurulum betiği mevcut SDK'yı bulur, yalnızca eksik paketleri kurar ve diskte doğrular; yeni Android CLI
     (`android sdk`, `--no-metrics`) ve klasik sdkmanager ile çalışır; `-AcceptLicenses`.
+
+### Düzeltildi (A7)
+- Tehlikeli aksiyonlar (çıkış, hesabı sil) artık yol planında kullanılmıyor (A6 hatası): fake'te
+  `unvisited_first` giriş ekranına "çıkış" üzerinden giden planı her setup flow'dan sonra yineliyordu
+  (300 sn'de 230 çıkış).
+- Setup flow'da `${env:}` olmadan düz yazılmış `secret: true` değerler de maskeleniyor.
+- Oracle'lar `action_performed` olayında ilgili aksiyonu görebiliyor (aksiyon kaydı olaydan önce).
 
 ### Düzeltildi (A5 cihaz doğrulamasından)
 - UI ağacı ekran boyutu dökümün `<hierarchy rotation>` değerine göre yönlendirilir: cihaz/uygulama

@@ -35,6 +35,18 @@ A6 eklentileri (keşif/kurtarma senaryoları):
 - Ekran `back_blocked: true` → BACK etkisiz (donuk ekran senaryosu).
 - Öğe `requires_input: {element: password, equals: "s3cret"}` → yalnızca o alana o değer girildiyse
   `goto`/bayrak uygulanır (zorunlu giriş).
+
+A7 eklentileri (fuzz/gizlilik senaryoları):
+- Alan `max_length: 5000` → girilen metin kesilir (`text_after` kısa döner; INP-LEN-001 negatifi).
+- Düğme `logs_inputs: true` → dokunulunca ekrandaki girdileri "loga yazar" (T07 benzeri); izlenen
+  dizeler `LOG_MATCH` olur. `stores_inputs: {file: shared_prefs/login.xml, encrypted: false}` →
+  girdileri o dosyaya yazar (T08 benzeri); `encrypted: true` ise yalnızca özetleri (negatif kontrol).
+  Depolama CLEAR_DATA/REINSTALL/SNAPSHOT'ta silinir; `scan_storage` bu dosyalarda arar.
+- Hata koşulu `when: {screen: editor, tap: save, field: {element: title, length_gt: 5000}}` →
+  hata yalnızca form gönderilirken alan o durumdaysa tetiklenir.
+- Model `debuggable: false` → `APP_STORAGE_READ` yeteneği yok.
+- Öğe `finish: true` → `goto` ile geçerken bulunulan ekran yığından çıkar (giriş ekranı gibi): BACK
+  geri dönmez, kök ekrandan uygulama dışına çıkar.
 """
 
 from __future__ import annotations
@@ -60,6 +72,11 @@ class RequiredInput(_Strict):
     equals: str
 
 
+class StoreSpec(_Strict):
+    file: str  # ör. shared_prefs/login.xml, databases/notes.db, files/draft.txt
+    encrypted: bool = False
+
+
 class FakeElement(_Strict):
     id: str
     type: ElementKind = "button"
@@ -72,6 +89,10 @@ class FakeElement(_Strict):
     toggles_flag: str | None = None
     opens_app: str | None = None  # dokunma bu dış uygulamayı öne getirir
     requires_input: RequiredInput | None = None
+    max_length: int | None = Field(default=None, gt=0)  # input: bu uzunlukta kesilir
+    logs_inputs: bool = False  # dokunulunca ekrandaki girdiler loga yazılır
+    stores_inputs: StoreSpec | None = None  # dokunulunca girdiler bu dosyaya yazılır
+    finish: bool = False  # goto sırasında bulunulan ekran yığından çıkar (Activity.finish())
 
     @property
     def clickable(self) -> bool:
@@ -116,6 +137,7 @@ class When(_Strict):
     visit_count_gt: int | None = None
     launch: bool = False
     flag: str | None = None  # yalnızca bu kalıcı bayrak açıkken
+    field: InputTrigger | None = None  # (tap ile) gönderim anında alanın değeri bu koşulu sağlıyorsa
 
     @model_validator(mode="after")
     def _single_trigger(self) -> Self:
@@ -130,6 +152,8 @@ class When(_Strict):
         ]
         if sum(triggers) != 1:
             raise ValueError("when tam olarak bir tetikleyici içermeli")
+        if self.field is not None and self.tap is None:
+            raise ValueError("field koşulu yalnızca tap tetikleyicisiyle kullanılır")
         return self
 
 
@@ -150,6 +174,7 @@ class TelemetryCurve(_Strict):
 class FakeAppModel(_Strict):
     app_id: str = "com.aegis.fake"
     version_name: str = "1.0"
+    debuggable: bool = True  # False → uygulama depolaması okunamaz (APP_STORAGE_READ yok)
     start: str
     start_if: dict[str, str] = Field(default_factory=dict)  # bayrak → başlangıç ekranı (ilk eşleşen)
     screens: dict[str, FakeScreen]
@@ -187,6 +212,7 @@ class FakeAppModel(_Strict):
                     bug.when.tap,
                     bug.when.input.element if bug.when.input else None,
                     bug.when.rapid_tap.element if bug.when.rapid_tap else None,
+                    bug.when.field.element if bug.when.field else None,
                 )
                 if ref is not None
             ]

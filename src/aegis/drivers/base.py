@@ -1,4 +1,4 @@
-"""Platform sürücü arayüzü — TDD-2 §5 "Platform Sürücü Arayüzü", ADR 0002, ADR 0005, ADR 0017.
+"""Platform sürücü arayüzü — TDD-2 §5 "Platform Sürücü Arayüzü", ADR 0002, ADR 0005, ADR 0010, ADR 0017.
 
 Kurallar:
 - Orkestratör sürücüyü TEK thread'den çağırır (ADR 0004). Sürücü içindeki arka plan thread'leri
@@ -16,6 +16,7 @@ from abc import ABC, abstractmethod
 from pathlib import Path
 from typing import Any, ClassVar
 
+from aegis.core.canary import StorageScan
 from aegis.core.models import (
     Action,
     ActionResult,
@@ -90,6 +91,12 @@ class BaseDriver(ABC):
         `{"name": "log_stream_restarted", "stream": "crash"}`. Orkestratör bunları `technical` olayı
         olarak yazar; oracle'lara gitmez. BLOKLAMAZ. Varsayılan: bildirim yok."""
         return []
+
+    def scan_storage(self, values: tuple[str, ...]) -> StorageScan:
+        """(A7, ADR 0010) Uygulamanın kendi depolamasında (Android: shared_prefs, databases, files)
+        verilen değerleri arar. Yalnızca `APP_STORAGE_READ` yeteneği varsa çağrılır; dosya içeriği
+        motora taşınmaz, yalnızca eşleşmeler (maskelenmiş alıntıyla) döner. Varsayılan: desteklenmiyor."""
+        return StorageScan(supported=False)
 
     def reconnect(self) -> bool:
         """(A6) Sürücü yanıt vermiyorsa bağlantıyı yeniler (Android: uiautomator2 sunucusu). Başarılıysa

@@ -3,7 +3,7 @@
 AegisLocal'ın Android sürümünde bugüne kadar tamamlanan işler. Plan: [Doküman 4 — Android yol haritası](tdd/4_AegisLocal_Yol_Haritasi_Android.md).
 Her faz tek bir PR olarak `main`'e birleşiyor. Ayrıntılı değişiklik listesi için [CHANGELOG](../CHANGELOG.md).
 
-Son güncelleme: 10 Aralık 2026 (A-Faz 6 PR'ı açıldı).
+Son güncelleme: 10 Aralık 2026 (A-Faz 7 PR'ı açıldı).
 
 ## Durum özeti
 
@@ -15,7 +15,8 @@ Son güncelleme: 10 Aralık 2026 (A-Faz 6 PR'ı açıldı).
 | A3 | ADB katmanı, emülatör, cihaz ayarı guard'ı, APK kurulumu, `doctor` | #4 | birleşti |
 | A4 | UI ağacı, girdi, sistem diyalogları, `AndroidDriver`, AegisTarget v1 | #5 | birleşti |
 | A5 | Çökme/ANR olayları, bellek ve CPU, ilgili oracle'lar, AegisTarget v2 | #7 | birleşti |
-| A6 | Keşif, ekran soyutlama, kurtarma, setup flow'lar, AegisTarget v3 | #9 | incelemede |
+| A6 | Keşif, ekran soyutlama, kurtarma, setup flow'lar, AegisTarget v3 | #9 | birleşti |
+| A7 | Fuzzing, payload kütüphanesi, canary, depolama taraması, AegisTarget v4 | #10 | incelemede |
 
 ## Şu an çalışanlar
 
@@ -26,6 +27,7 @@ aegis run --platform fake --artifact tests/fixtures/fake_apps/notes.yaml --durat
 aegis run --platform android --artifact <apk> --duration 120 --mode quick --avd aegis34
 aegis run --platform android --artifact <apk> --duration 600 --config <setup_flows.yaml>  # girişli uygulama
 aegis run ... --strategy random_walk|unvisited_first|weighted_novelty|coordinate_grid
+aegis payloads list|validate             # fuzz payload kütüphanesi
 aegis doctor --check-clean <koşu_dizini>  # cihaz ayarları koşu öncesiyle aynı mı?
 aegis doctor --restore <koşu_dizini>      # yarım kalan koşunun cihaz ayarlarını geri al
 aegis schema export --check              # report/events/config şemaları güncel mi?
@@ -107,12 +109,34 @@ Bir koşu `reports/<paket>_<zaman>/` altına `run.json`, `events.jsonl`, `report
   - Gizli çökme X01 setup flow'lu altı koşunun altısında bulundu; flow'suz koşular (seed 7 ve 11) giriş ekranını geçemedi ve bulamadı.
   - Uygulama dışına 161 çıkışın hepsinden en fazla 3 aksiyonda dönüldü; art arda en fazla 1 yeniden başlatma, hiçbir koşu kilitlenmedi. T02 (ağır ekran) artık keşfi kilitlemiyor.
 
+### A7 — Fuzzing, payload kütüphanesi ve canary
+- Payload kütüphanesi (`payloads/`): fuzz için 33 payload (uzunluk sınırları, Unicode, Türkçe İ/ı/ğ dönüşümleri, tip uyuşmazlığı, biçim dizesi, enjeksiyon, canary) ve yalnızca sohbet alanlarında seçilen 4 prompt injection şablonu. Üreteçler deterministik: aynı payload + tohum → aynı bayt. `ui_injectable: false` olanlar (ör. NUL baytı) UI'a hiç gönderilmiyor.
+- Alan tipi çıkarımı: parola bayrağı → giriş tipi → ipucu/kimlik/açıklama → yakındaki etiket (TR+EN, kelime düzeyinde, "ŞİFRE" = "şifre" = "sifre").
+- Fuzzer: her alana payload yazar, diğer alanları geçerli değerlerle doldurur (parola alanına parola canary'si) ve gönder düğmesine basar. Form bitmeden ekran değişirse forma geri döner; keşifte yeni bir form görünce de hemen birkaç vaka dener.
+- Canary: `AGC-<ad alanı>-<sıra>-<crc>` (parola için `Agc!…`). Ad alanı tohumdan türüyor, böylece aynı tohumla olay günlüğü bayt bayt aynı kalıyor. Arama ek bağımlılıksız Aho-Corasick ile. Setup flow'daki `secret: true` değerler de izleniyor; olaylara ve rapora maskeli yazılıyor.
+- Depolama taraması (`run-as`, yalnızca debuggable APK): SharedPreferences (anahtar adıyla), SQLite (tüm metin sütunları + WAL) ve dosyalar. Dosya içeriği motora taşınmıyor, yalnızca maskeli eşleşme dönüyor. Tarama 2 dakikada bir, parola girilen bir gönderimden sonra ve koşu sonunda.
+- Yeni bulgular: parola loga (PRIV-LOG-001), diğer girdi loga (PRIV-LOG-002), başka sürecin logunda (PRIV-LOG-003), parola düz depoda (PRIV-STORE-001), diğer girdi depoda (PRIV-STORE-002), alan 10.000 karakteri kesmeden kabul etti (INP-LEN-001).
+- AegisTarget v4 (0.0.3): T07 (giriş denemesi parolayla `Log.d`'ye), T08 (parola düz `login_draft.xml`'e), negatif kontrol (parola ayrıca şifreli `secure_prefs`'e).
+- A6 hatası düzeltildi: keşif, "Çıkış" düğmesini giriş ekranına giden bir yol sanıp setup flow'dan sonra tekrar tekrar basıyordu; tehlikeli aksiyonlar artık yol planına girmiyor.
+- Kabul (aegis34, standard mod 5 dk, setup flow'lu):
+
+  | | seed 11 | seed 12 | seed 13 |
+  |---|---|---|---|
+  | T01 başlık > 5000 → çökme (fuzz gönderimiyle) | ✓ | ✓ | ✓ |
+  | T07 parola loga (PRIV-LOG-001) | ✓ | ✓ | ✓ |
+  | T08 parola düz prefs'e (PRIV-STORE-001) | ✓ | ✓ | ✓ |
+  | Şifreli `secure_prefs`'te bulgu (negatif kontrol) | yok | yok | yok |
+  | UI'a gönderilen `ui_injectable: false` payload | 0 | 0 | 0 |
+
+  - Giriş parolası üç koşunun hiçbirinin olay günlüğünde düz geçmiyor.
+  - Hedefli cihaz testleri: T07/T08 hem setup flow sırrıyla hem fuzz canary'siyle bulunuyor; T01 fuzz gönderimiyle tetikleniyor ve 10.000 karakterlik girdi INP-LEN-001 veriyor.
+
 ## Test durumu
 
 | Takım | Sonuç |
 |---|---|
-| Birim + entegrasyon (`pytest -m "not device and not e2e"`) | 570 geçti, kapsam %96 |
-| Cihaz (`pytest -m device`) | 42 geçti, 1 atlandı (snapshot, ADR 0020) — aegis34 (API 34), A6 sonrası; A5 takımı aegis30 (API 30) üzerinde de geçmişti |
+| Birim + entegrasyon (`pytest -m "not device and not e2e"`) | 642 geçti, kapsam %96 |
+| Cihaz (`pytest -m device`) | 45 geçti, 1 atlandı (snapshot, ADR 0020) — aegis34 (API 34), A7 sonrası; A5 takımı aegis30 (API 30) üzerinde de geçmişti |
 | Sözleşme testleri | fake ve Android sürücüsü aynı testleri geçiyor |
 
 ## Cihazda öğrenilenler
@@ -126,6 +150,8 @@ Bir koşu `reports/<paket>_<zaman>/` altına `run.json`, `events.jsonl`, `report
 - API 30'da klavye kapandıktan sonra da `mIsInputViewShown=true` kalıyor; klavye durumu `mInputShown`'dan okunuyor.
 - Cihaz ya da uygulama yataydayken UI dökümündeki koordinatlar döndürülmüş ekrana göre; boyut her dökümde `rotation` değerine göre çevriliyor.
 - Uzun süre açık kalan emülatör yavaşlıyor (dokunma + bekleme 0,55 sn'ye çıktı); temiz açılışta bütçe içinde.
+- uiautomator2'nin kendi süreci her metin girişinde `UiObject2: Setting text to '<değer>'` logluyor. Bu aracın kendi logu; sızıntı sayılmıyor (aksi halde her girdi PRIV-LOG-003 olurdu).
+- Fuzz döngüsü aynı forma art arda gönderim yaptığında uygulamanın diske yazdığı değer bir sonraki denemede eziliyor; bu yüzden bekleyen depolama taraması bir sonraki dokunuştan önce yapılıyor.
 
 ## Bilinen sınırlamalar
 
@@ -134,4 +160,7 @@ Bir koşu `reports/<paket>_<zaman>/` altına `run.json`, `events.jsonl`, `report
 - Anahtarların açık/kapalı durumu L1 ekran kimliğine girmiyor (tasarım gereği L3'te). Bu yüzden anahtarın konumu yeni bir ekran sayılmıyor; X01 gibi sıra bağımlı hatalar rastlantıyla bulunuyor (240 sn'lik seed 7 koşusu kaçırdı).
 - Snapshot ile sıfırlama varsayılan olarak kapalı (WHPX'te yükleme emülatörü çökertti, ADR 0020).
 - `.apks`/`.aab` tanınıyor ama kurulmuyor.
-- Fuzz (A7), stres (A8) ve ağ yakalama (A13) henüz yok.
+- 5 dakikalık standard koşuda fuzz fazı (~105 sn) form başına payload planının ancak bir kısmını bitiriyor (seed 11'de 38 vaka yapıldı, 22 kaldı); 10.000 karakterlik girdi her koşuda denenmiyor.
+- Fuzzer giriş ekranını setup flow yüzünden nadiren görüyor; T07/T08 standard koşuda setup flow sırrıyla bulunuyor (fuzz canary'siyle yolu cihaz testi doğruluyor).
+- Prompt injection şablonları yüklü, ama yanıtta canary arayan oracle ağ katmanıyla (A13+) gelecek.
+- Stres (A8) ve ağ yakalama (A13) henüz yok.

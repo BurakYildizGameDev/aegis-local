@@ -25,6 +25,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from aegis.core.canary import StorageScan
 from aegis.core.clock import Clock
 from aegis.core.config import RunConfig
 from aegis.core.errors import DeviceUnavailable, DriverError, InstallFailed
@@ -77,6 +78,7 @@ from aegis.drivers.android.install import (
     verify_installed,
 )
 from aegis.drivers.android.logcat import HOLD_S, EventAssembler, LogcatHub
+from aegis.drivers.android.storage import AppStorage
 from aegis.drivers.android.system_dialogs import DialogState, classify, decide
 from aegis.drivers.android.telemetry import CpuSampler, median, parse_epoch_ns, parse_meminfo, parse_proc_stat
 from aegis.drivers.android.ui import UiReader, connect_u2, l1_screen_hash, parse_screen, short_activity
@@ -179,7 +181,17 @@ class AndroidDriver(BaseDriver):
             caps.add(Capability.EXIT_REASON)
         if self._snapshot is not None:
             caps.add(Capability.RESET_SNAPSHOT)
+        if self._storage_enabled():
+            caps.add(Capability.APP_STORAGE_READ)
         return frozenset(caps)
+
+    def _storage_enabled(self) -> bool:
+        """`run-as` yalnızca debuggable APK'da çalışır (TDD-2 §6.13); `storage.scan` ile kapatılabilir."""
+        scan = self.config.platform.android.storage.scan
+        debuggable = bool(self.apk_meta.debuggable) if self.apk_meta is not None else False
+        if self._app is not None and self._app.debuggable is not None:
+            debuggable = self._app.debuggable
+        return debuggable if scan == "auto" else bool(scan) and debuggable
 
     def _api_level(self) -> int:
         try:
@@ -296,6 +308,7 @@ class AndroidDriver(BaseDriver):
         info = self.device_info()
         self._build_ui()
         self._assembler = EventAssembler(meta.package, to_host=self._to_host)
+        self._assembler.watch(self._watch)
         self._force_stop(meta.package)
         self._granted = parse_granted_runtime_permissions(
             self.adb.shell("dumpsys", "package", meta.package, check=False, timeout_s=20).stdout
@@ -673,6 +686,17 @@ class AndroidDriver(BaseDriver):
         if self._hub is not None:
             notices += self._hub.drain_notices()
         return notices
+
+    def scan_storage(self, values: tuple[str, ...]) -> StorageScan:
+        """(A7) `run-as` ile uygulama depolamasında izlenen değerleri arar (TDD-2 §6.11)."""
+        if not self._storage_enabled() or self._app is None:
+            return StorageScan(supported=False)
+        cfg = self.config.platform.android.storage
+        storage = AppStorage(self.adb, self._app.app_id, cfg.max_file_kb, cfg.max_db_kb)
+        try:
+            return storage.scan(values)
+        except DriverError as exc:
+            return StorageScan(supported=True, error=f"{type(exc).__name__}: {exc}"[:300])
 
     def watch_strings(self, values: tuple[str, ...]) -> None:
         self._watch = values

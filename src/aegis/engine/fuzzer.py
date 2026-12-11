@@ -1,0 +1,326 @@
+"""Girdi fuzzer'ı — TDD-1 §8.2–8.3.
+
+Bir ekrandaki her düzenlenebilir alan için tohumlu bir alan × payload planı çıkarılır. Her "vaka":
+
+    INPUT_TEXT(alan, payload) → [diğer alanlara geçerli değer] → TAP(gönder)
+
+Gönderim olmadan payload çoğu zaman uygulamanın mantığına hiç ulaşmaz (istemci doğrulaması, kaydet
+düğmesi); `submit_after_input` bu yüzden varsayılan açıktır. Gönderim sonrası uygulama başka ekrana
+geçerse fuzzer, planı bitmemiş en yakın form ekranına `ScreenGraph.path_to` ile döner. Yapacak işi
+kalmadığında `None` döner ve orkestratör keşif stratejisine düşer (yeni formlar bulunsun).
+
+Canary payload'ları ve geçerli değerlerdeki `{canary}` yer tutucuları `CanaryRegistry`'den çekilir;
+hangi canary'nin hangi aksiyonla girildiği aksiyon gönderilince bağlanır (`bind_action`).
+
+Satır içi fuzz (`explore.inline_fuzz`): keşif yeni bir form ekranı gördüğünde orkestratör o ekran için
+`inline_cases_per_screen` vaka çalıştırır; böylece fuzz yalnızca keşfin sonradan ulaştığı ekranlarla
+sınırlı kalmaz.
+"""
+
+from __future__ import annotations
+
+import random
+import re
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from typing import cast
+
+from aegis.core.canary import CanaryKind
+from aegis.core.config import FuzzSection
+from aegis.core.models import Action, ActionResult, ActionType, Capability, ScreenState, UIElement
+from aegis.core.seeds import derive_seed
+from aegis.engine.canary import CanaryRegistry
+from aegis.engine.field_inference import FieldType, fold, infer_field_type
+from aegis.engine.payloads import Generated, PayloadLibrary, PayloadSpec, generate
+from aegis.engine.screen_graph import action_signature
+from aegis.engine.strategies.base import ScreenGraphView
+from aegis.engine.strategies.candidates import ActionPolicy
+
+# Gönderim adayı metinleri (TDD-1 §8.3); kelime düzeyinde, Türkçe sadeleştirilmiş (fold) biçimde.
+SUBMIT_WORDS = frozenset(
+    {
+        "save", "kaydet", "submit", "gonder", "send", "login", "giris", "ok", "tamam", "next", "ileri",
+        "continue", "devam", "done", "bitti", "search", "ara", "apply", "uygula", "create", "olustur",
+        "add", "ekle", "confirm", "onayla", "sign", "register", "kayit", "update", "guncelle",
+    }
+)  # fmt: skip
+_WORD = re.compile(r"[a-z0-9]+")
+MAX_GOAL_FAILURES = 2
+_CANARY_KINDS: frozenset[str] = frozenset(
+    {"password", "email", "phone", "number", "free_text", "search", "url"}
+)
+
+
+@dataclass
+class _Field:
+    signature: str
+    element: UIElement
+    field_type: FieldType
+
+
+@dataclass
+class _ScreenPlan:
+    pending: list[tuple[str, PayloadSpec]]  # (alan imzası, payload) — sıralı
+    done: int = 0
+    inline_done: int = 0
+    field_types: dict[str, FieldType] = field(default_factory=dict)
+
+
+def _is_submit(element: UIElement) -> bool:
+    if element.editable or not element.clickable or element.checkable:
+        return False
+    labels = (element.text, element.content_desc, element.locator.resource_id or "")
+    for label in labels:
+        if not label:
+            continue
+        text = label.split(":id/", 1)[1] if ":id/" in label else label
+        tokens = set(_WORD.findall(fold(re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", text).replace("_", " "))))
+        if tokens & SUBMIT_WORDS:
+            return True
+    return False
+
+
+class Fuzzer:
+    def __init__(
+        self,
+        library: PayloadLibrary,
+        config: FuzzSection,
+        registry: CanaryRegistry,
+        master_seed: int,
+        capabilities: frozenset[Capability],
+        policy: ActionPolicy | None = None,
+    ) -> None:
+        self.library = library
+        self.config = config
+        self.registry = registry
+        self.master_seed = master_seed
+        self.capabilities = capabilities
+        self.policy = policy or ActionPolicy()
+        self.plans: dict[str, _ScreenPlan] = {}
+        self._queue: list[Action] = []
+        self._queue_screen: str | None = None
+        self._nav: list[Action] = []
+        self._goal: str | None = None
+        self.goal_failures: dict[str, int] = {}
+        self.cases = 0
+        self.payloads_sent: dict[str, int] = {}
+
+    # ------------------------------------------------------------ dış arayüz
+    @property
+    def enabled(self) -> bool:
+        return Capability.INPUT_TEXT in self.capabilities and len(self.library) > 0
+
+    def reset_plan(self) -> None:
+        """Başlatma/kurtarma sonrası yarım vaka ve gezinme planı geçersizdir."""
+        self._queue = []
+        self._queue_screen = None
+        self._nav = []
+        self._goal = None
+
+    def has_work(self, screen: ScreenState) -> bool:
+        plan = self._plan_for(screen)
+        return plan is not None and bool(plan.pending)
+
+    def wants_inline(self, screen: ScreenState) -> bool:
+        """Keşif sırasında bu ekranda satır içi fuzz vakası çalıştırılmalı mı?"""
+        if self._queue and self._queue_screen == screen.screen_hash:
+            return True
+        plan = self._plan_for(screen)
+        return (
+            plan is not None and bool(plan.pending) and plan.inline_done < self.config.inline_cases_per_screen
+        )
+
+    def next_action(self, screen: ScreenState, graph: ScreenGraphView, inline: bool = False) -> Action | None:
+        """Sıradaki fuzz aksiyonu; yapacak iş yoksa None."""
+        if not self.enabled or not screen.is_target_app or not screen.tree_available:
+            self.reset_plan()
+            return None
+        here = screen.screen_hash
+        if self._queue:
+            if self._queue_screen == here:
+                return self._queue.pop(0)
+            self._queue = []  # vaka ortasında ekran değişti (çökme, gezinme): kalan adımlar geçersiz
+            self._queue_screen = None
+        plan = self._plan_for(screen)
+        if plan is not None and plan.pending:
+            self._nav = []
+            self._goal = None
+            if inline:
+                plan.inline_done += 1
+            return self._start_case(screen, plan)
+        if inline:
+            return None
+        return self._navigate(here, graph)
+
+    def on_result(self, action: Action, result: ActionResult) -> None:
+        if action.payload_id and action.origin == "fuzzer":
+            self.payloads_sent[action.payload_id] = self.payloads_sent.get(action.payload_id, 0) + 1
+        canary = action.params.get("canary")
+        if isinstance(canary, str):
+            self.registry.bind_action(canary, action.action_id)
+
+    def summary(self) -> dict[str, int]:
+        return {
+            "form_screens": len([p for p in self.plans.values() if p.pending or p.done]),
+            "cases": self.cases,
+            "pending": sum(len(p.pending) for p in self.plans.values()),
+            "canaries": self.registry.factory.issued,
+        }
+
+    # ------------------------------------------------------------ plan
+    def fields(self, screen: ScreenState) -> list[_Field]:
+        out: list[_Field] = []
+        seen: set[str] = set()
+        for element in screen.elements:
+            if not element.editable or not element.enabled or self.policy.classify(element) == "avoid":
+                continue
+            sig = action_signature(
+                Action(action_id="", type=ActionType.INPUT_TEXT, target=element.locator, origin="fuzzer")
+            )
+            if sig in seen:
+                continue
+            seen.add(sig)
+            out.append(_Field(sig, element, infer_field_type(element, screen)))
+        return out
+
+    def _plan_for(self, screen: ScreenState) -> _ScreenPlan | None:
+        here = screen.screen_hash
+        plan = self.plans.get(here)
+        if plan is not None:
+            return plan
+        if not screen.is_target_app or not screen.tree_available:
+            return None
+        fields = self.fields(screen)
+        if not fields:
+            return None
+        rng = random.Random(derive_seed(self.master_seed, "fuzzer", here))
+        per_field: list[list[tuple[str, PayloadSpec]]] = []
+        for f in fields:
+            chosen = self.library.select(
+                f.field_type, self.config.categories, rng, self.config.max_payloads_per_field
+            )
+            per_field.append([(f.signature, spec) for spec in chosen])
+        # Alanlar arasında sırayla (round-robin): her alan erkenden en az bir payload alır.
+        pending: list[tuple[str, PayloadSpec]] = []
+        for index in range(max((len(items) for items in per_field), default=0)):
+            pending.extend(items[index] for items in per_field if index < len(items))
+        plan = _ScreenPlan(pending=pending, field_types={f.signature: f.field_type for f in fields})
+        self.plans[here] = plan
+        return plan
+
+    # ------------------------------------------------------------ vaka
+    def _start_case(self, screen: ScreenState, plan: _ScreenPlan) -> Action | None:
+        fields = {f.signature: f for f in self.fields(screen)}
+        while plan.pending:
+            signature, spec = plan.pending.pop(0)
+            target = fields.get(signature)
+            if target is None:
+                continue  # alan bu gözlemde yok (ör. klavye örttü); vaka atlanır
+            plan.done += 1
+            self.cases += 1
+            steps = [self._input(target, spec, screen)]
+            if self.config.submit_after_input:
+                for other in fields.values():
+                    if other.signature != signature:
+                        steps.append(self._fill(other, screen))
+                submit = self._submit(screen)
+                if submit is not None:
+                    steps.append(submit)
+            self._queue = steps[1:]
+            self._queue_screen = screen.screen_hash
+            return steps[0]
+        return None
+
+    def _input(self, target: _Field, spec: PayloadSpec, screen: ScreenState) -> Action:
+        generated = generate(spec, self.master_seed, self._canary_source(target, screen, spec.id))
+        return self._input_action(target, generated, {"field_type": target.field_type})
+
+    def _fill(self, target: _Field, screen: ScreenState) -> Action:
+        template = self.config.valid_values.get(target.field_type)
+        if template is None:
+            template = self.config.valid_values.get("free_text", "Aegis")
+        value, canary = template, None
+        if "{canary}" in template:
+            kind = cast(CanaryKind, target.field_type if target.field_type in _CANARY_KINDS else "other")
+            canary = self.registry.issue(
+                kind,
+                "valid_value",
+                element_id=target.element.element_id,
+                screen_hash=screen.screen_hash,
+                payload_id=f"valid.{target.field_type}",
+            )
+            value = template.replace("{canary}", canary)
+        generated = Generated(f"valid.{target.field_type}", value, canary)
+        return self._input_action(target, generated, {"field_type": target.field_type, "fill": True})
+
+    def _input_action(self, target: _Field, generated: Generated, params: dict[str, object]) -> Action:
+        extra: dict[str, object] = dict(params)
+        if generated.canary:
+            extra["canary"] = generated.canary
+        return Action(
+            action_id="",
+            type=ActionType.INPUT_TEXT,
+            target=target.element.locator,
+            payload=generated.value,
+            payload_id=generated.payload_id,
+            params=extra,
+            origin="fuzzer",
+        )
+
+    def _canary_source(
+        self, target: _Field, screen: ScreenState, payload_id: str
+    ) -> Callable[[CanaryKind], str]:
+        def issue(kind: CanaryKind) -> str:
+            return self.registry.issue(
+                kind,
+                "fuzzer",
+                element_id=target.element.element_id,
+                screen_hash=screen.screen_hash,
+                payload_id=payload_id,
+            )
+
+        return issue
+
+    def _submit(self, screen: ScreenState) -> Action | None:
+        buttons = [
+            e
+            for e in screen.elements
+            if e.enabled and e.clickable and not e.editable and self.policy.classify(e) == "ok"
+        ]
+        chosen = next((e for e in buttons if _is_submit(e)), None)
+        if chosen is None:
+            return None
+        return Action(
+            action_id="", type=ActionType.TAP, target=chosen.locator, params={"submit": True}, origin="fuzzer"
+        )
+
+    # ------------------------------------------------------------ gezinme
+    def _navigate(self, here: str, graph: ScreenGraphView) -> Action | None:
+        if self._nav:
+            expected = self._nav[0].screen_hash_before
+            if expected == here:
+                return self._fresh(self._nav.pop(0))
+            if self._goal is not None:
+                self.goal_failures[self._goal] = self.goal_failures.get(self._goal, 0) + 1
+            self._nav = []
+            self._goal = None
+        reachable = graph.reachable(here)
+        options = sorted(
+            (dist, h)
+            for h, dist in reachable.items()
+            if h != here
+            and (plan := self.plans.get(h)) is not None
+            and plan.pending
+            and self.goal_failures.get(h, 0) < MAX_GOAL_FAILURES
+        )
+        for _, goal in options:
+            path = graph.path_to(goal, here)
+            if path:
+                self._goal = goal
+                self._nav = list(path[1:])
+                return self._fresh(path[0])
+        return None
+
+    @staticmethod
+    def _fresh(template: Action) -> Action:
+        return template.model_copy(update={"action_id": "", "origin": "fuzzer"})
