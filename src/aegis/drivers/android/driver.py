@@ -34,6 +34,7 @@ from aegis.core.models import (
     ActionResult,
     ActionType,
     AppInfo,
+    AppLogLine,
     Capability,
     DeviceEvent,
     DeviceEventType,
@@ -77,7 +78,7 @@ from aegis.drivers.android.install import (
     uninstall,
     verify_installed,
 )
-from aegis.drivers.android.logcat import HOLD_S, EventAssembler, LogcatHub
+from aegis.drivers.android.logcat import HOLD_S, EventAssembler, LogcatHub, parse_line
 from aegis.drivers.android.storage import AppStorage
 from aegis.drivers.android.system_dialogs import DialogState, classify, decide
 from aegis.drivers.android.telemetry import CpuSampler, median, parse_epoch_ns, parse_meminfo, parse_proc_stat
@@ -588,14 +589,17 @@ class AndroidDriver(BaseDriver):
         memory_kb: int | None = None
         cpu_percent: float | None = None
         if pid is not None:
+            gc_forced = self._force_gc(app, pid)
             mem = parse_meminfo(
                 self.adb.shell("dumpsys", "meminfo", app.app_id, check=False, timeout_s=20).stdout
             )
             if mem is not None:
                 memory_kb = mem.total_pss_kb
                 metrics.update(mem.metrics())
+                if gc_forced:
+                    metrics["gc_forced"] = 1.0
             cpu_percent = self._sample_cpu(pid, metrics)
-            if app.debuggable:
+            if self._auto(self.cfg.telemetry.fd_metrics, app):
                 fds = self.adb.shell("run-as", app.app_id, "ls", f"/proc/{pid}/fd", check=False, timeout_s=10)
                 if fds.rc == 0:
                     metrics["open_fds"] = float(len(fds.stdout.split()))
@@ -608,6 +612,22 @@ class AndroidDriver(BaseDriver):
             memory_kb=memory_kb,
             metrics=metrics,
         )
+
+    @staticmethod
+    def _auto(setting: bool | str, app: AppInfo) -> bool:
+        """`auto` → debuggable ise açık; `true` da run-as gerektirdiği için debuggable olmadan çalışmaz."""
+        return bool(app.debuggable) and (setting == "auto" or setting is True)
+
+    def _force_gc(self, app: AppInfo, pid: int) -> bool:
+        """ART'ta SIGUSR1 GC tetikler; run-as ile yalnızca debuggable uygulamada gönderilebilir."""
+        if not self._auto(self.cfg.telemetry.gc_before_meminfo, app):
+            return False
+        out = self.adb.shell("run-as", app.app_id, "kill", "-10", str(pid), check=False, timeout_s=10)
+        if out.rc != 0:
+            return False
+        if self.cfg.telemetry.gc_settle_ms:
+            self.clock.sleep(self.cfg.telemetry.gc_settle_ms / 1000)
+        return True
 
     def _sample_cpu(self, pid: int, metrics: dict[str, float]) -> float | None:
         out = self.adb.shell(
@@ -657,6 +677,25 @@ class AndroidDriver(BaseDriver):
             logged += assembler.poll(self._device_now())
         events += self._enrich(logged)
         return sorted(events, key=lambda e: e.timestamp)
+
+    def drain_log_lines(self) -> list[AppLogLine]:
+        """(A9) Hedef paketin süreçlerine ait main/system satırları, host saatine çevrilmiş."""
+        if self._hub is None or self._assembler is None:
+            return []
+        self._feed()  # yeni süreç başlangıçları (am_proc_start) önce: PID kümesi güncel olsun
+        known = self._assembler.pids.known
+        out: list[AppLogLine] = []
+        for raw in self._hub.drain_context():
+            line = parse_line(raw)
+            if line is None or line.pid not in known:
+                continue
+            out.append(
+                AppLogLine(
+                    timestamp=self._to_host(line.ts),
+                    text=f"{line.level}/{line.tag}({line.pid}): {line.msg}"[:4000],
+                )
+            )
+        return out
 
     def _feed(self) -> None:
         if self._hub is None or self._assembler is None:

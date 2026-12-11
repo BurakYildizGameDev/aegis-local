@@ -12,6 +12,7 @@
         "action_performed",
         "action_planned",
         "device_event",
+        "evidence",
         "finding",
         "finding_minimized",
         "llm_call",

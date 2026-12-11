@@ -4,7 +4,10 @@
   regresyon eğimi > `slope_kb_per_min` ve R² > `r2`. Tek ölçüm değil trend: GC salınımı elenir.
   Süreç yeniden başlarsa (PID değişti) örnekler sıfırlanır.
 - **PERF-MEM-002** (LIKELY, Android): aynı pencereye (Activity) dönüldüğü halde `Activities` nesne
-  sayısı art arda artıyor → Activity sızıntısı olası.
+  sayısı art arda artıyor → Activity sızıntısı olası. Ham sayıda kapatılmış ama toplanmamış Activity'ler
+  gürültü yapar: art arda `ACTIVITY_RUN` kesin artış gerekir. Sürücü ölçümden önce GC zorladıysa
+  (`metrics.gc_forced`) sayı yalnızca tutulanları gösterir: o pencerede sayı hiç düşmeden (eşitlik serbest)
+  en az `ACTIVITY_MIN_GROWTH` artmışsa yeter; sızıntı olmayan ziyaretler araya girebilir.
 Her kural koşu başına bir kez bildirilir (trend sürekli yeniden tetiklenmez).
 """
 
@@ -71,9 +74,10 @@ class MemoryTrendOracle(Oracle):
         memory = snapshot.get("memory_kb")
         if memory is not None:
             out += self._trend(ctx, float(snapshot.get("timestamp", event.ts)), float(memory), event.seq)
-        activities = (snapshot.get("metrics") or {}).get("activities")
+        metrics = snapshot.get("metrics") or {}
+        activities = metrics.get("activities")
         if activities is not None:
-            out += self._activity_leak(int(activities), event.seq)
+            out += self._activity_leak(int(activities), event.seq, exact=bool(metrics.get("gc_forced")))
         return out
 
     def _trend(self, ctx: OracleContext, ts: float, kb: float, seq: int) -> list[FindingCandidate]:
@@ -109,15 +113,23 @@ class MemoryTrendOracle(Oracle):
             )
         ]
 
-    def _activity_leak(self, count: int, seq: int) -> list[FindingCandidate]:
+    def _activity_leak(self, count: int, seq: int, exact: bool = False) -> list[FindingCandidate]:
         history = self._activities.setdefault(self._window, [])
+        if exact and history and count < history[-1][0]:
+            history.clear()  # GC sonrası düşüş: tutulan yok, seri yeniden başlar
         history.append((count, seq))
-        recent = history[-ACTIVITY_RUN:]
-        if ACTIVITY_LEAK in self._reported or len(recent) < ACTIVITY_RUN:
+        if ACTIVITY_LEAK in self._reported:
             return []
+        if exact:
+            recent = history  # düşmeyen seri (eşitlik serbest)
+            if len(recent) < 2:
+                return []
+        else:
+            recent = history[-ACTIVITY_RUN:]
+            if len(recent) < ACTIVITY_RUN or not all(b > a for a, b in pairwise(c for c, _ in recent)):
+                return []
         values = [c for c, _ in recent]
-        increasing = all(b > a for a, b in pairwise(values))
-        if not increasing or values[-1] - values[0] < ACTIVITY_MIN_GROWTH:
+        if values[-1] - values[0] < ACTIVITY_MIN_GROWTH:
             return []
         self._reported.add(ACTIVITY_LEAK)
         return [

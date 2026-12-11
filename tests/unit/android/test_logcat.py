@@ -395,6 +395,35 @@ def test_hub_restarts_with_backoff_and_since_time() -> None:
     assert notices[0]["stream"] == "crash"
 
 
+def test_hub_context_includes_crash_buffer_but_not_events() -> None:
+    lines = {
+        "crash": ["  2.0  3812  3812 E AndroidRuntime: java.lang.IllegalArgumentException: title too long"],
+        "events": ["  2.1  543  600 I am_crash: [0,3812,com.aegis.target]"],
+    }
+    opens: dict[str, int] = {"crash": 0, "events": 0}
+    both_reopened = threading.Event()
+    lock = threading.Lock()
+
+    def opener(argv: Sequence[str]) -> Any:
+        name = "crash" if "crash" in argv else "events"
+        with lock:
+            opens[name] += 1
+            first = opens[name] == 1
+            if all(n >= 2 for n in opens.values()):
+                both_reopened.set()  # iki akış da satırlarını bitirip yeniden açıldı
+        return FakeProc(lines[name] if first else [])
+
+    hub = LogcatHub(
+        FakeAdb(), opener=opener, sleep=lambda s: None, streams={k: STREAMS[k] for k in ("crash", "events")}
+    )
+    hub.start(clear=False)
+    assert both_reopened.wait(5)
+    hub.stop()
+    assert [line.split(": ", 1)[1] for line in hub.drain_context()] == [
+        "java.lang.IllegalArgumentException: title too long"
+    ]
+
+
 def test_hub_main_filter_and_open_error() -> None:
     adb = FakeAdb()
     calls = 0
@@ -424,6 +453,12 @@ def test_hub_main_filter_and_open_error() -> None:
     hub.stop()
     assert adb.calls == []
     assert [line.split()[-1] for _, line in hub.drain_lines()] == ["com.aegis.target", "token=AGC-1"]
+    assert [line.split()[-1] for line in hub.drain_context()] == [
+        "com.aegis.target",
+        "gürültü",
+        "token=AGC-1",
+    ]
+    assert hub.drain_context() == []  # (A9) kanıt tamponu süzgeçsiz ve bir kez verilir
     assert any("error" in n for n in hub.drain_notices())
 
 

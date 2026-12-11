@@ -203,6 +203,25 @@
           "default": "auto",
           "title": "Fd Metrics"
         },
+        "gc_before_meminfo": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "const": "auto",
+              "type": "string"
+            }
+          ],
+          "default": "auto",
+          "title": "Gc Before Meminfo"
+        },
+        "gc_settle_ms": {
+          "default": 100,
+          "minimum": 0,
+          "title": "Gc Settle Ms",
+          "type": "integer"
+        },
         "meminfo_every_n_actions": {
           "default": 5,
           "exclusiveMinimum": 0,
@@ -280,17 +299,47 @@
     },
     "EvidenceSection": {
       "additionalProperties": false,
+      "description": "Kanıt deposu (TDD-1 §16.1, ADR 0022).",
       "properties": {
+        "enabled": {
+          "default": true,
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "log_buffer_s": {
+          "default": 300,
+          "exclusiveMinimum": 0,
+          "title": "Log Buffer S",
+          "type": "integer"
+        },
+        "max_log_window_lines": {
+          "default": 2000,
+          "exclusiveMinimum": 0,
+          "title": "Max Log Window Lines",
+          "type": "integer"
+        },
         "max_mb": {
           "default": 500,
           "exclusiveMinimum": 0,
           "title": "Max Mb",
           "type": "integer"
         },
+        "pin_preceding": {
+          "default": 3,
+          "minimum": 0,
+          "title": "Pin Preceding",
+          "type": "integer"
+        },
         "ring_size": {
           "default": 10,
           "minimum": 0,
           "title": "Ring Size",
+          "type": "integer"
+        },
+        "screenshot_every_n_actions": {
+          "default": 10,
+          "minimum": 0,
+          "title": "Screenshot Every N Actions",
           "type": "integer"
         },
         "screenshot_on_new_screen": {
