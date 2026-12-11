@@ -11,7 +11,7 @@ from collections import Counter
 from typing import Any
 
 from aegis.core.events import EventReader, RunEvent
-from aegis.core.findings import Finding, Severity
+from aegis.core.findings import EvidenceRef, Finding, Severity
 from aegis.core.models import AppInfo, DeviceInfo
 from aegis.core.report import Report, ReportRun, ReportSummary
 from aegis.core.rundir import RunDir
@@ -35,6 +35,10 @@ LIMITATION_EXPLORE_ONLY = (
 LIMITATION_RAPID_FALLBACK = (
     "Sürücü hızlı dokunmayı desteklemediği için rapid tap ardışık tekil dokunuşlarla yapıldı; "
     "aralıklar garanti edilemedi (yarış hataları kaçmış olabilir)."
+)
+LIMITATION_NO_STORAGE = (
+    "Uygulama depolaması okunamadı (APK debuggable değil ya da tarama kapalı): parolanın/girdinin diske "
+    "düz yazılması (PRIV-STORE) aranmadı."
 )
 LIMITATION_NO_PROCESS_DEATH = (
     "Süreç ölümü + geri yükleme senaryosu çalışmadı (sürücü desteklemiyor ya da kapalı); "
@@ -114,7 +118,14 @@ def build_report(run_dir: RunDir) -> Report:
 def _findings(events: list[RunEvent], run_dir: RunDir) -> list[Finding]:
     found: dict[str, Finding] = {}
     occurrences: dict[str, int] = {}
+    evidence: dict[str, list[EvidenceRef]] = {}
     for event in events:
+        if event.kind == "evidence":
+            ref = EvidenceRef.model_validate(event.data["ref"])
+            refs = evidence.setdefault(str(event.data["finding_id"]), [])
+            if all(r.evidence_id != ref.evidence_id for r in refs):
+                refs.append(ref)
+            continue
         if event.kind != "finding":
             continue
         if event.data.get("new"):
@@ -128,7 +139,13 @@ def _findings(events: list[RunEvent], run_dir: RunDir) -> list[Finding]:
         else:
             occurrences[event.data["finding_id"]] = int(event.data["occurrences"])
     return [
-        f.model_copy(update={"occurrences": occurrences.get(fid, f.occurrences)}) for fid, f in found.items()
+        f.model_copy(
+            update={
+                "occurrences": occurrences.get(fid, f.occurrences),
+                "evidence": (*f.evidence, *evidence.get(fid, ())),
+            }
+        )
+        for fid, f in found.items()
     ]
 
 
@@ -174,6 +191,27 @@ def _limitations(events: list[RunEvent], started: RunEvent | None, finished: Run
             notes.append("Süreç çıkış sebepleri (exit-info) okunamadı; ölüm sebepleri eksik olabilir.")
         elif name == "engine_error":
             notes.append(f"Koşu motor hatasıyla bitti: {event.data.get('error')}")
+    capabilities = set(started.data.get("capabilities") or ()) if started else set()
+    if started and started.data.get("platform") == "android" and "app_storage_read" not in capabilities:
+        notes.append(LIMITATION_NO_STORAGE)
+    treeless = {
+        e.data["screen_hash"]
+        for e in events
+        if e.kind == "screen_observed"
+        and e.data.get("is_target_app")
+        and not e.data.get("tree_available", True)
+    }
+    if treeless:
+        notes.append(
+            f"{len(treeless)} ekranda UI ağacı okunamadı; bu ekranlar görüntü hash'iyle ayırt edildi ve "
+            "öğe düzeyinde keşfedilemedi."
+        )
+    evidence = (finished.data.get("evidence") or {}) if finished else {}
+    if evidence.get("quota_exceeded"):
+        notes.append(
+            f"Kanıt kotası ({evidence.get('max_bytes', 0) // (1024 * 1024)} MB) aşıldı; bulguya bağlı "
+            f"olmayan {evidence.get('removed', 0)} kanıt dosyası silindi (bulguların kanıtları korundu)."
+        )
     if finished is None:
         notes.append("Koşu tamamlanmadı (run_finished olayı yok); rapor eksik olabilir.")
     elif finished.data.get("reason") not in {"budget_exhausted"}:

@@ -21,6 +21,7 @@ from aegis.core.models import (
     Action,
     ActionResult,
     AppInfo,
+    AppLogLine,
     Capability,
     DeviceEvent,
     DeviceInfo,
@@ -90,6 +91,11 @@ class BaseDriver(ABC):
         """(ADR 0018) Son çağrıdan bu yana biriken teknik bildirimler, ör.
         `{"name": "log_stream_restarted", "stream": "crash"}`. Orkestratör bunları `technical` olayı
         olarak yazar; oracle'lara gitmez. BLOKLAMAZ. Varsayılan: bildirim yok."""
+        return []
+
+    def drain_log_lines(self) -> list[AppLogLine]:
+        """(A9, ADR 0022) Son çağrıdan bu yana hedef uygulamanın log satırları (kanıt log penceresi).
+        BLOKLAMAZ; sürücü kendi içinde sınırlı tutar. Varsayılan: log okunamıyor (boş)."""
         return []
 
     def scan_storage(self, values: tuple[str, ...]) -> StorageScan:

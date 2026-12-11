@@ -3,7 +3,7 @@
 AegisLocal'ın Android sürümünde bugüne kadar tamamlanan işler. Plan: [Doküman 4 — Android yol haritası](tdd/4_AegisLocal_Yol_Haritasi_Android.md).
 Her faz tek bir PR olarak `main`'e birleşiyor. Ayrıntılı değişiklik listesi için [CHANGELOG](../CHANGELOG.md).
 
-Son güncelleme: 10 Aralık 2026 (A-Faz 8 PR'ı açıldı).
+Son güncelleme: 11 Aralık 2026 (A-Faz 9 PR'ı açıldı).
 
 ## Durum özeti
 
@@ -18,6 +18,7 @@ Son güncelleme: 10 Aralık 2026 (A-Faz 8 PR'ı açıldı).
 | A6 | Keşif, ekran soyutlama, kurtarma, setup flow'lar, AegisTarget v3 | #9 | birleşti |
 | A7 | Fuzzing, payload kütüphanesi, canary, depolama taraması, AegisTarget v4 | #10 | incelemede |
 | A8 | Stres modu, süreç ölümü + son görevden geri yükleme, AegisTarget v5 | #11 | incelemede |
+| A9 | Kanıt deposu, HTML rapor, `aegis report`, kullanıcı belgeleri → v0.1.0 | #12 | incelemede |
 
 ## Şu an çalışanlar
 
@@ -133,7 +134,7 @@ Bir koşu `reports/<paket>_<zaman>/` altına `run.json`, `events.jsonl`, `report
   - Hedefli cihaz testleri: T07/T08 hem setup flow sırrıyla hem fuzz canary'siyle bulunuyor; T01 fuzz gönderimiyle tetikleniyor ve 10.000 karakterlik girdi INP-LEN-001 veriyor.
 
 ### A8 — Stres modu ve süreç ölümü senaryosu
-- Stres fazını artık kendi motoru (`engine/stress.py`) yürütüyor. Her seferinde tohumdan bir senaryo seçiliyor:
+- Stres fazını artık kendi motoru (`engine/stress.py`) yürütüyor. Önce her senaryo tohumlu bir sırayla birer kez deneniyor, sonra ağırlıklı seçime geçiliyor (A9 kabulünde eklendi: kısa koşuda %10 ağırlıklı süreç ölümü yoksa hiç seçilmeyebiliyordu). Senaryolar:
   - hızlı dokunma (rapid tap);
   - işlem sırasında döndürme: Kaydet'e basıldıktan 100–500 ms sonra;
   - arka plan → ön plan;
@@ -173,12 +174,50 @@ Bir koşu `reports/<paket>_<zaman>/` altına `run.json`, `events.jsonl`, `report
   - Her öldürmede ön plandaki uygulama başlatıcıydı.
   - Geri dönüşte başlatılan bileşen `MainActivity` oldu (giriş noktası `LoginActivity` değil); yani uygulama kayıtlı durumdan geri yüklendi.
 
+### A9 — Kanıt deposu, HTML rapor → v0.1.0
+- Kanıt deposu (`evidence/`): her kanıt içeriğinin sha256'sıyla bir kez yazılıyor. Ekran görüntüleri son 10'luk bir halka tamponda tutuluyor; bir bulgu çıkınca o anın ve önceki 3 ekranın görüntüsü kalıcı oluyor. Disk kotası (varsayılan 500 MB) dolarsa en eski kalıcı olmayan silinir; yine de sığmazsa rapora sınırlama yazılır.
+- Ekran görüntüsü politikası: yeni ekranda, her 10 aksiyonda bir ve bulgu anında. `FLAG_SECURE` pencerelerde siyah görüntü notu düşülüyor.
+- Log penceresi: hedef uygulamanın süreçlerine ait `main/system` satırları maskelenerek son 5 dakikalık bir tamponda tutuluyor. Bulgu olduğunda olaydan 5 sn önce – 2 sn sonrası kesiliyor.
+- Oracle'ların kanıt istekleri (`screenshot_now`, `ui_tree_now`, `log_window:-5s:+2s`, ham çökme bloğu, depolama alıntısı) `engine/evidence_collector.py` ile karşılanıyor; her bağlama `evidence` olayı olarak günlüğe giriyor.
+- `report.html`: tek dosya, çevrimdışı açılıyor (CSP ile dış istek yok), bütün metin autoescape'li. İçinde:
+  - yönetici özeti ve sınırlamalar;
+  - filtrelenip gruplanabilen bulgu kartları: kanıt galerisi, katlanır stack trace/log, aksiyon zinciri;
+  - stres özeti, keşif haritası, bellek/CPU zaman çizelgesi (SVG);
+  - koyu/açık tema ve yazdırma görünümü.
+- `aegis report <koşu dizini> [--format html,json]` raporu olay günlüğünden yeniden üretiyor.
+- Otomatik sınırlamalar: ağ kapalı, depolama okunamadı, UI ağacı okunamayan ekranlar, kanıt kotası aşıldı, rapid tap zamanlama sapması.
+- `scripts/detection_matrix.py`: raporları `expected_findings.yaml` ile karşılaştırıyor (beklenen bulgulara `match` metni eklendi; aynı kuraldaki farklı çökmeler ayırt ediliyor).
+- Kullanıcı belgeleri: [docs/kullanim/](kullanim/README.md) — kurulum, ilk koşu, raporu okumak, sık sorunlar.
+- Sürüm `0.1.0`; sürüm notu CHANGELOG'da. Etiket A7–A9 `main`'e birleşince atılacak.
+- Activity sızıntısı ölçümünden önce zorunlu GC (ADR 0023): debuggable uygulamada telemetri her bellek örneğinden önce `run-as <paket> kill -10 <pid>` gönderiyor (ART'ta SIGUSR1 → GC). "Activities" sayısı artık yalnızca gerçekten tutulanları gösteriyor. PERF-MEM-002 bu örneklerde "sayı düşmeden en az 2 artış" kuralını kullanıyor.
+- Kabul sırasında bulunan hatalar:
+  - Halka tampondan silinmiş bir ekran görüntüsü aynı içerikle yeniden yazılınca motor `list.remove` hatasıyla duruyordu (30 dk'lık koşu 9. dakikada kesildi).
+  - A8'in stres seçimi süreç ölümünü kısa koşularda atlayabiliyordu (%10 ağırlık, stres fazında ~10 senaryo). İlk tur eklendi; ilk turdaki senaryo, hedef ekrana giderken kurtarma araya girince kayboluyordu, o da düzeltildi. Düzeltmeler A8 dalında.
+  - Çökmenin log penceresinde istisna satırı yoktu: Android `FATAL EXCEPTION` ve stack'i yalnızca crash tamponuna yazıyor, pencere ise yalnızca `main/system` satırlarını topluyordu. Cihaz testi yakaladı; artık crash akışı da pencereye giriyor.
+  - T05 aynı tohumla bir turda bulunup öbüründe kaçıyordu: kapatılmış ama toplanmamış Activity'ler sayıyı oynatıyordu (3 → 6 → 5). Zorunlu GC bunun için.
+- Kabul (aegis34, aggressive mod, setup flow'lu; son kodla):
+
+  | | uzun (30 dk, seed 31) | seed 41 | seed 42 | seed 43 |
+  |---|---|---|---|---|
+  | v0.1 tespit matrisi (8 hata) | %88 | %88 | %88 | %75 |
+  | Kaçırılan | T04 | T04 | T04 | T04, T05 |
+  | Yanlış pozitif (`secure_prefs`) | yok | yok | yok | yok |
+  | Aksiyon | 1076 | 158 | 146 | 143 |
+  | Kanıt dizini (kota 500 MB) | 4 MB | 4 MB | 4 MB | 5 MB |
+
+  - Matris kriteri (≥ %85, 3 tohumun 2'si) sağlandı. T04 hiçbir koşuda bulunmuyor: native çökme yalnızca `boom` girdisiyle tetikleniyor, keşif ve fuzz bu girdiyi üretmiyor (hedefli cihaz testi buluyor). Bu yüzden kalan 7 hatanın hepsi bulunmalı; pay yok.
+  - Seed 43'te T05 kaçtı: keşif sızıntılı ekrana aynı süreç ömrü içinde yalnızca bir kez girdi. GC'li sayı 1 → 2'de kaldı; tek ziyaret sızıntı sayılmıyor.
+  - Aracın RSS'i 4 koşu boyunca en çok 95,7 MB (sınır 600 MB).
+  - 30 dk'lık koşuda rapid tap ortalaması 1,4 sn çıktı. Bunun nedeni ağır ekrandaki düğmeye yapılan tek bir rapid tap: uygulama her dokunuşta ana thread'i 10 sn kilitliyor (T02). Diğer koşularda ortalama ~190 ms.
+  - Önceki turlar (`reports/a9-accept/`, düzeltmeler sırayla eklendikçe): ilk tur %88/%88/%75; ilk tur düzeltmesinden sonra %75/%75/%75 (T05 iki kez, T03 bir kez); GC eklenince %88/%75 (seed 43, Windows uyku moduna geçtiği için geçersiz).
+  - "Yeni kullanıcı belgelerle 30 dakikada ilk raporu alabiliyor" kriteri bir başkasıyla denenmedi; açık.
+
 ## Test durumu
 
 | Takım | Sonuç |
 |---|---|
-| Birim + entegrasyon (`pytest -m "not device and not e2e"`) | 655 geçti, kapsam %96 |
-| Cihaz (`pytest -m device`) | 48 geçti, 1 atlandı (snapshot, ADR 0020) — aegis34 (API 34), A8 sonrası (performans bütçesi testi uzun açık emülatörde 0,506 sn ile sınırı aştı, temiz açılışta 0,480 sn ile geçti); A5 takımı aegis30 (API 30) üzerinde de geçmişti |
+| Birim + entegrasyon (`pytest -m "not device and not e2e"`) | 675 geçti, kapsam %95 (çekirdek %99) |
+| Cihaz (`pytest -m device`) | 48 geçti, 1 atlandı (snapshot, ADR 0020), 1 düştü — aegis34 (API 34), A9 sonrası. Düşen performans bütçesi testi: takımın sonunda dokunma + bekleme 0,508 sn (sınır 0,5); yeni açılmış emülatörde tek başına geçti. A8'de de aynı (0,506 sn). A5 takımı aegis30 (API 30) üzerinde de geçmişti |
 | Sözleşme testleri | fake ve Android sürücüsü aynı testleri geçiyor |
 
 ## Cihazda öğrenilenler
@@ -209,4 +248,7 @@ Bir koşu `reports/<paket>_<zaman>/` altına `run.json`, `events.jsonl`, `report
 - Prompt injection şablonları yüklü, ama yanıtta canary arayan oracle ağ katmanıyla (A13+) gelecek.
 - Rapid tap cihazda hedef aralığın ~5 katında; daha dar zamanlama gerektiren yarış hataları kaçabilir.
 - Son görevlerden dönüş, görev kartının ekranın ortasında durduğu başlatıcılarda çalışıyor; diğerlerinde başlatıcı yoluyla açılıyor ve bu rapora `launcher_fallback` olarak yazılıyor.
+- Activity sızıntısı (PERF-MEM-002) ancak keşif sızıntılı ekrana aynı süreç ömrü içinde en az iki kez girerse bulunuyor. Çökmesi bol uygulamada süreç sık yeniden başladığı için bu tohuma bağlı (A9 kabulünde 4 koşunun 3'ünde bulundu). Zorunlu GC yalnızca debuggable APK'da; release APK'da sayı gürültülü kalıyor.
+- T04 gibi belirli bir sihirli girdiyle tetiklenen hatalar fuzz ile bulunmuyor; v0.1 tespit matrisinin tavanı bu yüzden %88.
+- "Yeni kullanıcı belgelerle 30 dakikada ilk raporu alabiliyor" kriteri henüz bir başkasıyla denenmedi.
 - Ağ yakalama (A13) henüz yok.
