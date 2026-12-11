@@ -11,7 +11,7 @@ import yaml
 from pydantic import ValidationError
 
 from aegis.core.config import RunConfig, StressSection
-from aegis.core.models import Capability, ScreenState
+from aegis.core.models import Action, ActionType, Capability, ScreenState
 from aegis.drivers.fake.app_model import FakeAppModel
 from aegis.engine.stress import StressEngine
 from aegis.reporting.builder import (
@@ -64,9 +64,10 @@ def test_weights_follow_capabilities_and_remainder_goes_to_rapid_tap() -> None:
 def test_every_enabled_scenario_is_tried_once_before_weighted_picks() -> None:
     for seed in range(20):
         engine = StressEngine(StressSection(), seed, ALL)
-        first = [engine._pick() for _ in range(6)]
+        first = list(engine._first_pass)
         assert sorted(first) == sorted(engine.weights)  # süreç ölümü (%10) dahil, her biri bir kez
-        assert engine._pick() in engine.weights
+        assert engine._pick() == first[0]
+        assert engine._pick() == first[0]  # seçmek listeden çıkarmaz; kurulunca çıkar
     orders = {tuple(StressEngine(StressSection(), seed, ALL)._first_pass) for seed in range(20)}
     assert len(orders) > 1  # sıra tohuma bağlı
     assert (
@@ -79,7 +80,6 @@ def test_every_enabled_scenario_is_tried_once_before_weighted_picks() -> None:
 def test_first_pass_scenario_that_cannot_be_built_stays_in_first_pass() -> None:
     engine = StressEngine(StressSection(), 3, ALL)
     engine._first_pass = ["tap_rotate", "background"]
-    engine._unbuilt = {"tap_rotate", "background"}
     no_buttons = ScreenState(
         screen_hash="s",
         abstraction_level=1,
@@ -96,6 +96,32 @@ def test_first_pass_scenario_that_cannot_be_built_stays_in_first_pass() -> None:
     assert action is not None
     assert action.params["stress"] == "background"
     assert engine._first_pass == ["tap_rotate"]
+
+
+def test_first_pass_scenario_interrupted_on_the_way_stays_in_first_pass() -> None:
+    engine = StressEngine(StressSection(), 3, ALL)
+    engine._first_pass = ["tap_rotate", "background"]
+    engine.form_screens["editor"] = True  # döndürme hedefi başka ekranda
+    here = ScreenState(
+        screen_hash="main",
+        abstraction_level=1,
+        foreground_app="app",
+        window_name=".Main",
+        is_target_app=True,
+        elements=(),
+        captured_at=0.0,
+    )
+
+    class Graph:
+        def path_to(self, target: str, start: str) -> list[Action]:
+            return [Action(action_id="", type=ActionType.BACK, origin="explorer")]
+
+    graph: Any = Graph()
+    nav = engine.next_action(here, graph)
+    assert nav is not None
+    assert nav.type is ActionType.BACK
+    engine.abort()  # gezinirken uygulama kapandı → kurtarma
+    assert engine._first_pass == ["tap_rotate", "background"]
 
 
 def test_stress_finds_rotate_during_save_and_process_death_restore(tmp_path: Path) -> None:
