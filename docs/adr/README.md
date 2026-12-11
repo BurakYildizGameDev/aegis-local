@@ -15,7 +15,7 @@ hiçbir ADR değişmezse CI başarısız olur (`scripts/check_schema_adr.py`).
 | 0007 | mitmproxy ayrı süreçte; kaos eklenti içinde | Planlandı | A13 |
 | 0008 | IDOR yalnızca gerçek backend + kapsam dosyası | Planlandı | A15 |
 | 0009 | Ekran soyutlama seviyeleri ve uyarlamalı inceltme | ADR 0020 ile karşılandı | A6 |
-| 0010 | Canary tabanlı gizlilik oracle'ları | Planlandı | A7 |
+| [0010](0010-canary-gizlilik-oracle.md) | Canary tabanlı gizlilik oracle'ları, fuzzer ve depolama taraması | Kabul edildi | A7 |
 | 0011 | Windows izolasyonu için ajan mimarisi | Kapsam dışı (tam proje Faz 15) | — |
 | 0012 | LLM yalnızca loopback, karar yetkisi yok | Kapsam dışı (tam proje Faz 18) | — |
 | [0013](0013-parmak-izi-normalizasyonu.md) | Parmak izi normalizasyonu ve `FINGERPRINT_VERSION` | Kabul edildi | A1 |

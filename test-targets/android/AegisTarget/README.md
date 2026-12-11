@@ -4,7 +4,7 @@
 uygulamadaki belirli bir hatayı bulabildiğiyle kanıtlanır (TDD-2 §15). Mağazaya gitmez;
 yalnızca emülatörde test hedefidir.
 
-> **Durum (A-Faz 6, v3 — 0.0.2):** `LoginActivity` (View, giriş noktası; **giriş zorunlu**: yalnızca
+> **Durum (A-Faz 7, v4 — 0.0.3):** `LoginActivity` (View, giriş noktası; **giriş zorunlu**: yalnızca
 > `demo@aegis.test` / `Aegis-2026`; oturum hatırlanır, `pm clear` ile silinir; yanlış girişte hata metni)
 > → `MainActivity` (Compose not listesi, "+" ile yeni not, "Ayarlar", "Ağır" / "Native" / "Galeri";
 > API 33+ bildirim izni ister) → `EditorFragment` (View; açıkken alttaki liste gizlenir),
@@ -18,6 +18,10 @@ yalnızca emülatörde test hedefidir.
 > - **T05** `LeakyActivity` her açılışta kendini statik listeye ekler → `Activities` sayısı artar
 > - **X01** (giriş arkasında) "Deneysel senkron" AÇIKKEN "Şimdi senkronize et" → `IllegalStateException:
 >   experimental sync without token` (anahtar kalıcıdır; sıra önemli)
+> - **T07** her giriş denemesi doğrulamadan önce `Log.d("AegisLogin", "login $email $password")`
+> - **T08** her giriş denemesi doğrulamadan önce düz `SharedPreferences`'a (`login_draft.xml`, `pwd`)
+> - **Negatif kontrol:** başarılı girişte parola `EncryptedSharedPreferences` (`secure_prefs.xml`) içine de
+>   yazılır; şifreli olduğu için PRIV-STORE-001 ÇIKMAMALI
 >
 > Giriş için setup flow: [`aegis_setup_flows.yaml`](aegis_setup_flows.yaml) (`AEGIS_TARGET_EMAIL`,
 > `AEGIS_TARGET_PASSWORD` ortam değişkenleriyle).

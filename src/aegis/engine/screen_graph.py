@@ -97,7 +97,13 @@ class ScreenGraph:
         self.tried[key] = self.tried.get(key, 0) + 1
         bucket = self.edges.setdefault(key, {})
         bucket[target] = bucket.get(target, 0) + 1
-        if action.origin != "recovery" and action.type not in _NON_NAVIGATING:
+        # Tehlikeli aksiyonlar (çıkış, hesabı sil) yol planında kullanılmaz: aksi halde giriş ekranına
+        # "çıkış" üzerinden giden plan her setup flow'dan sonra yinelenir (A7'de fake'te 230 çıkış).
+        if (
+            action.origin != "recovery"
+            and action.type not in _NON_NAVIGATING
+            and not action.params.get("dangerous")
+        ):
             self.templates[key] = action
 
     def mark_tried(self, source: str, action: Action) -> None:

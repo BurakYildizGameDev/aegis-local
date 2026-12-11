@@ -146,6 +146,18 @@
     "AndroidStorageConfig": {
       "additionalProperties": false,
       "properties": {
+        "max_db_kb": {
+          "default": 51200,
+          "exclusiveMinimum": 0,
+          "title": "Max Db Kb",
+          "type": "integer"
+        },
+        "max_file_kb": {
+          "default": 1024,
+          "exclusiveMinimum": 0,
+          "title": "Max File Kb",
+          "type": "integer"
+        },
         "scan": {
           "anyOf": [
             {
@@ -158,12 +170,6 @@
           ],
           "default": "auto",
           "title": "Scan"
-        },
-        "scan_interval_s": {
-          "default": 120.0,
-          "exclusiveMinimum": 0,
-          "title": "Scan Interval S",
-          "type": "number"
         }
       },
       "title": "AndroidStorageConfig",
@@ -600,6 +606,12 @@
           "title": "Categories",
           "type": "array"
         },
+        "inline_cases_per_screen": {
+          "default": 2,
+          "minimum": 0,
+          "title": "Inline Cases Per Screen",
+          "type": "integer"
+        },
         "max_payloads_per_field": {
           "default": 12,
           "exclusiveMinimum": 0,
@@ -609,6 +621,11 @@
         "payload_file": {
           "default": "payloads/fuzz_payloads.yaml",
           "title": "Payload File",
+          "type": "string"
+        },
+        "prompt_injection_file": {
+          "default": "payloads/prompt_injection.yaml",
+          "title": "Prompt Injection File",
           "type": "string"
         },
         "submit_after_input": {
@@ -799,6 +816,37 @@
         }
       },
       "title": "PlatformSection",
+      "type": "object"
+    },
+    "PrivacySection": {
+      "additionalProperties": false,
+      "description": "Canary tabanlı gizlilik oracle'ları (TDD-1 §8.4, ADR 0010).",
+      "properties": {
+        "min_secret_length": {
+          "default": 6,
+          "minimum": 4,
+          "title": "Min Secret Length",
+          "type": "integer"
+        },
+        "storage_scan_after_submit_s": {
+          "default": 5.0,
+          "minimum": 0,
+          "title": "Storage Scan After Submit S",
+          "type": "number"
+        },
+        "storage_scan_interval_s": {
+          "default": 120.0,
+          "exclusiveMinimum": 0,
+          "title": "Storage Scan Interval S",
+          "type": "number"
+        },
+        "watch_setup_secrets": {
+          "default": true,
+          "title": "Watch Setup Secrets",
+          "type": "boolean"
+        }
+      },
+      "title": "PrivacySection",
       "type": "object"
     },
     "RapidTapConfig": {
@@ -1094,6 +1142,9 @@
     },
     "platform": {
       "$ref": "#/$defs/PlatformSection"
+    },
+    "privacy": {
+      "$ref": "#/$defs/PrivacySection"
     },
     "redaction": {
       "$ref": "#/$defs/RedactionSection"

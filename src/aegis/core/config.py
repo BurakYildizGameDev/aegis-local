@@ -200,6 +200,8 @@ class SetupFlow(ConfigModel):
 
 class FuzzSection(ConfigModel):
     payload_file: str = "payloads/fuzz_payloads.yaml"
+    # Yalnızca alan "sohbet/asistan" gibi göründüğünde seçilir (hedef tipi `chat`); "" → kapalı.
+    prompt_injection_file: str = "payloads/prompt_injection.yaml"
     categories: list[str] = Field(
         default_factory=lambda: [
             "boundary",
@@ -208,18 +210,38 @@ class FuzzSection(ConfigModel):
             "injection",
             "format_string",
             "canary",
+            "prompt_injection",
         ]
     )
     max_payloads_per_field: int = Field(default=12, gt=0)
     submit_after_input: bool = True
+    # explore.inline_fuzz: keşif yeni bir form ekranı görünce o ekranda hemen çalıştırılan vaka sayısı
+    inline_cases_per_screen: int = Field(default=2, ge=0)
+    # Gönderimde diğer alanlara yazılan geçerli değerler; `{canary}` yeni canary ile değişir.
     valid_values: dict[str, str] = Field(
         default_factory=lambda: {
             "email": "aegis+{canary}@example.com",
+            "password": "{canary}",
             "phone": "+905551112233",
             "number": "42",
+            "search": "aegis",
+            "url": "https://example.com/aegis",
+            "chat": "Merhaba",
             "free_text": "Aegis {canary}",
         }
     )
+
+
+class PrivacySection(ConfigModel):
+    """Canary tabanlı gizlilik oracle'ları (TDD-1 §8.4, ADR 0010)."""
+
+    # Uygulama depolaması (yetenek varsa) bu aralıkla, parola canary'li gönderimden sonra ve koşu
+    # sonunda taranır.
+    storage_scan_interval_s: float = Field(default=120.0, gt=0)
+    storage_scan_after_submit_s: float = Field(default=5.0, ge=0)
+    # Setup flow'daki `secret: true` değerler de canary gibi izlenir (log/depolama sızıntısı).
+    watch_setup_secrets: bool = True
+    min_secret_length: int = Field(default=6, ge=4)  # daha kısa sırlar her yerde eşleşir
 
 
 class RapidTapConfig(ConfigModel):
@@ -370,8 +392,9 @@ class AndroidTelemetryConfig(ConfigModel):
 
 
 class AndroidStorageConfig(ConfigModel):
-    scan: bool | Literal["auto"] = "auto"  # auto → debuggable ise açık
-    scan_interval_s: float = Field(default=120.0, gt=0)
+    scan: bool | Literal["auto"] = "auto"  # auto → debuggable ise açık (run-as)
+    max_file_kb: int = Field(default=1024, gt=0)  # prefs/files: daha büyük dosya atlanır
+    max_db_kb: int = Field(default=51200, gt=0)  # databases/*.db
 
 
 class AndroidComponentsConfig(ConfigModel):
@@ -416,6 +439,7 @@ class RunConfig(ConfigModel):
     run: RunSection = Field(default_factory=RunSection)
     explore: ExploreSection = Field(default_factory=ExploreSection)
     fuzz: FuzzSection = Field(default_factory=FuzzSection)
+    privacy: PrivacySection = Field(default_factory=PrivacySection)
     stress: StressSection = Field(default_factory=StressSection)
     telemetry: TelemetrySection = Field(default_factory=TelemetrySection)
     evidence: EvidenceSection = Field(default_factory=EvidenceSection)
