@@ -1,0 +1,446 @@
+"""`aegis replay`, `aegis minimize`, `aegis diff` — TDD-1 §17, ADR 0024.
+
+- `replay <koşu> [--until F-xxxx]`: özgün koşunun `run.json`'ından platform, APK, tohum ve yapılandırmayı
+  alır; uygulamayı sıfırlayıp (varsayılan `clear_data`) kayıtlı aksiyonları `REPLAY` fazında yeniden
+  oynatır. `--attempts N` → N ayrı replay koşusu (her biri kendi dizininde) ve yeniden üretme oranı.
+- `minimize <koşu> --finding F-xxxx`: her denemesi bir replay olan ddmin; sonuç özgün koşunun olay
+  günlüğüne `finding_minimized` olarak eklenir ve raporu (findings.json + HTML) yeniden üretilir.
+- `diff <koşu_a> <koşu_b>`: bulgu parmak izleriyle yeni / kapanan / süren (aynı parmak izi sürümü şart).
+
+Setup flow sırları `run.json`'da maskelidir: flow'da maskeli değer varsa aynı `--config` verilmelidir.
+"""
+
+from __future__ import annotations
+
+import json
+import time
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from enum import StrEnum
+from pathlib import Path
+from typing import Annotated, Any
+
+import typer
+
+from aegis.core.clock import Clock, FakeClock, SystemClock
+from aegis.core.config import RunConfig, config_sha256, default_config_dir, load_config
+from aegis.core.errors import AegisError, ConfigError, ExitCode, exit_code_for
+from aegis.core.events import EventWriter, append_annotation
+from aegis.core.fingerprint import FINGERPRINT_VERSION
+from aegis.core.models import Platform, ResetLevel, TargetSpec
+from aegis.core.redaction import TOKEN_RE
+from aegis.core.report import Report
+from aegis.core.rundir import RunDir, create_run_dir
+from aegis.core.seeds import RunContext
+from aegis.core.severity import load_severity_rules
+from aegis.drivers.android.adb import AdbClient
+from aegis.drivers.android.emulator import EmulatorHandle, kill
+from aegis.drivers.android.install import read_apk_meta
+from aegis.drivers.base import BaseDriver
+from aegis.drivers.fake.app_model import load_app_model
+from aegis.drivers.fake.driver import FakeDriver
+from aegis.engine.minimizer import Minimizer, MinimizeResult
+from aegis.engine.orchestrator import Orchestrator, RunResult
+from aegis.engine.replay import ReplayMode, ReplayPlan, ReplayScript, load_script, minimization_hints
+from aegis.engine.strategies.random_walk import RandomWalk
+from aegis.reporting.builder import build_report
+from aegis.reporting.html_report import write_html_report
+from aegis.reporting.json_report import write_json_report
+
+from .run import (
+    _adb_path,
+    _android_device,
+    _android_driver,
+    _report,
+    _write_manifest,
+    default_oracles,
+    load_run_payloads,
+)
+
+
+class ResetChoice(StrEnum):
+    CLEAR_DATA = "clear_data"
+    REINSTALL = "reinstall"
+    SNAPSHOT = "snapshot"
+    NONE = "none"
+
+
+def _reset_level(choice: ResetChoice) -> ResetLevel | None:
+    return None if choice is ResetChoice.NONE else ResetLevel(choice.value)
+
+
+# ------------------------------------------------------------------ ortak oturum
+@dataclass
+class _Source:
+    run: RunDir
+    manifest: dict[str, Any]
+    platform: Platform
+    artifact: Path
+    master_seed: int
+    config: RunConfig
+
+
+def _source(run_dir: Path, config_file: Path | None, artifact: Path | None, out: Path | None) -> _Source:
+    rd = RunDir(run_dir)
+    if not rd.manifest_path.is_file() or not rd.events_path.is_file():
+        raise ConfigError(f"{run_dir}: run.json / events.jsonl yok (koşu dizini değil mi?)")
+    manifest = json.loads(rd.manifest_path.read_text(encoding="utf-8"))
+    platform = Platform(manifest["platform"])
+    seed = int(manifest["master_seed"])
+    recorded = dict(manifest.get("config") or {})
+    mode = (recorded.get("run") or {}).get("mode")
+    overrides = {
+        "run.master_seed": seed,
+        "run.output_dir": str(out) if out else (recorded.get("run") or {}).get("output_dir"),
+    }
+    if config_file is not None:
+        config = load_config(overrides, config_file, mode)
+    else:
+        flows = json.dumps(recorded.get("setup_flows") or {})
+        if TOKEN_RE.search(flows):
+            raise ConfigError(
+                "setup flow değerleri run.json'da maskeli: özgün koşunun yapılandırmasını --config ile verin "
+                "(sırlar ${env:...} ile ortamdan okunur)"
+            )
+        config = RunConfig.model_validate(recorded)
+        config = config.model_copy(
+            update={
+                "run": config.run.model_copy(
+                    update={"master_seed": seed, "output_dir": overrides["run.output_dir"]}
+                )
+            }
+        )
+    if config_sha256(config) != manifest.get("config_sha256"):
+        typer.echo(
+            "uyarı: yapılandırma özgün koşununkinden farklı (config_sha256); replay sapabilir", err=True
+        )
+    return _Source(
+        run=rd,
+        manifest=manifest,
+        platform=platform,
+        artifact=artifact or Path(manifest["artifact"]),
+        master_seed=seed,
+        config=config,
+    )
+
+
+class _Session:
+    """Bir replay/minimize oturumunda cihaz bir kez seçilir; her deneme ayrı koşu dizinine yazılır."""
+
+    def __init__(self, src: _Source, device: str | None) -> None:
+        self.src = src
+        self.config = src.config
+        if device:
+            android = self.config.platform.android.model_copy(update={"device_serial": device})
+            platform = self.config.platform.model_copy(update={"android": android})
+            self.config = self.config.model_copy(update={"platform": platform})
+        self.base = Path(self.config.run.output_dir)
+        self.payloads = load_run_payloads(self.config)
+        self.severity = load_severity_rules(default_config_dir() / "severity_rules.yaml")
+        self._adb: AdbClient | None = None
+        self._emulator: EmulatorHandle | None = None
+        if src.platform is Platform.FAKE:
+            self.app_id = load_app_model(src.artifact).app_id
+            self.meta = None
+        else:
+            self.meta = read_apk_meta(src.artifact)
+            self.app_id = self.meta.package
+
+    def note_script(self, script: ReplayScript) -> None:
+        """Kurulacak APK'nın sürümü özgün koşudakinden farklıysa uyarır (TDD-1 §17.1 adım 1)."""
+        recorded = script.app.get("version_code")
+        if self.meta is not None and recorded is not None and str(recorded) != str(self.meta.version_code):
+            typer.echo(
+                f"uyarı: APK sürümü özgün koşudakinden farklı ({recorded} -> {self.meta.version_code})",
+                err=True,
+            )
+
+    def attempt(
+        self, plan: ReplayPlan, root: Path | None = None, report: bool = True
+    ) -> tuple[RunResult, RunDir]:
+        if root is None:
+            run_dir = create_run_dir(self.base, self.app_id, datetime.now(UTC))
+        else:
+            root.mkdir(parents=True)
+            (root / "evidence").mkdir()
+            run_dir = RunDir(root)
+        clock: Clock = FakeClock() if self.src.platform is Platform.FAKE else SystemClock()
+        ctx = RunContext(self.src.master_seed, clock)
+        driver = self._driver(ctx, run_dir)
+        extra = {
+            "replay_of": self.src.manifest.get("run_id"),
+            "replay_source": str(self.src.run.root),
+            "replay_target": plan.script.target.finding_id if plan.script.target else None,
+        }
+        _write_manifest(
+            run_dir, self.config, self.src.artifact, self.src.platform, self.src.master_seed, extra
+        )
+        with EventWriter(run_dir.events_path, clock) as writer:
+            orchestrator = Orchestrator(
+                driver=driver,
+                oracles=default_oracles(),
+                strategy=RandomWalk(driver.capabilities()),  # replay'de kullanılmaz (yabancı ekranda geri)
+                ctx=ctx,
+                writer=writer,
+                config=self.config,
+                severity=self.severity,
+                target=TargetSpec(
+                    artifact_path=self.src.artifact, platform=self.src.platform, app_id=self.app_id
+                ),
+                report_hook=(lambda: _report(run_dir, orchestrator)) if report else None,
+                run_info={"artifact": self.src.artifact.as_posix(), **extra},
+                scratch_dir=run_dir.scratch_dir,
+                payloads=self.payloads,
+                evidence_root=run_dir.root,
+                replay=plan,
+            )
+            result = orchestrator.run()
+        return result, run_dir
+
+    def _driver(self, ctx: RunContext, run_dir: RunDir) -> BaseDriver:
+        if self.src.platform is Platform.FAKE:
+            return FakeDriver(load_app_model(self.src.artifact), ctx.clock)
+        assert self.meta is not None
+        if self._adb is None:
+            self._adb, self._emulator = _android_device(self.config, run_dir)
+        return _android_driver(self._adb, self.config, ctx, run_dir, self.meta, [])
+
+    def close(self) -> None:
+        if self._emulator is not None and self._emulator.owned:
+            typer.echo(f"emülatör kapatılıyor ({self._emulator.serial}, araç başlatmıştı)", err=True)
+            kill(AdbClient(_adb_path()).for_serial(self._emulator.serial), self._emulator)
+
+
+def _guard(body: Callable[[], int]) -> None:
+    try:
+        code = body()
+    except AegisError as exc:
+        typer.echo(f"hata: {exc}", err=True)
+        raise typer.Exit(exit_code_for(exc)) from exc
+    raise typer.Exit(code)
+
+
+def _reproduced(result: RunResult) -> bool:
+    return bool(result.replay and result.replay.get("reproduced"))
+
+
+# ------------------------------------------------------------------ replay
+def replay(
+    run_dir: Annotated[Path, typer.Argument(help="Özgün koşu dizini.")],
+    until: Annotated[
+        str | None, typer.Option("--until", help="Hedef bulgu (F-0003): onun repro zinciri oynatılır.")
+    ] = None,
+    full: Annotated[bool, typer.Option("--full", help="Koşu başından bulgu anına kadar her şey.")] = False,
+    mode: Annotated[ReplayMode, typer.Option("--mode", help="strict: sapmada dur; tolerant: devam.")] = (
+        ReplayMode.TOLERANT
+    ),
+    reset: Annotated[ResetChoice, typer.Option("--reset", help="Başlangıç durumu.")] = ResetChoice.CLEAR_DATA,
+    attempts: Annotated[int, typer.Option("--attempts", min=1, help="Kaç kez denensin.")] = 1,
+    config_file: Annotated[
+        Path | None, typer.Option("--config", "-c", help="Özgün koşunun yapılandırması (sırlar için).")
+    ] = None,
+    artifact: Annotated[
+        Path | None, typer.Option("--artifact", "-a", help="Farklı bir APK/model ile oynat.")
+    ] = None,
+    device: Annotated[str | None, typer.Option("--device", help="Android cihaz seri numarası.")] = None,
+    out: Annotated[Path | None, typer.Option("--out", "-o", help="Replay koşularının kök dizini.")] = None,
+) -> None:
+    """Bir koşuyu (ya da bir bulgunun zincirini) yeniden oynatır."""
+
+    def body() -> int:
+        src = _source(run_dir, config_file, artifact, out)
+        session = _Session(src, device)
+        script = load_script(src.run.root, until, full=full, payloads=session.payloads)
+        session.note_script(script)
+        if script.skipped:
+            typer.echo(f"uyarı: {len(script.skipped)} aksiyon geri üretilemedi, atlanıyor", err=True)
+        plan = ReplayPlan(
+            script=script, mode=mode, reset=_reset_level(reset), run_id=src.manifest.get("run_id")
+        )
+        hits = 0
+        try:
+            for index in range(attempts):
+                result, rd = session.attempt(plan)
+                info = result.replay or {}
+                ok = _reproduced(result)
+                hits += ok
+                state = "evet" if ok else ("hayır" if script.target else "-")
+                steps = f"{info.get('performed', 0)}/{info.get('steps', 0)} adım"
+                typer.echo(
+                    f"deneme {index + 1}/{attempts}: {result.reason}, yeniden üretildi: {state}, "
+                    f"{steps}, {info.get('divergences', 0)} sapma - {rd.root}"
+                )
+        finally:
+            session.close()
+        if script.target is None:
+            return int(ExitCode.OK)
+        typer.echo(f"{script.target.finding_id}: {hits}/{attempts} denemede yeniden üretildi")
+        return int(ExitCode.OK) if hits else int(ExitCode.FINDINGS)
+
+    _guard(body)
+
+
+# ------------------------------------------------------------------ minimize
+def minimize(
+    run_dir: Annotated[Path, typer.Argument(help="Özgün koşu dizini.")],
+    finding: Annotated[str, typer.Option("--finding", help="Küçültülecek bulgu (F-0003).")],
+    max_attempts: Annotated[int, typer.Option("--max-attempts", min=1, help="En çok replay denemesi.")] = 30,
+    time_budget: Annotated[
+        float | None, typer.Option("--time-budget", help="Süre bütçesi (sn); yoksa yalnızca deneme sayısı.")
+    ] = None,
+    mode: Annotated[ReplayMode, typer.Option("--mode")] = ReplayMode.TOLERANT,
+    reset: Annotated[ResetChoice, typer.Option("--reset")] = ResetChoice.CLEAR_DATA,
+    config_file: Annotated[Path | None, typer.Option("--config", "-c")] = None,
+    device: Annotated[str | None, typer.Option("--device")] = None,
+    out: Annotated[Path | None, typer.Option("--out", "-o", help="Deneme koşularının kök dizini.")] = None,
+) -> None:
+    """Bir bulgunun repro zincirini delta debugging ile küçültür."""
+
+    def body() -> int:
+        src = _source(run_dir, config_file, None, out)
+        session = _Session(src, device)
+        script = load_script(src.run.root, finding, payloads=session.payloads)
+        session.note_script(script)
+        assert script.target is not None
+        workdir = create_run_dir(session.base, f"{session.app_id}_minimize", datetime.now(UTC))
+        counter = iter(range(1, max_attempts + 2))
+
+        def attempt(subset: tuple[str, ...]) -> bool:
+            n = next(counter)
+            plan = ReplayPlan(
+                script=script.subset(subset),
+                mode=mode,
+                reset=_reset_level(reset),
+                run_id=src.manifest.get("run_id"),
+            )
+            result, _ = session.attempt(plan, root=workdir.root / f"attempt_{n:02d}", report=False)
+            ok = _reproduced(result)
+            typer.echo(f"deneme {n}: {len(subset)} adım -> {'üretildi' if ok else 'üretilmedi'}")
+            return ok
+
+        clock = FakeClock() if src.platform is Platform.FAKE else SystemClock()
+        started = time.monotonic()
+        try:
+            outcome = Minimizer(
+                attempt,
+                clock,
+                max_attempts=max_attempts,
+                time_budget_s=time_budget,
+                hints=minimization_hints(script),
+            ).run(script.action_ids)
+        finally:
+            session.close()
+        _record_minimization(src.run, script, outcome, workdir, time.monotonic() - started)
+        shrink = f"{len(outcome.original)} -> {len(outcome.minimal)} adım"
+        typer.echo(
+            f"{finding}: {shrink} (%{outcome.reduction * 100:.0f} kısalma), {outcome.attempts} deneme"
+            f"{'' if outcome.complete else ', bütçe bitti'}"
+        )
+        return int(ExitCode.OK) if outcome.reproduced else int(ExitCode.FINDINGS)
+
+    _guard(body)
+
+
+def _record_minimization(
+    source: RunDir, script: ReplayScript, outcome: MinimizeResult, workdir: RunDir, wall_s: float
+) -> None:
+    assert script.target is not None
+    data = {
+        "finding_id": script.target.finding_id,
+        "fingerprint": script.target.fingerprint,
+        "reproduced": outcome.reproduced,
+        "complete": outcome.complete,
+        "attempts": outcome.attempts,
+        "original_steps": len(outcome.original),
+        "minimal_action_ids": list(outcome.minimal),
+        "reduction": round(outcome.reduction, 4),
+    }
+    (workdir.root / "minimize.json").write_text(
+        json.dumps(
+            {**data, "source": str(source.root), "wall_s": round(wall_s, 1), "log": outcome.log}, indent=2
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    if not outcome.reproduced:
+        typer.echo("zincir yeniden üretilemedi: özgün koşu değiştirilmedi", err=True)
+        return
+    append_annotation(source.events_path, "finding_minimized", data)
+    built = build_report(source)
+    write_json_report(built, source)
+    write_html_report(built, source)
+    typer.echo(f"özgün rapor güncellendi: {source.report_json_path}")
+
+
+# ------------------------------------------------------------------ diff
+def diff(
+    run_a: Annotated[Path, typer.Argument(help="Önceki koşu (taban).")],
+    run_b: Annotated[Path, typer.Argument(help="Sonraki koşu.")],
+    json_out: Annotated[Path | None, typer.Option("--json", help="Sonucu JSON dosyasına da yaz.")] = None,
+    fail_on_new: Annotated[bool, typer.Option("--fail-on-new", help="Yeni bulgu varsa çıkış 1.")] = False,
+) -> None:
+    """İki koşunun bulgularını karşılaştırır: yeni / kapanan / süren."""
+
+    def body() -> int:
+        a, b = _load_report(run_a), _load_report(run_b)
+        if a.fingerprint_version != b.fingerprint_version:
+            raise ConfigError(
+                f"parmak izi sürümleri farklı ({a.fingerprint_version} != {b.fingerprint_version}): "
+                "bulgular karşılaştırılamaz"
+            )
+        result = compare(a, b)
+        for label, key in (("YENİ", "new"), ("KAPANAN", "closed"), ("SÜREN", "persisting")):
+            rows = result[key]
+            typer.echo(f"{label} ({len(rows)})")
+            for row in rows:
+                typer.echo(
+                    f"  [{row['severity']}] {row['rule_id']} {row['fingerprint']}  {_console(row['title'])}"
+                )
+        if json_out is not None:
+            json_out.write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+            typer.echo(f"yazıldı: {json_out}")
+        return int(ExitCode.FINDINGS) if fail_on_new and result["new"] else int(ExitCode.OK)
+
+    _guard(body)
+
+
+def _load_report(path: Path) -> Report:
+    rd = RunDir(path)
+    if rd.report_json_path.is_file():
+        return Report.model_validate_json(rd.report_json_path.read_text(encoding="utf-8"))
+    if rd.events_path.is_file():
+        return build_report(rd)
+    raise ConfigError(f"{path}: report.json / events.jsonl yok")
+
+
+def compare(a: Report, b: Report) -> dict[str, Any]:
+    """Parmak izine göre: yeni (yalnız B), kapanan (yalnız A; B'de görülmedi), süren (ikisinde)."""
+
+    def row(f: Any, other: Any = None) -> dict[str, Any]:
+        out = {
+            "fingerprint": f.fingerprint,
+            "rule_id": f.rule_id,
+            "severity": f.severity.value,
+            "title": f.title,
+            "finding_id": f.finding_id,
+        }
+        if other is not None:
+            out["finding_id_b"] = other.finding_id
+        return out
+
+    in_a = {f.fingerprint: f for f in a.findings}
+    in_b = {f.fingerprint: f for f in b.findings}
+    return {
+        "fingerprint_version": a.fingerprint_version or FINGERPRINT_VERSION,
+        "run_a": a.run.run_id,
+        "run_b": b.run.run_id,
+        "new": [row(f) for fp, f in in_b.items() if fp not in in_a],
+        "closed": [row(f) for fp, f in in_a.items() if fp not in in_b],
+        "persisting": [row(f, in_b[fp]) for fp, f in in_a.items() if fp in in_b],
+    }
+
+
+def _console(text: str) -> str:
+    """Windows konsol kod sayfasında (cp1254) yazılamayan karakterler '?' olur (A8: borulanmış çıktı)."""
+    return text.encode("cp1254", "replace").decode("cp1254")
