@@ -1,8 +1,11 @@
 """AegisTarget tespit matrisi — TDD-2 §15.2, Doküman 4 A9 kabulü.
 
 Kullanım:
-    uv run python scripts/detection_matrix.py RAPOR.json [RAPOR.json ...] [--ids T01,T02,...]
+    uv run python scripts/detection_matrix.py RAPOR [RAPOR ...] [--ids T01,T02,...]
         [--min-ratio 0.85] [--min-runs 2]
+
+RAPOR bir `report.json` ya da onu (alt dizinlerde) içeren bir koşu dizinidir; dizinde birden çok rapor
+varsa en yenisi alınır.
 
 Her rapor için beklenen hataları (`expected_findings.yaml`; `extra` dahil) bulgularla eşler: kural kimliği
 aynı ve (varsa) `match` metni bulgunun başlığında/açıklamasında geçiyorsa "bulundu". `negative`
@@ -35,6 +38,15 @@ def _hit(item: dict[str, Any], findings: list[dict[str, Any]]) -> bool:
     return False
 
 
+def _report_path(path: Path) -> Path:
+    if path.is_file():
+        return path
+    reports = sorted(path.rglob("report.json"), key=lambda p: p.stat().st_mtime)
+    if not reports:
+        raise SystemExit(f"{path}: report.json bulunamadı")
+    return reports[-1]
+
+
 def evaluate(report: dict[str, Any], expected: dict[str, Any], ids: tuple[str, ...]) -> dict[str, Any]:
     findings = list(report.get("findings") or [])
     items = {i["id"]: i for i in [*expected["expected"], *(expected.get("extra") or [])]}
@@ -59,7 +71,7 @@ def main(argv: list[str] | None = None) -> int:
     ids = tuple(i.strip() for i in args.ids.split(",") if i.strip())
     passing = 0
     print("rapor".ljust(44) + " ".join(i.ljust(4) for i in ids) + "  oran  negatif")
-    for path in args.reports:
+    for path in map(_report_path, args.reports):
         result = evaluate(json.loads(path.read_text(encoding="utf-8")), expected, ids)
         ok = result["ratio"] >= args.min_ratio and not result["negatives"]
         passing += ok
