@@ -11,7 +11,7 @@ import yaml
 from pydantic import ValidationError
 
 from aegis.core.config import RunConfig, StressSection
-from aegis.core.models import Capability
+from aegis.core.models import Capability, ScreenState
 from aegis.drivers.fake.app_model import FakeAppModel
 from aegis.engine.stress import StressEngine
 from aegis.reporting.builder import (
@@ -74,6 +74,28 @@ def test_every_enabled_scenario_is_tried_once_before_weighted_picks() -> None:
     )
     limited = StressEngine(StressSection(), 1, ALL - {Capability.PROCESS_KILL})
     assert "process_death" not in limited._first_pass
+
+
+def test_first_pass_scenario_that_cannot_be_built_stays_in_first_pass() -> None:
+    engine = StressEngine(StressSection(), 3, ALL)
+    engine._first_pass = ["tap_rotate", "background"]
+    engine._unbuilt = {"tap_rotate", "background"}
+    no_buttons = ScreenState(
+        screen_hash="s",
+        abstraction_level=1,
+        foreground_app="app",
+        window_name=".Main",
+        is_target_app=True,
+        elements=(),
+        captured_at=0.0,
+    )
+    graph: Any = None  # hedef ekran yok → gezinme yok
+    assert engine.next_action(no_buttons, graph) is None  # döndürülecek düğme yok
+    assert engine._first_pass == ["background", "tap_rotate"]
+    action = engine.next_action(no_buttons, graph)
+    assert action is not None
+    assert action.params["stress"] == "background"
+    assert engine._first_pass == ["tap_rotate"]
 
 
 def test_stress_finds_rotate_during_save_and_process_death_restore(tmp_path: Path) -> None:
