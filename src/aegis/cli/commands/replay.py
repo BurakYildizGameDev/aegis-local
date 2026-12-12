@@ -259,14 +259,16 @@ def replay(
         plan = ReplayPlan(
             script=script, mode=mode, reset=_reset_level(reset), run_id=src.manifest.get("run_id")
         )
-        hits = 0
+        hits = failed = 0
         try:
             for index in range(attempts):
                 result, rd = session.attempt(plan)
                 info = result.replay or {}
                 ok = _reproduced(result)
                 hits += ok
-                state = "evet" if ok else ("hayır" if script.target else "-")
+                broken = not ok and result.reason == "error"  # ortam hatası: bulgu hakkında bir şey söylemez
+                failed += broken
+                state = "evet" if ok else ("hayır" if script.target and not broken else "-")
                 steps = f"{info.get('performed', 0)}/{info.get('steps', 0)} adım"
                 typer.echo(
                     f"deneme {index + 1}/{attempts}: {result.reason}, yeniden üretildi: {state}, "
@@ -276,7 +278,10 @@ def replay(
             session.close()
         if script.target is None:
             return int(ExitCode.OK)
-        typer.echo(f"{script.target.finding_id}: {hits}/{attempts} denemede yeniden üretildi")
+        note = f" ({failed} deneme hatayla yarım kaldı, sayılmadı)" if failed else ""
+        typer.echo(f"{script.target.finding_id}: {hits}/{attempts - failed} denemede yeniden üretildi{note}")
+        if failed == attempts:
+            return int(ExitCode.TOOL_ERROR)
         return int(ExitCode.OK) if hits else int(ExitCode.FINDINGS)
 
     _guard(body)
