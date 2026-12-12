@@ -19,8 +19,8 @@ android {
         // Bilinçli olarak 34: birincil test imajı API 34 (TDD-2 §3.2, §15). Play'in güncel
         // zorunlu seviyesi 36'dır; AegisTarget mağazaya gitmeyen bir test hedefidir.
         targetSdk = 34
-        versionCode = 6
-        versionName = "0.0.6"
+        versionCode = 7
+        versionName = "0.0.7"
 
         // A10 `aegis diff` kabulü: -PaegisFixT01=true → T01 düzeltilmiş sürüm (uzun başlık kesilir).
         val fixT01 = providers.gradleProperty("aegisFixT01").map { it.toBoolean() }.getOrElse(false)

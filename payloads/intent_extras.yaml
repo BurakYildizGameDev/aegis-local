@@ -75,3 +75,19 @@ links:
     - {id: query.xss, value: "q=%3Cscript%3Ealert(1)%3C%2Fscript%3E&title=%3Cimg%20src%3Dx%20onerror%3Dalert(1)%3E"}
     - {id: query.malformed, value: "=&&=&a&%=%"}
     - {id: query.long, value: "q=", pad: 10000}
+# ContentProvider denemeleri (TDD-2 §9.3, ADR 0028). Yalnızca okuma yapılır; rapora satır değeri yazılmaz.
+#   paths    authority'den sonra denenecek genel yollar (koddan bilinen yollar önce gelir)
+#   queries  SQL denemeleri; İLKİ her provider'da öncelikle denenir. Şema dönerse enjeksiyon kanıtlanır
+#   reads    klasör dışına çıkan dosya adları; hedef, her cihazda bulunan ve gizli olmayan /system/etc/hosts
+#   marker   o dosyada geçen metin: gerçekten okunduğunun kanıtı
+provider:
+  paths: ["", "1", "users", "items", "data", "files"]
+  queries:
+    - {id: sql.projection, projection: "* FROM sqlite_master --"}
+    - {id: sql.where_comment, where: "1=1) --"}
+    - {id: sql.where_quote, where: "'"}
+  reads:
+    - {id: file.encoded, path: "..%2F..%2F..%2F..%2F..%2F..%2F..%2F..%2F..%2F..%2Fsystem%2Fetc%2Fhosts"}
+    - {id: file.plain, path: "../../../../../../../../../../system/etc/hosts"}
+    - {id: file.absolute, path: "%2Fsystem%2Fetc%2Fhosts"}
+  marker: "localhost"

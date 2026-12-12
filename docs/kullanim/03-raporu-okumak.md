@@ -50,7 +50,8 @@ Bu durumlarda "0 bulgu", "sorun yok" anlamına gelmez. Bu bölümü atlamayın.
   bulguya giden aksiyonları oynatır; yeni bir koşu dizini ve raporu yazar ("Replay" bölümü: yeniden
   üretildi mi, hangi adımda saptı).
   - Setup flow'da `${env:...}` sır varsa özgün yapılandırmayı da verin: `--config <dosya>`.
-  - Zamanlamaya bağlı hatalar her denemede çıkmayabilir: `--attempts 5` oranı gösterir.
+  - Zamanlamaya bağlı hatalar her denemede çıkmayabilir: `--attempts 5` oranı gösterir. Cihaz ya da adb
+    hatasıyla yarım kalan denemeler orana katılmaz, ayrıca yazılır.
 - **Minimal adımlar:** `aegis minimize <koşu> --finding F-000N` zinciri bulgu hâlâ çıkarken küçültür
   (her deneme bir replay; en çok 30). Sonuç bu rapora "Minimal adımlar" olarak eklenir ve kart
   "küçültüldü" rozeti alır.

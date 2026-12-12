@@ -53,6 +53,8 @@ class Report(ContractModel):
     # Stres senaryoları ve GERÇEKLEŞEN zamanlamalar (rapid tap aralığı ort/p95/maks, döndürme gecikmesi,
     # süreç ölümü/geri yükleme) — TDD-1 §9 dürüstlük kuralı; ADR 0021.
     stress: dict[str, Any] = Field(default_factory=dict)
+    # (A12) Bileşen fazı: bütçe, denenen bileşenler ve vaka sayıları (ADR 0028).
+    components: dict[str, Any] = Field(default_factory=dict)
     # (A10) Replay koşusu özeti: özgün koşu, hedef bulgu, yeniden üretildi mi, sapmalar (ADR 0024).
     replay: dict[str, Any] = Field(default_factory=dict)
     limitations: tuple[str, ...]

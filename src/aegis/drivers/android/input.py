@@ -403,7 +403,7 @@ class InputPerformer:
 
     def hide_keyboard(self) -> bool:
         """Klavye açıksa BACK. (u2 `hide_keyboard` cihazın IME'sini değiştirdiği için kullanılmaz.)"""
-        out = self.adb.shell("dumpsys", "input_method", check=False, timeout_s=10).stdout
+        out = self.adb.query("dumpsys", "input_method", check=False, timeout_s=10).stdout
         if keyboard_shown(out):
             self._key("back")
             return True
@@ -499,7 +499,7 @@ class InputPerformer:
         return {"achieved": {"killed": not alive, "pids": list(pids), "foreground": foreground}}
 
     def _pids(self) -> tuple[int, ...]:
-        out = self.adb.shell("pidof", self.app.package, check=False, timeout_s=10).stdout.split()
+        out = self.adb.query("pidof", self.app.package, check=False, timeout_s=10).stdout.split()
         return tuple(int(p) for p in out if p.isdigit())
 
     def _proc_starts(self) -> list[dict[str, str]]:
@@ -630,8 +630,18 @@ class InputPerformer:
                         params.get("mime_type"),
                         extras,
                     )
+                case "service" if params.get("stop"):
+                    if self.on_tool_kill is not None:
+                        self.on_tool_kill()  # süreci araç kapatıyor: ölümü bulgu değil
+                    achieved = launcher.stop_app()
                 case "service":
                     achieved = launcher.start_service(component, intent_action, extras)
+                case "provider" if params.get("op") == "read":
+                    achieved = launcher.read_provider(str(params["uri"]), str(params["marker"]))
+                case "provider":
+                    achieved = launcher.query_provider(
+                        str(params["uri"]), params.get("projection"), params.get("where")
+                    )
                 case "receiver":
                     achieved = launcher.send_broadcast(component, intent_action, extras)
                 case _:

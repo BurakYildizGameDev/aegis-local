@@ -50,6 +50,6 @@ def device_info_from(serial: str, props: dict[str, str], size: tuple[int, int] |
 
 
 def read_device_info(adb: AdbClient) -> DeviceInfo:
-    props = parse_getprop(adb.shell("getprop").stdout)
-    size = parse_wm_size(adb.shell("wm", "size", check=False).stdout)
+    props = parse_getprop(adb.query("getprop").stdout)
+    size = parse_wm_size(adb.query("wm", "size", check=False).stdout)
     return device_info_from(adb.serial or "", props, size)

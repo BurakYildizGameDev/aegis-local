@@ -93,6 +93,17 @@ body{background:#fff;color:#000}.finding,.stat{break-inside:avoid}pre{max-height
 </table>
 {% endif %}
 
+{% set comp = report.components %}
+{% if comp.get("kinds") and "elapsed_s" in comp %}
+<h2>Bileşen fazı</h2>
+<p class="muted">{{ comp.cases_run }}/{{ comp.cases_planned }} vaka · {{ comp.elapsed_s }}/{{ comp.budget_s }} sn. Dışa açık bileşenler başka bir uygulama gibi, bozuk girdilerle doğrudan çağrılır.</p>
+<table>
+  <tr><th>Bileşen</th><th>Tür</th><th>Vaka</th><th>Çökme</th></tr>
+  {% for name in comp.targets %}<tr><td class="mono">{{ name }}</td><td>{{ comp.kinds[name] }}</td><td>{{ comp.cases_by_component.get(name, 0) or "denenmedi" }}</td><td>{{ comp.crashes.get(name, 0) or "—" }}</td></tr>
+  {% endfor %}
+</table>
+{% endif %}
+
 {% if replay %}
 <h2>Replay</h2>
 <table>
@@ -128,6 +139,7 @@ body{background:#fff;color:#000}.finding,.stat{break-inside:avoid}pre{max-height
   </header>
   <div class="meta mono">{{ f.rule_id }} · {{ f.category.value }}{% if f.occurrences > 1 %} · ×{{ f.occurrences }}{% endif %}{% if f.cwe %} · {{ f.cwe }}{% endif %}{% if f.masvs %} · {{ f.masvs }}{% endif %}{% for m in f.merged %} · +{{ m.rule_id }}{% endfor %}</div>
   {% if f.origins %}<div class="meta">Görüldüğü yol: {% for o in f.origins %}{{ {"ui": "arayüz", "launch": "başlatma", "component": "dışa açık bileşen", "deep_link": "deep link"}.get(o, o) }}{% if not loop.last %}, {% endif %}{% endfor %}</div>{% endif %}
+  {% if f.linked %}<div class="meta">Aynı bileşen: {% for other in f.linked %}<a href="#{{ other }}">{{ other }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</div>{% endif %}
   <p>{{ f.description }}</p>
   {% set shots = card.evidence | selectattr("kind", "equalto", "screenshot") | list %}
   {% if shots %}<div class="gallery">{% for ev in shots %}<figure>

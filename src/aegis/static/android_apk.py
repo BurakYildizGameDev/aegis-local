@@ -143,6 +143,7 @@ class AndroidApkAnalyzer(StaticAnalyzer):
         stats: dict[str, Any] = {"files": len(files), "unpacked_bytes": unpacked, "dex": 0, "methods": 0}
         urls: set[str] = set()
         extras: dict[str, set[str]] = {}
+        paths: dict[str, set[str]] = {}
         complete = True
         if cfg.depth == "full":
             remaining = max(1.0, cfg.timeout_s - (time.monotonic() - started))
@@ -152,6 +153,7 @@ class AndroidApkAnalyzer(StaticAnalyzer):
             urls |= code.urls
             for cls, keys in code.extras.items():
                 extras.setdefault(cls, set()).update(keys)
+            paths = code.paths
             stats["dex"] = len(code.done)
             stats["methods"] = code.methods
             if not code.complete:
@@ -183,7 +185,16 @@ class AndroidApkAnalyzer(StaticAnalyzer):
 
         hints = DynamicHints(
             exported_components=tuple(
-                h.model_copy(update={"extra_keys": tuple(sorted(extras.get(h.name, ())))})
+                h.model_copy(
+                    update={
+                        "extra_keys": tuple(sorted(extras.get(h.name, ()))),
+                        "provider_paths": tuple(
+                            sorted({p for k in (h.name, *h.authorities) for p in paths.get(k, ())})
+                        )
+                        if h.kind == "provider"
+                        else (),
+                    }
+                )
                 for h in manifest_rules.component_hints(manifest)
             ),
             deep_link_patterns=tuple(
@@ -336,6 +347,7 @@ class _CodeResult:
         self.sources: list[SecretSource] = []
         self.urls: set[str] = set()
         self.extras: dict[str, set[str]] = {}
+        self.paths: dict[str, set[str]] = {}
         self.methods = 0
         self.complete = False
         self.error: str | None = None
@@ -385,6 +397,8 @@ def _merge(result: _CodeResult, name: str, payload: dict[str, Any]) -> None:
     result.urls |= set(payload["urls"])
     for cls, keys in payload["extras"].items():
         result.extras.setdefault(cls, set()).update(keys)
+    for owner, found in payload["paths"].items():
+        result.paths.setdefault(owner, set()).update(found)
 
 
 def _code_worker(artifact: str, ignore: tuple[str, ...], conn: Connection) -> None:
@@ -415,6 +429,7 @@ def code_payload(methods: list[code_rules.MethodIR]) -> dict[str, Any]:
         "sources": sources,
         "urls": code_rules.urls(methods),
         "extras": {k: sorted(v) for k, v in code_rules.extra_keys(methods).items()},
+        "paths": {k: sorted(v) for k, v in code_rules.provider_paths(methods).items()},
     }
 
 

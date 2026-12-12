@@ -30,7 +30,7 @@ from aegis.engine.component_fuzzer import (
 from aegis.engine.orchestrator import Orchestrator
 from aegis.engine.payloads import default_payload_dir
 from aegis.engine.replay import ReplayPlan, load_script
-from aegis.reporting.builder import LIMITATION_COMPONENTS_PARTIAL, LIMITATION_NO_COMPONENTS, build_report
+from aegis.reporting.builder import LIMITATION_COMPONENTS_SCOPE, LIMITATION_NO_COMPONENTS, build_report
 
 from .helpers import config, run_fake
 
@@ -49,6 +49,12 @@ DICT = ExtraDictionary.model_validate(
                 {"id": "query.redirect", "value": "next={redirect}"},
                 {"id": "query.malformed", "value": "=&%"},
             ],
+        },
+        "provider": {
+            "paths": [""],
+            "queries": [{"id": "sql.projection", "projection": "* FROM sqlite_master --"}],
+            "reads": [{"id": "file.encoded", "path": "..%2Fsystem%2Fetc%2Fhosts"}],
+            "marker": "localhost",
         },
     }
 )
@@ -119,19 +125,28 @@ def test_shipped_dictionary_is_valid() -> None:
     }
 
 
+PROVIDER = "\nprovider: {queries: [{id: q}], reads: [{id: r, path: p}], marker: m}"
+TAIL = "\nlinks: {segments: [{id: a}]}" + PROVIDER
+HEAD = "keys: [a]\nmutations: [{id: a, type: 'null'}]\nlinks: {segments: [{id: a}]}\n"
+
+
 @pytest.mark.parametrize(
     "text",
     [
         "keys: [",
-        "keys: []\nmutations: [{id: a, type: 'null'}]\nlinks: {segments: [{id: a}]}",
-        "keys: [a, a]\nmutations: [{id: a, type: 'null'}]\nlinks: {segments: [{id: a}]}",
-        "keys: [a]\nmutations: []\nlinks: {segments: [{id: a}]}",
-        "keys: [a]\nmutations: [{id: a, type: 'null'}, {id: a, type: 'null'}]\nlinks: {segments: [{id: a}]}",
-        "keys: [a]\nmutations: [{id: a, type: int, value: 2147483648}]\nlinks: {segments: [{id: a}]}",
+        "keys: []\nmutations: [{id: a, type: 'null'}]" + TAIL,
+        "keys: [a, a]\nmutations: [{id: a, type: 'null'}]" + TAIL,
+        "keys: [a]\nmutations: []" + TAIL,
+        "keys: [a]\nmutations: [{id: a, type: 'null'}, {id: a, type: 'null'}]" + TAIL,
+        "keys: [a]\nmutations: [{id: a, type: int, value: 2147483648}]" + TAIL,
         "keys: [a]\nmutations: [{id: a, type: 'null'}]",
-        "keys: [a]\nmutations: [{id: a, type: 'null'}]\nlinks: {segments: []}",
-        "keys: [a]\nmutations: [{id: a, type: 'null'}]\nlinks: {segments: [{id: a}, {id: a}]}",
-        "keys: [a]\nmutations: [{id: a, type: 'null'}]\nlinks: {segments: [{id: a, pad: 99999}]}",
+        "keys: [a]\nmutations: [{id: a, type: 'null'}]\nlinks: {segments: []}" + PROVIDER,
+        "keys: [a]\nmutations: [{id: a, type: 'null'}]\nlinks: {segments: [{id: a}, {id: a}]}" + PROVIDER,
+        "keys: [a]\nmutations: [{id: a, type: 'null'}]\nlinks: {segments: [{id: a, pad: 99999}]}" + PROVIDER,
+        HEAD + "provider: {queries: [], reads: [{id: r, path: p}], marker: m}",
+        HEAD + "provider: {queries: [{id: q}], reads: [{id: q, path: p}], marker: m}",
+        HEAD + "provider: {queries: [{id: q}], reads: [{id: r, path: p}], marker: ''}",
+        HEAD + 'provider: {queries: [{id: q, where: "\\0"}], reads: [{id: r, path: p}], marker: m}',
     ],
 )
 def test_bad_dictionary_is_config_error(tmp_path: Path, text: str) -> None:
@@ -162,8 +177,9 @@ def test_targets_filtering_and_order() -> None:
         )
     )
     f = fuzzer(hints, include=["activity", "service"])
-    assert [t.name for t in f.targets] == ["com.x.A", "com.x.Z", "androidx.compose.PreviewActivity"]
-    assert f.skipped == {"permission_protected": 1, "unsupported_service": 1, "disabled": 1}
+    names = ["com.x.A", "com.x.Z", "com.x.S", "androidx.compose.PreviewActivity"]
+    assert [t.name for t in f.targets] == names
+    assert f.skipped == {"permission_protected": 1, "disabled": 1}
 
 
 def test_plan_puts_empty_then_filters_then_interleaved_extras() -> None:
@@ -323,7 +339,7 @@ def test_phase_is_skipped_when_budget_too_small(tmp_path: Path) -> None:
 def test_report_notes_untested_cases(tmp_path: Path) -> None:
     run(tmp_path, duration=100)
     notes = build_report(RunDir(tmp_path)).limitations
-    assert LIMITATION_COMPONENTS_PARTIAL in notes
+    assert LIMITATION_COMPONENTS_SCOPE in notes
     assert any("bütçesi" in n and "denenmedi" in n for n in notes)
 
 

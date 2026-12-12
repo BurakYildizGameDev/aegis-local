@@ -18,7 +18,7 @@ import xml.etree.ElementTree as ET
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 
-from aegis.core.findings import Confidence
+from aegis.core.findings import Confidence, component_link
 from aegis.core.hints import ComponentHint, IntentFilterHint, StaticFinding, StaticLocation
 from aegis.static.base import finding
 
@@ -313,6 +313,7 @@ def _component_rules(manifest: Manifest) -> list[StaticFinding]:
     out: list[StaticFinding] = []
     plain_activities: list[str] = []
     for kind, el in manifest.components():
+        first = len(out)
         exported = is_exported(el, kind, manifest.target_sdk)
         protected = permission_protected(el, kind, manifest)
         name = manifest.full_name(attr(el, "name") or "?")
@@ -358,6 +359,11 @@ def _component_rules(manifest: Manifest) -> list[StaticFinding]:
             out += _activity_rules(el, name, loc)
         if exported is not False:
             out += _deep_link_rules(el, name, loc)
+        # Dinamik fazın aynı bileşendeki bulgusu bu bulgulara bağlanır (ADR 0028).
+        link = {"link_key": component_link(name)}
+        out[first:] = [
+            f.model_copy(update={"candidate": f.candidate.model_copy(update=link)}) for f in out[first:]
+        ]
     if plain_activities:
         out.append(
             finding(

@@ -33,6 +33,13 @@ extra:      # TDD-2 §15.2 listesinde olmayan, faz kabulü için eklenmiş hatal
   - {id: X01, rule_id: STAB-CRASH-001, hint: "login arkası gizli çökme: Ayarlar'da 'Deneysel senkron' açıkken 'Şimdi senkronize et' → IllegalStateException", match: "experimental sync", via: setup_flow+explore, status: verified, inject: A6, verify: [A6]}
   - {id: X02, rule_id: DL-REDIR-001, hint: "notes://open/1?redirect=<adres> doğrulanmadan dış uygulamada açılıyor", match: "dış uygulamada", via: components, status: verified, inject: A12, verify: [A12]}
   - {id: X03, rule_id: DL-REDIR-001, hint: "notes://open/1?url=<adres> doğrulanmadan uygulama içi WebView'de yükleniyor", match: "uygulama içinde", via: components, status: verified, inject: A12, verify: [A12]}
+  - {id: X04, rule_id: STAB-CRASH-001, hint: "Ana ekrandaki 'Örnek' → T11 ile aynı çökme; tek bulguda birleşmeli (ADR 0027)", match: "DeepLinkActivity", via: explore, status: verified, inject: A12, verify: [A12]}
+  - {id: X05, rule_id: CMP-CRASH-001, hint: "SyncService, account extra'sı olmadan → NPE", match: "SyncService", via: components, status: verified, inject: A12, verify: [A12]}
+  - {id: X06, rule_id: CMP-CRASH-001, hint: "ImportReceiver, items extra'sı olmadan → NPE", match: "ImportReceiver", via: components, status: verified, inject: A12, verify: [A12]}
+  - {id: X07, rule_id: CMP-PROV-001, hint: "HistoryProvider: projection SQL'e aynen konuyor → veritabanı şeması", match: "SQL enjeksiyonu: HistoryProvider", via: components, status: verified, inject: A12, verify: [A12]}
+  - {id: X08, rule_id: CMP-PROV-001, hint: "NotesProvider.openFile: ..%2F ile klasör dışı dosya", match: "klasör dışındaki dosyayı açıyor: NotesProvider", via: components, status: verified, inject: A12, verify: [A12]}
+  - {id: X09, rule_id: CMP-PROV-001, hint: "NotesProvider: bütün notlar izinsiz okunuyor", match: "veri döndürüyor: NotesProvider", via: components, status: verified, inject: A12, verify: [A12]}
 negative:   # BULUNMAMASI gerekenler (yanlış pozitif kontrolü)
   - {rule_id: NET-TLS-001, reason: "debug-overrides ile CA güvenilir olmalı", status: planned}
   - {rule_id: PRIV-STORE-001, match: "secure_prefs", location: "EncryptedSharedPreferences 'secure_prefs'", status: verified}
+  - {rule_id: CMP-CRASH-001, match: "RefreshReceiver", reason: "arka planda servis başlatma kısıtı sistem davranışıdır", status: verified}

@@ -374,7 +374,7 @@ class UiReader:
                 return package, activity
         except Exception:
             pass
-        out = self.adb.shell("dumpsys", "window", "windows", check=False, timeout_s=10).stdout
+        out = self.adb.query("dumpsys", "window", "windows", check=False, timeout_s=10).stdout
         found = parse_current_focus(out)
         return found if found else ("", "")
 
