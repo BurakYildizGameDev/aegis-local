@@ -58,6 +58,8 @@ extend-exclude = ["test-targets/android", "*.md"]  # tasarım dokümanlarındaki
 
 [tool.ruff.lint.per-file-ignores]
 "tests/unit/core/test_fingerprint.py" = ["E501"]  # gerçek stack trace örnekleri
+"tests/unit/static/test_nsc_signature_code.py" = ["E501"]  # gerçek Dalvik komutu/NSC örnekleri
+"tests/unit/static/test_manifest_rules.py" = ["E501"]  # sentetik manifest öğeleri
 
 [tool.ruff.lint]
 select = ["E", "W", "F", "I", "B", "UP", "SIM", "C4", "PT", "RUF"]
