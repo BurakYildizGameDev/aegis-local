@@ -5,6 +5,29 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 
 ## [Unreleased]
 
+### Eklendi
+- **A-Faz 10 — Replay, minimizasyon ve diff** (ADR 0024)
+  - `aegis replay <koşu> [--until F-xxxx] [--full] [--mode strict|tolerant] [--reset …] [--attempts N]
+    [--config]`: kayıtlı aksiyonları orkestratörün `REPLAY` fazında yeniden oynatır.
+    - Başlangıç: seçilen seviyede sıfırlama (varsayılan `clear_data`) + setup flow'lar.
+    - Setup flow ve kurtarma aksiyonları oynatılmaz, yeniden tetiklenir.
+    - Kısaltılmış uzun payload'lar `payload_id` + tohumdan yeniden üretilir; canary'ler aynı değerle izlenir.
+    - Her adımda `screen_hash_before` karşılaştırılır; sapma `technical/replay_divergence`.
+    - Hedef bulgunun parmak izi görülünce durur; rapora `report.replay` ve HTML "Replay" bölümü.
+  - `aegis minimize <koşu> --finding F-xxxx [--max-attempts 30] [--time-budget]`: her denemesi bir replay
+    olan ddmin. Önce kayıttaki ekran geçişlerinden adaylar (başlangıçtan son ekran girişine en kısa yol +
+    sonrası) denenir. Sonuç özgün koşuya koşu sonrası `finding_minimized` olayı olarak eklenir; bulgu
+    `repro.minimized`, HTML'de "Minimal adımlar".
+  - `aegis diff <a> <b> [--json] [--fail-on-new]`: parmak iziyle yeni / kapanan / süren.
+  - AegisTarget: `-PaegisFixT01=true` derlemesi T01'i düzeltir (`0.0.4-fixT01`, diff kabulü için).
+
+### Değişti (A10)
+- Kullanıcı belgeleri ve rapor kartı: replay komutu artık çalışıyor ("v1.0'da gelecek" notu kalktı).
+
+### Şema (A10)
+- `report.replay` (isteğe bağlı). `phase_changed.to` artık `replay` olabilir; `finding_minimized` koşu
+  bittikten sonra eklenebilen tek olay türü (`POST_RUN_KINDS`).
+
 ## [0.1.0] - 2026-12-11
 
 İlk sürüm (Doküman 4, M2 → v0.1): bir APK'yı yerel Android emülatöründe keşfeder, fuzz'lar, stres
