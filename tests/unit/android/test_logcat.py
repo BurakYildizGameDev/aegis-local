@@ -498,3 +498,25 @@ def test_hub_grows_small_buffers_and_restores_on_stop() -> None:
     big.responses[("logcat", "-g")] = [done("main: ring buffer is 16 MiB (1 KiB consumed)\n")]
     LogcatHub(big, opener=lambda argv: FakeProc([]), streams={}).start(clear=True)
     assert ("logcat", "-G", "16M") not in big.calls
+
+
+def test_external_web_address_opened_by_target_only() -> None:
+    """Yalnızca hedef uygulamanın (uid) başka pakette açtığı web adresi olay olur (ADR 0027)."""
+    lines = lc("activity_start_api34").splitlines()
+    assembler = EventAssembler(PKG)
+    assembler.feed_many("main", lines)
+    assert assembler.poll(assembler.latest, force=True) == []  # uid bilinmiyorsa tahmin edilmez
+    assembler.uid = 10207
+    assembler.feed_many("main", lines)
+    (event,) = assembler.poll(assembler.latest, force=True)
+    assert event.type is DeviceEventType.LEFT_TARGET_APP
+    assert event.metadata["host"] == "aegis-redirect.invalid"
+    assert event.metadata["foreground_app"] == "com.android.chrome"
+    assert event.timestamp == 1797096029.206
+    api30 = (
+        "1797096029.206 542 603 I ActivityTaskManager: START u0 {act=android.intent.action.VIEW "
+        "dat=http://Evil.Example:8080/... cmp=com.android.chrome/.X} from uid 10207"
+    )
+    assembler.feed("main", api30)
+    (event,) = assembler.poll(assembler.latest, force=True)
+    assert (event.metadata["scheme"], event.metadata["host"]) == ("http", "evil.example")
