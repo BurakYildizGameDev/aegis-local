@@ -18,6 +18,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+from urllib.parse import parse_qs, urlsplit
 
 from aegis.core.canary import StorageHit, StorageScan, StoreKind
 from aegis.core.clock import Clock
@@ -575,7 +576,33 @@ class FakeDriver(BaseDriver):
         target = next(
             (s for prefix, s in sorted(self.model.deep_links.items()) if uri.startswith(prefix)), None
         )
-        return self._open_external(target, f"deep link işleyicisi yok: {uri!r}", action)
+        extra = self._open_external(target, f"deep link işleyicisi yok: {uri!r}", action)
+        screen = self._nav[-1] if self._nav else ""
+        self._fire(
+            self._matching(
+                lambda b: (
+                    b.when.screen == screen
+                    and b.when.link_contains is not None
+                    and b.when.link_contains in uri
+                )
+            ),
+            action.action_id,
+            "onCreate",
+        )
+        wanted = parse_qs(urlsplit(uri).query).get(self.model.open_redirect or "", [])
+        if wanted and self._running:
+            self._foreign = "fake.browser"
+            self._in_foreground = False
+            host = urlsplit(wanted[0]).hostname or ""
+            self._events.append(
+                DeviceEvent(
+                    type=DeviceEventType.LEFT_TARGET_APP,
+                    timestamp=self.clock.now(),
+                    summary=f"uygulama dış adres açtı: https://{host}",
+                    metadata={"source": "activity_start", "host": host, "foreground_app": "fake.browser"},
+                )
+            )
+        return extra
 
     def _component(self, action: Action) -> dict[str, Any]:
         name = str(action.params.get("component") or action.payload or "")

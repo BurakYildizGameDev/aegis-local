@@ -49,3 +49,29 @@ mutations:
   - {id: uri.file, type: uri, value: "file:///data/local/tmp/aegis_missing"}
   - {id: array.mixed, type: string_array, value: ["", "a,b", "c"]}
   - {id: null.value, type: "null"}
+# Deep link mutasyonları (TDD-2 §9.4, ADR 0027). Adresler intent-filter'lardan kurulur (ör. notes://open/1).
+#   segments  adresin son segmentinin yerine konur; İLKİ her tabanda öncelikle denenir (tip uyumsuzluğu)
+#   queries   geçerli adresin sonuna eklenir; {redirect}, hiçbir zaman çözülmeyen dış adresle doldurulur
+#   pad       sona eklenen dolgu karakteri sayısı
+links:
+  segments:
+    - {id: segment.word, value: "abc"}
+    - {id: segment.missing, value: ""}
+    - {id: segment.zero, value: "0"}
+    - {id: segment.negative, value: "-1"}
+    - {id: segment.overflow, value: "99999999999999999999"}
+    - {id: segment.long, pad: 10000}
+    - {id: segment.traversal, value: "../../etc"}
+    - {id: segment.traversal_encoded, value: "..%2F..%2Fetc%2Fpasswd"}
+    - {id: segment.nul, value: "%00"}
+    - {id: segment.bad_percent, value: "%zz%"}
+    - {id: segment.unicode, value: "‮👩‍👩‍👧‍👦İı"}
+    - {id: segment.sql_quote, value: "1'%20OR%20'1'='1"}
+    - {id: segment.shell_meta, value: "1';echo aegis_injected;$(echo aegis_injected)`echo aegis_injected`"}
+  queries:
+    # Yönlendirme parametreleri iki ayrı gruptadır: uygulama ikisini farklı yollarla işleyebilir.
+    - {id: query.redirect, value: "redirect={redirect}&redirect_uri={redirect}&redirect_url={redirect}&next={redirect}&continue={redirect}&return_to={redirect}&returnUrl={redirect}"}
+    - {id: query.url, value: "url={redirect}&link={redirect}&uri={redirect}&target={redirect}&web={redirect}&page={redirect}"}
+    - {id: query.xss, value: "q=%3Cscript%3Ealert(1)%3C%2Fscript%3E&title=%3Cimg%20src%3Dx%20onerror%3Dalert(1)%3E"}
+    - {id: query.malformed, value: "=&&=&a&%=%"}
+    - {id: query.long, value: "q=", pad: 10000}

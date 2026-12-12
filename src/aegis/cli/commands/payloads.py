@@ -74,4 +74,7 @@ def validate(files: FileOption = None) -> None:
         f"{blocked} tanesi UI'a gönderilmez"
     )
     if extras is not None:
-        typer.echo(f"geçerli: extra sözlüğü — {len(extras.keys)} anahtar, {len(extras.mutations)} mutasyon")
+        typer.echo(
+            f"geçerli: extra sözlüğü — {len(extras.keys)} anahtar, {len(extras.mutations)} mutasyon, "
+            f"{len(extras.links.segments) + len(extras.links.queries)} deep link mutasyonu"
+        )
