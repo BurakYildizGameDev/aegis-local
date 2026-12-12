@@ -3,7 +3,7 @@
 AegisLocal'ın Android sürümünde bugüne kadar tamamlanan işler. Plan: [Doküman 4 — Android yol haritası](tdd/4_AegisLocal_Yol_Haritasi_Android.md).
 Her faz tek bir PR olarak `main`'e birleşiyor. Ayrıntılı değişiklik listesi için [CHANGELOG](../CHANGELOG.md).
 
-Son güncelleme: 12 Aralık 2026 (v0.1.0 etiketlendi, A10–A11 ile v0.2.0 sürümü; sıradaki A-Faz 12).
+Son güncelleme: 12 Aralık 2026 (v0.1.0 ve v0.2.0 etiketlendi; A-Faz 12 üç PR'a bölündü, A12.1 hazır).
 
 ## Durum özeti
 
@@ -21,6 +21,9 @@ Son güncelleme: 12 Aralık 2026 (v0.1.0 etiketlendi, A10–A11 ile v0.2.0 sür�
 | A9 | Kanıt deposu, HTML rapor, `aegis report`, kullanıcı belgeleri → v0.1.0 | #12 | birleşti |
 | A10 | Replay, minimizasyon (ddmin), `aegis diff` | #13 | birleşti |
 | A11 | APK statik analizi, `aegis static`, SARIF, AegisTarget 0.0.5 → v0.2.0 | #14 | birleşti |
+| A12.1 | Bileşen fazı altyapısı, dışa açık Activity fuzz'ı (T10) | #17 | incelemede |
+| A12.2 | Deep link fuzz'ı (T11, `DL-REDIR-001`) | — | sırada |
+| A12.3 | Provider, service, receiver; rapor özeti; tüm A12 kabulü | — | planlandı |
 
 ## Şu an çalışanlar
 
@@ -290,12 +293,29 @@ Bir koşu `reports/<paket>_<zaman>/` altına `run.json`, `events.jsonl`, `report
   - Element'te kalan bulgular gerçek: ör. `<external-path path=".">` (009), WebView'da file:// erişimi (CODE-004).
   - Cihazda 90 sn'lik `aegis run`: faz sırası PREFLIGHT → STATIC → SETUP → LAUNCH; statik (8) ve dinamik (3) bulgular aynı raporda.
 
+### A12.1 — Bileşen fuzzing: altyapı ve dışa açık Activity'ler
+- `aegis run` (Android) keşiften önce `COMPONENTS` fazını çalıştırıyor: statik analizin bulduğu dışa açık, izin korumasız Activity'ler doğrudan ve bozuk girdilerle başlatılıyor.
+  - Sıra: boş başlatma → intent-filter'a uyan başlatma → extra mutasyonları (boş, 10.000 karakter, negatif, maks int, yanlış tip, bozuk URI, kabuk karakterleri…).
+  - Bütçe toplam sürenin en çok %10'u, sondaki yeniden başlatma dahil. Kullanılmayan süre diğer fazlara kalıyor.
+  - Çökme `CMP-CRASH-001` bulgusu oluyor; açıklamada hangi girdiyle çöktüğü yazıyor, repro tek aksiyon.
+- Zararlı extra'lar araçta ya da cihaz kabuğunda çalışmıyor: 32 değer (kabuk komutları, satır sonları, `am` bayrağı gibi görünen metinler) denendi, uygulama hepsini aynen gösterdi. Aynı metinler extra anahtarı olarak da gönderildi; cihazda hiçbir komut çalışmadı.
+- Kabul (aegis34, aggressive, 5 dk, 3 seed):
+
+  | Ölçüt | seed 51 | seed 52 | seed 53 | Kriter |
+  |---|---|---|---|---|
+  | T10 (`CMP-CRASH-001`) | bulundu | bulundu | bulundu | bulunmalı |
+  | Bileşen fazı süresi | 29,4 sn | 27,1 sn | 26,9 sn | ≤ 30 sn (%10) |
+  | 12 hatalık matris (v0.1 kümesi + T10, T13–T15) | %92 | %92 | %92 | ≥ %85 |
+
+  - T10 replay: `aegis replay` ile 5/5 denemede, 0 sapma.
+  - Her koşuda kaçan tek hata T04 (sihirli girdi, bilinen sınırlama). Bileşen fazının eklenmesi eski tespitleri düşürmedi.
+
 ## Test durumu
 
 | Takım | Sonuç |
 |---|---|
-| Birim + entegrasyon (`pytest -m "not device and not e2e"`) | 759 geçti, kapsam %94 (çekirdek %99) — A11 sonrası |
-| Cihaz (`pytest -m device`) | A11 sonrası tam takım, yeni açılmış emülatörde: 45 geçti, 1 atlandı (snapshot, ADR 0020) — aegis34 (API 34), AegisTarget 0.0.5. Uzun süre açık emülatörde koşulan ilk turda iki test düştü:<br>• Performans bütçesi: 0,511 sn, sınır 0,5 sn (bilinen sınır durumu).<br>• T16 geri yükleme testi: son görevlerden dönüşte yeni süreç, am_proc_start satırları sayılarak aranıyordu; dolu events tamponunda sayı değişmiyordu. PID ile tanıyacak şekilde düzeltildi, birim testi eklendi. |
+| Birim + entegrasyon (`pytest -m "not device and not e2e"`) | 844 geçti, kapsam %94 — A12.1 sonrası |
+| Cihaz (`pytest -m device`) | A12.1: yeni A12 testleri 35 geçti; motor değişikliğinin dokunduğu A6, A8, A10 testleri 6 geçti, 1 atlandı (tam takım A12.3 sonunda).<br>A11 sonrası tam takım, yeni açılmış emülatörde: 45 geçti, 1 atlandı (snapshot, ADR 0020) — aegis34 (API 34), AegisTarget 0.0.5. Uzun süre açık emülatörde koşulan ilk turda iki test düştü:<br>• Performans bütçesi: 0,511 sn, sınır 0,5 sn (bilinen sınır durumu).<br>• T16 geri yükleme testi: son görevlerden dönüşte yeni süreç, am_proc_start satırları sayılarak aranıyordu; dolu events tamponunda sayı değişmiyordu. PID ile tanıyacak şekilde düzeltildi, birim testi eklendi. |
 | Sözleşme testleri | fake ve Android sürücüsü aynı testleri geçiyor |
 
 ## Cihazda öğrenilenler
@@ -314,8 +334,12 @@ Bir koşu `reports/<paket>_<zaman>/` altına `run.json`, `events.jsonl`, `report
 - u2 ile bir dokunuş emülatörde ~150–170 ms sürüyor. Rapid tap'te 30 ms hedef tutturulamıyor; gerçekleşen ortalama ~165 ms. Rapor bunu sınırlama olarak gösteriyor.
 - Fuzz döngüsü aynı forma art arda gönderim yaptığında uygulamanın diske yazdığı değer bir sonraki denemede eziliyor; bu yüzden bekleyen depolama taraması bir sonraki dokunuştan önce yapılıyor.
 
+- `am start` ile başlatılan Activity zaten en üstteyse yeni örnek açılmıyor, intent çalışan örneğe iletiliyor; deneme hiçbir şeyi sınamıyor. Bileşenler bu yüzden `MULTIPLE_TASK` bayrağıyla başlatılıyor.
+- `am start -W` art arda çökmelerden sonra 10 sn bekleyebiliyor; bileşen fazında kullanılmıyor.
+
 ## Bilinen sınırlamalar
 
+- Bileşen fazı 5 dakikalık koşuda 8–9 vaka deneyebiliyor (AegisTarget'ta planlanan 99). Daha fazlası için süreyi ya da `platform.android.components.budget_ratio`'yu artırın; denenmeyen vaka sayısı raporda yazıyor.
 - ANR ana thread stack'i okunmuyor (root gerektiriyor); ANR parmak izi sebep + Activity adıyla kuruluyor.
 - `unvisited_first`'ün üstünlüğü tohuma bağlı: seed 13'te fark yalnızca +%10 (11'e 10). Ortalama eşiği geçiyor ama payı küçük.
 - Anahtarların açık/kapalı durumu L1 ekran kimliğine girmiyor (tasarım gereği L3'te). Bu yüzden anahtarın konumu yeni bir ekran sayılmıyor; X01 gibi sıra bağımlı hatalar rastlantıyla bulunuyor (240 sn'lik seed 7 koşusu kaçırdı).

@@ -5,6 +5,27 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 
 ## [Unreleased]
 
+### Eklendi
+- **A-Faz 12.1 — Bileşen fuzzing: altyapı ve dışa açık Activity'ler** (ADR 0026; A12 üç PR'a bölündü)
+  - `COMPONENTS` fazı: STATIC ipuçlarındaki dışa açık, izin korumasız Activity'ler keşiften önce doğrudan
+    başlatılır (boş → intent-filter'a uyan → extra mutasyonları). Toplam sürenin en çok %10'u; kullanılmayan
+    süre diğer fazlara dağıtılır.
+  - `CMP-CRASH-001`: çökme, olay zamanından önceki bileşen başlatmasına bağlanır; bulguda girdi yazar, repro
+    tek aksiyondur ve `aegis replay` ile tekrarlanır.
+  - Tipli `IntentExtra` (string, int, long, float, bool, uri, dizi, null) ve `payloads/intent_extras.yaml`
+    (12 anahtar, 24 mutasyon; `aegis payloads validate` denetler). Koddaki gerçek anahtarlar
+    (`static.depth: full`) varsa onlar kullanılır.
+  - Konsolda bileşen özeti; rapor sınırlamalarında denenmeyen bileşen türleri ve bütçeye sığmayan vakalar.
+- AegisTarget: T10 (`ExportedDebugActivity`, `user_id` yoksa NPE) doğrulandı.
+
+### Değişti
+- `START_COMPONENT` aksiyonu tipli extra alır; Activity'ler her seferinde yeni örnek açar
+  (`NEW_TASK | MULTIPLE_TASK`) ve `am` hataları kodla döner (`COMPONENT_DENIED`, `COMPONENT_NOT_FOUND`,
+  `COMPONENT_BAD_INTENT`).
+
+### Şema
+- `config.platform.android.components`: `extras_file`, `settle_ms`, `max_same_crash`.
+
 ## [0.2.0] - 2026-12-12
 
 Replay, minimizasyon ve koşu karşılaştırması (A-Faz 10) ile cihazsız APK statik analizi ve SARIF
