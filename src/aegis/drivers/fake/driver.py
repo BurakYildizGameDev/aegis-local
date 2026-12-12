@@ -578,7 +578,22 @@ class FakeDriver(BaseDriver):
         return self._open_external(target, f"deep link işleyicisi yok: {uri!r}", action)
 
     def _component(self, action: Action) -> dict[str, Any]:
-        return self._open_external(self.model.components.get(action.payload or ""), "bileşen yok", action)
+        name = str(action.params.get("component") or action.payload or "")
+        extra = self._open_external(self.model.components.get(name), "bileşen yok", action)
+        keys = {str(e["key"]) for e in action.params.get("extras") or ()}
+        screen = self._nav[-1] if self._nav else ""
+        self._fire(
+            self._matching(
+                lambda b: (
+                    b.when.screen == screen
+                    and b.when.component_missing_extra is not None
+                    and b.when.component_missing_extra not in keys
+                )
+            ),
+            action.action_id,
+            "onCreate",
+        )
+        return extra
 
     def _open_external(self, target: str | None, error: str, action: Action) -> dict[str, Any]:
         if target is None:

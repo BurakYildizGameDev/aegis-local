@@ -32,9 +32,13 @@ LIMITATION_STATIC_ONLY = (
     "Yalnızca statik analiz (`aegis static`): uygulama çalıştırılmadı; çökme, bellek, gizlilik ve ağ "
     "bulguları aranmadı."
 )
-LIMITATION_EXPLORE_ONLY = (
-    "Bileşen fazı (dışa açık Activity/Service/Receiver) henüz kendi motoruyla çalışmıyor; "
-    "o süre keşif stratejisiyle geçti."
+LIMITATION_NO_COMPONENTS = (
+    "Dışa açık bileşenler doğrudan başlatılıp denenmedi (bileşen fazı kapalı, statik analiz çalışmadı ya da "
+    "denenecek bileşen yok)."
+)
+LIMITATION_COMPONENTS_PARTIAL = (
+    "Bileşen fazı şimdilik yalnızca dışa açık Activity'leri deniyor; Service, Receiver, ContentProvider ve "
+    "deep link'ler denenmedi."
 )
 LIMITATION_RAPID_FALLBACK = (
     "Sürücü hızlı dokunmayı desteklemediği için rapid tap ardışık tekil dokunuşlarla yapıldı; "
@@ -173,7 +177,7 @@ def _limitations(events: list[RunEvent], started: RunEvent | None, finished: Run
         notes.append(LIMITATION_STATIC_ONLY)
     else:
         notes.append(LIMITATION_NO_NETWORK)
-        notes.append(LIMITATION_EXPLORE_ONLY)
+        notes += _component_limitations(started, finished)
     for event in events:
         if event.kind != "technical":
             continue
@@ -240,6 +244,22 @@ def _limitations(events: list[RunEvent], started: RunEvent | None, finished: Run
     elif finished.data.get("reason") not in {"budget_exhausted"}:
         notes.append(f"Koşu erken bitti: {finished.data.get('reason')}.")
     return list(dict.fromkeys(notes))  # aynı sınırlama (ör. tekrarlayan akış kopması) bir kez
+
+
+def _component_limitations(started: RunEvent | None, finished: RunEvent | None) -> list[str]:
+    if finished is None or (started and started.data.get("replay_of")):
+        return []
+    summary = finished.data.get("components") or {}
+    if "elapsed_s" not in summary:
+        return [LIMITATION_NO_COMPONENTS]
+    notes = [LIMITATION_COMPONENTS_PARTIAL]
+    missing = int(summary["cases_planned"]) - int(summary["cases_run"]) - int(summary["skipped_repeat"])
+    if missing > 0:
+        notes.append(
+            f"Bileşen fazı bütçesi ({summary['budget_s']} sn) doldu: planlanan {summary['cases_planned']} "
+            f"vakadan {missing} tanesi denenmedi."
+        )
+    return notes
 
 
 def _stress_limitations(stress: dict[str, Any]) -> list[str]:

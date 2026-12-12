@@ -149,8 +149,11 @@ platform:
       max_db_kb: 51200           # databases/*.db
     components:
       enabled: true
-      budget_ratio: 0.10
-      include: [activity, service, receiver, provider]
+      budget_ratio: 0.10         # toplam sürenin en çok bu kadarı (STATIC ipuçları gerekir)
+      include: [activity, service, receiver, provider]   # şimdilik yalnızca activity deneniyor
       deep_links: true
+      extras_file: payloads/intent_extras.yaml   # genel extra anahtarları + tip mutasyonları
+      settle_ms: 1500            # her başlatmadan sonra bekleme
+      max_same_crash: 3          # bileşen aynı çökmeyi bu kadar verirse kalan denemeleri atlanır
     stress:
       process_death_restore: true   # am kill senaryosu
