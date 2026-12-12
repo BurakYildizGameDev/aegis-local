@@ -52,6 +52,7 @@ from aegis.drivers.android.adb import AdbClient
 from aegis.drivers.android.app_state import (
     apk_hash8,
     declared_screens,
+    parse_app_uid,
     parse_granted_runtime_permissions,
     snapshot_name,
     stale_snapshots,
@@ -314,9 +315,9 @@ class AndroidDriver(BaseDriver):
         self._assembler = EventAssembler(meta.package, to_host=self._to_host)
         self._assembler.watch(self._watch)
         self._force_stop(meta.package)
-        self._granted = parse_granted_runtime_permissions(
-            self.adb.shell("dumpsys", "package", meta.package, check=False, timeout_s=20).stdout
-        )
+        package_dump = self.adb.shell("dumpsys", "package", meta.package, check=False, timeout_s=20).stdout
+        self._granted = parse_granted_runtime_permissions(package_dump)
+        self._assembler.uid = parse_app_uid(package_dump)
         if info.is_emulator and self.cfg.use_snapshot:
             self._prepare_snapshot(meta.package, paths)
         self._cpu = CpuSampler(self._cores())

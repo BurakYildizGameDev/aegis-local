@@ -6,6 +6,15 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 ## [Unreleased]
 
 ### Eklendi
+- **A-Faz 12.2 — Deep link fuzz'ı** (ADR 0027)
+  - `COMPONENTS` fazı uygulamanın deep link'lerini de dener: intent-filter'lardan kurulan geçerli adres,
+    13 segment ve 5 sorgu mutasyonu (`payloads/intent_extras.yaml` → `links`). Adres, gerçek bir bağlantı gibi
+    örtük intent ile yalnızca hedef uygulamaya gönderilir.
+  - `DL-REDIR-001`: parametredeki dış adres doğrulanmadan tarayıcıda ya da uygulama içi WebView'de açılıyor
+    (CWE-601). Denemede hiçbir zaman çözülmeyen `.invalid` adresi kullanılır.
+  - Aynı çökme hem arayüzden hem bileşen/deep link yolundan görülürse tek bulguda birleşir: kartta "Görüldüğü
+    yol", şiddet ikisinin yükseği; `aegis diff` birleşen parmak izlerini de eşleştirir.
+- AegisTarget 0.0.6: T11 doğrulandı; X02 ve X03 (açık yönlendirme) eklendi.
 - **A-Faz 12.1 — Bileşen fuzzing: altyapı ve dışa açık Activity'ler** (ADR 0026; A12 üç PR'a bölündü)
   - `COMPONENTS` fazı: STATIC ipuçlarındaki dışa açık, izin korumasız Activity'ler keşiften önce doğrudan
     başlatılır (boş → intent-filter'a uyan → extra mutasyonları). Toplam sürenin en çok %10'u; kullanılmayan
@@ -19,11 +28,14 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 - AegisTarget: T10 (`ExportedDebugActivity`, `user_id` yoksa NPE) doğrulandı.
 
 ### Değişti
+- `OPEN_DEEP_LINK` artık `am start -W` beklemesi yapmaz; filtreye uymayan adres `DEEP_LINK_UNRESOLVED` döner.
+- Replay, son adımdan sonra ekranı da gözler (ekrandan anlaşılan bulgular yeniden üretilebilir).
 - `START_COMPONENT` aksiyonu tipli extra alır; Activity'ler her seferinde yeni örnek açar
   (`NEW_TASK | MULTIPLE_TASK`) ve `am` hataları kodla döner (`COMPONENT_DENIED`, `COMPONENT_NOT_FOUND`,
   `COMPONENT_BAD_INTENT`).
 
 ### Şema
+- `report`: `Finding.origins`, `Finding.merged`.
 - `config.platform.android.components`: `extras_file`, `settle_ms`, `max_same_crash`.
 
 ## [0.2.0] - 2026-12-12

@@ -22,6 +22,7 @@ ExtraValue = bool | int | float | str | tuple[str, ...] | None
 
 # Tek değerin üst sınırı: Windows'ta komut satırı 32.767 karakterle sınırlı.
 MAX_EXTRA_CHARS = 20_000
+PAD_CHAR = "A"
 SPECIAL_FLOATS = frozenset({"NaN", "Infinity", "-Infinity"})
 _INT_BITS = {"int": 31, "long": 63}
 
@@ -92,6 +93,14 @@ class IntentExtra(ContractModel):
             return f"{self.key}=[{', '.join(self.value)}]"
         shown = str(self.value).lower() if isinstance(self.value, bool) else str(self.value)
         return f"{self.key}={shown} ({self.type})"
+
+
+def padded_uri(uri: str, pad: int = 0) -> str:
+    """Deep link adresi + `pad` adet dolgu karakteri. Uzun adres günlükte kısa kalır (`repeat` gibi)."""
+    _check_text(uri, "deep link")
+    if pad < 0 or len(uri) + pad > MAX_EXTRA_CHARS:
+        raise ValueError(f"deep link: uzunluk {MAX_EXTRA_CHARS} karakter sınırını aşıyor")
+    return uri + PAD_CHAR * pad
 
 
 def _check_text(text: str, where: str) -> None:

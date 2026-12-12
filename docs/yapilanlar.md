@@ -3,7 +3,7 @@
 AegisLocal'ın Android sürümünde bugüne kadar tamamlanan işler. Plan: [Doküman 4 — Android yol haritası](tdd/4_AegisLocal_Yol_Haritasi_Android.md).
 Her faz tek bir PR olarak `main`'e birleşiyor. Ayrıntılı değişiklik listesi için [CHANGELOG](../CHANGELOG.md).
 
-Son güncelleme: 12 Aralık 2026 (v0.1.0 ve v0.2.0 etiketlendi; A-Faz 12 üç PR'a bölündü, A12.1 hazır).
+Son güncelleme: 12 Aralık 2026 (v0.1.0 ve v0.2.0 etiketlendi; A-Faz 12 üç PR'a bölündü: A12.1 birleşti, A12.2 hazır).
 
 ## Durum özeti
 
@@ -21,9 +21,9 @@ Son güncelleme: 12 Aralık 2026 (v0.1.0 ve v0.2.0 etiketlendi; A-Faz 12 üç PR
 | A9 | Kanıt deposu, HTML rapor, `aegis report`, kullanıcı belgeleri → v0.1.0 | #12 | birleşti |
 | A10 | Replay, minimizasyon (ddmin), `aegis diff` | #13 | birleşti |
 | A11 | APK statik analizi, `aegis static`, SARIF, AegisTarget 0.0.5 → v0.2.0 | #14 | birleşti |
-| A12.1 | Bileşen fazı altyapısı, dışa açık Activity fuzz'ı (T10) | #17 | incelemede |
-| A12.2 | Deep link fuzz'ı (T11, `DL-REDIR-001`) | — | sırada |
-| A12.3 | Provider, service, receiver; rapor özeti; tüm A12 kabulü | — | planlandı |
+| A12.1 | Bileşen fazı altyapısı, dışa açık Activity fuzz'ı (T10) | #17 | birleşti |
+| A12.2 | Deep link fuzz'ı (T11, `DL-REDIR-001`), bulgu birleştirme | #18 | incelemede |
+| A12.3 | Provider, service, receiver; rapor özeti; tüm A12 kabulü | — | sırada |
 
 ## Şu an çalışanlar
 
@@ -310,12 +310,30 @@ Bir koşu `reports/<paket>_<zaman>/` altına `run.json`, `events.jsonl`, `report
   - T10 replay: `aegis replay` ile 5/5 denemede, 0 sapma.
   - Her koşuda kaçan tek hata T04 (sihirli girdi, bilinen sınırlama). Bileşen fazının eklenmesi eski tespitleri düşürmedi.
 
+### A12.2 — Deep link fuzz'ı ve bulgu birleştirme
+- Bileşen fazı uygulamanın deep link'lerini de deniyor: intent-filter'dan kurulan geçerli adres, bozuk kimlikler ve dış adres taşıyan parametreler. Adres gerçek bir bağlantı gibi, ama yalnızca hedef uygulamaya gönderiliyor.
+- `DL-REDIR-001` (açık yönlendirme): uygulama, parametredeki adresi doğrulamadan tarayıcıda ya da kendi WebView'inde açıyor. Denemede gerçekte var olmayan `aegis-redirect.invalid` adresi kullanılıyor.
+- Aynı çökme hem arayüzden hem dışarıdan görülürse tek bulgu oluyor; yüksek olan şiddet geçerli, `diff` de ikisini eşleştiriyor. AegisTarget'ta iki yoldan da ulaşılan bir çökme olmadığı için bu davranış yalnızca sahte sürücüyle sınandı.
+- Replay artık son adımdan sonra ekrana da bakıyor; ekrandan anlaşılan bulgular önceden yeniden üretilemiyordu.
+- Kabul (aegis34, aggressive, 5 dk, 3 seed):
+
+  | Ölçüt | seed 61 | seed 62 | seed 63 | Kriter |
+  |---|---|---|---|---|
+  | T10, T11 (`CMP-CRASH-001`) | bulundu | bulundu | bulundu | bulunmalı |
+  | X02, X03 (`DL-REDIR-001`) | bulundu | bulundu | bulundu | bulunmalı |
+  | Bileşen fazı süresi | 28,0 sn | 29,0 sn | 27,0 sn | ≤ 30 sn (%10) |
+  | 14 hatalık matris | %93 | %93 | %93 | ≥ %85 |
+
+  - İlk turda seed 61 X03'ü kaçırdı (WebView sayfayı geç çizdi). Bekleme eklendikten sonra üç koşu baştan yapıldı; tablo ikinci turun sonucudur. İkinci turda sayfa her seferinde zamanında çizildi, bekleme devreye girmedi; geç çizilen sayfa durumunu birim test doğruluyor.
+  - T11, X02 ve X03 replay: her biri 5/5 denemede, 0 sapma.
+  - Kaçan tek hata yine T04.
+
 ## Test durumu
 
 | Takım | Sonuç |
 |---|---|
-| Birim + entegrasyon (`pytest -m "not device and not e2e"`) | 844 geçti, kapsam %94 — A12.1 sonrası |
-| Cihaz (`pytest -m device`) | A12.1: yeni A12 testleri 35 geçti; motor değişikliğinin dokunduğu A6, A8, A10 testleri 6 geçti, 1 atlandı (tam takım A12.3 sonunda).<br>A11 sonrası tam takım, yeni açılmış emülatörde: 45 geçti, 1 atlandı (snapshot, ADR 0020) — aegis34 (API 34), AegisTarget 0.0.5. Uzun süre açık emülatörde koşulan ilk turda iki test düştü:<br>• Performans bütçesi: 0,511 sn, sınır 0,5 sn (bilinen sınır durumu).<br>• T16 geri yükleme testi: son görevlerden dönüşte yeni süreç, am_proc_start satırları sayılarak aranıyordu; dolu events tamponunda sayı değişmiyordu. PID ile tanıyacak şekilde düzeltildi, birim testi eklendi. |
+| Birim + entegrasyon (`pytest -m "not device and not e2e"`) | 876 geçti, kapsam %94 — A12.2 sonrası |
+| Cihaz (`pytest -m device`) | A12.2: A12, A6, A8 ve A10 testleri 52 geçti, 1 atlandı (snapshot, ADR 0020); tam takım A12.3 sonunda.<br>A11 sonrası tam takım, yeni açılmış emülatörde: 45 geçti, 1 atlandı (snapshot, ADR 0020) — aegis34 (API 34), AegisTarget 0.0.5. Uzun süre açık emülatörde koşulan ilk turda iki test düştü:<br>• Performans bütçesi: 0,511 sn, sınır 0,5 sn (bilinen sınır durumu).<br>• T16 geri yükleme testi: son görevlerden dönüşte yeni süreç, am_proc_start satırları sayılarak aranıyordu; dolu events tamponunda sayı değişmiyordu. PID ile tanıyacak şekilde düzeltildi, birim testi eklendi. |
 | Sözleşme testleri | fake ve Android sürücüsü aynı testleri geçiyor |
 
 ## Cihazda öğrenilenler
@@ -337,9 +355,13 @@ Bir koşu `reports/<paket>_<zaman>/` altına `run.json`, `events.jsonl`, `report
 - `am start` ile başlatılan Activity zaten en üstteyse yeni örnek açılmıyor, intent çalışan örneğe iletiliyor; deneme hiçbir şeyi sınamıyor. Bileşenler bu yüzden `MULTIPLE_TASK` bayrağıyla başlatılıyor.
 - `am start -W` art arda çökmelerden sonra 10 sn bekleyebiliyor; bileşen fazında kullanılmıyor.
 
+- Uygulama dış bir adres açtığında sistem bunu `ActivityTaskManager: START … dat=https://<host>/... from uid N` diye yazıyor; adresin yolu gizli, host açık. Açan uygulama `uid` ile ayırt ediliyor (tarayıcı aynı adresi kendi içinde bir kez daha başlatıyor).
+- WebView yüklenemeyen sayfada adresi ve `net::ERR_…` kodunu UI ağacında gösteriyor (çoğunlukla 0,6 sn içinde; süreçteki ilk WebView'de 1,7 sn'de hâlâ boş olabiliyor). Uygulama içi yönlendirme bu metinle kanıtlanıyor; web görünümü ekrandayken 3 sn'ye kadar yeniden bakılıyor.
+
 ## Bilinen sınırlamalar
 
-- Bileşen fazı 5 dakikalık koşuda 8–9 vaka deneyebiliyor (AegisTarget'ta planlanan 99). Daha fazlası için süreyi ya da `platform.android.components.budget_ratio`'yu artırın; denenmeyen vaka sayısı raporda yazıyor.
+- `DL-REDIR-001`, kendi hata sayfasını gösteren WebView'leri ve arka plandaki istekleri göremez (ağ yakalama, A13).
+- Bileşen fazı 5 dakikalık koşuda 8–9 vaka deneyebiliyor (AegisTarget'ta planlanan 118). Daha fazlası için süreyi ya da `platform.android.components.budget_ratio`'yu artırın; denenmeyen vaka sayısı raporda yazıyor.
 - ANR ana thread stack'i okunmuyor (root gerektiriyor); ANR parmak izi sebep + Activity adıyla kuruluyor.
 - `unvisited_first`'ün üstünlüğü tohuma bağlı: seed 13'te fark yalnızca +%10 (11'e 10). Ortalama eşiği geçiyor ama payı küçük.
 - Anahtarların açık/kapalı durumu L1 ekran kimliğine girmiyor (tasarım gereği L3'te). Bu yüzden anahtarın konumu yeni bir ekran sayılmıyor; X01 gibi sıra bağımlı hatalar rastlantıyla bulunuyor (240 sn'lik seed 7 koşusu kaçırdı).

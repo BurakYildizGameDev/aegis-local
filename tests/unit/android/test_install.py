@@ -7,6 +7,7 @@ import pytest
 
 from aegis.core.errors import ConfigError, InstallFailed
 from aegis.core.models import DeviceInfo, Platform
+from aegis.drivers.android.app_state import parse_app_uid
 from aegis.drivers.android.install import (
     ApkMeta,
     ArtifactKind,
@@ -187,3 +188,9 @@ def test_verify_and_uninstall() -> None:
     ]
     assert uninstall(adb, "com.t")
     assert not uninstall(adb, "com.t")
+
+
+def test_parse_app_uid() -> None:
+    assert parse_app_uid("    uid=10999 gids=[]\n    appId=10207\n") == 10207  # API 34
+    assert parse_app_uid("  Package [com.t]:\n    userId=10123\n") == 10123  # API 30
+    assert parse_app_uid("bulunamadı") is None

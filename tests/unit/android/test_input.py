@@ -257,7 +257,7 @@ def test_launch_foreground_deeplink_component() -> None:
     link = performer.perform(action(ActionType.OPEN_DEEP_LINK, payload="notes://open/1?x=';reboot;'"), state)
     assert link.ok
     assert adb.calls[-1][1] == (
-        "am start -W -a android.intent.action.VIEW "
+        "am start -f 0x18000000 -a android.intent.action.VIEW "
         "-d 'notes://open/1?x='\"'\"';reboot;'\"'\"'' com.aegis.target"
     )
     extras = [{"key": "user_id", "type": "string", "value": "1"}]

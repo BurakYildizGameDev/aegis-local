@@ -52,6 +52,7 @@ from aegis.core.models import (
     DeviceEvent,
     DeviceEventType,
     DeviceInfo,
+    ElementType,
     NetworkSpec,
     ResetLevel,
     ScreenState,
@@ -63,7 +64,7 @@ from aegis.core.severity import SeverityRules
 from aegis.drivers.base import BaseDriver
 from aegis.engine.budget import Budget
 from aegis.engine.canary import CanaryFactory, CanaryRegistry, canary_namespace
-from aegis.engine.component_fuzzer import ComponentFuzzer, ComponentSetup, describe_input
+from aegis.engine.component_fuzzer import ComponentFuzzer, ComponentSetup, component_context
 from aegis.engine.evidence_collector import EvidenceCollector
 from aegis.engine.findings_manager import FindingsManager
 from aegis.engine.fuzzer import Fuzzer
@@ -100,8 +101,13 @@ _FAULT_TYPES = frozenset({"crash_managed", "crash_native", "anr"})
 # Olay günlüğünde uzun metinler kısaltılır (10.000 karakterlik payload'lar); tam değer payload_id +
 # tohumdan yeniden üretilir, uzunluk ve özet `params`/`achieved`'e yazılır.
 LOG_TEXT_MAX = 1000
+# Ekrandan bağımsız aksiyonlar: bileşeni ya da adresi doğrudan açar (COMPONENTS fazı, A12).
+_DIRECT_STARTS = frozenset({ActionType.START_COMPONENT, ActionType.OPEN_DEEP_LINK})
 # Bileşen vakasının ilk maliyet tahmini (settle'a ek): başlatma + iki ekran okuması + BACK. Sonra ölçülür.
 COMPONENT_OVERHEAD_S = 1.5
+# Yönlendirme vakasında web görünümü sayfayı (hata sayfası dahil) geç çizebilir: süreçteki ilk açılışta
+# settle süresi yetmeyebiliyor. Yalnızca ekranda web görünümü varken beklenir.
+WEB_LOAD_WAIT_S = 3.0
 LOG_TEXT_HEAD = 200
 _RESET_TRIGGERS: dict[ResetLevel, tuple[str, ...]] = {
     ResetLevel.RESTART: ("after_launch",),
@@ -499,8 +505,12 @@ class Orchestrator:
         if self.evidence is not None:
             self.evidence.flush()
         before = sum(fuzzer.stats.crashed.values())
-        result = self._perform(action, self._screen())
+        start = self._screen()
+        found = self._finding_count()
+        result = self._perform(action, start)
         after = self._screen()  # açılan ekran gözlenir (kapsam + ekran görüntüsü)
+        if result.ok and action.params.get("redirect_host"):
+            after = self._await_web_page(after, found)
         self._drain(context=None)
         if result.ok and sum(fuzzer.stats.crashed.values()) == before:
             # Temizlik: açılan bileşen (ya da açtığı dış uygulama) kapatılır. Çökmede kapatacak şey yok.
@@ -510,6 +520,23 @@ class Orchestrator:
                 ),
                 after,
             )
+
+    def _finding_count(self) -> int:
+        return sum(f.occurrences for f in self.findings.findings)
+
+    def _await_web_page(self, screen: ScreenState, found: int) -> ScreenState:
+        """Web görünümü ekrandayken bulgu çıkana ya da süre dolana kadar ekranı yeniden gözler."""
+        deadline = self.ctx.clock.now() + WEB_LOAD_WAIT_S
+        while (
+            self._finding_count() == found
+            and screen.is_target_app
+            and any(e.element_type is ElementType.WEBVIEW for e in screen.elements)
+            and self.ctx.clock.now() < deadline
+            and not self._stop_requests
+        ):
+            self.ctx.clock.sleep(0.5)
+            screen = self._screen()
+        return screen
 
     def _component_summary(self) -> dict[str, Any] | None:
         if self.components is None:
@@ -524,15 +551,9 @@ class Orchestrator:
         for started, action in reversed(self.action_log):
             if started > limit or action.params.get("component_cleanup"):
                 continue
-            if action.type is not ActionType.START_COMPONENT or started < self._started_at:
+            if action.type not in _DIRECT_STARTS or started < self._started_at:
                 return None
-            return {
-                "name": str(action.params.get("component")),
-                "kind": str(action.params.get("kind")),
-                "case": str(action.params.get("case")),
-                "input": describe_input(action.params),
-                "action_id": action.action_id,
-            }
+            return component_context(action)
         return None
 
     def _test_phases(self) -> str:
@@ -569,9 +590,14 @@ class Orchestrator:
                 self._recover(Problem.DRIVER, error=f"{type(exc).__name__}: {exc}"[:300])
         if self._stop_reason:
             return self._stop_reason
-        # Son adımdan sonra gecikmeli gelen çökme/ANR (A5: çökme bloğu ~1 sn sonra tamamlanır).
+        # Son adımdan sonra: gecikmeli gelen çökme/ANR (A5: çökme bloğu ~1 sn sonra tamamlanır) ve ekrandan
+        # anlaşılan bulgular (A12: ör. web görünümünün hata sayfası) — son adımın ekranı da gözlenir.
         waited = 0.0
         while not self._reproduced() and waited < plan.grace_s and not self._stop_requests:
+            try:
+                self._screen()
+            except DriverError as exc:
+                self._emit("technical", {"name": "replay_observe_failed", "error": str(exc)[:300]})
             self.ctx.clock.sleep(0.5)
             waited += 0.5
             self._drain(context=None)
@@ -588,7 +614,7 @@ class Orchestrator:
             self.flows.run(["after_launch"])
         screen = self._screen()
         # Bileşen başlatma önceki ekrana bağlı değildir: ekran karşılaştırması ve kurtarma gerekmez.
-        standalone = step.action.type is ActionType.START_COMPONENT
+        standalone = step.action.type in _DIRECT_STARTS
         if not screen.is_target_app and step.expect_target and not standalone:
             alive = self.driver.collect_telemetry().process_alive
             self._recover(
@@ -791,6 +817,10 @@ class Orchestrator:
         }
         if texts:
             data["texts"] = list(texts)
+        if self.action_log and self.action_log[-1][1].type in _DIRECT_STARTS:
+            component = self._component_at(self.ctx.clock.now())
+            if component is not None:
+                data["component"] = component  # bu ekranı doğrudan başlatılan bileşen/deep link açtı
         self._emit("screen_observed", data)
 
     def _settle(self, screen: ScreenState) -> None:
@@ -840,7 +870,7 @@ class Orchestrator:
             self.fuzzer.on_result(action, result)
         elif action.origin == "stress":
             self.stress.on_result(action, result)
-        elif action.type is ActionType.START_COMPONENT and self.components is not None:
+        elif action.type in _DIRECT_STARTS and self.components is not None:
             self.components.on_result(action, result)
         self._note_privacy(action, secret)
         self.budget.record_action(screen.screen_hash)
@@ -973,14 +1003,15 @@ class Orchestrator:
         if self._device_redactor is not None:
             dumped = self._device_redactor.redact_obj(dumped)  # ör. logda görünen giriş parolası
         data: dict[str, Any] = {"event": dumped}
-        if context is None and event.type.value.startswith("crash"):
+        is_crash = event.type.value.startswith("crash")
+        if context is None and (is_crash or event.type is DeviceEventType.LEFT_TARGET_APP):
             component = self._component_at(event.timestamp)
             if component is not None:
                 context = "component"
                 data["component"] = component
-                if self.components is not None:
+                if is_crash and self.components is not None:
                     key = crash_key(dumped, self.app.app_id if self.app else None)
-                    self.components.on_crash(component["name"], key)
+                    self.components.on_crash(component["name"], component["group"], key)
         if context:
             data["context"] = context
         self._emit("device_event", data)
@@ -1030,8 +1061,8 @@ class Orchestrator:
                 window = self.config.run.correlation_window_s + self._lookback(event)
                 anchor = self._anchor(event)
                 related = [a.action_id for t, a in self.action_log if anchor - window <= t <= anchor]
-                # Bileşen çökmesi tek başına tekrarlanır: zincir yalnızca o başlatmadır.
-                component = event.data.get("component") if event.kind == "device_event" else None
+                # Bileşen/deep link bulgusu tek başına tekrarlanır: zincir yalnızca o başlatmadır.
+                component = event.data.get("component")
                 chain = [component["action_id"]] if component else list(self._since_reset)
                 finding = self.findings.submit(candidate, event.seq, related, chain)
                 if finding is not None:
@@ -1107,7 +1138,7 @@ class Orchestrator:
 
 
 def _is_component(action: Action) -> bool:
-    return action.type is ActionType.START_COMPONENT or bool(action.params.get("component_cleanup"))
+    return action.type in _DIRECT_STARTS or bool(action.params.get("component_cleanup"))
 
 
 def _compact_action(action: Action) -> Action:

@@ -1,8 +1,9 @@
-"""A12.1 cihaz ölçütleri — dışa açık Activity fuzz'ı gerçek emülatörde:
+"""A12.1 ve A12.2 cihaz ölçütleri — dışa açık Activity ve deep link fuzz'ı gerçek emülatörde:
 
 - zararlı karakterli extra değerleri ve anahtarları uygulamaya BAYTI BAYTINA ulaşır, cihaz kabuğunda hiçbir
   şey çalışmaz (K7; `AegisTarget` ExportedDebugActivity `user_id`'yi ekrana yazar),
-- T10: `user_id` extra'sı olmadan başlatma → CMP-CRASH-001, tek aksiyonluk repro replay ile tekrarlanır,
+- T10 (`user_id` extra'sı yok) ve T11 (`notes://open/abc`) → CMP-CRASH-001; X02/X03 (doğrulanmamış
+  `redirect`/`url` parametresi) → DL-REDIR-001. Tek aksiyonluk repro'lar replay ile tekrarlanır,
 - COMPONENTS fazı, sonundaki yeniden başlatma dahil, bütçesini aşmaz.
 """
 
@@ -28,16 +29,19 @@ from aegis.drivers.android.components import (
     COMPONENT_BAD_INTENT,
     COMPONENT_DENIED,
     COMPONENT_NOT_FOUND,
+    DEEP_LINK_UNRESOLVED,
     ComponentError,
     ComponentLauncher,
 )
 from aegis.drivers.android.driver import AndroidDriver
 from aegis.drivers.android.install import apk_paths, install, read_apk_meta
 from aegis.drivers.android.ui import connect_u2
+from aegis.engine.link_targets import BROWSABLE
 from aegis.engine.orchestrator import Orchestrator, RunResult
 from aegis.engine.replay import ReplayPlan, load_script
 from aegis.engine.strategies.random_walk import RandomWalk
 from aegis.oracles.crash import CrashOracle
+from aegis.oracles.deep_link import DeepLinkRedirectOracle
 from aegis.static.android_apk import AndroidApkAnalyzer
 from aegis.static.base import StaticContext
 
@@ -106,6 +110,23 @@ def test_hostile_extra_reaches_app_literally(adb: AdbClient, ui, payload: str) -
         assert adb.shell("ls", path, check=False).rc != 0, path
 
 
+@pytest.mark.parametrize("payload", INJECTIONS)
+def test_hostile_uri_runs_nothing(adb: AdbClient, ui, payload: str) -> None:  # type: ignore[no-untyped-def]
+    adb.shell("rm", "-f", CREATED, check=False)
+    adb.shell("am", "force-stop", PKG)
+    achieved = ComponentLauncher(adb, PKG).open_uri(f"notes://open/{payload}", (BROWSABLE,))
+    assert achieved["rc"] == 0
+    time.sleep(0.5)
+    assert adb.shell("ls", CREATED, check=False).rc != 0
+    adb.shell("am", "force-stop", PKG)
+
+
+def test_unresolved_uri(adb: AdbClient, ui) -> None:  # type: ignore[no-untyped-def]
+    with pytest.raises(ComponentError) as err:
+        ComponentLauncher(adb, PKG).open_uri("notes://elsewhere/1")
+    assert err.value.code == DEEP_LINK_UNRESOLVED
+
+
 def test_long_extra_and_fresh_instance(adb: AdbClient, ui) -> None:  # type: ignore[no-untyped-def]
     launcher = ComponentLauncher(adb, PKG)
     adb.shell("am", "force-stop", PKG)
@@ -138,7 +159,7 @@ def test_error_codes(adb: AdbClient, ui) -> None:  # type: ignore[no-untyped-def
 
 def _run(adb: AdbClient, root: Path, seed: int, replay: ReplayPlan | None = None) -> RunResult:
     root.mkdir()
-    config = RunConfig.model_validate({"run": {"duration_s": 240}, "setup_flows": LOGIN_FLOW})
+    config = RunConfig.model_validate({"run": {"duration_s": 300}, "setup_flows": LOGIN_FLOW})
     clock = SystemClock()
     driver = AndroidDriver(
         adb,
@@ -152,7 +173,7 @@ def _run(adb: AdbClient, root: Path, seed: int, replay: ReplayPlan | None = None
     with EventWriter(root / "events.jsonl", clock) as writer:
         orchestrator = Orchestrator(
             driver=driver,
-            oracles=[CrashOracle()],
+            oracles=[CrashOracle(), DeepLinkRedirectOracle()],
             strategy=RandomWalk(driver.capabilities()),
             ctx=RunContext(seed, clock),
             writer=writer,
@@ -174,29 +195,40 @@ def _run(adb: AdbClient, root: Path, seed: int, replay: ReplayPlan | None = None
         return orchestrator.run()
 
 
-@pytest.mark.timeout(300)  # STATIC + COMPONENTS (24 sn) + ikinci kurulum ve replay
-def test_t10_found_within_budget_and_replays(adb: AdbClient, tmp_path: Path) -> None:
+@pytest.mark.timeout(600)  # STATIC + COMPONENTS (30 sn) + dört kurulum ve replay
+def test_injected_bugs_found_within_budget_and_replay(adb: AdbClient, tmp_path: Path) -> None:
     result = _run(adb, tmp_path / "run", seed=12)
     assert result.reason == "interrupted", result.error
     summary = result.components
     assert summary is not None
-    assert summary["elapsed_s"] <= summary["budget_s"] == 24.0, summary
+    assert summary["elapsed_s"] <= summary["budget_s"] == 30.0, summary
     assert summary["cases_run"] >= 5, summary
     assert summary["errors"] == {}, summary
     assert summary["delivered_to_existing"] == 0
-    found = [f for f in result.findings if f.rule_id == "CMP-CRASH-001"]
-    assert [f for f in found if "ExportedDebugActivity" in f.title and "NullPointerException" in f.title]
-    assert not [f for f in result.findings if f.rule_id.startswith("STAB-CRASH")], result.findings
-    target = found[0]
-    assert target.repro is not None
-    assert len(target.repro.action_ids) == 1
+    expected = {
+        "T10": ("CMP-CRASH-001", "ExportedDebugActivity (java.lang.NullPointerException)"),
+        "T11": ("CMP-CRASH-001", "DeepLinkActivity (java.lang.NumberFormatException)"),
+        "X02": ("DL-REDIR-001", "dış uygulamada"),
+        "X03": ("DL-REDIR-001", "uygulama içinde"),
+    }
+    titles = [(f.rule_id, f.title) for f in result.findings]
+    targets = {}
+    for bug, (rule, text) in expected.items():
+        hits = [f for f in result.findings if f.rule_id == rule and text in f.title]
+        assert len(hits) == 1, (bug, titles)
+        targets[bug] = hits[0]
+    assert not [f for f in result.findings if f.rule_id.startswith("STAB-CRASH")], titles
+    assert len([f for f in result.findings if not f.rule_id.startswith("STATIC")]) == 4, titles
     phases = [
         e.data["to"] for e in EventReader(tmp_path / "run" / "events.jsonl") if e.kind == "phase_changed"
     ]
     assert "components" in phases
     assert "recover" not in phases
 
-    script = load_script(tmp_path / "run", target.finding_id)
-    replayed = _run(adb, tmp_path / "replay", seed=12, replay=ReplayPlan(script=script))
-    assert replayed.reason == "replay_reproduced", replayed.error
-    assert target.fingerprint in {f.fingerprint for f in replayed.findings}
+    for bug, target in targets.items():
+        assert target.repro is not None
+        assert len(target.repro.action_ids) == 1, bug
+        script = load_script(tmp_path / "run", target.finding_id)
+        replayed = _run(adb, tmp_path / f"replay_{bug}", seed=12, replay=ReplayPlan(script=script))
+        assert replayed.reason == "replay_reproduced", (bug, replayed.error)
+        assert target.fingerprint in {f.fingerprint for f in replayed.findings}, bug

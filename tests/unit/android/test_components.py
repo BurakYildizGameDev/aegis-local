@@ -16,6 +16,7 @@ from aegis.drivers.android.components import (
     COMPONENT_BAD_INTENT,
     COMPONENT_DENIED,
     COMPONENT_NOT_FOUND,
+    DEEP_LINK_UNRESOLVED,
     ComponentError,
     ComponentLauncher,
     extra_args,
@@ -135,3 +136,28 @@ def test_delivered_and_long_command() -> None:
     achieved = launcher.start_activity(".S", extras=[IntentExtra(key="k", type="string", value="A" * 9000)])
     assert achieved["delivered_to_existing"] is True
     assert len(achieved["command"]) == 501
+
+
+def test_open_uri_is_package_scoped_and_quoted() -> None:
+    """Adres bileşen adıyla değil, paketle sınırlı örtük intent ile açılır (gerçek bağlantı gibi)."""
+    launcher, adb = make("Starting: Intent { dat=notes://open/... pkg=com.x }")
+    launcher.open_uri("notes://open/1';reboot;'", ("c.BROWSABLE",), "text/plain")
+    assert shlex.split(quote_shell(adb.calls[0])) == [
+        *("am", "start", "-f", "0x18000000", "-a", "android.intent.action.VIEW", "-c", "c.BROWSABLE"),
+        *("-d", "notes://open/1';reboot;'", "-t", "text/plain", "com.x"),
+    ]
+
+
+def test_unresolved_uri_has_its_own_code() -> None:
+    unresolved = (
+        "Starting: Intent { dat=notes://x/... }\n"
+        "Error: Activity not started, unable to resolve Intent { dat=notes://x/... pkg=com.x }"
+    )
+    launcher, _ = make(unresolved)
+    with pytest.raises(ComponentError) as err:
+        launcher.open_uri("notes://x/1")
+    assert err.value.code == DEEP_LINK_UNRESOLVED
+    launcher, _ = make(DENIED, 255)
+    with pytest.raises(ComponentError) as err:
+        launcher.open_uri("notes://x/1")
+    assert err.value.code == COMPONENT_DENIED

@@ -30,7 +30,8 @@ V01 = ("T01", "T02", "T03", "T04", "T05", "T07", "T08", "T16")
 def _hit(item: dict[str, Any], findings: list[dict[str, Any]]) -> bool:
     needle = str(item.get("match") or "").lower()
     for finding in findings:
-        if finding["rule_id"] != item["rule_id"]:
+        rules = {finding["rule_id"], *(m["rule_id"] for m in finding.get("merged") or [])}
+        if item["rule_id"] not in rules:
             continue
         text = f"{finding.get('title', '')} {finding.get('description', '')}".lower()
         if not needle or needle in text:

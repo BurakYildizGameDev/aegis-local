@@ -1,18 +1,22 @@
-"""Bileşen fuzz planı (COMPONENTS fazı) — TDD-2 §9.1, ADR 0026.
+"""Bileşen ve deep link fuzz planı (COMPONENTS fazı) — TDD-2 §9.1, §9.4; ADR 0026, ADR 0027.
 
 Statik analizin ipuçlarından (`DynamicHints.exported_components`) dışa açık, izin korumasız ekran
 bileşenlerini alır ve her biri için başlatma **vakaları** üretir:
 
 1. boş başlatma (launcher bileşeni hariç: normal başlatmayla aynı),
-2. intent-filter'a uyan başlatma (aksiyon + kategoriler; şemalı filtreler deep link işidir, A12.2),
-3. extra mutasyonları: her mutasyon bütün anahtarlara birlikte; uzun değerler tek anahtara. Anahtarlar
+2. intent-filter'a uyan başlatma (aksiyon + kategoriler; şemalı filtreler deep link vakasıdır),
+3. deep link (`link_targets`): geçerli adres, tip uyumsuzluğu, yönlendirme parametreleri ve diğer
+   segment/sorgu mutasyonları. Hedef, bileşen adıyla değil gerçek bir bağlantı gibi adresle açılır,
+4. extra mutasyonları: her mutasyon bütün anahtarlara birlikte; uzun değerler tek anahtara. Anahtarlar
    koddan biliniyorsa (`extra_keys`) ayrıca "diğerleri geçerli, biri bozuk" vakaları.
 
 Faz bütçesi küçüktür (toplamın %10'u; vaka başına ~2,5 sn), bu yüzden sıra önemlidir: önce bütün
-bileşenlerin 1. ve 2. tür vakaları, sonra extra vakaları bileşenler arasında dönüşümlü ve tohumla
-karıştırılmış olarak gelir. Uygulamanın kendi bileşenleri kütüphanelerinkinden önce denenir.
+bileşenlerin **temel** vakaları (1, 2 ve ilk deep link tabanının geçerli, tip uyumsuz ve yönlendirmeli
+adresleri), sonra kalan mutasyonlar bileşenler arasında dönüşümlü ve tohumla karıştırılmış olarak gelir.
+Uygulamanın kendi bileşenleri kütüphanelerinkinden önce denenir.
 
-Bir bileşen aynı çökmeyi `max_same_crash` kez verirse kalan vakaları atlanır: yeni bilgi getirmiyorlar.
+Vakalar gruplanır (`start`, `link:<adres>:segment`, `link:<adres>:query`). Bir grup aynı çökmeyi
+`max_same_crash` kez verirse ya da hiç başlatılamazsa kalan vakaları atlanır: yeni bilgi getirmiyorlar.
 Plan yalnızca (ipuçları, yapılandırma, sözlük, ana tohum)'a bağlıdır (K3).
 """
 
@@ -27,21 +31,25 @@ from pathlib import Path
 from typing import Any, Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, ValidationError, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from aegis.core.config import AndroidComponentsConfig
 from aegis.core.errors import ConfigError
 from aegis.core.hints import ComponentHint, DynamicHints, IntentFilterHint
-from aegis.core.intents import ExtraType, ExtraValue, IntentExtra
+from aegis.core.intents import ExtraType, ExtraValue, IntentExtra, padded_uri
 from aegis.core.models import Action, ActionResult, ActionType, AppInfo
 from aegis.core.seeds import derive_seed
+from aegis.engine.link_targets import BROWSABLE, LinkBase, expand_redirect, link_bases
 
 SUPPORTED_KINDS = frozenset({"activity"})  # service/receiver/provider: A12.3
 MAX_FILTER_CASES = 4  # bileşen başına
 MAX_EXTRA_CASES = 60  # bileşen başına
+MAX_LINK_BASES = 4  # bileşen başına deep link tabanı (şema × host × yol)
 MAX_BUNDLE_CHARS = 8_000  # tek başlatmada bütün extra'ların toplam uzunluğu
 BASE_VALUE = "1"  # "diğerleri geçerli" vakalarında kullanılan zararsız değer
 _LAUNCHER_CATEGORY = "android.intent.category.LAUNCHER"
+# Aynı gruptaki diğer vakaların da aynı nedenle açılamayacağını gösteren sonuçlar.
+_HOPELESS = frozenset({"COMPONENT_DENIED", "COMPONENT_NOT_FOUND", "DEEP_LINK_UNRESOLVED", "NO_HANDLER"})
 
 
 class _Strict(BaseModel):
@@ -62,12 +70,33 @@ class ExtraMutation(_Strict):
         return len(self.value) * self.repeat if isinstance(self.value, str) else 8
 
 
+class LinkMutation(_Strict):
+    id: str
+    value: str = ""
+    pad: int = 0  # sona eklenen dolgu karakteri (uzun adres)
+
+
+class LinkDictionary(_Strict):
+    segments: tuple[LinkMutation, ...] = Field(min_length=1)  # ilki temel vakadır (tip uyumsuzluğu)
+    queries: tuple[LinkMutation, ...] = ()
+
+    @field_validator("segments", "queries")
+    @classmethod
+    def _valid(cls, v: tuple[LinkMutation, ...]) -> tuple[LinkMutation, ...]:
+        if len({m.id for m in v}) != len(v):
+            raise ValueError("deep link mutasyon kimlikleri benzersiz olmalı")
+        for mutation in v:
+            padded_uri(expand_redirect(mutation.value)[0], mutation.pad)
+        return v
+
+
 class ExtraDictionary(_Strict):
     """`payloads/intent_extras.yaml`"""
 
     version: Literal[1] = 1
     keys: tuple[str, ...]
     mutations: tuple[ExtraMutation, ...]
+    links: LinkDictionary
 
     @field_validator("keys")
     @classmethod
@@ -119,14 +148,23 @@ class ComponentCase:
     categories: tuple[str, ...] = ()
     mime_type: str | None = None
     extras: tuple[IntentExtra, ...] = ()
+    group: str = "start"
+    uri: str | None = None  # verilirse deep link vakası
+    pad: int = 0
+    redirect_host: str | None = None
 
     def to_action(self, settle_ms: int) -> Action:
         params: dict[str, Any] = {
             "component": self.component,
             "kind": self.kind,
             "case": self.label,
+            "group": self.group,
             "settle_ms": settle_ms,
         }
+        if self.pad:
+            params["pad"] = self.pad
+        if self.redirect_host:
+            params["redirect_host"] = self.redirect_host
         if self.action:
             params["action"] = self.action
         if self.categories:
@@ -135,11 +173,42 @@ class ComponentCase:
             params["mime_type"] = self.mime_type
         if self.extras:
             params["extras"] = [e.model_dump(mode="json", exclude_defaults=True) for e in self.extras]
+        if self.uri is not None:
+            return Action(
+                action_id="",
+                type=ActionType.OPEN_DEEP_LINK,
+                payload=self.uri,
+                params=params,
+                origin="static",
+            )
         return Action(action_id="", type=ActionType.START_COMPONENT, params=params, origin="static")
 
 
-def describe_input(params: dict[str, Any], limit: int = 6) -> str:
+def component_context(action: Action) -> dict[str, Any]:
+    """Olaylara yazılan bağlam: çökmeyi/yönlendirmeyi hangi vaka tetikledi."""
+    params = action.params
+    link = action.type is ActionType.OPEN_DEEP_LINK
+    out: dict[str, Any] = {
+        "name": str(params.get("component")),
+        "kind": "deep_link" if link else str(params.get("kind")),
+        "case": str(params.get("case")),
+        "group": str(params.get("group")),
+        "input": describe_input(action),
+        "action_id": action.action_id,
+    }
+    if link:
+        out["browsable"] = BROWSABLE in (params.get("categories") or ())
+    if params.get("redirect_host"):
+        out["redirect_host"] = params["redirect_host"]
+    return out
+
+
+def describe_input(action: Action, limit: int = 6) -> str:
     """Kayıtlı aksiyonun girdisi, insan için tek satır (bulgu açıklaması)."""
+    params = action.params
+    if action.type is ActionType.OPEN_DEEP_LINK:
+        pad = int(params.get("pad") or 0)
+        return f"`{action.payload}`" + (f" + {pad} karakter dolgu" if pad else "")
     extras = [IntentExtra.model_validate(e) for e in params.get("extras") or ()]
     parts = []
     if params.get("action"):
@@ -166,9 +235,10 @@ class ComponentFuzzer:
         self.config = setup.config
         self.stats = ComponentStats()
         self.skipped: Counter[str] = Counter()  # neden → bileşen sayısı
-        self._crashes: Counter[tuple[str, str]] = Counter()
-        self._exhausted: set[str] = set()
+        self._crashes: Counter[tuple[str, str, str]] = Counter()
+        self._exhausted: set[tuple[str, str]] = set()  # (bileşen, grup)
         self._rng = random.Random(derive_seed(master_seed, "components"))
+        self._startable: set[str] = set()  # adıyla doğrudan başlatılacaklar (deep link ayrı seçenektir)
         self.targets = self._targets(hints.exported_components)
         self.cases = self._plan(app.launcher_entry)
         self._next = 0
@@ -177,7 +247,9 @@ class ComponentFuzzer:
     def _targets(self, components: Sequence[ComponentHint]) -> tuple[ComponentHint, ...]:
         chosen = []
         for component in components:
-            if component.kind not in self.config.include:
+            included = component.kind in self.config.include
+            linked = component.kind == "activity" and bool(self._bases(component))
+            if not included and not linked:
                 self.skipped["disabled"] += 1
             elif component.kind not in SUPPORTED_KINDS:
                 self.skipped[f"unsupported_{component.kind}"] += 1
@@ -185,19 +257,63 @@ class ComponentFuzzer:
                 self.skipped["permission_protected"] += 1
             else:
                 chosen.append(component)
-        prefixes = self.setup.library_prefixes
-        return tuple(sorted(chosen, key=lambda c: (c.name.startswith(prefixes), c.name)))
+                if included:
+                    self._startable.add(component.name)
+        return tuple(sorted(chosen, key=lambda c: (self._is_library(c), c.name)))
+
+    def _is_library(self, component: ComponentHint) -> bool:
+        return component.name.startswith(self.setup.library_prefixes)
+
+    def _bases(self, component: ComponentHint) -> list[LinkBase]:
+        if not self.config.deep_links:
+            return []
+        found: list[LinkBase] = []
+        for flt in component.intent_filters:
+            found += [b for b in link_bases(flt, MAX_LINK_BASES, _sample_mime(flt)) if b not in found]
+        return found[:MAX_LINK_BASES]
 
     def _plan(self, launcher: str | None) -> tuple[ComponentCase, ...]:
-        plain = [
-            ComponentCase(component=t.name, kind=t.kind, label="empty")
-            for t in self.targets
-            if t.name != launcher
-        ]
-        filtered = [case for t in self.targets for case in _filter_cases(t)]
-        mutated = [self._extra_cases(t) for t in self.targets]
-        interleaved = [case for group in zip_longest(*mutated) for case in group if case is not None]
-        return (*plain, *filtered, *interleaved)
+        basic: list[ComponentCase] = []
+        mutated: list[list[ComponentCase]] = []
+        links = {t.name: self._link_cases(t) for t in self.targets}
+        for library in (False, True):
+            group = [t for t in self.targets if self._is_library(t) is library]
+            startable = [t for t in group if t.name in self._startable]
+            basic += [
+                ComponentCase(component=t.name, kind=t.kind, label="empty")
+                for t in startable
+                if t.name != launcher
+            ]
+            basic += [case for t in startable for case in _filter_cases(t)]
+            basic += [case for t in group for case in links[t.name][0]]
+        for target in self.targets:
+            rest = list(links[target.name][1])
+            if target.name in self._startable:
+                rest += self._extra_cases(target)
+            self._rng.shuffle(rest)
+            mutated.append(rest)
+        interleaved = [case for row in zip_longest(*mutated) for case in row if case is not None]
+        return (*basic, *interleaved)
+
+    def _link_cases(self, target: ComponentHint) -> tuple[list[ComponentCase], list[ComponentCase]]:
+        """(temel vakalar, kalanlar). Yalnızca ilk tabanın vakaları temeldir; diğerleri bütçe kalırsa."""
+        links = self.setup.extras.links
+        basic: list[ComponentCase] = []
+        rest: list[ComponentCase] = []
+        for index, base in enumerate(self._bases(target)):
+            first = basic if index == 0 else rest
+            group = f"link:{base.valid}"
+            first.append(_link(target, base, "valid", base.valid, group))
+            for position, mutation in enumerate(links.segments):
+                uri = f"{base.parent}/{mutation.value}"
+                case = _link(target, base, mutation.id, uri, f"{group}:segment", mutation.pad)
+                (first if position == 0 else rest).append(case)
+            for mutation in links.queries:
+                query, host = expand_redirect(mutation.value)
+                uri = f"{base.valid}?{query}"
+                case = _link(target, base, mutation.id, uri, f"{group}:query", mutation.pad, host)
+                (first if host else rest).append(case)
+        return basic, rest
 
     def _extra_cases(self, target: ComponentHint) -> list[ComponentCase]:
         known = target.extra_keys
@@ -213,7 +329,7 @@ class ComponentFuzzer:
                 key = self._rng.choice(known)
                 others = tuple(IntentExtra(key=k, type="string", value=BASE_VALUE) for k in known if k != key)
                 cases.append(_case(target, mutation, f"{key}+valid", (mutation.extra(key), *others)))
-        self._rng.shuffle(cases)
+        self._rng.shuffle(cases)  # sınır aşılırsa kesilenler hep aynı mutasyonlar olmasın
         return cases[:MAX_EXTRA_CASES]
 
     # ------------------------------------------------------------ koşu
@@ -221,10 +337,15 @@ class ComponentFuzzer:
         while self._next < len(self.cases):
             case = self.cases[self._next]
             self._next += 1
-            if case.component not in self._exhausted:
+            if not self._is_exhausted(case):
                 return case
             self.stats.skipped_repeat += 1
         return None
+
+    def _is_exhausted(self, case: ComponentCase) -> bool:
+        """Grubun kendisi ya da üst grubu tükendi mi (geçerli adres açılmıyorsa türevleri de açılmaz)?"""
+        parent = case.group.removesuffix(":segment").removesuffix(":query")
+        return any((case.component, group) in self._exhausted for group in (case.group, parent))
 
     def on_result(self, action: Action, result: ActionResult) -> None:
         name = str(action.params["component"])
@@ -233,14 +354,14 @@ class ComponentFuzzer:
             self.stats.delivered += bool(result.achieved.get("delivered_to_existing"))
             return
         self.stats.errors[result.error_code or "UNKNOWN"] += 1
-        if result.error_code in {"COMPONENT_DENIED", "COMPONENT_NOT_FOUND"}:
-            self._exhausted.add(name)  # diğer vakalar da aynı nedenle başlatılamaz
+        if result.error_code in _HOPELESS:
+            self._exhausted.add((name, str(action.params["group"])))
 
-    def on_crash(self, component: str, crash_key: str) -> None:
+    def on_crash(self, component: str, group: str, crash_key: str) -> None:
         self.stats.crashed[component] += 1
-        self._crashes[(component, crash_key)] += 1
-        if self._crashes[(component, crash_key)] >= self.config.max_same_crash:
-            self._exhausted.add(component)
+        self._crashes[(component, group, crash_key)] += 1
+        if self._crashes[(component, group, crash_key)] >= self.config.max_same_crash:
+            self._exhausted.add((component, group))
 
     def summary(self) -> dict[str, Any]:
         stats = self.stats
@@ -262,6 +383,28 @@ def _case(
 ) -> ComponentCase:
     return ComponentCase(
         component=target.name, kind=target.kind, label=f"extras:{mutation.id}:{where}", extras=extras
+    )
+
+
+def _link(
+    target: ComponentHint,
+    base: LinkBase,
+    mutation: str,
+    uri: str,
+    group: str,
+    pad: int = 0,
+    redirect_host: str | None = None,
+) -> ComponentCase:
+    return ComponentCase(
+        component=target.name,
+        kind=target.kind,
+        label=f"link:{mutation}",
+        categories=(BROWSABLE,) if base.browsable else (),
+        mime_type=base.mime_type,
+        group=group,
+        uri=uri,
+        pad=pad,
+        redirect_host=redirect_host,
     )
 
 

@@ -141,6 +141,7 @@ class When(_Strict):
     rotate_after_tap: str | None = None  # bu öğeye dokunduktan hemen sonra döndürme (işlem sırasında)
     restore: bool = False  # süreç ölümünden sonra bu ekran geri yüklenirken (son görevden dönüş)
     component_missing_extra: str | None = None  # ekran START_COMPONENT ile bu extra olmadan açılınca
+    link_contains: str | None = None  # ekran, adresinde bu metin geçen deep link ile açılınca
 
     @model_validator(mode="after")
     def _single_trigger(self) -> Self:
@@ -155,6 +156,7 @@ class When(_Strict):
             self.rotate_after_tap is not None,
             self.restore,
             self.component_missing_extra is not None,
+            self.link_contains is not None,
         ]
         if sum(triggers) != 1:
             raise ValueError("when tam olarak bir tetikleyici içermeli")
@@ -187,6 +189,7 @@ class FakeAppModel(_Strict):
     bugs: tuple[FakeBug, ...] = ()
     deep_links: dict[str, str] = Field(default_factory=dict)  # URI öneki → ekran
     components: dict[str, str] = Field(default_factory=dict)  # bileşen adı → ekran
+    open_redirect: str | None = None  # deep link'te bu sorgu parametresindeki adres dış uygulamada açılır
     telemetry: TelemetryCurve = Field(default_factory=TelemetryCurve)
     screen_width: int = 1080
     screen_height: int = 2400
