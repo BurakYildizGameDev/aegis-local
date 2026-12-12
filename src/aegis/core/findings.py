@@ -95,6 +95,12 @@ class Finding(ContractModel):
     # (A12) Hatanın görüldüğü yollar: "ui" | "component" | "deep_link"; bilinmiyorsa boş.
     origins: tuple[str, ...] = ()
     merged: tuple[MergedRule, ...] = ()  # bu bulguyla birleştirilen diğer kurallar (ADR 0027)
+    linked: tuple[str, ...] = ()  # aynı bileşenle ilgili diğer bulgular (statik ↔ dinamik, ADR 0028)
+
+
+def component_link(name: str) -> str:
+    """Aynı bileşenle ilgili statik ve dinamik bulguların ortak `link_key` değeri."""
+    return f"component|{name}"
 
 
 class FindingCandidate(ContractModel):
@@ -118,3 +124,5 @@ class FindingCandidate(ContractModel):
     # deep link ve arayüz). `origin`: hatanın görüldüğü yol.
     merge_key: str | None = None
     origin: str | None = None
+    # (A12) Aynı `link_key`'li AYRI bulgular raporda birbirine bağlanır (statik belirti ↔ dinamik kanıt).
+    link_key: str | None = None

@@ -201,10 +201,10 @@ def install(
 
 
 def installed_version_code(adb: AdbClient, package: str) -> str | None:
-    path = adb.shell("pm", "path", package, check=False)
+    path = adb.query("pm", "path", package, check=False)
     if path.rc != 0 or not path.stdout.strip().startswith("package:"):
         return None
-    dump = adb.shell("dumpsys", "package", package, check=False).stdout
+    dump = adb.query("dumpsys", "package", package, check=False).stdout
     match = _VERSION_CODE.search(dump)
     return match.group(1) if match else None
 

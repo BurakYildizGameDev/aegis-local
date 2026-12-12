@@ -6,6 +6,14 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 ## [Unreleased]
 
 ### Eklendi
+- **A-Faz 12.3 — Servis, receiver ve provider** (ADR 0028)
+  - Dışa açık servis ve receiver'lar bozuk extra'larla çağrılır (`CMP-CRASH-001`). Arka planda servis başlatma
+    kısıtından doğan çökmeler bulgu sayılmaz, sınırlama olarak yazılır.
+  - `CMP-PROV-001`: dışa açık provider izinsiz veri döndürüyor, SQL enjeksiyonuna açık ya da klasörü dışındaki
+    dosyayı açıyor. Rapora veri değil, satır sayısı ve sütun adları yazılır.
+  - Statik bileşen bulguları ile onları kanıtlayan dinamik bulgular birbirine bağlanır ("Aynı bileşen").
+  - Raporda "Bileşen fazı" tablosu; `static.depth: full` provider yollarını (`UriMatcher`) koddan bulur.
+- AegisTarget 0.0.7: X04–X09 ve `RefreshReceiver` (negatif kontrol) eklendi.
 - **A-Faz 12.2 — Deep link fuzz'ı** (ADR 0027)
   - `COMPONENTS` fazı uygulamanın deep link'lerini de dener: intent-filter'lardan kurulan geçerli adres,
     13 segment ve 5 sorgu mutasyonu (`payloads/intent_extras.yaml` → `links`). Adres, gerçek bir bağlantı gibi
@@ -28,6 +36,9 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 - AegisTarget: T10 (`ExportedDebugActivity`, `user_id` yoksa NPE) doğrulandı.
 
 ### Değişti
+- Takılan salt okunur adb sorguları bir kez yinelenir; cihaz hatasıyla yarım kalan replay denemeleri yeniden
+  üretme oranına katılmaz, ayrıca yazılır.
+- Çökme başına ~2 sn kazanıldı: çökmesi raporlanmış sürecin ölüm kaydı artık bekletilmiyor (bütün fazlar).
 - `OPEN_DEEP_LINK` artık `am start -W` beklemesi yapmaz; filtreye uymayan adres `DEEP_LINK_UNRESOLVED` döner.
 - Replay, son adımdan sonra ekranı da gözler (ekrandan anlaşılan bulgular yeniden üretilebilir).
 - `START_COMPONENT` aksiyonu tipli extra alır; Activity'ler her seferinde yeni örnek açar
@@ -35,7 +46,7 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
   `COMPONENT_BAD_INTENT`).
 
 ### Şema
-- `report`: `Finding.origins`, `Finding.merged`.
+- `report`: `Finding.origins`, `Finding.merged`, `Finding.linked`, `Report.components`.
 - `config.platform.android.components`: `extras_file`, `settle_ms`, `max_same_crash`.
 
 ## [0.2.0] - 2026-12-12

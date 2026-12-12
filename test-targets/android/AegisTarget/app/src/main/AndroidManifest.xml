@@ -64,6 +64,31 @@
             android:authorities="com.aegis.target.notes"
             android:exported="true" />
 
+        <!-- X07 (A12): projection denetlenmeden SQL'e konur. -->
+        <provider
+            android:name=".HistoryProvider"
+            android:authorities="com.aegis.target.history"
+            android:exported="true" />
+
+        <!-- X05 (A12): account extra'sı yoksa NPE. -->
+        <service
+            android:name=".SyncService"
+            android:exported="true" />
+
+        <!-- X06 (A12): items extra'sı yoksa NPE. -->
+        <receiver
+            android:name=".ImportReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.aegis.target.IMPORT" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Negatif kontrol (A12): arka planda servis başlatma kısıtı bulgu değildir. -->
+        <receiver
+            android:name=".RefreshReceiver"
+            android:exported="true" />
+
     </application>
 
 </manifest>

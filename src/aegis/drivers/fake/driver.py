@@ -108,6 +108,7 @@ class FakeDriver(BaseDriver):
         self._flags: set[str] = set()  # kalıcı ("disk") bayraklar
         self._storage: dict[str, dict[str, str]] = {}  # dosya → {anahtar: değer} ("disk")
         self._foreign: str | None = None  # öndeki dış uygulama
+        self._crashed_services: set[str] = set()
         self._task: list[str] | None = None  # arka planda öldürülen sürecin görev yığını (geri yükleme için)
         self.network_log: list[NetworkRecord] = []
         self.torn_down = False
@@ -606,6 +607,11 @@ class FakeDriver(BaseDriver):
 
     def _component(self, action: Action) -> dict[str, Any]:
         name = str(action.params.get("component") or action.payload or "")
+        kind = action.params.get("kind", "activity")
+        if kind == "provider":
+            return {"achieved": self._provider(action.params)}
+        if kind != "activity":
+            return self._start_background(name, action)
         extra = self._open_external(self.model.components.get(name), "bileşen yok", action)
         keys = {str(e["key"]) for e in action.params.get("extras") or ()}
         screen = self._nav[-1] if self._nav else ""
@@ -621,6 +627,48 @@ class FakeDriver(BaseDriver):
             "onCreate",
         )
         return extra
+
+    def _start_background(self, name: str, action: Action) -> dict[str, Any]:
+        spec = self.model.background.get(name)
+        if spec is None:
+            raise _ActionFailed("COMPONENT_NOT_FOUND", "bileşen yok")
+        keys = {str(e["key"]) for e in action.params.get("extras") or ()}
+        stop = bool(action.params.get("stop"))
+        if stop and spec.restarts and name in self._crashed_services:
+            self._crashed_services.discard(name)
+        elif stop or spec.missing_extra is None or spec.missing_extra in keys:
+            return {}
+        else:
+            self._crashed_services.add(name)
+        text = f"{spec.exception}: {spec.message}".rstrip(": ")
+        self._events.append(
+            DeviceEvent(
+                type=DeviceEventType.CRASH_MANAGED,
+                timestamp=self.clock.now(),
+                pid=self._pid,
+                summary=text,
+                raw=f"{text}\n\tat {name}.onReceive(Fake.kt:1)\n",
+                metadata={"action_id": action.action_id},
+            )
+        )
+        self._kill()
+        return {}
+
+    def _provider(self, params: dict[str, Any]) -> dict[str, Any]:
+        authority, _, path = str(params["uri"]).removeprefix("content://").partition("/")
+        spec = self.model.providers.get(authority)
+        if spec is None or spec.component != params.get("component"):
+            raise _ActionFailed("COMPONENT_NOT_FOUND", "provider yok")
+        if params.get("op") == "read":
+            if spec.files == "none":
+                raise _ActionFailed("PROVIDER_NO_FILES", "dosya desteklenmiyor")
+            found = spec.files == "traversal" and "..%2F" in path
+            return {"chars": 20 if found else 0, "marker_found": found}
+        if spec.paths is not None and path not in spec.paths:
+            raise _ActionFailed("PROVIDER_ERROR", "java.lang.IllegalArgumentException: Unknown URI")
+        if spec.sql and "sqlite_master" in str(params.get("projection")):
+            return {"rows": 2, "columns": ["type", "name", "tbl_name", "rootpage", "sql"]}
+        return {"rows": spec.rows, "columns": list(spec.columns) if spec.rows else []}
 
     def _open_external(self, target: str | None, error: str, action: Action) -> dict[str, Any]:
         if target is None:

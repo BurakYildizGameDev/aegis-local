@@ -30,6 +30,7 @@ class ComponentHint(ContractModel):
     permission_protected: bool
     intent_filters: tuple[IntentFilterHint, ...] = ()
     authorities: tuple[str, ...] = ()  # provider
+    provider_paths: tuple[str, ...] = ()  # (full derinlik) UriMatcher.addURI yolları: "notes", "notes/#"
     extra_keys: tuple[str, ...] = ()  # (full derinlik) getStringExtra("x") gibi sabit anahtarlar
 
 

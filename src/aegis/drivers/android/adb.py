@@ -104,6 +104,11 @@ def quote_shell(argv: Sequence[str]) -> str:
     return " ".join(shlex.quote(arg) for arg in argv)
 
 
+# Salt okunur sorgunun ilk denemesi: normalde 50-200 ms sürer. Emülatörde arada bir tek bir komut takılıyor
+# (A12.3'te `pidof`, `settings get` ve `dumpsys input_method` ile görüldü); ikinci deneme hemen dönüyor.
+QUERY_FIRST_TIMEOUT_S = 3.0
+
+
 class AdbClient:
     def __init__(self, adb_path: Path, serial: str | None = None, default_timeout_s: float = 20.0) -> None:
         self.adb_path = adb_path
@@ -128,6 +133,17 @@ class AdbClient:
         if not argv:
             raise ValueError("shell() en az bir argüman ister")
         return self.run("shell", quote_shell(argv), timeout_s=timeout_s, check=check)
+
+    def query(self, *argv: str, timeout_s: float | None = None, check: bool = True) -> CompletedCommand:
+        """Durum değiştirmeyen komut (`getprop`, `pidof`, `dumpsys`…): takılırsa bir kez yinelenir.
+
+        Cihazda bir şey değiştiren komutlar için kullanılmaz: zaman aşımı, komutun çalışmadığı demek değildir.
+        """
+        first = min(timeout_s or self.default_timeout_s, QUERY_FIRST_TIMEOUT_S)
+        try:
+            return self.shell(*argv, timeout_s=first, check=check)
+        except DriverTimeout:
+            return self.shell(*argv, timeout_s=timeout_s, check=check)
 
     def exec_out(self, *argv: str, timeout_s: float | None = None) -> bytes:
         """Binary çıktı (screencap, run-as cat): satır sonu dönüşümü yok."""
@@ -158,7 +174,7 @@ class AdbClient:
         return parse_devices(self._execute([str(self.adb_path), "devices", "-l"], 15).stdout)
 
     def getprop(self, name: str) -> str:
-        return self.shell("getprop", name).stdout.strip()
+        return self.query("getprop", name).stdout.strip()
 
     def wait_for_device(self, timeout_s: float = 30.0) -> None:
         self.run("wait-for-device", timeout_s=timeout_s)

@@ -26,6 +26,9 @@ object Session {
     private const val DRAFT = "login_draft"
     private const val SECURE = "secure_prefs"
 
+    /** SyncService'in (A12) son eşitlediği hesap; yalnızca bellekte. */
+    var lastSyncAccount: String? = null
+
     fun isLoggedIn(context: Context): Boolean = prefs(context).getBoolean(KEY_LOGGED_IN, false)
 
     fun login(context: Context, email: String, password: String): Boolean {

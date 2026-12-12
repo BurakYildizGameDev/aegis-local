@@ -6,7 +6,7 @@ Olay biçimi (rapor yalnızca bunlardan türetilir, ADR 0003):
     {"new": true,  "finding": {...Finding}}                       ilk görülme
     {"new": false, "finding_id": "F-0001", "fingerprint": "...",  tekrar
      "occurrences": 3, "seq": 41}
-      + değiştiyse "origins", "merged", "severity"                (A12, ADR 0027)
+      + değiştiyse "origins", "merged", "severity", "linked"      (A12, ADR 0027, ADR 0028)
 
 Birleştirme (ADR 0027): aynı `merge_key`'li adaylar tek bulgudur. İlk görülen kural ve parmak izi kalır,
 diğer kural `merged`'e yazılır, şiddet ikisinin yükseğidir (arayüzden de ulaşılan çökme gizlenmesin).
@@ -45,6 +45,7 @@ class FindingsManager:
         self._max_findings = max_findings
         self._entries: dict[str, _Entry] = {}  # parmak izi (birleştirilenler dahil) → kayıt
         self._groups: dict[str, _Entry] = {}  # merge_key → kayıt
+        self._links: dict[str, list[_Entry]] = {}  # link_key → o bileşenin bulguları
         self._order: list[str] = []
         self.dropped = 0  # max_findings aşıldığı için kaydedilmeyen yeni bulgular
 
@@ -108,8 +109,10 @@ class FindingsManager:
             cwe=candidate.cwe,
             masvs=candidate.masvs,
             origins=(candidate.origin,) if candidate.origin else (),
+            linked=self._linked_ids(candidate.link_key),
         )
         self._entries[fp] = _Entry(finding, 1)
+        self._link(candidate.link_key, self._entries[fp])
         if candidate.merge_key is not None:
             self._groups[candidate.merge_key] = self._entries[fp]
         self._order.append(fp)
@@ -129,10 +132,30 @@ class FindingsManager:
             severity = self._severity.severity_for(candidate.rule_id)
             if _SEVERITIES.index(severity) < _SEVERITIES.index(finding.severity):
                 update["severity"] = severity
+        missing = [i for i in self._linked_ids(candidate.link_key) if i != finding.finding_id]
+        if any(i not in finding.linked for i in missing):
+            update["linked"] = tuple(dict.fromkeys((*finding.linked, *missing)))
         if not update:
             return {}
         entry.finding = finding.model_copy(update=update)
+        self._link(candidate.link_key, entry)
         return entry.finding.model_dump(mode="json", include=set(update))
+
+    def _linked_ids(self, key: str | None) -> tuple[str, ...]:
+        return tuple(e.finding.finding_id for e in self._links.get(key or "", ()))
+
+    def _link(self, key: str | None, entry: _Entry) -> None:
+        """Bağ iki yönlüdür. Olaya yalnızca yeni bulgununki yazılır; rapor üretici tersini kendisi kurar."""
+        if key is None:
+            return
+        group = self._links.setdefault(key, [])
+        if any(other is entry for other in group):
+            return
+        for other in group:
+            if entry.finding.finding_id not in other.finding.linked:
+                linked = (*other.finding.linked, entry.finding.finding_id)
+                other.finding = other.finding.model_copy(update={"linked": linked})
+        group.append(entry)
 
     @property
     def findings(self) -> tuple[Finding, ...]:

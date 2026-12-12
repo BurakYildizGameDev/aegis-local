@@ -23,11 +23,18 @@ class DeepLinkActivity : Activity() {
             return
         }
         link?.getQueryParameter("url")?.let {
-            setContentView(WebView(this).apply { loadUrl(it) }) // X03
+            // X03. Adres 2 sn sonra yüklenir: web görünümü bu sırada ekranda ama boştur (yavaş sayfa).
+            val web = WebView(this)
+            setContentView(web)
+            web.postDelayed({ web.loadUrl(it) }, SLOW_LOAD_MS)
             return
         }
         val id = link?.lastPathSegment?.toInt() // T11
         startActivity(Intent(this, MainActivity::class.java).putExtra("note_id", id ?: -1))
         finish()
+    }
+
+    private companion object {
+        const val SLOW_LOAD_MS = 2000L
     }
 }

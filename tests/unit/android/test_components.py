@@ -17,9 +17,13 @@ from aegis.drivers.android.components import (
     COMPONENT_DENIED,
     COMPONENT_NOT_FOUND,
     DEEP_LINK_UNRESOLVED,
+    PROVIDER_ERROR,
+    PROVIDER_NO_FILES,
+    SERVICE_REFUSED,
     ComponentError,
     ComponentLauncher,
     extra_args,
+    parse_rows,
 )
 
 HOSTILE: list[str] = json.loads(
@@ -101,9 +105,13 @@ def test_service_and_broadcast() -> None:
     launcher, adb = make()
     launcher.start_service(".S", "a.X")
     launcher.send_broadcast("com.y/.R")
+    launcher.stop_app()
     assert adb.calls == [
+        # Ön plandaki bir uygulamanın çağrısı taklit edilir; izin kendiliğinden düşer.
+        ["cmd", "deviceidle", "tempwhitelist", "-d", "10000", "com.x"],
         ["am", "startservice", "-n", "com.x/.S", "-a", "a.X"],
         ["am", "broadcast", "-n", "com.y/.R"],
+        ["am", "force-stop", "com.x"],
     ]
 
 
@@ -161,3 +169,62 @@ def test_unresolved_uri_has_its_own_code() -> None:
     with pytest.raises(ComponentError) as err:
         launcher.open_uri("notes://x/1")
     assert err.value.code == COMPONENT_DENIED
+
+
+def test_refused_service_start_has_its_own_code() -> None:
+    launcher, _ = make("Starting service: Intent { cmp=com.x/.S }\nError: app is in background uid null")
+    with pytest.raises(ComponentError) as err:
+        launcher.start_service("com.x.S")
+    assert err.value.code == SERVICE_REFUSED
+
+
+ROWS = (
+    "Row: 0 _id=1, title=Alışveriş, body=süt, sahte=1\nRow: 1 _id=2, title=İki\nsatırlı başlık, body=NULL\n"
+)
+
+
+def test_parse_rows_drops_values_and_fake_columns() -> None:
+    assert parse_rows(ROWS) == (2, ["_id", "title", "body"])  # değerin içindeki `, sahte=` sütun değil
+    assert parse_rows("No result found.\n") == (0, [])
+
+
+def test_query_provider_returns_only_shape() -> None:
+    launcher, adb = make(ROWS)
+    achieved = launcher.query_provider("content://a/1';reboot;'", "* FROM sqlite_master --", "1=1) --")
+    assert (achieved["rows"], achieved["columns"]) == (2, ["_id", "title", "body"])
+    assert "Alışveriş" not in json.dumps(achieved, ensure_ascii=False)
+    assert shlex.split(quote_shell(adb.calls[0])) == [
+        *("content", "query", "--uri", "content://a/1';reboot;'"),
+        *("--projection", "* FROM sqlite_master --", "--where", "1=1) --"),
+    ]
+
+
+def test_read_provider_checks_marker_only() -> None:
+    launcher, _ = make("127.0.0.1 localhost\n")
+    achieved = launcher.read_provider("content://a/..%2Fhosts", "localhost")
+    assert achieved["marker_found"] is True
+    assert "127.0.0.1" not in json.dumps(achieved)
+    launcher, _ = make("başka içerik")
+    assert launcher.read_provider("content://a/x", "localhost")["marker_found"] is False
+
+
+@pytest.mark.parametrize(
+    ("reason", "code"),
+    [
+        ("java.lang.IllegalStateException: Could not find provider: a", COMPONENT_NOT_FOUND),
+        ("java.lang.SecurityException: Permission Denial: opening provider", COMPONENT_DENIED),
+        ("java.io.FileNotFoundException: No files supported by provider at content://a", PROVIDER_NO_FILES),
+        ("java.io.FileNotFoundException: open failed: ENOENT", PROVIDER_ERROR),
+        ('android.database.sqlite.SQLiteException: unrecognized token: "\'"', PROVIDER_ERROR),
+    ],
+)
+def test_provider_errors(reason: str, code: str) -> None:
+    launcher, _ = make(f"Error while accessing provider:a\n{reason}\n\tat x.Y.z(Y.java:1)\n")
+    with pytest.raises(ComponentError) as err:
+        launcher.query_provider("content://a/")
+    assert (err.value.code, err.value.detail) == (code, reason)
+
+
+def test_row_text_is_not_mistaken_for_an_error() -> None:
+    launcher, _ = make("Row: 0 _id=1, body=Permission Denial: SecurityException\n")
+    assert launcher.query_provider("content://a/")["rows"] == 1

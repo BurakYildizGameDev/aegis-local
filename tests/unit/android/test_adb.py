@@ -173,3 +173,28 @@ def test_misc_helpers(monkeypatch: pytest.MonkeyPatch) -> None:
     assert child.serial == "emulator-5554"
     assert child.getprop("ro.build.version.sdk") == "34"
     assert CompletedCommand(("a",), 0, "out\n", "err\n", 0).output == "out\nerr"
+
+
+class _Stuck(AdbClient):
+    def __init__(self, hangs: int) -> None:
+        super().__init__(Path("adb"), "emulator-5554")
+        self.hangs = hangs
+        self.timeouts: list[float | None] = []
+
+    def run(self, *args: str, timeout_s: float | None = None, check: bool = True) -> CompletedCommand:
+        self.timeouts.append(timeout_s)
+        if len(self.timeouts) <= self.hangs:
+            raise DriverTimeout("takıldı")
+        return CompletedCommand(args, 0, "1\n", "", 0.0)
+
+
+def test_stuck_query_is_repeated_once_but_commands_are_not() -> None:
+    once = _Stuck(1)
+    assert once.query("settings", "get", "system", "x", timeout_s=10).stdout == "1\n"
+    assert once.timeouts == [3.0, 10]
+    with pytest.raises(DriverTimeout):
+        _Stuck(2).query("pidof", "com.x")
+    command = _Stuck(1)  # durum değiştiren komut: zaman aşımı çalışmadığı anlamına gelmez
+    with pytest.raises(DriverTimeout):
+        command.shell("am", "broadcast", "-n", "com.x/.R", timeout_s=10)
+    assert command.timeouts == [10]
