@@ -126,7 +126,8 @@ body{background:#fff;color:#000}.finding,.stat{break-inside:avoid}pre{max-height
     {% if card.minimal %}<span class="badge plain" title="aegis minimize">küçültüldü</span>{% endif %}
     <h3>{{ f.finding_id }} · {{ f.title }}</h3>
   </header>
-  <div class="meta mono">{{ f.rule_id }} · {{ f.category.value }}{% if f.occurrences > 1 %} · ×{{ f.occurrences }}{% endif %}{% if f.cwe %} · {{ f.cwe }}{% endif %}{% if f.masvs %} · {{ f.masvs }}{% endif %}</div>
+  <div class="meta mono">{{ f.rule_id }} · {{ f.category.value }}{% if f.occurrences > 1 %} · ×{{ f.occurrences }}{% endif %}{% if f.cwe %} · {{ f.cwe }}{% endif %}{% if f.masvs %} · {{ f.masvs }}{% endif %}{% for m in f.merged %} · +{{ m.rule_id }}{% endfor %}</div>
+  {% if f.origins %}<div class="meta">Görüldüğü yol: {% for o in f.origins %}{{ {"ui": "arayüz", "launch": "başlatma", "component": "dışa açık bileşen", "deep_link": "deep link"}.get(o, o) }}{% if not loop.last %}, {% endif %}{% endfor %}</div>{% endif %}
   <p>{{ f.description }}</p>
   {% set shots = card.evidence | selectattr("kind", "equalto", "screenshot") | list %}
   {% if shots %}<div class="gallery">{% for ev in shots %}<figure>

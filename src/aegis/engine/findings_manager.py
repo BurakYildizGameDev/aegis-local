@@ -6,6 +6,10 @@ Olay biçimi (rapor yalnızca bunlardan türetilir, ADR 0003):
     {"new": true,  "finding": {...Finding}}                       ilk görülme
     {"new": false, "finding_id": "F-0001", "fingerprint": "...",  tekrar
      "occurrences": 3, "seq": 41}
+      + değiştiyse "origins", "merged", "severity"                (A12, ADR 0027)
+
+Birleştirme (ADR 0027): aynı `merge_key`'li adaylar tek bulgudur. İlk görülen kural ve parmak izi kalır,
+diğer kural `merged`'e yazılır, şiddet ikisinin yükseğidir (arayüzden de ulaşılan çökme gizlenmesin).
 `repro.replay_command` koşu dizinine bağlı olmasın diye `<run_dir>` yer tutucusu içerir; rapor
 üretici gerçek yolu yazar (aynı tohumla iki koşunun events.jsonl'ı bayt bayt aynı kalır).
 """
@@ -14,13 +18,15 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import Any
 
 from aegis.core.events import EventWriter
-from aegis.core.findings import Finding, FindingCandidate, ReproInfo
+from aegis.core.findings import Finding, FindingCandidate, MergedRule, ReproInfo, Severity
 from aegis.core.fingerprint import fingerprint
 from aegis.core.severity import SeverityRules
 
 RUN_DIR_PLACEHOLDER = "<run_dir>"
+_SEVERITIES = tuple(Severity)  # en yüksekten en düşüğe
 
 
 @dataclass
@@ -37,7 +43,8 @@ class FindingsManager:
         self._severity = severity
         self._master_seed = master_seed
         self._max_findings = max_findings
-        self._entries: dict[str, _Entry] = {}
+        self._entries: dict[str, _Entry] = {}  # parmak izi (birleştirilenler dahil) → kayıt
+        self._groups: dict[str, _Entry] = {}  # merge_key → kayıt
         self._order: list[str] = []
         self.dropped = 0  # max_findings aşıldığı için kaydedilmeyen yeni bulgular
 
@@ -57,25 +64,29 @@ class FindingsManager:
         """Yeni bulguysa `Finding` döndürür; tekrar veya sınır aşımında None."""
         fp = fingerprint(candidate.rule_id, candidate.fingerprint_key)
         entry = self._entries.get(fp)
+        if entry is None and candidate.merge_key is not None:
+            entry = self._groups.get(candidate.merge_key)
         if entry is not None:
             entry.occurrences += 1
+            changes = self._merge(entry, candidate, fp)
             self._writer.write(
                 "finding",
                 {
                     "new": False,
                     "finding_id": entry.finding.finding_id,
-                    "fingerprint": fp,
+                    "fingerprint": entry.finding.fingerprint,
                     "occurrences": entry.occurrences,
                     "seq": seq,
+                    **changes,
                 },
             )
             return None
-        if len(self._entries) >= self._max_findings:
+        if len(self._order) >= self._max_findings:
             if self.dropped == 0:
                 self._writer.write("technical", {"name": "max_findings_reached", "limit": self._max_findings})
             self.dropped += 1
             return None
-        finding_id = f"F-{len(self._entries) + 1:04d}"
+        finding_id = f"F-{len(self._order) + 1:04d}"
         finding = Finding(
             finding_id=finding_id,
             fingerprint=fp,
@@ -96,11 +107,32 @@ class FindingsManager:
             ),
             cwe=candidate.cwe,
             masvs=candidate.masvs,
+            origins=(candidate.origin,) if candidate.origin else (),
         )
         self._entries[fp] = _Entry(finding, 1)
+        if candidate.merge_key is not None:
+            self._groups[candidate.merge_key] = self._entries[fp]
         self._order.append(fp)
         self._writer.write("finding", {"new": True, "finding": finding.model_dump(mode="json")})
         return finding
+
+    def _merge(self, entry: _Entry, candidate: FindingCandidate, fp: str) -> dict[str, Any]:
+        """Tekrar görülen bulguya yeni yol/kural ekler; olaya yazılacak değişen alanları döndürür."""
+        finding = entry.finding
+        update: dict[str, Any] = {}
+        if candidate.origin and candidate.origin not in finding.origins:
+            update["origins"] = (*finding.origins, candidate.origin)
+        if fp not in self._entries:
+            self._entries[fp] = entry
+            alias = MergedRule(rule_id=candidate.rule_id, fingerprint=fp, origin=candidate.origin)
+            update["merged"] = (*finding.merged, alias)
+            severity = self._severity.severity_for(candidate.rule_id)
+            if _SEVERITIES.index(severity) < _SEVERITIES.index(finding.severity):
+                update["severity"] = severity
+        if not update:
+            return {}
+        entry.finding = finding.model_copy(update=update)
+        return entry.finding.model_dump(mode="json", include=set(update))
 
     @property
     def findings(self) -> tuple[Finding, ...]:

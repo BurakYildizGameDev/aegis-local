@@ -124,6 +124,7 @@ def _result(finding: Finding, index: int, run_dir: RunDir, package: str) -> dict
             "severity": finding.severity.value,
             "confidence": finding.confidence.value,
             "occurrences": finding.occurrences,
+            "origins": list(finding.origins),
             "evidence": [ref.path for ref in finding.evidence],
         },
     }

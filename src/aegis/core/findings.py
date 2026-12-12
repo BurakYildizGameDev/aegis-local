@@ -66,6 +66,14 @@ class ReproInfo(ContractModel):
     preconditions: tuple[str, ...] = ()  # "setup_flow:login_user_a" vb.
 
 
+class MergedRule(ContractModel):
+    """(A12, ADR 0027) Aynı kök nedenin başka bir yoldan (başka kuralla) görülmesi."""
+
+    rule_id: str
+    fingerprint: str
+    origin: str | None = None
+
+
 class Finding(ContractModel):
     finding_id: str  # "F-0001" — koşu içinde sıralı, rapor sırası
     fingerprint: str  # tekilleştirme anahtarı (core/fingerprint.py)
@@ -84,6 +92,9 @@ class Finding(ContractModel):
     masvs: str | None = None  # "MASVS-NETWORK-1"
     remediation: str | None = None
     llm_notes: str | None = None  # opsiyonel LLM yorumu; ASLA şiddet/doğruluk belirlemez
+    # (A12) Hatanın görüldüğü yollar: "ui" | "component" | "deep_link"; bilinmiyorsa boş.
+    origins: tuple[str, ...] = ()
+    merged: tuple[MergedRule, ...] = ()  # bu bulguyla birleştirilen diğer kurallar (ADR 0027)
 
 
 class FindingCandidate(ContractModel):
@@ -103,3 +114,7 @@ class FindingCandidate(ContractModel):
     cwe: str | None = None
     masvs: str | None = None
     extra: dict[str, Any] = Field(default_factory=dict)
+    # (A12) Aynı `merge_key`'li adaylar, kuralları farklı olsa da tek bulgudur (ör. aynı stack'le çöken
+    # deep link ve arayüz). `origin`: hatanın görüldüğü yol.
+    merge_key: str | None = None
+    origin: str | None = None
