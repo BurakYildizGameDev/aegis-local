@@ -412,11 +412,11 @@ Bitirirken: kabul kriterlerinin her birini nasıl doğruladığını göster; bi
 ### A-Faz 10 — Replay, Minimizasyon ve Diff
 
 **Görevler:**
-- [ ] `engine/replay.py`: `run.json` okuma, sürüm/APK hash karşılaştırma, başlangıç durumuna getirme (snapshot > reinstall > clear_data), setup flow'lar, aksiyon filtresi (`origin` listesi), `screen_hash_before` kontrolü, `strict|tolerant`, hedef bulgu parmak izi takibi, `ReplayDivergence` raporu, yeni koşu dizini (`replay_of: <run_id>`).
-- [ ] Payload yeniden üretimi (`payload_id` + seed), canary'lerin **aynı** değerlerle yeniden üretimi (run_id sabitlenir).
-- [ ] `engine/minimizer.py`: ddmin; `--max-attempts`, `--time-budget`; her denemede snapshot'tan başlama; sonuç `ReproInfo(minimized=True)` → `findings.json` güncelleme (events'e `finding_minimized` olayı).
-- [ ] `aegis replay`, `aegis minimize`, `aegis diff <run_a> <run_b>` (yeni/kapanan/süren; JSON + konsol tablosu).
-- [ ] HTML: replay durumu ve minimal adımlar.
+- [x] `engine/replay.py` *(A10: betik `events.jsonl`'dan; replay orkestratörde `REPLAY` fazı; varsayılan başlangıç `clear_data`, snapshot isteğe bağlı — ADR 0020/0024)*: `run.json` okuma, sürüm/APK hash karşılaştırma, başlangıç durumuna getirme (snapshot > reinstall > clear_data), setup flow'lar, aksiyon filtresi (`origin` listesi), `screen_hash_before` kontrolü, `strict|tolerant`, hedef bulgu parmak izi takibi, `ReplayDivergence` raporu, yeni koşu dizini (`replay_of: <run_id>`).
+- [x] Payload yeniden üretimi (`payload_id` + seed), canary'lerin **aynı** değerlerle yeniden üretimi *(canary ad alanı tohumdan türediği için run_id gerekmez; kayıttaki değerler `CanaryRegistry.adopt` ile izlenir)*.
+- [x] `engine/minimizer.py` *(A10: ekran geçişlerinden adaylar + son ek + ddmin; `finding_minimized` koşu sonrası olay olarak eklenir)*: ddmin; `--max-attempts`, `--time-budget`; her denemede snapshot'tan başlama; sonuç `ReproInfo(minimized=True)` → `findings.json` güncelleme (events'e `finding_minimized` olayı).
+- [x] `aegis replay`, `aegis minimize`, `aegis diff <run_a> <run_b>` (yeni/kapanan/süren; JSON + konsol tablosu).
+- [x] HTML: replay durumu ve minimal adımlar.
 
 **Kabul kriterleri:**
 - T01, T03 replay ile 5 denemenin ≥ 4'ünde; T10 (A12'den sonra) aynı.
