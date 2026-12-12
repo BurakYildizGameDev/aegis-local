@@ -77,7 +77,7 @@ class DeviceStateGuard:
 
     # ------------------------------------------------------------ değişiklik
     def get_setting(self, namespace: Namespace, key: str) -> str | None:
-        value = self.adb.shell("settings", "get", namespace, key).stdout.strip()
+        value = self.adb.query("settings", "get", namespace, key).stdout.strip()
         return None if value in {NULL, ""} else value
 
     def set_setting(self, namespace: Namespace, key: str, value: str) -> None:
