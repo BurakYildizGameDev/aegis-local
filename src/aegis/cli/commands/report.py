@@ -1,4 +1,5 @@
-"""`aegis report <koşu dizini> [--format html,json]` — raporu `events.jsonl`'dan yeniden üretir (ADR 0003)."""
+"""`aegis report <koşu dizini> [--format html,json,sarif]` — raporu `events.jsonl`'dan yeniden üretir
+(ADR 0003)."""
 
 from __future__ import annotations
 
@@ -11,14 +12,15 @@ from aegis.core.rundir import RunDir
 from aegis.reporting.builder import build_report
 from aegis.reporting.html_report import write_html_report
 from aegis.reporting.json_report import write_json_report
+from aegis.reporting.sarif import write_sarif_report
 
-FORMATS = ("html", "json")
+FORMATS = ("html", "json", "sarif")
 
 
 def report(
     run_dir: Annotated[Path, typer.Argument(help="Koşu dizini (events.jsonl içeren).")],
     fmt: Annotated[
-        str, typer.Option("--format", "-f", help="Virgülle ayrılmış biçimler: html, json.")
+        str, typer.Option("--format", "-f", help="Virgülle ayrılmış biçimler: html, json, sarif.")
     ] = "html,json",
 ) -> None:
     """Koşu dizinindeki olaylardan raporu (yeniden) üretir."""
@@ -38,3 +40,5 @@ def report(
         typer.echo(f"yazıldı: {write_json_report(built, rd)}")
     if "html" in wanted:
         typer.echo(f"yazıldı: {write_html_report(built, rd)}")
+    if "sarif" in wanted:
+        typer.echo(f"yazıldı: {write_sarif_report(built, rd)}")

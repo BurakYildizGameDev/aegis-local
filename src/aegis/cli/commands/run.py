@@ -13,6 +13,7 @@ import json
 import platform as host_platform
 import signal
 import sys
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
@@ -26,7 +27,8 @@ from aegis.core.clock import Clock, FakeClock, SystemClock
 from aegis.core.config import RunConfig, config_sha256, default_config_dir, load_config
 from aegis.core.errors import AegisError, ConfigError, ExitCode, exit_code_for
 from aegis.core.events import EventWriter
-from aegis.core.findings import Severity
+from aegis.core.findings import Finding, Severity
+from aegis.core.hints import DynamicHints, StaticResult
 from aegis.core.models import Platform, TargetSpec
 from aegis.core.redaction import Redactor
 from aegis.core.rundir import RunDir, create_run_dir, find_unfinished_runs
@@ -58,6 +60,8 @@ from aegis.oracles.ui_stuck import UiStuckOracle
 from aegis.reporting.builder import SEVERITY_ORDER, build_report
 from aegis.reporting.html_report import write_html_report
 from aegis.reporting.json_report import write_json_report
+from aegis.static.android_apk import AndroidApkAnalyzer
+from aegis.static.base import StaticContext
 
 FALLBACK_STRATEGY = "random_walk"
 
@@ -117,11 +121,15 @@ def run(
     avd: Annotated[
         str | None, typer.Option("--avd", help="Cihaz yoksa başlatılacak AVD (ör. aegis34).")
     ] = None,
+    static: Annotated[
+        bool | None,
+        typer.Option("--static/--no-static", help="Android: koşudan önce APK statik analizi (STATIC fazı)."),
+    ] = None,
 ) -> None:
     """Uygulamayı keşfeder, hataları arar ve rapor üretir."""
     try:
         code = _run(
-            artifact, platform, duration, seed, mode, config_file, out, strategy, fail_on, device, avd
+            artifact, platform, duration, seed, mode, config_file, out, strategy, fail_on, device, avd, static
         )
     except AegisError as exc:
         typer.echo(f"hata: {exc}", err=True)
@@ -141,6 +149,7 @@ def _run(
     fail_on: FailOn,
     device: str | None = None,
     avd: str | None = None,
+    static: bool | None = None,
 ) -> int:
     if platform not in {Platform.FAKE, Platform.ANDROID}:
         raise ConfigError(f"--platform {platform.value} desteklenmiyor (yalnızca android ve fake)")
@@ -152,6 +161,7 @@ def _run(
             "explore.strategy": strategy_name,
             "platform.android.device_serial": device,
             "platform.android.avd_name": avd,
+            "static.enabled": static,
         },
         config_file,
         mode,
@@ -185,7 +195,7 @@ def _run(
         driver = _android_driver(
             adb, config, ctx, run_dir, meta, [r.root for r in unfinished if unrestored_guard(r.guard_path)]
         )
-    _write_manifest(run_dir, config, artifact, platform, master_seed, manifest_extra)
+    write_run_manifest(run_dir, config, artifact, platform, master_seed, manifest_extra)
     try:
         return _orchestrate(driver, config, ctx, run_dir, artifact, platform, app_id, strategy_name, fail_on)
     finally:
@@ -221,6 +231,12 @@ def _orchestrate(
 
     severity = load_severity_rules(default_config_dir() / "severity_rules.yaml")
     payloads = load_run_payloads(config)
+    static_runner = None
+    if platform is Platform.ANDROID and config.static.enabled:
+
+        def static_runner() -> StaticResult:
+            return AndroidApkAnalyzer().analyze(artifact, StaticContext(config.static))
+
     with EventWriter(run_dir.events_path, ctx.clock) as writer:
         orchestrator = Orchestrator(
             driver=driver,
@@ -236,6 +252,7 @@ def _orchestrate(
             scratch_dir=run_dir.scratch_dir,
             payloads=payloads,
             evidence_root=run_dir.root,
+            static=static_runner,
         )
         with _sigint(orchestrator):
             result = orchestrator.run()
@@ -314,6 +331,8 @@ def _report(run_dir: RunDir, orchestrator: Orchestrator) -> None:
     run_dir.screen_graph_path.write_text(
         json.dumps(orchestrator.graph.to_json(), ensure_ascii=False, indent=1), encoding="utf-8"
     )
+    if orchestrator.hints is not None:
+        write_hints(run_dir, orchestrator.hints)
     # Yazıcı her satırdan sonra flush eder; rapor aynı süreçte dosyadan güvenle okunur.
     built = build_report(run_dir)
     write_json_report(built, run_dir)
@@ -321,13 +340,17 @@ def _report(run_dir: RunDir, orchestrator: Orchestrator) -> None:
 
 
 def _over_threshold(result: RunResult, fail_on: FailOn) -> bool:
+    return over_threshold(result.findings, fail_on)
+
+
+def over_threshold(findings: Sequence[Finding], fail_on: FailOn) -> bool:
     if fail_on is FailOn.NONE:
         return False
     limit = SEVERITY_ORDER.index(Severity(fail_on.value))
-    return any(SEVERITY_ORDER.index(f.severity) <= limit for f in result.findings)
+    return any(SEVERITY_ORDER.index(f.severity) <= limit for f in findings)
 
 
-def _write_manifest(
+def write_run_manifest(
     run_dir: RunDir,
     config: RunConfig,
     artifact: Path,
@@ -363,12 +386,36 @@ def _print_summary(result: RunResult, run_dir: RunDir) -> None:
             f"  [{finding.severity.value}] {finding.finding_id} {finding.rule_id} ×{finding.occurrences}"
             f" — {finding.title}"
         )
+    for line in static_lines(result.static):
+        typer.echo(line)
     for line in _stress_lines(result.stress):
         typer.echo(line)
     if result.error:
         typer.echo(f"motor hatası: {result.error}", err=True)
     if result.report_written:
         typer.echo(f"rapor: {run_dir.report_json_path}")
+
+
+def write_hints(run_dir: RunDir, hints: DynamicHints) -> Path:
+    """(A11) `static/hints.json`: COMPONENTS fazının (A12) ve kullanıcının okuyacağı ipuçları."""
+    run_dir.static_dir.mkdir(parents=True, exist_ok=True)
+    path = run_dir.static_dir / "hints.json"
+    path.write_text(hints.model_dump_json(indent=1) + "\n", encoding="utf-8")
+    return path
+
+
+def static_lines(summary: dict[str, Any] | None) -> list[str]:
+    """STATIC fazı özeti (cp1254'te yazılabilir karakterler)."""
+    if not summary:
+        return []
+    lines = [
+        f"statik ({summary.get('depth')}{'' if summary.get('complete') else ', KISMİ'}): "
+        f"{summary.get('findings', 0)} aday, {summary.get('exported_components', 0)} dışa açık bileşen, "
+        f"{len(summary.get('deep_link_patterns') or [])} deep link deseni, "
+        f"{len(summary.get('candidate_hosts') or [])} host"
+    ]
+    lines += [f"  sınırlama: {note}" for note in summary.get("limitations") or []]
+    return lines
 
 
 def _stress_lines(stress: dict[str, Any] | None) -> list[str]:

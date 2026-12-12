@@ -6,6 +6,7 @@ Bu belgeler bir Android uygulamasını AegisLocal ile ilk kez test etmek isteyen
 2. [İlk koşu](02-ilk-kosu.md) — APK ile ilk rapor, giriş gerektiren uygulamalar, modlar.
 3. [Raporu okumak](03-raporu-okumak.md) — `report.html`, kanıtlar, sınırlamalar, tekrar üretme.
 4. [Sık sorunlar](04-sik-sorunlar.md) — emülatör, izin diyalogları, siyah ekran görüntüleri, Windows.
+5. [Statik analiz](05-statik-analiz.md) — `aegis static`, derinlik, SARIF, kapsam taslağı.
 
 Hedef: kurulum bittikten sonra 30 dakika içinde ilk raporu almak.
 
