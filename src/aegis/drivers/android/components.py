@@ -1,4 +1,4 @@
-"""Dışa açık bileşenleri `am` ile doğrudan başlatma — TDD-2 §9, ADR 0026.
+"""Dışa açık bileşenleri ve deep link'leri `am` ile doğrudan açma — TDD-2 §9, ADR 0026, ADR 0027.
 
 - Extra'lar tiplidir (`core.intents.IntentExtra` → `--es/--ei/--el/--ef/--ez/--eu/--esa/--esn`). Bütün
   argümanlar `AdbClient.shell` içinde `shlex.quote`'lanır (K7): payload cihaz kabuğunda çalışmaz.
@@ -22,8 +22,10 @@ from aegis.drivers.android.adb import AdbClient, CompletedCommand, classify_erro
 
 COMPONENT_DENIED = "COMPONENT_DENIED"  # exported değil ya da izin istiyor
 COMPONENT_NOT_FOUND = "COMPONENT_NOT_FOUND"
+DEEP_LINK_UNRESOLVED = "DEEP_LINK_UNRESOLVED"  # adres uygulamanın hiçbir filtresine uymuyor
 COMPONENT_BAD_INTENT = "COMPONENT_BAD_INTENT"  # `am` intent'i kuramadı: uygulamaya ulaşmadı
 FLAG_NEW_INSTANCE = "0x18000000"  # FLAG_ACTIVITY_NEW_TASK | FLAG_ACTIVITY_MULTIPLE_TASK
+ACTION_VIEW = "android.intent.action.VIEW"
 START_TIMEOUT_S = 15.0
 MAX_COMMAND_LOG = 500
 
@@ -89,6 +91,19 @@ class ComponentLauncher:
         head = ["am", "start", "-f", FLAG_NEW_INSTANCE]
         return self._run(head, name, action, categories, data, mime_type, extras)
 
+    def open_uri(
+        self, uri: str, categories: Sequence[str] = (), mime_type: str | None = None
+    ) -> dict[str, Any]:
+        """Adresi paketle sınırlı örtük intent ile açar: hedefi, gerçek bir bağlantıda olduğu gibi,
+        uygulamanın intent-filter'ları belirler."""
+        head = ["am", "start", "-f", FLAG_NEW_INSTANCE]
+        try:
+            return self._run(head, None, ACTION_VIEW, categories, uri, mime_type, ())
+        except ComponentError as exc:
+            if exc.code == COMPONENT_NOT_FOUND:
+                raise ComponentError(DEEP_LINK_UNRESOLVED, exc.detail) from exc
+            raise
+
     def start_service(
         self, name: str, action: str | None = None, extras: Sequence[IntentExtra] = ()
     ) -> dict[str, Any]:
@@ -102,14 +117,16 @@ class ComponentLauncher:
     def _run(
         self,
         head: list[str],
-        name: str,
+        name: str | None,
         action: str | None,
         categories: Sequence[str],
         data: str | None,
         mime_type: str | None,
         extras: Sequence[IntentExtra],
     ) -> dict[str, Any]:
-        argv = [*head, "-n", name if "/" in name else f"{self.package}/{name}"]
+        argv = list(head)
+        if name is not None:
+            argv += ["-n", name if "/" in name else f"{self.package}/{name}"]
         if action:
             argv += ["-a", action]
         for category in categories:
@@ -119,6 +136,8 @@ class ComponentLauncher:
         if mime_type:
             argv += ["-t", mime_type]
         argv += extra_args(extras)
+        if name is None:
+            argv.append(self.package)
         out = self.adb.shell(*argv, check=False, timeout_s=START_TIMEOUT_S)
         raise_for_output(out)
         line = quote_shell(argv)

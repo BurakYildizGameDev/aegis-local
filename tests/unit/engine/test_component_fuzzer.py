@@ -15,7 +15,7 @@ from aegis.core.errors import ConfigError
 from aegis.core.events import RunEvent
 from aegis.core.findings import Severity
 from aegis.core.hints import ComponentHint, DynamicHints, IntentFilterHint, StaticResult
-from aegis.core.models import Action, ActionResult, AppInfo
+from aegis.core.models import Action, ActionResult, ActionType, AppInfo
 from aegis.core.rundir import RunDir
 from aegis.core.severity import SeverityRules
 from aegis.engine.budget import Budget
@@ -43,6 +43,13 @@ DICT = ExtraDictionary.model_validate(
             {"id": "string.long", "type": "string", "value": "A", "repeat": 10000},
             {"id": "int.max", "type": "int", "value": 2147483647},
         ],
+        "links": {
+            "segments": [{"id": "segment.word", "value": "abc"}, {"id": "segment.long", "pad": 10000}],
+            "queries": [
+                {"id": "query.redirect", "value": "next={redirect}"},
+                {"id": "query.malformed", "value": "=&%"},
+            ],
+        },
     }
 )
 APP = AppInfo(app_id="com.x", launcher_entry="com.x.Main")
@@ -116,11 +123,15 @@ def test_shipped_dictionary_is_valid() -> None:
     "text",
     [
         "keys: [",
-        "keys: []\nmutations: [{id: a, type: 'null'}]",
-        "keys: [a, a]\nmutations: [{id: a, type: 'null'}]",
-        "keys: [a]\nmutations: []",
-        "keys: [a]\nmutations: [{id: a, type: 'null'}, {id: a, type: 'null'}]",
-        "keys: [a]\nmutations: [{id: a, type: int, value: 2147483648}]",
+        "keys: []\nmutations: [{id: a, type: 'null'}]\nlinks: {segments: [{id: a}]}",
+        "keys: [a, a]\nmutations: [{id: a, type: 'null'}]\nlinks: {segments: [{id: a}]}",
+        "keys: [a]\nmutations: []\nlinks: {segments: [{id: a}]}",
+        "keys: [a]\nmutations: [{id: a, type: 'null'}, {id: a, type: 'null'}]\nlinks: {segments: [{id: a}]}",
+        "keys: [a]\nmutations: [{id: a, type: int, value: 2147483648}]\nlinks: {segments: [{id: a}]}",
+        "keys: [a]\nmutations: [{id: a, type: 'null'}]",
+        "keys: [a]\nmutations: [{id: a, type: 'null'}]\nlinks: {segments: []}",
+        "keys: [a]\nmutations: [{id: a, type: 'null'}]\nlinks: {segments: [{id: a}, {id: a}]}",
+        "keys: [a]\nmutations: [{id: a, type: 'null'}]\nlinks: {segments: [{id: a, pad: 99999}]}",
     ],
 )
 def test_bad_dictionary_is_config_error(tmp_path: Path, text: str) -> None:
@@ -194,7 +205,7 @@ def test_known_keys_and_long_values() -> None:
 def test_repeated_crash_and_denied_component_are_skipped() -> None:
     f = fuzzer(max_same_crash=2)
     for _ in range(2):
-        f.on_crash("com.x.Debug", "NPE")
+        f.on_crash("com.x.Debug", "start", "NPE")
     denied = ComponentCase("com.x.Share", "activity", "empty").to_action(0)
     f.on_result(
         denied, ActionResult(action_id="", ok=False, error_code="COMPONENT_DENIED", started_at=0, ended_at=0)
@@ -209,12 +220,17 @@ def test_repeated_crash_and_denied_component_are_skipped() -> None:
 
 
 def test_describe_input() -> None:
-    assert describe_input({}) == "extra'sız başlatma"
+    def describe(**params: Any) -> str:
+        return describe_input(
+            Action(action_id="", type=ActionType.START_COMPONENT, params=params, origin="static")
+        )
+
+    assert describe() == "extra'sız başlatma"
     case = next(c for c in fuzzer().cases if c.label == "extras:int.max:*")
-    text = describe_input({**case.to_action(0).params, "action": "a.X"})
+    text = describe(**{**case.to_action(0).params, "action": "a.X"})
     assert text == "aksiyon a.X; extra'lar: id=2147483647 (int), user_id=2147483647 (int)"
     many = [{"key": f"k{i}", "type": "null"} for i in range(8)]
-    assert describe_input({"extras": many}).endswith("ve 2 extra daha")
+    assert describe(extras=many).endswith("ve 2 extra daha")
 
 
 # ------------------------------------------------------------ bütçe

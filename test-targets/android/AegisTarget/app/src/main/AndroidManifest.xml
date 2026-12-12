@@ -3,6 +3,8 @@
 
     <!-- API 33+: MainActivity bildirim iznini ister (izin diyaloğu politikası testi, A4). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- X03 (A12): WebView'e yüklenen dış adres. -->
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <!-- T13 (A11): allowBackup açık → uygulama verisi yedekle cihaz dışına çıkabilir. -->
     <application

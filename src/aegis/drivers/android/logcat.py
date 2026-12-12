@@ -68,6 +68,11 @@ _LIBC_FATAL = re.compile(
     r"Fatal signal (?P<num>\d+) \((?P<sig>SIG\w+)\).*?pid (?P<pid>\d+) \((?P<name>[^)]*)\)"
 )
 _ANR_IN = re.compile(r"^ANR in (?P<proc>\S+)(?: \((?P<component>[^)]+)\))?")
+# Hedef uygulamanın dış bir web adresini açması: `START u0 {act=… dat=https://host/... cmp=pkg/cls} … from
+# uid N`. Sistem adresin yolunu ve sorgusunu kendisi gizler; host yeterlidir.
+_START = re.compile(r"^START u\d+ \{(?P<intent>.*)\} (?:with \S+ )?from uid (?P<uid>\d+)")
+_WEB_DATA = re.compile(r"\bdat=(?P<scheme>https?)://(?P<host>[^/\s:?#}]+)")
+_START_CMP = re.compile(r"\bcmp=(?P<pkg>[^/\s}]+)/")
 _LMK = re.compile(r"lmk|low ?mem|oom|lowmemorykiller", re.IGNORECASE)
 
 
@@ -246,6 +251,7 @@ class EventAssembler:
 
     def __init__(self, package: str, to_host: Callable[[float], float] | None = None) -> None:
         self.package = package
+        self.uid: int | None = None  # hedef uygulamanın kullanıcı kimliği (sürücü kurulumdan sonra verir)
         self.pids = PidTracker()
         self._to_host = to_host or (lambda ts: ts)
         self._blocks: dict[tuple[int, int], _Block] = {}
@@ -277,6 +283,9 @@ class EventAssembler:
             return
         if stream == "main" and self._watch:
             self._match_watch(line)
+        if line.tag == "ActivityTaskManager":
+            self._on_start(line)
+            return
         self._on_log(line)
 
     def note_pidof(self, pids: Iterable[int], now: float) -> None:
@@ -332,6 +341,32 @@ class EventAssembler:
                     },
                 )
             )
+
+    def _on_start(self, line: LogLine) -> None:
+        """Hedef uygulamanın kendisinin dışarıda açtığı web adresi → LEFT_TARGET_APP (ADR 0027)."""
+        start = _START.match(line.msg)
+        if start is None or self.uid is None or int(start["uid"]) != self.uid:
+            return
+        web = _WEB_DATA.search(start["intent"])
+        component = _START_CMP.search(start["intent"])
+        opened_by = component["pkg"] if component else ""
+        if web is None or opened_by == self.package:
+            return
+        host = web["host"].lower()
+        self._ready.append(
+            DeviceEvent(
+                type=DeviceEventType.LEFT_TARGET_APP,
+                timestamp=self._to_host(line.ts),
+                summary=f"uygulama dış adres açtı: {web['scheme']}://{host}",
+                metadata={
+                    "source": "activity_start",
+                    "scheme": web["scheme"],
+                    "host": host,
+                    "foreground_app": opened_by,
+                    "device_ts": line.ts,
+                },
+            )
+        )
 
     def _on_log(self, line: LogLine) -> None:
         key = (line.pid, line.tid)
@@ -691,7 +726,12 @@ TOOL_LOG_TAGS = frozenset(
 
 def _main_filter(line: str, watch: AhoCorasick) -> bool:
     """`main,system` akışı saniyede binlerce satır: kuyruğa yalnızca işe yarayanlar girer."""
-    return "ActivityManager" in line or "AndroidRuntime" in line or watch.contains_any(line)
+    return (
+        "ActivityManager" in line
+        or "AndroidRuntime" in line
+        or "ActivityTaskManager: START " in line
+        or watch.contains_any(line)
+    )
 
 
 class LogcatHub:

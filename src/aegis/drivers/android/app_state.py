@@ -16,7 +16,14 @@ from collections.abc import Iterable
 from pathlib import Path
 
 _GRANTED = re.compile(r"^\s+([A-Za-z0-9_.]+): granted=true\b")
+_APP_UID = re.compile(r"^\s+(?:appId|userId)=(\d+)", re.MULTILINE)
 SNAPSHOT_PREFIX = "aegis_"
+
+
+def parse_app_uid(text: str) -> int | None:
+    """`dumpsys package <pkg>`: uygulamanın kullanıcı kimliği (API 33+ `appId=`, öncesi `userId=`)."""
+    match = _APP_UID.search(text)
+    return int(match.group(1)) if match else None
 
 
 def parse_granted_runtime_permissions(text: str) -> list[str]:
