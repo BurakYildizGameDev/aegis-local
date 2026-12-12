@@ -3,6 +3,7 @@ package com.aegis.target
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.result.contract.ActivityResultContracts
@@ -76,6 +77,11 @@ class MainActivity : FragmentActivity() {
                                 onClick = { open(LeakyActivity::class.java) },
                                 modifier = Modifier.testTag("open_leaky"),
                             ) { Text("Galeri") }
+                            // X04: T11 çökmesine arayüzden de ulaşılır (aynı stack, tek bulgu olmalı).
+                            TextButton(
+                                onClick = { startActivity(Intent(Intent.ACTION_VIEW, SAMPLE_LINK, this@MainActivity, DeepLinkActivity::class.java)) },
+                                modifier = Modifier.testTag("open_link"),
+                            ) { Text("Örnek") }
                         }
                         LazyColumn(Modifier.fillMaxSize().testTag("notes_list")) {
                             items(NotesRepo.notes, key = { it.id }) { note ->
@@ -121,5 +127,9 @@ class MainActivity : FragmentActivity() {
             .replace(R.id.editor_container, EditorFragment.newInstance(noteId))
             .addToBackStack("editor")
             .commit()
+    }
+
+    private companion object {
+        val SAMPLE_LINK: Uri = Uri.parse("notes://open/ornek")
     }
 }
