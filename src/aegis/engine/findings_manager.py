@@ -41,6 +41,10 @@ class FindingsManager:
         self._order: list[str] = []
         self.dropped = 0  # max_findings aşıldığı için kaydedilmeyen yeni bulgular
 
+    def seen(self, fingerprint: str) -> bool:
+        """(A10) Bu parmak izli bulgu bu koşuda görüldü mü (yeni ya da tekrar)? Replay hedefi için."""
+        return fingerprint in self._entries
+
     def submit(
         self,
         candidate: FindingCandidate,

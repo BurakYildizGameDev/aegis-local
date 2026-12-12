@@ -8,6 +8,7 @@ from aegis import __version__
 from aegis.cli.commands import payloads, schema
 from aegis.cli.commands.devices import devices
 from aegis.cli.commands.doctor import doctor
+from aegis.cli.commands.replay import diff, minimize, replay
 from aegis.cli.commands.report import report
 from aegis.cli.commands.run import run
 
@@ -23,6 +24,9 @@ app.command("run")(run)
 app.command("devices")(devices)
 app.command("doctor")(doctor)
 app.command("report")(report)
+app.command("replay")(replay)
+app.command("minimize")(minimize)
+app.command("diff")(diff)
 
 
 def _version_callback(value: bool) -> None:

@@ -43,6 +43,8 @@ Hızlandırma olmadan emülatör kullanılamayacak kadar yavaştır.
 
 **Hata bulundu ama tekrar üretemiyorum.**
 - Raporda bulgunun **aksiyon zinciri** ve **tohumu** (seed) var. Aynı `--seed` ile koşmak aynı aksiyon
-  sırasını üretir. Doğrudan bulguya kadar oynatan `aegis replay` v1.0'da gelecek.
+  sırasını üretir. Doğrudan bulguya kadar oynatmak için: `aegis replay <koşu> --until F-000N
+  --attempts 5` (setup flow'da sır varsa `--config` ile). Replay raporu hangi adımda ekranın
+  kayıttakinden saptığını gösterir.
 - Zamanlamaya bağlı hatalar (yarış, döndürme) her seferinde tetiklenmeyebilir. Rapordaki stres
   zamanlamalarına bakın.

@@ -107,6 +107,7 @@ def build_report(run_dir: RunDir) -> Report:
             "graph": graph,
         },
         stress=stress,
+        replay=dict((finished.data.get("replay") or {}) if finished else {}),
         limitations=tuple(
             _limitations(events, started, finished)
             + _stress_limitations(stress)
@@ -118,6 +119,7 @@ def build_report(run_dir: RunDir) -> Report:
 def _findings(events: list[RunEvent], run_dir: RunDir) -> list[Finding]:
     found: dict[str, Finding] = {}
     occurrences: dict[str, int] = {}
+    minimized: dict[str, tuple[str, ...]] = {}  # (A10) `aegis minimize` sonucu, koşu sonrası olay
     evidence: dict[str, list[EvidenceRef]] = {}
     for event in events:
         if event.kind == "evidence":
@@ -125,6 +127,9 @@ def _findings(events: list[RunEvent], run_dir: RunDir) -> list[Finding]:
             refs = evidence.setdefault(str(event.data["finding_id"]), [])
             if all(r.evidence_id != ref.evidence_id for r in refs):
                 refs.append(ref)
+            continue
+        if event.kind == "finding_minimized":
+            minimized[str(event.data["finding_id"])] = tuple(event.data["minimal_action_ids"])
             continue
         if event.kind != "finding":
             continue
@@ -143,6 +148,11 @@ def _findings(events: list[RunEvent], run_dir: RunDir) -> list[Finding]:
             update={
                 "occurrences": occurrences.get(fid, f.occurrences),
                 "evidence": (*f.evidence, *evidence.get(fid, ())),
+                "repro": (
+                    f.repro.model_copy(update={"action_ids": minimized[fid], "minimized": True})
+                    if f.repro is not None and fid in minimized
+                    else f.repro
+                ),
             }
         )
         for fid, f in found.items()

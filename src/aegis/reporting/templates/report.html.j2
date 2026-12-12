@@ -82,6 +82,17 @@ body{background:#fff;color:#000}.finding,.stat{break-inside:avoid}pre{max-height
 <div class="muted">{% for key, label, count in severities if count %}<span class="badge sev-{{ key }}">{{ label }} {{ count }}</span>{% endfor %}</div>
 {% endif %}
 
+{% if replay %}
+<h2>Replay</h2>
+<table>
+  <tr><th>Özgün koşu</th><td class="mono">{{ replay.get("of_run") or replay.get("source") }}</td></tr>
+  {% set tg = replay.get("target") %}<tr><th>Hedef bulgu</th><td>{% if tg %}<span class="mono">{{ tg.finding_id }} · {{ tg.rule_id }} · {{ tg.fingerprint }}</span>{% else %}tüm koşu{% endif %}</td></tr>
+  {% if tg %}<tr><th>Yeniden üretildi</th><td><b>{{ "evet" if replay.get("reproduced") else "hayır" }}</b></td></tr>{% endif %}
+  <tr><th>Adım</th><td>{{ replay.get("performed") }}/{{ replay.get("steps") }} (mod {{ replay.get("mode") }}, başlangıç {{ replay.get("reset") or "yalnızca başlatma" }}){% if replay.get("skipped") %} · {{ replay.get("skipped") | length }} adım geri üretilemedi{% endif %}</td></tr>
+  {% set fd = replay.get("first_divergence") %}<tr><th>Sapma</th><td>{{ replay.get("divergences", 0) }}{% if fd %} · ilki adım {{ fd.step }} (<span class="mono">{{ fd.replay_of }}</span>): beklenen <span class="mono">{{ fd.expected }}</span>, görülen <span class="mono">{{ fd.actual }}</span> {{ fd.window }}{% endif %}</td></tr>
+</table>
+{% endif %}
+
 <h2>Sınırlamalar</h2>
 <div class="limits">
   <p class="muted" style="margin:4px 0">Aracın bu koşuda yapamadıkları. "0 bulgu" bu alanlarda "sorun yok" demek değildir.</p>
@@ -101,6 +112,7 @@ body{background:#fff;color:#000}.finding,.stat{break-inside:avoid}pre{max-height
   <header>
     <span class="badge sev-{{ f.severity.value }}">{{ card.severity_label }}</span>
     <span class="badge plain" title="güven">{{ {"confirmed": "doğrulandı", "likely": "güçlü belirti", "possible": "olası"}.get(f.confidence.value, f.confidence.value) }}</span>
+    {% if card.minimal %}<span class="badge plain" title="aegis minimize">küçültüldü</span>{% endif %}
     <h3>{{ f.finding_id }} · {{ f.title }}</h3>
   </header>
   <div class="meta mono">{{ f.rule_id }} · {{ f.category.value }}{% if f.occurrences > 1 %} · ×{{ f.occurrences }}{% endif %}{% if f.cwe %} · {{ f.cwe }}{% endif %}{% if f.masvs %} · {{ f.masvs }}{% endif %}</div>
@@ -114,10 +126,12 @@ body{background:#fff;color:#000}.finding,.stat{break-inside:avoid}pre{max-height
     {% if ev.text is not none %}<pre>{{ ev.text }}</pre>{% elif ev.missing %}<p class="muted">Dosya bulunamadı.</p>{% endif %}
   </details>
   {% endfor %}
+  {% if card.minimal %}<details open><summary>Minimal adımlar ({{ card.minimal | length }}, <code>aegis minimize</code>)</summary><pre>{% for a in card.minimal %}{{ a }}
+{% endfor %}</pre></details>{% endif %}
   {% if card.actions %}<details><summary>Aksiyon zinciri ({{ card.actions | length }})</summary><pre>{% for a in card.actions %}{{ a }}
 {% endfor %}</pre></details>{% endif %}
   {% if f.repro %}<div class="mono">Tekrar: aynı tohumla (<code>--seed {{ f.repro.master_seed }}</code>) koşmak aynı aksiyon sırasını üretir.
-    Replay: <code>{{ f.repro.replay_command }}</code> <button class="copy" type="button" data-copy="{{ f.repro.replay_command }}">kopyala</button> <span class="muted">(replay komutu v1.0'da)</span></div>{% endif %}
+    Replay: <code>{{ f.repro.replay_command }}</code> <button class="copy" type="button" data-copy="{{ f.repro.replay_command }}">kopyala</button></div>{% endif %}
   {% if f.remediation %}<p><b>Öneri:</b> {{ f.remediation }}</p>{% endif %}
 </article>
 {% endfor %}

@@ -57,6 +57,7 @@ class _Card:
     masvs_group: str
     evidence: list[_Evidence] = field(default_factory=list)
     actions: list[str] = field(default_factory=list)
+    minimal: list[str] = field(default_factory=list)  # (A10) `aegis minimize` sonrası adımlar
 
 
 def render_html(report: Report, run_dir: RunDir) -> str:
@@ -84,6 +85,7 @@ def render_html(report: Report, run_dir: RunDir) -> str:
         phase_plan=(started.data.get("phase_plan") or []) if started else [],
         strategy=(started.data.get("strategy") or "") if started else "",
         stress=report.stress,
+        replay=report.replay,
     )
 
 
@@ -105,6 +107,8 @@ def _card(finding: Finding, run_dir: RunDir, actions: dict[str, str]) -> _Card:
         card.evidence.append(_evidence(ref.kind, ref.caption, ref.path, run_dir.root / ref.path))
     chain = finding.related_action_ids or (finding.repro.action_ids[-10:] if finding.repro else ())
     card.actions = [actions.get(a, a) for a in chain]
+    if finding.repro is not None and finding.repro.minimized:
+        card.minimal = [actions.get(a, a) for a in finding.repro.action_ids]
     return card
 
 

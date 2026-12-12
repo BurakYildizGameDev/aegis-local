@@ -41,7 +41,9 @@ class EditorFragment : Fragment() {
             }
         }
         save.setOnClickListener {
-            val text = title.text.toString()
+            val raw = title.text.toString()
+            // T01 düzeltmesi yalnızca -PaegisFixT01=true derlemesinde (A10 `aegis diff` kabulü): uzun başlık kesilir.
+            val text = if (BuildConfig.FIX_T01) raw.take(MAX_TITLE) else raw
             require(text.length <= MAX_TITLE) { "title too long: ${text.length}" } // T01
             save.isEnabled = false
             handler.postDelayed({

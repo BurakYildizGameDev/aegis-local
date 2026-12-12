@@ -596,6 +596,11 @@
       "title": "Network",
       "type": "object"
     },
+    "replay": {
+      "additionalProperties": true,
+      "title": "Replay",
+      "type": "object"
+    },
     "run": {
       "$ref": "#/$defs/ReportRun"
     },

@@ -13,6 +13,10 @@ satır içi fuzz vakaları çalışır. Canary'ler ve setup flow sırları `Cana
 canary'li gönderimden sonra ve koşu sonunda taranır (`storage_scan` olayı). Cihaz olaylarına ve
 tarama sonuçlarına sır değerleri maskelenerek yazılır. Stres A8, bileşen A12'de.
 
+A10: `replay` planı verilirse test fazları yerine `REPLAY` fazı çalışır: kayıtlı aksiyonlar sırayla
+yeniden uygulanır, sapmalar `technical/replay_divergence` olarak yazılır ve hedef bulgunun parmak izi
+görülünce durulur (ADR 0024).
+
 Duvar saati ve koşu kimliği olaylara yazılmaz (run.json'dadır): aynı tohum + aynı sürücü → bayt bayt
 aynı `events.jsonl`.
 """
@@ -59,6 +63,7 @@ from aegis.engine.fuzzer import Fuzzer
 from aegis.engine.image_hash import average_hash
 from aegis.engine.payloads import PayloadLibrary
 from aegis.engine.recovery import Problem, RecoveryLadder, crash_key
+from aegis.engine.replay import ReplayMode, ReplayPlan, ReplayStep
 from aegis.engine.screen_abstraction import ScreenAbstraction, content_digest, observed_texts
 from aegis.engine.screen_graph import ScreenGraph, action_signature
 from aegis.engine.setup_flows import SetupFlowRunner
@@ -99,6 +104,7 @@ _RESET_TRIGGERS: dict[ResetLevel, tuple[str, ...]] = {
 @dataclass(frozen=True)
 class RunResult:
     reason: str  # budget_exhausted | interrupted | max_recoveries | preflight_blocked | setup_failed | error
+    # | replay_complete | replay_reproduced | replay_diverged (A10)
     findings: tuple[Finding, ...]
     actions: int
     master_seed: int
@@ -107,6 +113,7 @@ class RunResult:
     report_written: bool = False
     error: str | None = None
     stress: dict[str, Any] | None = None  # stres özeti (report.stress ile aynı)
+    replay: dict[str, Any] | None = None  # (A10) replay özeti (run_finished.replay ile aynı)
 
     @property
     def preflight_blocked(self) -> bool:
@@ -159,8 +166,10 @@ class Orchestrator:
         scratch_dir: Path | None = None,
         payloads: PayloadLibrary | None = None,
         evidence_root: Path | None = None,
+        replay: ReplayPlan | None = None,
     ) -> None:
         self.driver = driver
+        self.replay = replay
         self.strategy = strategy
         self.ctx = ctx
         self.writer = writer
@@ -261,6 +270,12 @@ class Orchestrator:
             ActionPolicy.from_config(config.explore),
             marker=self._stress_marker,
         )
+        # ---- A10: replay
+        self._replay_done = 0  # uygulanan betik adımı
+        self._divergences: list[dict[str, Any]] = []
+        if replay is not None:
+            for canary in replay.script.canaries:
+                self.registry.adopt(canary.value, canary.kind, canary.origin, payload_id=canary.payload_id)
 
     # ------------------------------------------------------------ dış kontrol
     def request_stop(self) -> int:
@@ -276,7 +291,9 @@ class Orchestrator:
         report_written = False
         try:
             self._start()
-            reason = self._preflight_setup_launch() or self._test_phases()
+            reason = self._preflight_setup_launch() or (
+                self._replay_phase() if self.replay is not None else self._test_phases()
+            )
         except KeyboardInterrupt:
             reason = "interrupted"
         except Exception as exc:
@@ -306,6 +323,7 @@ class Orchestrator:
             report_written=report_written,
             error=error,
             stress=self.stress.summary() if self.stress.stats.scenarios else None,
+            replay=self._replay_summary(),
         )
 
     def _start(self) -> None:
@@ -359,10 +377,19 @@ class Orchestrator:
         self.strategy.on_device(self.device)
         self._sync_watch()
         self._next_scan = self.ctx.clock.now() + self.config.privacy.storage_scan_interval_s
-        crashes = self._launch(flows=False)
-        if not crashes and self.flows.has(["after_launch"]):
+        start = self.replay.reset if self.replay is not None else None
+        if start is None:
+            crashes = self._launch(flows=False)
+            triggers: tuple[str, ...] = ("after_launch",)
+        else:
+            # Replay aynı başlangıç durumundan başlar (TDD-1 §17.1): sıfırla + o seviyenin flow'ları.
+            self._drain(context=None)
+            self.driver.reset_app_state(start)
+            crashes = self._after_start(())
+            triggers = _RESET_TRIGGERS[start]
+        if not crashes and self.flows.has(list(triggers)):
             self._go(RunState.SETUP_FLOWS)
-            self.flows.run(["after_launch"])
+            self.flows.run(list(triggers))
         return None
 
     def _test_phases(self) -> str:
@@ -377,6 +404,115 @@ class Orchestrator:
             if self.sm.state is not phase:
                 self._go(phase)
             self._tick()
+
+    # ------------------------------------------------------------ replay (A10)
+    def _replay_phase(self) -> str:
+        plan = self.replay
+        assert plan is not None
+        steps = plan.script.steps
+        self._go(RunState.REPLAY)
+        while self._replay_done < len(steps):
+            if self._stop_requests:
+                return "interrupted"
+            if self._stop_reason:
+                return self._stop_reason
+            if plan.stop_on_reproduce and self._reproduced():
+                return "replay_reproduced"
+            try:
+                self._replay_tick(steps[self._replay_done])
+            except DriverError as exc:
+                self._pending = None
+                self._recover(Problem.DRIVER, error=f"{type(exc).__name__}: {exc}"[:300])
+        if self._stop_reason:
+            return self._stop_reason
+        # Son adımdan sonra gecikmeli gelen çökme/ANR (A5: çökme bloğu ~1 sn sonra tamamlanır).
+        waited = 0.0
+        while not self._reproduced() and waited < plan.grace_s and not self._stop_requests:
+            self.ctx.clock.sleep(0.5)
+            waited += 0.5
+            self._drain(context=None)
+        return "replay_reproduced" if self._reproduced() else "replay_complete"
+
+    def _replay_tick(self, step: ReplayStep) -> None:
+        plan = self.replay
+        assert plan is not None
+        if self.evidence is not None:
+            self.evidence.flush()
+        self._maybe_scan()
+        if self._rerun_flows:
+            self._rerun_flows = False
+            self.flows.run(["after_launch"])
+        screen = self._screen()
+        if not screen.is_target_app and step.expect_target:
+            alive = self.driver.collect_telemetry().process_alive
+            self._recover(
+                Problem.LEFT_APP if alive else Problem.APP_DIED, foreground_app=screen.foreground_app
+            )
+            return  # aynı adım kurtarmadan sonra yeniden denenir
+        recorded = step.action
+        expected = recorded.screen_hash_before
+        if expected is not None and screen.screen_hash != expected:
+            divergence = {
+                "name": "replay_divergence",
+                "step": self._replay_done + 1,
+                "replay_of": recorded.action_id,
+                "expected": expected,
+                "actual": screen.screen_hash,
+                "window": screen.window_name,
+                "mode": plan.mode.value,
+            }
+            self._divergences.append(divergence)
+            self._emit("technical", divergence)
+            if plan.mode is ReplayMode.STRICT:
+                self._stop_reason = "replay_diverged"
+                return
+        replayed = recorded.model_copy(
+            update={
+                "action_id": "",
+                "origin": "replay",
+                "params": {**recorded.params, "replay_of": recorded.action_id},
+            }
+        )
+        self._replay_done += 1
+        self._perform(replayed, screen)
+
+    def _reproduced(self) -> bool:
+        plan = self.replay
+        target = plan.script.target if plan is not None else None
+        return target is not None and self.findings.seen(target.fingerprint)
+
+    def _replay_summary(self) -> dict[str, Any] | None:
+        plan = self.replay
+        if plan is None:
+            return None
+        script = plan.script
+        target = script.target
+        first = self._divergences[0] if self._divergences else None
+        return {
+            "of_run": plan.run_id,
+            "source": script.source.name,
+            "mode": plan.mode.value,
+            "reset": plan.reset.value if plan.reset is not None else None,
+            "target": (
+                {
+                    "finding_id": target.finding_id,
+                    "fingerprint": target.fingerprint,
+                    "rule_id": target.rule_id,
+                }
+                if target is not None
+                else None
+            ),
+            "reproduced": self._reproduced() if target is not None else None,
+            "steps": len(script.steps),
+            "performed": self._replay_done,
+            "skipped": list(script.skipped),
+            "divergences": len(self._divergences),
+            "first_divergence": (
+                {k: first[k] for k in ("step", "replay_of", "expected", "actual", "window")}
+                if first is not None
+                else None
+            ),
+        }
 
     # ------------------------------------------------------------ tek adım
     def _tick(self) -> None:
@@ -797,6 +933,7 @@ class Orchestrator:
                 "storage_scans": self.storage_scans,
                 "stress": self.stress.summary() if self.stress.stats.scenarios else None,
                 "evidence": self.evidence.summary() if self.evidence is not None else None,
+                "replay": self._replay_summary(),
             },
         )
 
