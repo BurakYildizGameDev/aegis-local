@@ -62,7 +62,14 @@ rapora girer.
   - Uygulama verilen dış adresi doğrulamadan açarsa `DL-REDIR-001` (açık yönlendirme) çıkar. Denemede
     kullanılan `aegis-redirect.invalid` adresi gerçekte yoktur; gerçek bir siteye istek gitmez.
   - Yalnızca deep link'leri kapatmak için `platform.android.components.deep_links: false`.
+- Dışa açık **servis** ve **receiver**'lar da bozuk girdilerle çağrılır; çökme yine `CMP-CRASH-001` olur.
+- Dışa açık **provider**'lar başka bir uygulama gibi sorgulanır (`CMP-PROV-001`): veri döndürüyor mu, SQL
+  enjeksiyonuna açık mı, klasörü dışındaki bir dosyayı açıyor mu? Yalnızca okuma yapılır. Raporda satır
+  sayısı ve sütun adları görünür, verinin kendisi görünmez.
+- Raporda "Bileşen fazı" tablosu hangi bileşenin kaç kez denendiğini gösterir. Statik bulgu (ör.
+  `STATIC-AND-007`) ile onu kanıtlayan bulgu "Aynı bileşen" satırıyla birbirine bağlanır.
 - Faz ayarları:
+  - Yalnızca bazı türleri denemek için `platform.android.components.include: [activity, provider]`.
   - `--no-static` bu fazı da kapatır. Yalnızca fazı kapatmak için
     `platform.android.components.enabled: false`.
   - Faz toplam sürenin en çok %10'unu kullanır (`platform.android.components.budget_ratio`).

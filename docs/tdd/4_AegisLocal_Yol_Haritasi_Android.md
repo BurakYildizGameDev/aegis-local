@@ -450,14 +450,14 @@ Bitirirken: kabul kriterlerinin her birini nasıl doğruladığını göster; bi
 > A12 üç PR'a bölündü (ADR 0026): **A12.1** altyapı + Activity (T10), **A12.2** deep link (T11, `DL-REDIR-001`), **A12.3** provider/service/receiver, rapor özeti ve tüm A12 kabulü.
 
 **Görevler:**
-- [ ] `drivers/android/components.py`: `start_activity(cls, action, categories, data, extras)`, `start_service`, `send_broadcast`, `content_query/read`; extras için tip güvenli `IntentExtra` modeli → `--es/--ei/--el/--ez/--ef/--eu/--esa` bayrakları; **tüm değerler `shlex.quote`**.
+- [x] `drivers/android/components.py`: `start_activity(cls, action, categories, data, extras)`, `start_service`, `send_broadcast`, `content_query/read`; extras için tip güvenli `IntentExtra` modeli → `--es/--ei/--el/--ez/--ef/--eu/--esa` bayrakları; **tüm değerler `shlex.quote`**.
 - [x] `payloads/intent_extras.yaml`: genel anahtar sözlüğü, tip mutasyonları (boş, çok uzun, negatif, maks int, yanlış tip, bozuk URI).
-- [ ] `engine/component_fuzzer.py`: `COMPONENTS` fazı; plan (bileşen × filtre × extra mutasyonu, bütçeye göre örnekleme); her denemeden sonra settle + oracle + temizlik (`force-stop` değil BACK; çökme sonrası LAUNCH yok — bileşen fuzz'ı doğrudan başlatır).
+- [x] `engine/component_fuzzer.py`: `COMPONENTS` fazı; plan (bileşen × filtre × extra mutasyonu, bütçeye göre örnekleme); her denemeden sonra settle + oracle + temizlik (`force-stop` değil BACK; çökme sonrası LAUNCH yok — bileşen fuzz'ı doğrudan başlatır).
 - [x] Deep link fuzz: taban URI üretimi (filtre şema/host/yol'dan), mutasyonlar (TDD-2 §9.4).
-- [ ] Oracle/kurallar: `CMP-CRASH-001` ✔, `DL-REDIR-001` ✔, `CMP-PROV-001` (A12.3); aynı parmak izi UI'da da görüldüyse birleştirme ve `origin` listesi ✔ (ADR 0027).
-- [ ] Statik bulgu güven yükseltme: `STATIC-AND-007` + `CMP-PROV-001` → bağlantılı kanıt.
-- [ ] Android'e özgü arka plan servis kısıtlaması (`IllegalStateException: Not allowed to start service`) **ayıklama kuralı** (sistem davranışı, bulgu değil).
-- [ ] **AegisTarget:** T10, T11; exported provider veri döndürüyor.
+- [x] Oracle/kurallar: `CMP-CRASH-001` ✔, `DL-REDIR-001` ✔, `CMP-PROV-001` ✔ (ADR 0028); aynı parmak izi UI'da da görüldüyse birleştirme ve `origin` listesi ✔ (ADR 0027).
+- [x] Statik bulgu güven yükseltme: `STATIC-AND-007` + `CMP-PROV-001` → bağlantılı kanıt.
+- [x] Android'e özgü arka plan servis kısıtlaması (`IllegalStateException: Not allowed to start service`) **ayıklama kuralı** (sistem davranışı, bulgu değil).
+- [x] **AegisTarget:** T10, T11; exported provider veri döndürüyor.
 
 **Kabul kriterleri:**
 - T10, T11 ve provider bulgusu bulunuyor; zararlı karakterli extra'larla aracın kendisinde komut çalışmıyor (tırnaklama cihaz testi genişletilmiş hali).
