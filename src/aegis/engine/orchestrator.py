@@ -36,6 +36,7 @@ from aegis.core.errors import DriverError
 from aegis.core.events import EventWriter, RunEvent
 from aegis.core.findings import Finding
 from aegis.core.fingerprint import FINGERPRINT_VERSION
+from aegis.core.hints import DynamicHints
 from aegis.core.models import (
     SCHEMA_VERSION,
     Action,
@@ -68,6 +69,7 @@ from aegis.engine.screen_abstraction import ScreenAbstraction, content_digest, o
 from aegis.engine.screen_graph import ScreenGraph, action_signature
 from aegis.engine.setup_flows import SetupFlowRunner
 from aegis.engine.state_machine import TEST_PHASES, RunState, StateMachine
+from aegis.engine.static_phase import StaticRunner, emit_static, static_summary
 from aegis.engine.strategies.base import ExplorationStrategy
 from aegis.engine.strategies.candidates import ActionPolicy
 from aegis.engine.stress import StressEngine
@@ -114,6 +116,7 @@ class RunResult:
     error: str | None = None
     stress: dict[str, Any] | None = None  # stres özeti (report.stress ile aynı)
     replay: dict[str, Any] | None = None  # (A10) replay özeti (run_finished.replay ile aynı)
+    static: dict[str, Any] | None = None  # (A11) statik analiz özeti (report.static ile aynı)
 
     @property
     def preflight_blocked(self) -> bool:
@@ -167,9 +170,13 @@ class Orchestrator:
         payloads: PayloadLibrary | None = None,
         evidence_root: Path | None = None,
         replay: ReplayPlan | None = None,
+        static: StaticRunner | None = None,
     ) -> None:
         self.driver = driver
         self.replay = replay
+        self.static = static
+        self.hints: DynamicHints | None = None  # (A11) STATIC fazının ipuçları; COMPONENTS fazı (A12) tüketir
+        self._static_summary: dict[str, Any] | None = None
         self.strategy = strategy
         self.ctx = ctx
         self.writer = writer
@@ -324,6 +331,7 @@ class Orchestrator:
             error=error,
             stress=self.stress.summary() if self.stress.stats.scenarios else None,
             replay=self._replay_summary(),
+            static=self._static_summary,
         )
 
     def _start(self) -> None:
@@ -366,6 +374,8 @@ class Orchestrator:
         if report.blocked:
             self._go(RunState.ABORTED)
             return "preflight_blocked"
+        if self.static is not None and self.replay is None:
+            self._static_phase()
         self._go(RunState.SETUP)
         self.device = self.driver.device_info()
         self.app = self.driver.setup(self.target, self.network)
@@ -391,6 +401,20 @@ class Orchestrator:
             self._go(RunState.SETUP_FLOWS)
             self.flows.run(list(triggers))
         return None
+
+    def _static_phase(self) -> None:
+        """(A11) STATIC: cihazdan bağımsız APK analizi. Başarısız olursa dinamik koşu sürer (sınırlama)."""
+        assert self.static is not None
+        self._go(RunState.STATIC)
+        try:
+            result = self.static()
+        except Exception as exc:  # analizör hatası koşuyu durdurmaz
+            self._emit("technical", {"name": "static_failed", "error": f"{type(exc).__name__}: {exc}"})
+            return
+        store = self.evidence.store if self.evidence is not None else None
+        emit_static(result, self._emit, self.findings, self.ctx.clock, store)
+        self.hints = result.hints
+        self._static_summary = static_summary(result)
 
     def _test_phases(self) -> str:
         while True:

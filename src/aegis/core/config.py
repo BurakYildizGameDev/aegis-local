@@ -374,6 +374,7 @@ class RedactionSection(ConfigModel):
 
 
 class StaticSection(ConfigModel):
+    enabled: bool = True  # (A11) Android koşularında STATIC fazı (`aegis run --no-static` kapatır)
     depth: Literal["manifest", "full"] = "manifest"
     timeout_s: float = Field(default=300.0, gt=0)
     required_target_sdk: int = Field(default=36, gt=0)  # STATIC-AND-011 (Play zorunlu seviyesi, 2026-12)

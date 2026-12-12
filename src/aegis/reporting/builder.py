@@ -28,6 +28,10 @@ LIMITATION_COMPOSE_COVERAGE = (
     "Uygulama tek pencereli görünüyor: pencere kapsama oranı anlamsız; ana kapsam ölçüsü "
     "ekran (hash) sayısıdır."
 )
+LIMITATION_STATIC_ONLY = (
+    "Yalnızca statik analiz (`aegis static`): uygulama çalıştırılmadı; çökme, bellek, gizlilik ve ağ "
+    "bulguları aranmadı."
+)
 LIMITATION_EXPLORE_ONLY = (
     "Bileşen fazı (dışa açık Activity/Service/Receiver) henüz kendi motoruyla çalışmıyor; "
     "o süre keşif stratejisiyle geçti."
@@ -73,6 +77,7 @@ def build_report(run_dir: RunDir) -> Report:
     coverage = len(visited_declared) / len(declared) if declared else None
     graph = finished.data.get("graph", {}) if finished else {}
     stress: dict[str, Any] = (finished.data.get("stress") or {}) if finished else {}
+    static = _static(events)
 
     return Report(
         run=ReportRun(
@@ -106,6 +111,7 @@ def build_report(run_dir: RunDir) -> Report:
             "refined_screens": finished.data.get("refined_screens", 0) if finished else 0,
             "graph": graph,
         },
+        static=static,
         stress=stress,
         replay=dict((finished.data.get("replay") or {}) if finished else {}),
         limitations=tuple(
@@ -163,8 +169,11 @@ def _limitations(events: list[RunEvent], started: RunEvent | None, finished: Run
     notes: list[str] = []
     if started and started.data.get("platform") == "fake":
         notes.append(LIMITATION_FAKE)
-    notes.append(LIMITATION_NO_NETWORK)
-    notes.append(LIMITATION_EXPLORE_ONLY)
+    if started and started.data.get("mode") == "static":
+        notes.append(LIMITATION_STATIC_ONLY)
+    else:
+        notes.append(LIMITATION_NO_NETWORK)
+        notes.append(LIMITATION_EXPLORE_ONLY)
     for event in events:
         if event.kind != "technical":
             continue
@@ -197,6 +206,10 @@ def _limitations(events: list[RunEvent], started: RunEvent | None, finished: Run
                 f"Setup flow {event.data.get('flow')!r} başarısız oldu ({event.data.get('error')}); "
                 "keşif giriş gerektiren ekranlara ulaşamamış olabilir."
             )
+        elif name == "static_summary":
+            notes += [f"Statik analiz: {note}" for note in event.data.get("limitations") or []]
+        elif name == "static_failed":
+            notes.append(f"Statik analiz başarısız oldu ({event.data.get('error')}); statik bulgular eksik.")
         elif name == "exit_info_unavailable":
             notes.append("Süreç çıkış sebepleri (exit-info) okunamadı; ölüm sebepleri eksik olabilir.")
         elif name == "engine_error":
@@ -254,13 +267,23 @@ def _first(events: list[RunEvent], kind: str) -> RunEvent | None:
 
 
 def _app_device(events: list[RunEvent]) -> tuple[AppInfo | None, DeviceInfo | None]:
+    """Cihazlı ilk faz geçişi (LAUNCH) önceliklidir; yalnızca statik koşuda uygulama STATIC geçişindedir."""
+    fallback: AppInfo | None = None
     for event in events:
         if event.kind == "phase_changed" and "app" in event.data:
             device = event.data.get("device")
-            return AppInfo.model_validate(event.data["app"]), DeviceInfo.model_validate(
-                device
-            ) if device else None
-    return None, None
+            if device:
+                return AppInfo.model_validate(event.data["app"]), DeviceInfo.model_validate(device)
+            fallback = fallback or AppInfo.model_validate(event.data["app"])
+    return fallback, None
+
+
+def _static(events: list[RunEvent]) -> dict[str, Any]:
+    """(A11) STATIC fazı özeti (`technical/static_summary`); yoksa boş."""
+    for event in reversed(events):
+        if event.kind == "technical" and event.data.get("name") == "static_summary":
+            return {k: v for k, v in event.data.items() if k != "name"}
+    return {}
 
 
 def _manifest(run_dir: RunDir) -> dict[str, Any]:

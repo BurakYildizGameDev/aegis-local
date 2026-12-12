@@ -1105,6 +1105,11 @@
           "title": "Depth",
           "type": "string"
         },
+        "enabled": {
+          "default": true,
+          "title": "Enabled",
+          "type": "boolean"
+        },
         "ignore_packages": {
           "items": {
             "type": "string"
