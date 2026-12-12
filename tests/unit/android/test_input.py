@@ -260,9 +260,17 @@ def test_launch_foreground_deeplink_component() -> None:
         "am start -W -a android.intent.action.VIEW "
         "-d 'notes://open/1?x='\"'\"';reboot;'\"'\"'' com.aegis.target"
     )
-    comp = performer.perform(action(ActionType.START_COMPONENT, payload=".X", extras={"user_id": "1"}), state)
+    extras = [{"key": "user_id", "type": "string", "value": "1"}]
+    comp = performer.perform(action(ActionType.START_COMPONENT, payload=".X", extras=extras), state)
     assert comp.ok
-    assert adb.calls[-1][1] == "am start -n com.aegis.target/.X --es user_id 1"
+    assert adb.calls[-1][1] == "am start -f 0x18000000 -n com.aegis.target/.X --es user_id 1"
+    bad = performer.perform(
+        action(
+            ActionType.START_COMPONENT, component=".X", extras=[{"key": "n", "type": "int", "value": 2**31}]
+        ),
+        state,
+    )
+    assert not bad.ok  # aralık dışı tam sayı cihaza hiç gönderilmez
     assert not performer.perform(action(ActionType.START_COMPONENT, kind="nope", component=".X"), state).ok
     assert not performer.perform(action(ActionType.START_COMPONENT), state).ok
     assert not performer.perform(action(ActionType.OPEN_DEEP_LINK), state).ok
