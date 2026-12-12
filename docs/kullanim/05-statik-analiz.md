@@ -56,6 +56,13 @@ rapora girer.
 - Statik analiz hata verirse koşu sürer; rapora sınırlama olarak yazılır.
 - Bulunan dışa açık Activity'ler keşiften önce **bileşen fazında** bozuk girdilerle doğrudan başlatılır.
   Çökerse `CMP-CRASH-001` bulgusu çıkar: cihazdaki başka bir uygulama da aynı çökmeyi tetikleyebilir.
+- Aynı fazda uygulamanın **deep link**'leri de denenir: geçerli adres, bozuk kimlikler (`/abc`, `/-1`, çok
+  uzun…) ve dış adres taşıyan parametreler (`?redirect=…`, `?url=…`).
+  - Çökme yine `CMP-CRASH-001` olur; başlıkta "Deep link" yazar.
+  - Uygulama verilen dış adresi doğrulamadan açarsa `DL-REDIR-001` (açık yönlendirme) çıkar. Denemede
+    kullanılan `aegis-redirect.invalid` adresi gerçekte yoktur; gerçek bir siteye istek gitmez.
+  - Yalnızca deep link'leri kapatmak için `platform.android.components.deep_links: false`.
+- Faz ayarları:
   - `--no-static` bu fazı da kapatır. Yalnızca fazı kapatmak için
     `platform.android.components.enabled: false`.
   - Faz toplam sürenin en çok %10'unu kullanır (`platform.android.components.budget_ratio`).
