@@ -28,6 +28,7 @@ class _World:
         self.starts: list[int] = []
         self.timeline: list[str] = []
         self.restore_on_click = True
+        self.buffer_lines: int | None = None  # events tamponu dolu: yalnızca son N satır okunur
 
     def shell(self, argv: list[str]) -> Any:
         if argv[0] == "pidof":
@@ -37,7 +38,8 @@ class _World:
             self.pids = ""
             return done()
         if argv[0] == "logcat":
-            return done("".join(PROC_START.format(pid=p) for p in self.starts))
+            starts = self.starts[-self.buffer_lines :] if self.buffer_lines else self.starts
+            return done("".join(PROC_START.format(pid=p) for p in starts))
         if argv[0] == "monkey":
             self.timeline.append("monkey")
             self.foreground = PKG
@@ -127,6 +129,19 @@ def test_process_death_sequence_home_mark_kill_recents() -> None:
         "press recent",
         "click",
     ]
+
+
+def test_recents_detects_new_process_when_event_buffer_is_full() -> None:
+    """Uzun açık emülatörde events tamponu dolu: yeni am_proc_start satırı en eskisini iter, satır sayısı
+    değişmez. Yeni süreç sayıyla değil PID ile tanınmalı."""
+    performer, _d, _adb, world, _marked = make_world()
+    world.starts = [1001, 1002, 1003]
+    world.buffer_lines = 3
+    state = screen()
+    performer.perform(action(ActionType.BACKGROUND, duration_ms=1000), state)
+    assert performer.perform(kill(), state).achieved["killed"] is True
+    restored = performer.perform(action(ActionType.FOREGROUND, via="recents"), state)
+    assert restored.achieved["process_started"] is True
 
 
 def test_kill_when_not_running_and_recents_fallback() -> None:

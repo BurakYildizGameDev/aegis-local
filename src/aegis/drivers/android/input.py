@@ -507,17 +507,18 @@ class InputPerformer:
     def _from_recents(self) -> dict[str, Any] | None:
         """Son görevler → en son görev kartı (ekran ortası). Başarı: hedef öne geldi ya da yeni süreç
         başladı (geri yüklenen süreç hemen çökebilir; son görevler de başlatıcının içinde olduğundan
-        ön plan adı tek başına yetmez)."""
-        seen = len(self._proc_starts())
+        ön plan adı tek başına yetmez). Yeni süreç PID ile tanınır: events tamponu doluysa yeni satır en
+        eskisini iter ve satır SAYISI değişmez (uzun açık emülatör)."""
+        seen = {s["pid"] for s in self._proc_starts()}
         self._key("recent")
         self.clock.sleep(RECENTS_SETTLE_S)
         width, height = self.screen_size
         self.d.click(width // 2, height // 2)
         deadline = self.clock.now() + RESTORE_WAIT_S
         while True:
-            starts = self._proc_starts()
-            if len(starts) > seen:
-                start = starts[-1]
+            fresh = [s for s in self._proc_starts() if s["pid"] not in seen]
+            if fresh:
+                start = fresh[-1]
                 return {
                     "method": "recents",
                     "process_started": True,
