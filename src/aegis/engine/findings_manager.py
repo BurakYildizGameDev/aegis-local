@@ -51,6 +51,8 @@ class FindingsManager:
         seq: int,
         related_action_ids: Sequence[str] = (),
         repro_action_ids: Sequence[str] = (),
+        *,
+        static: bool = False,
     ) -> Finding | None:
         """Yeni bulguysa `Finding` döndürür; tekrar veya sınır aşımında None."""
         fp = fingerprint(candidate.rule_id, candidate.fingerprint_key)
@@ -85,7 +87,9 @@ class FindingsManager:
             description=candidate.description,
             first_seen_seq=seq,
             related_action_ids=tuple(related_action_ids),
-            repro=ReproInfo(
+            repro=None
+            if static  # statik bulgu koşudan bağımsızdır: yeniden oynatılacak zincir yok
+            else ReproInfo(
                 master_seed=self._master_seed,
                 action_ids=tuple(repro_action_ids),
                 replay_command=f"aegis replay {RUN_DIR_PLACEHOLDER} --until {finding_id}",

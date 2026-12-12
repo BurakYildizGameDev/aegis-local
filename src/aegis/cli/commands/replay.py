@@ -53,9 +53,9 @@ from .run import (
     _android_device,
     _android_driver,
     _report,
-    _write_manifest,
     default_oracles,
     load_run_payloads,
+    write_run_manifest,
 )
 
 
@@ -173,7 +173,7 @@ class _Session:
             "replay_source": str(self.src.run.root),
             "replay_target": plan.script.target.finding_id if plan.script.target else None,
         }
-        _write_manifest(
+        write_run_manifest(
             run_dir, self.config, self.src.artifact, self.src.platform, self.src.master_seed, extra
         )
         with EventWriter(run_dir.events_path, clock) as writer:

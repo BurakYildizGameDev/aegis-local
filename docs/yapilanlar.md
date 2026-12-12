@@ -3,7 +3,7 @@
 AegisLocal'ın Android sürümünde bugüne kadar tamamlanan işler. Plan: [Doküman 4 — Android yol haritası](tdd/4_AegisLocal_Yol_Haritasi_Android.md).
 Her faz tek bir PR olarak `main`'e birleşiyor. Ayrıntılı değişiklik listesi için [CHANGELOG](../CHANGELOG.md).
 
-Son güncelleme: 12 Aralık 2026 (A7–A9 birleşti; A-Faz 10 sürüyor).
+Son güncelleme: 12 Aralık 2026 (A10 birleşti; A-Faz 11 PR'ı açıldı).
 
 ## Durum özeti
 
@@ -19,7 +19,8 @@ Son güncelleme: 12 Aralık 2026 (A7–A9 birleşti; A-Faz 10 sürüyor).
 | A7 | Fuzzing, payload kütüphanesi, canary, depolama taraması, AegisTarget v4 | #10 | birleşti |
 | A8 | Stres modu, süreç ölümü + son görevden geri yükleme, AegisTarget v5 | #11 | birleşti |
 | A9 | Kanıt deposu, HTML rapor, `aegis report`, kullanıcı belgeleri → v0.1.0 | #12 | birleşti |
-| A10 | Replay, minimizasyon (ddmin), `aegis diff` | #13 | incelemede |
+| A10 | Replay, minimizasyon (ddmin), `aegis diff` | #13 | birleşti |
+| A11 | APK statik analizi, `aegis static`, SARIF, AegisTarget 0.0.5 | #14 | incelemede |
 
 ## Şu an çalışanlar
 
@@ -38,6 +39,7 @@ aegis report <koşu_dizini>                # raporu olaylardan yeniden üret
 aegis replay <koşu_dizini> --until F-0003 --attempts 5   # bulguyu yeniden oynat (A10)
 aegis minimize <koşu_dizini> --finding F-0003            # repro zincirini küçült (A10)
 aegis diff <koşu_a> <koşu_b>              # yeni / kapanan / süren bulgular (A10)
+aegis static --artifact app.apk --depth full -f json,html,sarif   # yalnızca statik analiz (A11)
 ```
 
 Bir koşu `reports/<paket>_<zaman>/` altına `run.json`, `events.jsonl`, `report.json`, `findings.json`
@@ -241,12 +243,59 @@ Bir koşu `reports/<paket>_<zaman>/` altına `run.json`, `events.jsonl`, `report
   - Fake sürücüde 605 adımlık bir T01 zinciri 13 denemede 3 adıma iniyor; ekran adayları olmadan aynı bütçeyle ancak %38 kısalıyordu.
   - A10 kaynak koşuları (seed 41/42, A10 koduyla) T03'ü bulmadı: döndürme senaryosu bu kez Kaydet'i değil başka düğmeleri hedefledi (keşfin gezdiği ekranlar cihaz zamanlamasına bağlı). Replay kabulü bu yüzden T03'ü içeren A9 koşularıyla yapıldı.
 
+### A11 — APK statik analizi
+- `aegis static --artifact app.apk`: uygulamayı çalıştırmadan APK'yı inceler. Cihaz gerekmez. Çıktı sıradan bir koşu dizini; rapor, HTML, SARIF ve `aegis diff` aynen çalışıyor.
+  - **`manifest` derinliği** (saniyeler):
+    - manifest kuralları (debuggable, allowBackup, cleartext, dışa açık bileşenler, provider izinleri, FileProvider yolları, task hijacking, deep link'ler, hassas izinler, düşük targetSdk);
+    - ağ güvenlik yapılandırması (kullanıcı CA güveni, cleartext domainler, sertifika sabitleme ve süresi);
+    - imza (yalnızca v1, release'te debug sertifikası) ve native kütüphaneler;
+    - kaynak dizelerinde ve `assets/` dosyalarında sır taraması.
+  - **`full` derinliği:** DEX kodu ayrı bir süreçte okunur. Kontroller:
+    - TrustManager/HostnameVerifier her şeyi kabul ediyor mu;
+    - WebView JS köprüsü ve file:// erişimi; TLS hatası yok sayma;
+    - ECB, MD5/SHA-1, sabit IV; herkese açık dosya modu; `Runtime.exec`;
+    - SQL string birleştirme; log'a hassas değer.
+
+    Zaman sınırı dolarsa o ana kadar incelenen DEX'lerin sonucuyla devam ediliyor (kısmi sonuç + sınırlama).
+  - Bulgunun konumu kartta "Konum (APK)" olarak görünüyor (manifest öğesi ya da `sınıf->metot`). Gömülü sırların değeri maskeli.
+  - `--suggest-scope`: koddaki hostlardan `scope.yaml` taslağı. SARIF 2.1.0 (`-f sarif`): GitHub code scanning için.
+- `aegis run` (Android) statik analizi kurulumdan önce otomatik yapıyor (STATIC fazı); bulgular aynı rapora giriyor.
+  - Dinamik fazlara ipuçları `static/hints.json`'a yazılıyor: dışa açık bileşenler ve koddaki extra anahtarları (ör. `user_id`), deep link desenleri, hostlar.
+  - `--no-static` ile kapanıyor.
+- AegisTarget 0.0.5:
+  - T13 `allowBackup="true"`;
+  - T14 `ExportedDebugActivity` (girişi atlayıp notları gösteriyor);
+  - T15 `strings.xml`'de sahte AWS anahtarı;
+  - izin korumasız `NotesProvider` (notları döndürüyor);
+  - A12'de doğrulanacak T10 (`user_id` yoksa NPE) ve T11 (`notes://open/abc` → NumberFormatException).
+- Kabul:
+
+  | Ölçüt | Sonuç | Kriter |
+  |---|---|---|
+  | T13, T14, T15 (AegisTarget 0.0.5) | üçü de bulundu | bulunmalı |
+  | AegisTarget yanlış pozitif | 1 | ≤ 3 |
+  | Element 1.6.62 (F-Droid, 70 MB, 8 DEX), `manifest` | 2,1 sn | < 15 sn |
+  | Element, `full` (sınır 300 sn) | 85 sn, tam | sınıra uyuyor |
+  | Element, `full --timeout 30` | 30,6 sn, 3/8 DEX, kısmi sonuç + sınırlama | kısmi sonuç + sınırlama |
+
+  - AegisTarget'taki tek yanlış pozitif: `STATIC-AND-004` özetindeki androidx `PreviewActivity`. Compose araç Activity'si yalnızca debug derlemelerinde var.
+  - Diğer bulgular kasıtlı:
+    - `STATIC-AND-004` (`DeepLinkActivity`), `-007` (NotesProvider), `-016` (`notes://`);
+    - `-011` (targetSdk 34 bilinçli seçim);
+    - `-CODE-012` (T07: log'a parola);
+    - `NATIVE-001` (T04 native kütüphanesi).
+  - Element'te bulunan iki yanlış pozitif sınıfı düzeltildi:
+    - `RSA/ECB/…` artık ECB sayılmıyor;
+    - FileProvider alt sınıflarının zorunlu `grantUriPermissions` ayarı STATIC-AND-008 üretmiyor; yolları STATIC-AND-009 denetliyor.
+  - Element'te kalan bulgular gerçek: ör. `<external-path path=".">` (009), WebView'da file:// erişimi (CODE-004).
+  - Cihazda 90 sn'lik `aegis run`: faz sırası PREFLIGHT → STATIC → SETUP → LAUNCH; statik (8) ve dinamik (3) bulgular aynı raporda.
+
 ## Test durumu
 
 | Takım | Sonuç |
 |---|---|
-| Birim + entegrasyon (`pytest -m "not device and not e2e"`) | 694 geçti, kapsam %95 (çekirdek %99) — A10 sonrası |
-| Cihaz (`pytest -m device`) | A10: `test_android_a10_device` (T01 replay) geçti. A9 sonrası tam takım: 48 geçti, 1 atlandı (snapshot, ADR 0020), 1 düştü — aegis34 (API 34), A9 sonrası. Düşen performans bütçesi testi: takımın sonunda dokunma + bekleme 0,508 sn (sınır 0,5); yeni açılmış emülatörde tek başına geçti. A8'de de aynı (0,506 sn). A5 takımı aegis30 (API 30) üzerinde de geçmişti |
+| Birim + entegrasyon (`pytest -m "not device and not e2e"`) | 759 geçti, kapsam %94 (çekirdek %99) — A11 sonrası |
+| Cihaz (`pytest -m device`) | A11 sonrası tam takım, yeni açılmış emülatörde: 45 geçti, 1 atlandı (snapshot, ADR 0020) — aegis34 (API 34), AegisTarget 0.0.5. Uzun süre açık emülatörde koşulan ilk turda iki test düştü:<br>• Performans bütçesi: 0,511 sn, sınır 0,5 sn (bilinen sınır durumu).<br>• T16 geri yükleme testi: son görevlerden dönüşte yeni süreç, am_proc_start satırları sayılarak aranıyordu; dolu events tamponunda sayı değişmiyordu. PID ile tanıyacak şekilde düzeltildi, birim testi eklendi. |
 | Sözleşme testleri | fake ve Android sürücüsü aynı testleri geçiyor |
 
 ## Cihazda öğrenilenler
@@ -282,4 +331,5 @@ Bir koşu `reports/<paket>_<zaman>/` altına `run.json`, `events.jsonl`, `report
 - "Yeni kullanıcı belgelerle 30 dakikada ilk raporu alabiliyor" kriteri henüz bir başkasıyla denenmedi.
 - Replay en iyi çabadır: zamanlamaya bağlı hatalar her denemede çıkmayabilir (`--attempts` oranı gösterir). `clear_data` ile silinmeyen durum (harici depolama, sunucu) özgün koşudan farklı olabilir.
 - `diff`'te "kapanan", yalnızca "yeni koşuda görülmedi" demek; hedefli bir replay'le tam koşu karşılaştırılırsa replay'in denemediği bulgular da kapanan görünür. Activity sızıntısının parmak izi pencere adını içeriyor: aynı sızıntı başka pencerede yakalanırsa "kapanan + yeni" görünür.
+- Statik kod kuralları sabit argümanı aynı metotta geriye doğru izliyor, dallanmayı izlemiyor: `setJavaScriptEnabled(flag)` gibi değişkenle verilen değerler kaçar. `static.ignore_packages` listesinde olmayan kütüphanelerin kodu da bulgu üretebilir (çoğu POSSIBLE güvende).
 - Ağ yakalama (A13) henüz yok.

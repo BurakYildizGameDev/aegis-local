@@ -44,6 +44,7 @@ def run_fake(
     payloads: PayloadLibrary | None = None,
     evidence_root: Path | None = None,
     replay: Any = None,
+    severity: SeverityRules | None = None,
 ) -> tuple[RunResult, list[RunEvent], Orchestrator]:
     clock = FakeClock()
     app = model if isinstance(model, FakeAppModel) else FakeAppModel.model_validate(model)
@@ -57,7 +58,7 @@ def run_fake(
             ctx=RunContext(seed, clock),
             writer=writer,
             config=cfg or config(),
-            severity=RULES,
+            severity=severity or RULES,
             target=TargetSpec(artifact_path=Path("model.yaml"), platform=Platform.FAKE),
             report_hook=report_hook,
             payloads=payloads,

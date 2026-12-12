@@ -87,3 +87,7 @@ rules:
   STATIC-AND-NATIVE-001: info
   # ---- ortak sır tarayıcı (desene göre özelleştirilebilir, ör. STATIC-SECRET-AWS: critical)
   STATIC-SECRET-*: high
+  STATIC-SECRET-GOOGLE-API: low     # istemcide olağan; kısıtlamaları kontrol edin (TDD-1 §13.5)
+  STATIC-SECRET-FIREBASE-URL: info
+  STATIC-SECRET-JWT: medium
+  STATIC-SECRET-GENERIC: medium
