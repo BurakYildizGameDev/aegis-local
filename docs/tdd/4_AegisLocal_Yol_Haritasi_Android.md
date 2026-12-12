@@ -428,14 +428,14 @@ Bitirirken: kabul kriterlerinin her birini nasıl doğruladığını göster; bi
 ### A-Faz 11 — APK Statik Analizi
 
 **Görevler:**
-- [ ] `static/base.py`: `StaticAnalyzer`, `StaticResult`, `DynamicHints`, `ComponentHint`, `IntentFilterHint`; güvenli ZIP açma (üye sayısı, toplam boyut, yol geçişi).
-- [ ] `static/secrets.py` + `payloads/secret_patterns.yaml`: desenler, Shannon entropisi, placeholder listesi, tekrar sayısı sezgisi, kısmi değer gösterimi.
-- [ ] `static/android_apk.py` + `static/android_rules/{manifest,nsc,code,signature,secrets}.py`: TDD-2 §8.2 kural kataloğu; exported tespiti mantığı (TDD-2 §8.2 sözde kod — **birim testleri her dalı kapsar**); NSC XML ayrıştırma (base-config / domain-config / debug-overrides ayrımı); `depth: manifest|full`; `timeout_s`; `ignore_packages`.
-- [ ] `STATIC-AND-011` eşiği `static.required_target_sdk` yapılandırmasından (varsayılan 36).
-- [ ] `DynamicHints` üretimi (`core/hints.py` modelleri): exported bileşenler, intent filtreleri, deep link desenleri, `declared_screens`, koddaki URL'ler/hostlar, `getStringExtra` sabit anahtarları (full derinlikte).
-- [ ] Orkestratörde `STATIC` fazı; statik bulguların `static_finding` olayları; `scope.yaml` taslak önerisi (`aegis static --suggest-scope`).
-- [ ] `aegis static --artifact X [--depth full] [--format json,sarif]`; SARIF ilk sürüm.
-- [ ] **AegisTarget:** T13 (allowBackup), T14 (ExportedDebugActivity), T15 (sahte AWS anahtarı `strings.xml`'de), exported provider.
+- [x] `static/base.py` *(A11: `StaticResult`/`StaticFinding`/`StaticLocation` core'da — ADR 0025)*: `StaticAnalyzer`, `StaticResult`, `DynamicHints`, `ComponentHint`, `IntentFilterHint`; güvenli ZIP açma (üye sayısı, toplam boyut, yol geçişi).
+- [x] `static/secrets.py` + `payloads/secret_patterns.yaml`: desenler, Shannon entropisi, placeholder listesi, tekrar sayısı sezgisi, kısmi değer gösterimi.
+- [x] `static/android_apk.py` + `static/android_rules/{manifest,nsc,code,signature}.py` *(sırlar ortak `static/secrets.py`'de; kod kuralları `MethodIR` üzerinde, DEX ayrı süreçte — ADR 0025)*: TDD-2 §8.2 kural kataloğu; exported tespiti mantığı (TDD-2 §8.2 sözde kod — **birim testleri her dalı kapsar**); NSC XML ayrıştırma (base-config / domain-config / debug-overrides ayrımı); `depth: manifest|full`; `timeout_s`; `ignore_packages`.
+- [x] `STATIC-AND-011` eşiği `static.required_target_sdk` yapılandırmasından (varsayılan 36).
+- [x] `DynamicHints` üretimi (`core/hints.py` modelleri): exported bileşenler, intent filtreleri, deep link desenleri, `declared_screens`, koddaki URL'ler/hostlar, `getStringExtra` sabit anahtarları (full derinlikte).
+- [x] Orkestratörde `STATIC` fazı; statik bulguların `static_finding` olayları; `scope.yaml` taslak önerisi (`aegis static --suggest-scope`).
+- [x] `aegis static --artifact X [--depth full] [--format json,sarif]`; SARIF ilk sürüm.
+- [x] **AegisTarget:** T13 (allowBackup), T14 (ExportedDebugActivity), T15 (sahte AWS anahtarı `strings.xml`'de), exported provider *(+ A12 için T10/T11 eklendi)*.
 
 **Testler:** Kural başına en az bir pozitif + bir negatif örnek (küçük sentetik manifest/NSC XML'leri — androguard'ın binary XML'i yerine, ayrıştırılmış ağaç düzeyinde test edilebilecek şekilde tasarla); exported mantığı tablo testleri (targetSdk × intent-filter × exported özniteliği); zip-slip ve sıkıştırma bombası reddi.
 

@@ -6,6 +6,26 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 ## [Unreleased]
 
 ### Eklendi
+- **A-Faz 11 — APK statik analizi** (ADR 0025)
+  - `aegis static --artifact X [--depth manifest|full] [-f json,html,sarif] [--timeout] [--suggest-scope]`:
+    cihazsız analiz. Çıktı sıradan bir koşu dizini (`mode: static`): rapor, HTML, SARIF, `aegis diff`.
+  - Manifest kuralları `STATIC-AND-001`…`016` (TDD-2 §8.2 exported mantığı, tablo testli), NSC
+    (`-NSC-001`…`004`/`-EXPIRED`), imza (`-SIG-001`/`-002`), native kütüphaneler.
+  - `full` derinlikte kod kuralları `STATIC-AND-CODE-001`…`012`. DEX, xref grafiği kurmadan ayrı bir
+    süreçte okunur; zaman sınırı dolunca o ana kadarki sonuçla devam edilir (kısmi sonuç + sınırlama).
+  - Sır tarayıcı (`payloads/secret_patterns.yaml`, `STATIC-SECRET-*`): entropi, placeholder, test
+    dizinleri, kütüphane tekrarı. Değer rapora maskeli yazılır.
+  - `aegis run` (Android): kurulumdan önce STATIC fazı. Bulgular aynı rapora, ipuçları
+    `static/hints.json`'a yazılır (dışa açık bileşenler + extra anahtarları, deep link desenleri, hostlar).
+    `--no-static` ile kapanır.
+  - Statik bulgularda `static_location` kanıtı (HTML "Konum (APK)", SARIF konumu); HTML'de
+    "Statik analiz" bölümü.
+  - SARIF 2.1.0 ilk sürüm (`aegis static -f sarif`, `aegis report -f sarif`).
+  - Güvenli ZIP denetimi (üye sayısı, açılmış boyut, yol geçişi). Kapsam taslağı:
+    `scope.suggested.yaml`.
+  - AegisTarget 0.0.5: T13 `allowBackup`, T14 `ExportedDebugActivity`, T15 `strings.xml`'de sahte AWS
+    anahtarı, izin korumasız `NotesProvider`. A12 için eklenenler: T10 (`user_id` extra'sı yoksa NPE), T11
+    (`notes://open/abc` → NumberFormatException).
 - **A-Faz 10 — Replay, minimizasyon ve diff** (ADR 0024)
   - `aegis replay <koşu> [--until F-xxxx] [--full] [--mode strict|tolerant] [--reset …] [--attempts N]
     [--config]`: kayıtlı aksiyonları orkestratörün `REPLAY` fazında yeniden oynatır.
@@ -21,8 +41,16 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
   - `aegis diff <a> <b> [--json] [--fail-on-new]`: parmak iziyle yeni / kapanan / süren.
   - AegisTarget: `-PaegisFixT01=true` derlemesi T01'i düzeltir (`0.0.4-fixT01`, diff kabulü için).
 
+### Düzeltildi (A11)
+- Süreç ölümü senaryosunda son görevlerden geri yükleme yeni süreci PID ile tanıyor (dolu events tamponunda
+  am_proc_start sayısı değişmediği için `process_started: false` görünüyordu).
+
 ### Değişti (A10)
 - Kullanıcı belgeleri ve rapor kartı: replay komutu artık çalışıyor ("v1.0'da gelecek" notu kalktı).
+
+### Şema (A11)
+- `config.static.enabled`. `report.static` artık dolu (statik özet + ipuçları); statik bulgularda
+  `repro: null`.
 
 ### Şema (A10)
 - `report.replay` (isteğe bağlı). `phase_changed.to` artık `replay` olabilir; `finding_minimized` koşu
