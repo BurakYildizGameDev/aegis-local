@@ -5,6 +5,11 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-12
+
+Replay, minimizasyon ve koşu karşılaştırması (A-Faz 10) ile cihazsız APK statik analizi ve SARIF
+çıktısı (A-Faz 11).
+
 ### Eklendi
 - **A-Faz 11 — APK statik analizi** (ADR 0025)
   - `aegis static --artifact X [--depth manifest|full] [-f json,html,sarif] [--timeout] [--suggest-scope]`:
