@@ -6,13 +6,17 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
 
+import pytest
 import yaml
 from typer.testing import CliRunner
 
 from aegis.cli.app import app
+from aegis.core.errors import DriverTimeout
 from aegis.core.events import EventReader
 from aegis.core.rundir import RunDir
+from aegis.drivers.fake.driver import FakeDriver
 
 REPO = Path(__file__).resolve().parents[3]
 NOTES = REPO / "tests" / "fixtures" / "fake_apps" / "notes.yaml"
@@ -119,3 +123,23 @@ def test_replay_errors(tmp_path: Path) -> None:
     assert "F-9999" in unknown.output
     missing = runner.invoke(app, ["replay", str(tmp_path / "yok")])
     assert missing.exit_code == 3
+
+
+def test_attempts_that_never_ran_are_not_counted(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Cihaz hatasıyla başlayamayan deneme "yeniden üretilmedi" sayılırsa bulgu kararsız sanılır."""
+    original = _run(NOTES, tmp_path / "orig")
+    fid = _crash(original)["finding_id"]
+    setup, broken = FakeDriver.setup, [True, False, True, True]
+
+    def flaky(self: FakeDriver, *args: Any) -> Any:
+        if broken.pop(0):
+            raise DriverTimeout("adb zaman aşımı")
+        return setup(self, *args)
+
+    monkeypatch.setattr(FakeDriver, "setup", flaky)
+    command = ["replay", str(original.root), "--until", fid, "--attempts", "2", "--out", str(tmp_path / "r")]
+    mixed = runner.invoke(app, command)
+    assert mixed.exit_code == 0, mixed.output
+    assert f"{fid}: 1/1 denemede yeniden üretildi (1 deneme hatayla yarım kaldı, sayılmadı)" in mixed.output
+    none = runner.invoke(app, command)
+    assert none.exit_code == 2, none.output  # hiçbir deneme çalışmadı: sonuç yok, araç hatası
