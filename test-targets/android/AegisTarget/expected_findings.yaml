@@ -20,7 +20,7 @@ expected:
   - {id: T07, rule_id: PRIV-LOG-001, hint: "Log.d(TAG, \"login $email $password\")", match: "AegisLogin", via: setup_flow|fuzz, status: verified, inject: A7, verify: [A7]}
   - {id: T08, rule_id: PRIV-STORE-001, hint: "prefs.putString(\"pwd\", password)", match: "login_draft.xml", via: setup_flow|fuzz, requires: [debuggable], status: verified, inject: A7, verify: [A7]}
   - {id: T09, rule_id: NET-CLEAR-002, hint: "POST http://127.0.0.1:8000/login (cleartext)", via: setup_flow, requires: [network], status: planned, inject: A13, verify: [A13]}
-  - {id: T10, rule_id: CMP-CRASH-001, hint: "ExportedDebugActivity without user_id extra → NPE", via: components, status: injected, inject: A11, verify: [A12]}
+  - {id: T10, rule_id: CMP-CRASH-001, hint: "ExportedDebugActivity without user_id extra → NPE", match: "ExportedDebugActivity", via: components, status: verified, inject: A11, verify: [A12]}
   - {id: T11, rule_id: CMP-CRASH-001, hint: "notes://open/abc → NumberFormatException", via: components, status: injected, inject: A11, verify: [A12]}
   - {id: T12, rule_id: NET-CHAOS-001, hint: "GET /notes without 'items' → JsonDataException", via: net_chaos, requires: [network], status: planned, inject: A13, verify: [A14]}
   - {id: T13, rule_id: STATIC-AND-002, hint: "allowBackup=true", via: static, status: verified, inject: A11, verify: [A11]}
