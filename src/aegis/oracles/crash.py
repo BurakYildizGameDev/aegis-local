@@ -9,6 +9,9 @@ STAB-CRASH-003'tür. Parmak izi anahtarı `core/fingerprint.py` ile normalize ed
 `recovery` olayı (`step: crash_loop_detected`) yazar; bu ayrı bir STAB-CRASH-003 bulgusudur ("kalıcı
 bozuk durum": uygulama çoğunlukla bozuk veriyi diske yazmıştır).
 
+Bileşen fuzz'ı (A12, ADR 0026): orkestratör çökmeyi dışa açık bir bileşenin doğrudan başlatılmasına
+bağladıysa olay `context: "component"` ve `component` (ad, girdi) taşır → CMP-CRASH-001.
+
 Cihaz log akışı koptuğunda olay yalnızca `am_crash` ya da exit-info'dan gelebilir (stack yok): anahtar
 bu durumda olayın `metadata.exception` / `metadata.signal` alanından kurulur.
 """
@@ -26,11 +29,12 @@ from aegis.oracles.base import Oracle, OracleContext
 MANAGED = "STAB-CRASH-001"
 NATIVE = "STAB-CRASH-002"
 ON_LAUNCH = "STAB-CRASH-003"
+COMPONENT = "CMP-CRASH-001"
 EVIDENCE = ("screenshot_now", "log_window:-5s:+2s")
 
 
 class CrashOracle(Oracle):
-    rule_ids: ClassVar[tuple[str, ...]] = (MANAGED, NATIVE, ON_LAUNCH)
+    rule_ids: ClassVar[tuple[str, ...]] = (MANAGED, NATIVE, ON_LAUNCH, COMPONENT)
     required_capabilities: ClassVar[frozenset[Capability]] = frozenset({Capability.CRASH_EVENTS})
 
     def on_event(self, ctx: OracleContext, event: RunEvent) -> list[FindingCandidate]:
@@ -62,6 +66,16 @@ class CrashOracle(Oracle):
             title = f"Native çökme: {root}"
         if on_launch:
             title += " (başlatma sırasında)"
+        component: dict[str, Any] = event.data.get("component") or {}
+        if event.data.get("context") == "component" and component:
+            rule = COMPONENT
+            name = str(component.get("name"))
+            title = f"Dışa açık bileşen çöktü: {name.rsplit('.', 1)[-1]} ({root})"
+            summary = (
+                f"`{name}` dışa açık: cihazdaki her uygulama onu istediği girdiyle başlatabilir. Şu girdiyle "
+                f"başlatılınca uygulama çöktü: {component.get('input')}. Girdi doğrulanmıyor; kötü niyetli "
+                f"bir uygulama bunu tekrarlayarak uygulamayı kullanılamaz hale getirebilir.\n{summary}"
+            )
         return [
             FindingCandidate(
                 rule_id=rule,
@@ -73,11 +87,13 @@ class CrashOracle(Oracle):
                 related_seqs=(event.seq,),
                 evidence_requests=EVIDENCE,
                 cwe="CWE-248" if kind == DeviceEventType.CRASH_MANAGED else None,
+                masvs="MASVS-PLATFORM-1" if rule == COMPONENT else None,
                 extra={
                     "root_cause": root,
                     "pid": device_event.get("pid"),
                     "source": meta.get("source"),
                     "confirmed_by": meta.get("confirmed_by"),
+                    **({"component": component} if component else {}),
                 },
             )
         ]

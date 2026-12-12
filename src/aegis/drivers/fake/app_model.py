@@ -140,6 +140,7 @@ class When(_Strict):
     field: InputTrigger | None = None  # (tap ile) gönderim anında alanın değeri bu koşulu sağlıyorsa
     rotate_after_tap: str | None = None  # bu öğeye dokunduktan hemen sonra döndürme (işlem sırasında)
     restore: bool = False  # süreç ölümünden sonra bu ekran geri yüklenirken (son görevden dönüş)
+    component_missing_extra: str | None = None  # ekran START_COMPONENT ile bu extra olmadan açılınca
 
     @model_validator(mode="after")
     def _single_trigger(self) -> Self:
@@ -153,6 +154,7 @@ class When(_Strict):
             self.launch,
             self.rotate_after_tap is not None,
             self.restore,
+            self.component_missing_extra is not None,
         ]
         if sum(triggers) != 1:
             raise ValueError("when tam olarak bir tetikleyici içermeli")

@@ -442,6 +442,9 @@ class AndroidComponentsConfig(ConfigModel):
     budget_ratio: float = Field(default=0.10, ge=0, le=1)
     include: list[ComponentKind] = Field(default_factory=lambda: list(ALL_COMPONENT_KINDS))
     deep_links: bool = True
+    extras_file: str = "payloads/intent_extras.yaml"  # genel anahtarlar + tip mutasyonları (ADR 0026)
+    settle_ms: int = Field(default=1500, ge=0)  # her başlatmadan sonra bekleme (TDD-2 §9.1)
+    max_same_crash: int = Field(default=3, gt=0)  # bileşen aynı çökmeyi bu kadar verirse kalanı atlanır
 
 
 class AndroidStressConfig(ConfigModel):
