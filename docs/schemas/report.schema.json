@@ -253,6 +253,14 @@
           "title": "First Seen Seq",
           "type": "integer"
         },
+        "linked": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Linked",
+          "type": "array"
+        },
         "llm_notes": {
           "anyOf": [
             {
@@ -614,6 +622,11 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "properties": {
+    "components": {
+      "additionalProperties": true,
+      "title": "Components",
+      "type": "object"
+    },
     "coverage": {
       "additionalProperties": true,
       "title": "Coverage",

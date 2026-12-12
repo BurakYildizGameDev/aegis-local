@@ -16,7 +16,7 @@ from __future__ import annotations
 from typing import Any, ClassVar
 
 from aegis.core.events import RunEvent
-from aegis.core.findings import Confidence, FindingCandidate, FindingCategory
+from aegis.core.findings import Confidence, FindingCandidate, FindingCategory, component_link
 from aegis.oracles.base import Oracle, OracleContext
 
 RULE = "DL-REDIR-001"
@@ -60,6 +60,7 @@ class DeepLinkRedirectOracle(Oracle):
                 cwe="CWE-601",
                 masvs=masvs,
                 origin="deep_link",
+                link_key=component_link(name),
                 extra={"channel": channel, "component": component},
             )
         ]

@@ -272,7 +272,7 @@ class AndroidDriver(BaseDriver):
         samples: list[float] = []
         for _ in range(CLOCK_SAMPLES):
             before = self._wall()
-            out = self.adb.shell("date", "+%s%N", check=False, timeout_s=10).stdout
+            out = self.adb.query("date", "+%s%N", check=False, timeout_s=10).stdout
             after = self._wall()
             device = parse_epoch_ns(out)
             if device is not None:
@@ -315,7 +315,7 @@ class AndroidDriver(BaseDriver):
         self._assembler = EventAssembler(meta.package, to_host=self._to_host)
         self._assembler.watch(self._watch)
         self._force_stop(meta.package)
-        package_dump = self.adb.shell("dumpsys", "package", meta.package, check=False, timeout_s=20).stdout
+        package_dump = self.adb.query("dumpsys", "package", meta.package, check=False, timeout_s=20).stdout
         self._granted = parse_granted_runtime_permissions(package_dump)
         self._assembler.uid = parse_app_uid(package_dump)
         if info.is_emulator and self.cfg.use_snapshot:
@@ -381,8 +381,8 @@ class AndroidDriver(BaseDriver):
         return int(out) if out.isdigit() and int(out) > 0 else 1
 
     def _pidofs(self, package: str) -> tuple[int, ...]:
-        out = self.adb.shell("pidof", package, check=False, timeout_s=10).stdout.split()
-        return tuple(int(p) for p in out if p.isdigit())
+        out = self.adb.query("pidof", package, check=False, timeout_s=10)
+        return tuple(int(p) for p in out.stdout.split() if p.isdigit())
 
     def _force_stop(self, package: str, check: bool = False) -> None:
         """Araç kaynaklı durdurma: PID önceden işaretlenir, ölümü bulgu sayılmaz (STAB-DEATH-001 değil)."""

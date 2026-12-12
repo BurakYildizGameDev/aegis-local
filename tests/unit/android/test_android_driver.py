@@ -9,7 +9,7 @@ import pytest
 
 from aegis.core.clock import FakeClock
 from aegis.core.config import RunConfig
-from aegis.core.errors import DriverError, InstallFailed
+from aegis.core.errors import DriverError, DriverTimeout, InstallFailed
 from aegis.core.models import (
     Action,
     ActionType,
@@ -548,3 +548,12 @@ def test_drain_log_lines_keeps_only_target_pids_in_host_time(tmp_path: Path) -> 
     assert [line.text for line in lines] == ["D/AegisLogin(4242): login a@b.c gizli"]
     assert lines[0].timestamp == pytest.approx(driver.clock.now() - 1, abs=0.05)
     assert driver.drain_log_lines() == []
+
+
+def test_stuck_pidof_is_retried_once(tmp_path: Path) -> None:
+    driver, adb, *_ = build(tmp_path, [fixture("ui_compose_main.xml")])
+    stuck = iter([DriverTimeout("takıldı"), None, DriverTimeout("takıldı"), DriverTimeout("takıldı")])
+    adb.fail_on = lambda args: next(stuck, None) if "pidof" in args[-1] else None
+    assert driver._pidofs(PKG) == (int(adb.pid),)
+    with pytest.raises(DriverTimeout):  # ikinci kez de takılırsa kurtarma devralır
+        driver._pidofs(PKG)

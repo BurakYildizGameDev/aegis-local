@@ -405,6 +405,26 @@ def urls(methods: Iterable[MethodIR]) -> list[str]:
     return sorted({u.rstrip(".,;)") for m in methods for s in const_strings(m) for u in URL.findall(s)})
 
 
+_ADD_URI = "Landroid/content/UriMatcher;->addURI("
+
+
+def provider_paths(methods: Iterable[MethodIR]) -> dict[str, set[str]]:
+    """`UriMatcher.addURI(authority, yol, kod)` yolları. Anahtar: authority sabitse o, ayrıca çağıran sınıf
+    (authority değişkenden geliyorsa provider'ın kendi sınıf adıyla eşleşir)."""
+    out: dict[str, set[str]] = {}
+    for m in methods:
+        for i, ins in enumerate(m.instrs):
+            if not ins.op.startswith("invoke") or _ADD_URI not in ins.out:
+                continue
+            authority, path = _arg(m, i, ins, 1), _arg(m, i, ins, 2)
+            if not isinstance(path, str) or not path:
+                continue
+            out.setdefault(m.java_class.split("$", 1)[0], set()).add(path)
+            if isinstance(authority, str) and authority:
+                out.setdefault(authority, set()).add(path)
+    return out
+
+
 def extra_keys(methods: Iterable[MethodIR]) -> dict[str, set[str]]:
     """Java sınıf adı → `getStringExtra("x")` gibi çağrılardaki sabit anahtarlar. İç sınıflar (`A$1`)
     dış sınıfa bağlanır (bileşen adıyla eşleşsin diye)."""

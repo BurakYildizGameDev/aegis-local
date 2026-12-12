@@ -20,7 +20,7 @@ RUN_DIR_PLACEHOLDER = "<run_dir>"
 SEVERITY_ORDER = (Severity.CRITICAL, Severity.HIGH, Severity.MEDIUM, Severity.LOW, Severity.INFO)
 _CRASH_TYPES = {"crash_managed", "crash_native"}
 
-_MERGE_FIELDS = ("origins", "merged", "severity")
+_MERGE_FIELDS = ("origins", "merged", "severity", "linked")
 LIMITATION_FAKE = (
     "Sahte (fake) platform: bulgular modeldeki enjekte hatalardır, gerçek cihaz davranışı değildir."
 )
@@ -37,9 +37,9 @@ LIMITATION_NO_COMPONENTS = (
     "Dışa açık bileşenler doğrudan başlatılıp denenmedi (bileşen fazı kapalı, statik analiz çalışmadı ya da "
     "denenecek bileşen yok)."
 )
-LIMITATION_COMPONENTS_PARTIAL = (
-    "Bileşen fazı şimdilik yalnızca dışa açık Activity'leri ve deep link'leri deniyor; Service, Receiver ve "
-    "ContentProvider denenmedi."
+LIMITATION_COMPONENTS_SCOPE = (
+    "Bileşen fazı yalnızca dışa açık ve izin korumasız bileşenleri dener. Servislere bağlanma (bind) ve "
+    "Parcelable extra'lar denenmez; provider'larda ekleme, silme ve güncelleme yapılmaz."
 )
 LIMITATION_RAPID_FALLBACK = (
     "Sürücü hızlı dokunmayı desteklemediği için rapid tap ardışık tekil dokunuşlarla yapıldı; "
@@ -118,6 +118,7 @@ def build_report(run_dir: RunDir) -> Report:
         },
         static=static,
         stress=stress,
+        components=dict((finished.data.get("components") or {}) if finished else {}),
         replay=dict((finished.data.get("replay") or {}) if finished else {}),
         limitations=tuple(
             _limitations(events, started, finished)
@@ -161,6 +162,11 @@ def _findings(events: list[RunEvent], run_dir: RunDir) -> list[Finding]:
     for fid, changes in merged.items():
         if fid in found and changes:
             found[fid] = Finding.model_validate({**found[fid].model_dump(mode="json"), **changes})
+    for fid, finding in list(found.items()):  # bağ iki yönlüdür; olayda yalnızca sonradan bulunanınki yazar
+        for other in finding.linked:
+            if other in found and fid not in found[other].linked:
+                linked = (*found[other].linked, fid)
+                found[other] = found[other].model_copy(update={"linked": linked})
     return [
         f.model_copy(
             update={
@@ -260,7 +266,15 @@ def _component_limitations(started: RunEvent | None, finished: RunEvent | None) 
     summary = finished.data.get("components") or {}
     if "elapsed_s" not in summary:
         return [LIMITATION_NO_COMPONENTS]
-    notes = [LIMITATION_COMPONENTS_PARTIAL]
+    notes = [LIMITATION_COMPONENTS_SCOPE]
+    if summary.get("system_refusals"):
+        notes.append(
+            f"Bileşen fazında {summary['system_refusals']} çökme bulgu sayılmadı: uygulama arka plandayken "
+            "servis başlatmaya çalıştı ve sistem reddetti (uygulamayı arka planda tutan araçtır)."
+        )
+    protected = (summary.get("skipped_components") or {}).get("permission_protected", 0)
+    if protected:
+        notes.append(f"İzinle korunan {protected} dışa açık bileşen denenmedi.")
     missing = int(summary["cases_planned"]) - int(summary["cases_run"]) - int(summary["skipped_repeat"])
     if missing > 0:
         notes.append(
