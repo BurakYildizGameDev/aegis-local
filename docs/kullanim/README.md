@@ -1,4 +1,4 @@
-# Kullanım belgeleri (v0.1)
+# Kullanım belgeleri (v0.2)
 
 Bu belgeler bir Android uygulamasını AegisLocal ile ilk kez test etmek isteyenler içindir. Sırayla okuyun:
 
