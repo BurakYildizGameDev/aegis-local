@@ -3,7 +3,7 @@
 AegisLocal'ın Android sürümünde bugüne kadar tamamlanan işler. Plan: [Doküman 4 — Android yol haritası](tdd/4_AegisLocal_Yol_Haritasi_Android.md).
 Her faz tek bir PR olarak `main`'e birleşiyor. Ayrıntılı değişiklik listesi için [CHANGELOG](../CHANGELOG.md).
 
-Son güncelleme: 12 Aralık 2026 (A10 ve A11 birleşti; sıradaki A-Faz 12).
+Son güncelleme: 12 Aralık 2026 (v0.1.0 etiketlendi, A10–A11 ile v0.2.0 sürümü; sıradaki A-Faz 12).
 
 ## Durum özeti
 
@@ -20,7 +20,7 @@ Son güncelleme: 12 Aralık 2026 (A10 ve A11 birleşti; sıradaki A-Faz 12).
 | A8 | Stres modu, süreç ölümü + son görevden geri yükleme, AegisTarget v5 | #11 | birleşti |
 | A9 | Kanıt deposu, HTML rapor, `aegis report`, kullanıcı belgeleri → v0.1.0 | #12 | birleşti |
 | A10 | Replay, minimizasyon (ddmin), `aegis diff` | #13 | birleşti |
-| A11 | APK statik analizi, `aegis static`, SARIF, AegisTarget 0.0.5 | #14 | birleşti |
+| A11 | APK statik analizi, `aegis static`, SARIF, AegisTarget 0.0.5 → v0.2.0 | #14 | birleşti |
 
 ## Şu an çalışanlar
 
@@ -195,7 +195,7 @@ Bir koşu `reports/<paket>_<zaman>/` altına `run.json`, `events.jsonl`, `report
 - Otomatik sınırlamalar: ağ kapalı, depolama okunamadı, UI ağacı okunamayan ekranlar, kanıt kotası aşıldı, rapid tap zamanlama sapması.
 - `scripts/detection_matrix.py`: raporları `expected_findings.yaml` ile karşılaştırıyor (beklenen bulgulara `match` metni eklendi; aynı kuraldaki farklı çökmeler ayırt ediliyor).
 - Kullanıcı belgeleri: [docs/kullanim/](kullanim/README.md) — kurulum, ilk koşu, raporu okumak, sık sorunlar.
-- Sürüm `0.1.0`; sürüm notu CHANGELOG'da. Etiket A7–A9 `main`'e birleşince atılacak.
+- Sürüm `0.1.0`; sürüm notu CHANGELOG'da. `v0.1.0` etiketi A9 birleştirme commit'inde (`8aa6871`).
 - Activity sızıntısı ölçümünden önce zorunlu GC (ADR 0023): debuggable uygulamada telemetri her bellek örneğinden önce `run-as <paket> kill -10 <pid>` gönderiyor (ART'ta SIGUSR1 → GC). "Activities" sayısı artık yalnızca gerçekten tutulanları gösteriyor. PERF-MEM-002 bu örneklerde "sayı düşmeden en az 2 artış" kuralını kullanıyor.
 - Kabul sırasında bulunan hatalar:
   - Halka tampondan silinmiş bir ekran görüntüsü aynı içerikle yeniden yazılınca motor `list.remove` hatasıyla duruyordu (30 dk'lık koşu 9. dakikada kesildi).
