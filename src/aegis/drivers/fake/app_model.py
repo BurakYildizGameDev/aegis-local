@@ -179,6 +179,24 @@ class TelemetryCurve(_Strict):
     per_action_kb: int = 0
 
 
+class FakeBackground(_Strict):
+    """Ekranı olmayan bileşen (service/receiver)."""
+
+    missing_extra: str | None = None  # bu extra yoksa süreç çöker
+    exception: str = "java.lang.NullPointerException"
+    message: str = ""
+    restarts: bool = False  # çöken servisi sistem, durdurulmadan önce bir kez daha başlatıp çökertir
+
+
+class FakeProvider(_Strict):
+    component: str
+    rows: int = 0
+    columns: tuple[str, ...] = ("_id",)
+    sql: bool = False  # projection SQL'e aynen konuyor
+    files: Literal["none", "safe", "traversal"] = "none"
+    paths: tuple[str, ...] | None = None  # verilirse diğer yollar istisna fırlatır
+
+
 class FakeAppModel(_Strict):
     app_id: str = "com.aegis.fake"
     version_name: str = "1.0"
@@ -189,6 +207,8 @@ class FakeAppModel(_Strict):
     bugs: tuple[FakeBug, ...] = ()
     deep_links: dict[str, str] = Field(default_factory=dict)  # URI öneki → ekran
     components: dict[str, str] = Field(default_factory=dict)  # bileşen adı → ekran
+    background: dict[str, FakeBackground] = Field(default_factory=dict)  # service/receiver adı → davranış
+    providers: dict[str, FakeProvider] = Field(default_factory=dict)  # authority → davranış
     open_redirect: str | None = None  # deep link'te bu sorgu parametresindeki adres dış uygulamada açılır
     telemetry: TelemetryCurve = Field(default_factory=TelemetryCurve)
     screen_width: int = 1080

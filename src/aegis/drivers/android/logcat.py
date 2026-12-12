@@ -410,6 +410,10 @@ class EventAssembler:
             return  # aracın kendi durdurduğu süreç: bekletmeden düş
         elif event.tag == "am_proc_died":
             self._deaths.append(_Death(event.pid, event.ts, "am_proc_died"))
+        elif event.tag == "am_kill" and event.fields.get("reason", "").startswith(f"stop {self.package} "):
+            # `am force-stop`: yalnızca araç yapar. Yeni doğan süreci `pidof` henüz göremediği için PID'i
+            # önceden işaretlenmemiş olabilir (çöken servisin yeniden başlatılması, A12'de ölçüldü).
+            self.pids.mark_tool_kill((event.pid,))
         elif event.tag == "am_kill":
             self._deaths.append(_Death(event.pid, event.ts, "am_kill", event.fields.get("reason", "")))
 
@@ -622,6 +626,9 @@ class EventAssembler:
                 self._emitted.append(_Emitted(event.type, pid, self.package, line.ts))
 
     def _flush_deaths(self, now: float, force: bool) -> None:
+        # Çökmesi zaten yayımlanmış sürecin ölümü yeni bilgi değildir: bekletilirse her çökme ~2,5 sn uzar.
+        known = {e.pid for e in self._emitted}
+        self._deaths = [d for d in self._deaths if d.pid not in known]
         handled: set[int] = set()
         for death in sorted(self._deaths, key=lambda d: d.ts):
             if not force and death.ts + HOLD_S > now:

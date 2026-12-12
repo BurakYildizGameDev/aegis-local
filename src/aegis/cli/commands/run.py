@@ -57,6 +57,7 @@ from aegis.oracles.error_dialog import ErrorDialogOracle
 from aegis.oracles.input_length import InputLengthOracle
 from aegis.oracles.memory_trend import MemoryTrendOracle
 from aegis.oracles.process_death import ProcessDeathOracle
+from aegis.oracles.provider import ProviderLeakOracle
 from aegis.oracles.storage_plaintext import StoragePlaintextOracle
 from aegis.oracles.ui_stuck import UiStuckOracle
 from aegis.reporting.builder import SEVERITY_ORDER, build_report
@@ -100,6 +101,7 @@ def default_oracles() -> list[Oracle]:
         CanaryLeakOracle(),
         StoragePlaintextOracle(),
         DeepLinkRedirectOracle(),
+        ProviderLeakOracle(),
     ]
 
 
@@ -422,7 +424,7 @@ def component_lines(summary: dict[str, Any] | None) -> list[str]:
         f"{sum(summary['crashes'].values())} çökme ({summary['elapsed_s']}/{summary['budget_s']} sn)"
     )
     if summary["errors"]:
-        line += f"; başlatılamayan: {sum(summary['errors'].values())}"
+        line += f"; sonuçsuz: {sum(summary['errors'].values())}"
     return [line]
 
 

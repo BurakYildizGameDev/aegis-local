@@ -22,7 +22,7 @@ from __future__ import annotations
 from typing import Any, ClassVar
 
 from aegis.core.events import RunEvent
-from aegis.core.findings import Confidence, FindingCandidate, FindingCategory
+from aegis.core.findings import Confidence, FindingCandidate, FindingCategory, component_link
 from aegis.core.fingerprint import normalize_java_stack, normalize_native_backtrace
 from aegis.core.models import Capability, DeviceEventType
 from aegis.oracles.base import Oracle, OracleContext
@@ -66,6 +66,8 @@ class CrashOracle(Oracle):
             return []
         raw = str(device_event.get("raw", ""))
         summary = str(device_event.get("summary", "")) or "çökme"
+        if event.data.get("ignored"):
+            return []  # sistem davranışı: arka plan kısıtı ya da servisin yeniden başlatılması (ADR 0028)
         on_launch = event.data.get("context") == "launch"
         meta: dict[str, Any] = device_event.get("metadata") or {}
         if kind == DeviceEventType.CRASH_MANAGED:
@@ -111,6 +113,7 @@ class CrashOracle(Oracle):
                 # Stack'siz anahtarlar (yalnızca istisna adı) birleştirilmez: aynı hata oldukları söylenemez.
                 merge_key=None if on_launch or "|" not in key else f"crash|{key}",
                 origin=origin,
+                link_key=component_link(str(component["name"])) if rule == COMPONENT else None,
                 extra={
                     "root_cause": root,
                     "pid": device_event.get("pid"),

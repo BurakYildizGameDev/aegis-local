@@ -120,14 +120,14 @@ def test_expand_redirect_is_reserved_and_encoded() -> None:
 def test_basic_cases_come_first_and_filter_is_not_started_by_name() -> None:
     cases = fuzzer(view(hosts=("open",))).cases
     assert [c.label for c in cases[:4]] == [
-        "empty",
         "link:valid",
         "link:segment.word",
         "link:query.redirect",
+        "empty",  # adresle zaten açıldı: boş başlatma temel vakaların sonunda
     ]
-    assert [c.uri for c in cases[1:3]] == ["notes://open/1", "notes://open/abc"]
-    assert cases[3].redirect_host == REDIRECT_HOST
-    action = cases[1].to_action(5)
+    assert [c.uri for c in cases[:2]] == ["notes://open/1", "notes://open/abc"]
+    assert cases[2].redirect_host == REDIRECT_HOST
+    action = cases[0].to_action(5)
     assert (action.type, action.payload, action.origin) == (
         ActionType.OPEN_DEEP_LINK,
         "notes://open/1",
@@ -345,7 +345,7 @@ def test_same_crash_from_link_and_ui_is_one_finding(tmp_path: Path) -> None:
     (built,) = [f for f in report.findings if "CRASH" in f.rule_id]
     assert (built.origins, built.merged, built.severity) == (found.origins, found.merged, found.severity)
     html = render_html(report, RunDir(tmp_path))
-    assert "Görüldüğü yol: dışa açık bileşen, deep link, arayüz" in html
+    assert "Görüldüğü yol: deep link, dışa açık bileşen, arayüz" in html  # bulunma sırasıyla
     assert "+STAB-CRASH-001" in html
     raw = [e.data for e in events if e.kind == "finding" and "merged" in e.data]
     assert len(raw) == 1  # değişiklik yalnızca bir kez yazılır

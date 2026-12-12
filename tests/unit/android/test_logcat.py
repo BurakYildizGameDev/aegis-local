@@ -520,3 +520,37 @@ def test_external_web_address_opened_by_target_only() -> None:
     assembler.feed("main", api30)
     (event,) = assembler.poll(assembler.latest, force=True)
     assert (event.metadata["scheme"], event.metadata["host"]) == ("http", "evil.example")
+
+
+def test_death_explained_by_emitted_crash_is_not_held() -> None:
+    """Çökmesi yayımlanmış sürecin ölüm kaydı bekletilmez: yoksa her çökmede ~2,5 sn boşa beklenir."""
+    crash = lc("java_crash").splitlines()
+    last = max(line.ts for line in map(parse_line, crash) if line is not None)
+    assembler = EventAssembler(PKG)
+    assembler.feed_many("crash", crash)
+    rows = lc("am_events").splitlines()
+    assembler.feed("events", next(r for r in rows if "am_crash: [4125" in r))
+    assembler.feed("events", f"{last:.3f}   500   500 I am_proc_died: [0,4125,{PKG},0,10]")
+    assert assembler.pending()
+    (event,) = assembler.poll(last + 0.6)
+    assert event.type is DeviceEventType.CRASH_MANAGED
+    assert not assembler.pending()
+    assert assembler.poll(last + 10, force=True) == []  # ayrı bir "süreç öldü" olayı da üretmez
+
+
+def test_force_stop_of_a_newborn_process_is_a_tool_kill() -> None:
+    """Süreç `pidof`'a görünmeden kapatıldıysa da ölümü aracındır: bekletilmez, bulguya dönüşmez."""
+    assembler = EventAssembler(PKG)
+    reason = f"stop {PKG} due to from pid 4944"
+    assembler.feed(
+        "events", f"100.000   553   583 I am_proc_start: [0,4926,10211,{PKG},service,{{{PKG}/.S}}]"
+    )
+    assembler.feed("events", f"100.117   553  2122 I am_kill : [0,4926,{PKG},0,{reason}]")
+    assembler.feed("events", f"100.120   553  2122 I am_proc_died: [0,4926,{PKG},0,10]")
+    assembler.note_pidof([], 100.2)
+    assert not assembler.pending()
+    assert assembler.poll(200.0, force=True) == []
+    # Sistemin (ör. bellek baskısı) öldürmesi olay olmaya devam eder.
+    assembler.feed("events", f"300.000   553  2122 I am_kill : [0,5000,{PKG},900,empty #17]")
+    (event,) = assembler.poll(310.0, force=True)
+    assert event.pid == 5000

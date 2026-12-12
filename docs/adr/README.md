@@ -33,3 +33,4 @@ hiçbir ADR değişmezse CI başarısız olur (`scripts/check_schema_adr.py`).
 | [0025](0025-apk-statik-analizi.md) | APK statik analizi: core'da sonuç modelleri, `MethodIR` ile kod kuralları, ayrı süreçte zaman sınırı, konum kanıtı, `aegis static` | Kabul edildi | A11 |
 | [0026](0026-bilesen-fuzz-fazi.md) | Bileşen fuzz fazı: tipli extra'lar, yeni örnek bayrağı, %10 bütçe, çökmeyi olay zamanıyla bağlama | Kabul edildi | A12 |
 | [0027](0027-deep-link-fuzz-birlestirme.md) | Deep link fuzz'ı, açık yönlendirme kanıtı (`.invalid` host), aynı çökmenin yollar arası birleştirilmesi | Kabul edildi | A12 |
+| [0028](0028-servis-receiver-provider.md) | Servis, receiver ve provider denemeleri; arka plan kısıtının ayıklanması; statik ↔ dinamik bulgu bağı | Kabul edildi | A12 |

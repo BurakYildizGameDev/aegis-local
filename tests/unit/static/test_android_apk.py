@@ -75,6 +75,8 @@ def test_cli_static_full(tmp_path: Path) -> None:
     hints = json.loads((run / "static" / "hints.json").read_text(encoding="utf-8"))
     debug = next(c for c in hints["exported_components"] if c["name"].endswith("ExportedDebugActivity"))
     assert debug["extra_keys"] == ["user_id"]
+    notes = next(c for c in hints["exported_components"] if c["name"].endswith("NotesProvider"))
+    assert notes["provider_paths"] == ["notes", "notes/#"]
     assert (run / "report.sarif").is_file()
     assert (run / "scope.suggested.yaml").read_text(encoding="utf-8").startswith("# scope.yaml TASLAĞI")
     assert "AKIA4AEGISX7Q2LMN8RT" not in (run / "report.json").read_text(encoding="utf-8")

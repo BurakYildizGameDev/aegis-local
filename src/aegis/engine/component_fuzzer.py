@@ -1,22 +1,30 @@
-"""Bileşen ve deep link fuzz planı (COMPONENTS fazı) — TDD-2 §9.1, §9.4; ADR 0026, ADR 0027.
+"""Bileşen ve deep link fuzz planı (COMPONENTS fazı) — TDD-2 §9; ADR 0026, ADR 0027, ADR 0028.
 
-Statik analizin ipuçlarından (`DynamicHints.exported_components`) dışa açık, izin korumasız ekran
-bileşenlerini alır ve her biri için başlatma **vakaları** üretir:
+Statik analizin ipuçlarından (`DynamicHints.exported_components`) dışa açık, izin korumasız bileşenleri
+(activity, service, receiver, provider) alır ve her biri için **vakalar** üretir:
 
 1. boş başlatma (launcher bileşeni hariç: normal başlatmayla aynı),
 2. intent-filter'a uyan başlatma (aksiyon + kategoriler; şemalı filtreler deep link vakasıdır),
 3. deep link (`link_targets`): geçerli adres, tip uyumsuzluğu, yönlendirme parametreleri ve diğer
    segment/sorgu mutasyonları. Hedef, bileşen adıyla değil gerçek bir bağlantı gibi adresle açılır,
 4. extra mutasyonları: her mutasyon bütün anahtarlara birlikte; uzun değerler tek anahtara. Anahtarlar
-   koddan biliniyorsa (`extra_keys`) ayrıca "diğerleri geçerli, biri bozuk" vakaları.
+   koddan biliniyorsa (`extra_keys`) ayrıca "diğerleri geçerli, biri bozuk" vakaları,
+5. provider: sorgu (bilinen yollar + genel sözlük), SQL enjeksiyonu, klasör dışı dosya okuma. Extra almaz.
 
-Faz bütçesi küçüktür (toplamın %10'u; vaka başına ~2,5 sn), bu yüzden sıra önemlidir: önce bütün
-bileşenlerin **temel** vakaları (1, 2 ve ilk deep link tabanının geçerli, tip uyumsuz ve yönlendirmeli
-adresleri), sonra kalan mutasyonlar bileşenler arasında dönüşümlü ve tohumla karıştırılmış olarak gelir.
-Uygulamanın kendi bileşenleri kütüphanelerinkinden önce denenir.
+Faz bütçesi küçüktür (toplamın %10'u; vaka başına 1-2,5 sn), bu yüzden sıra önemlidir. Önce **temel**
+vakalar gelir:
 
-Vakalar gruplanır (`start`, `link:<adres>:segment`, `link:<adres>:query`). Bir grup aynı çökmeyi
-`max_same_crash` kez verirse ya da hiç başlatılamazsa kalan vakaları atlanır: yeni bilgi getirmiyorlar.
+- her bileşene bir vaka (ekranlar, provider, servis, receiver): süre yetmezse denenmemiş bileşen kalmasın,
+- kalan temel vakalar: ilk deep link tabanının tip uyumsuz ve yönlendirmeli adresleri, provider başına bir
+  SQL + bir dosya denemesi, intent-filter'a uyan başlatmalar,
+- deep link'i olan activity'lerin boş başlatması (adresle zaten açıldılar).
+
+Sonra kalan mutasyonlar bileşenler arasında dönüşümlü ve tohumla karıştırılmış olarak gelir. Uygulamanın
+kendi bileşenleri kütüphanelerinkinden önce denenir.
+
+Vakalar gruplanır (`start`, `action:<aksiyon>`, `link:<adres>:segment|query`,
+`provider:<authority>:data|sql|file`). Bir grup aynı çökmeyi `max_same_crash` kez verirse, hiç başlatılamazsa
+ya da provider açığı kanıtlandıysa kalan vakaları atlanır: yeni bilgi getirmiyorlar.
 Plan yalnızca (ipuçları, yapılandırma, sözlük, ana tohum)'a bağlıdır (K3).
 """
 
@@ -31,17 +39,18 @@ from pathlib import Path
 from typing import Any, Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
 from aegis.core.config import AndroidComponentsConfig
 from aegis.core.errors import ConfigError
 from aegis.core.hints import ComponentHint, DynamicHints, IntentFilterHint
 from aegis.core.intents import ExtraType, ExtraValue, IntentExtra, padded_uri
 from aegis.core.models import Action, ActionResult, ActionType, AppInfo
+from aegis.core.provider_probe import provider_leak
 from aegis.core.seeds import derive_seed
 from aegis.engine.link_targets import BROWSABLE, LinkBase, expand_redirect, link_bases
 
-SUPPORTED_KINDS = frozenset({"activity"})  # service/receiver/provider: A12.3
+MAX_AUTHORITIES = 2  # provider başına
 MAX_FILTER_CASES = 4  # bileşen başına
 MAX_EXTRA_CASES = 60  # bileşen başına
 MAX_LINK_BASES = 4  # bileşen başına deep link tabanı (şema × host × yol)
@@ -49,7 +58,20 @@ MAX_BUNDLE_CHARS = 8_000  # tek başlatmada bütün extra'ların toplam uzunluğ
 BASE_VALUE = "1"  # "diğerleri geçerli" vakalarında kullanılan zararsız değer
 _LAUNCHER_CATEGORY = "android.intent.category.LAUNCHER"
 # Aynı gruptaki diğer vakaların da aynı nedenle açılamayacağını gösteren sonuçlar.
-_HOPELESS = frozenset({"COMPONENT_DENIED", "COMPONENT_NOT_FOUND", "DEEP_LINK_UNRESOLVED", "NO_HANDLER"})
+_HOPELESS = frozenset(
+    {
+        "COMPONENT_DENIED",
+        "COMPONENT_NOT_FOUND",
+        "DEEP_LINK_UNRESOLVED",
+        "NO_HANDLER",
+        "PROVIDER_NO_FILES",
+        "SERVICE_REFUSED",
+    }
+)
+_KIND_ORDER = ("activity", "provider", "service", "receiver")
+# Ekranı olmayan bileşenlerde bekleme: çöken servisi sistem 1 sn sonra yeniden başlatır, ondan önce
+# durdurulmalı; yayın komutu receiver bitince döner; provider sonucu aksiyonun kendisindedir.
+_SETTLE_MAX_MS = {"service": 800, "receiver": 500, "provider": 0}
 
 
 class _Strict(BaseModel):
@@ -90,6 +112,35 @@ class LinkDictionary(_Strict):
         return v
 
 
+class ProviderQuery(_Strict):
+    id: str
+    projection: str | None = None
+    where: str | None = None
+
+
+class ProviderRead(_Strict):
+    id: str
+    path: str
+
+
+class ProviderDictionary(_Strict):
+    paths: tuple[str, ...] = ("",)  # authority'den sonra denenecek genel yollar
+    queries: tuple[ProviderQuery, ...] = Field(min_length=1)  # ilki temel vakadır (SQL enjeksiyonu)
+    reads: tuple[ProviderRead, ...] = Field(min_length=1)  # ilki temel vakadır
+    marker: str = Field(min_length=1)  # `reads` ile açılan sistem dosyasında geçen, gizli olmayan metin
+
+    @model_validator(mode="after")
+    def _valid(self) -> ProviderDictionary:
+        ids = [q.id for q in self.queries] + [q.id for q in self.reads]
+        if len(set(ids)) != len(ids):
+            raise ValueError("provider deneme kimlikleri benzersiz olmalı")
+        texts = [*self.paths, *(q.path for q in self.reads)]
+        texts += [t for q in self.queries for t in (q.projection, q.where) if t is not None]
+        for text in texts:
+            padded_uri(text)  # komut satırına yazılamayan karakterler yüklemede yakalanır
+        return self
+
+
 class ExtraDictionary(_Strict):
     """`payloads/intent_extras.yaml`"""
 
@@ -97,6 +148,7 @@ class ExtraDictionary(_Strict):
     keys: tuple[str, ...]
     mutations: tuple[ExtraMutation, ...]
     links: LinkDictionary
+    provider: ProviderDictionary
 
     @field_validator("keys")
     @classmethod
@@ -152,6 +204,7 @@ class ComponentCase:
     uri: str | None = None  # verilirse deep link vakası
     pad: int = 0
     redirect_host: str | None = None
+    provider: dict[str, str] | None = None  # provider vakası: uri, op, probe, projection, where, marker
 
     def to_action(self, settle_ms: int) -> Action:
         params: dict[str, Any] = {
@@ -159,7 +212,8 @@ class ComponentCase:
             "kind": self.kind,
             "case": self.label,
             "group": self.group,
-            "settle_ms": settle_ms,
+            "settle_ms": min(settle_ms, _SETTLE_MAX_MS.get(self.kind, settle_ms)),
+            **(self.provider or {}),
         }
         if self.pad:
             params["pad"] = self.pad
@@ -200,6 +254,8 @@ def component_context(action: Action) -> dict[str, Any]:
         out["browsable"] = BROWSABLE in (params.get("categories") or ())
     if params.get("redirect_host"):
         out["redirect_host"] = params["redirect_host"]
+    if out["kind"] == "provider":
+        out["probe"] = {k: params[k] for k in ("op", "probe") if k in params}
     return out
 
 
@@ -209,6 +265,10 @@ def describe_input(action: Action, limit: int = 6) -> str:
     if action.type is ActionType.OPEN_DEEP_LINK:
         pad = int(params.get("pad") or 0)
         return f"`{action.payload}`" + (f" + {pad} karakter dolgu" if pad else "")
+    if params.get("kind") == "provider":
+        verb = "okuma" if params.get("op") == "read" else "sorgu"
+        named = [f"{k} `{params[k]}`" for k in ("projection", "where") if k in params]
+        return ", ".join([f"{verb} `{params.get('uri')}`", *named])
     extras = [IntentExtra.model_validate(e) for e in params.get("extras") or ()]
     parts = []
     if params.get("action"):
@@ -225,6 +285,8 @@ class ComponentStats:
     launched: Counter[str] = field(default_factory=Counter)  # bileşen → gerçekten başlatılan vaka
     crashed: Counter[str] = field(default_factory=Counter)
     errors: Counter[str] = field(default_factory=Counter)  # hata kodu → adet
+    cases: Counter[str] = field(default_factory=Counter)  # bileşen → sonuçlanan vaka (hatalılar dahil)
+    system_refusals: int = 0  # arka plan kısıtı çökmeleri: sistem davranışı, bulgu değil (ADR 0028)
     delivered: int = 0  # çalışan örneğe iletildi: yeni örnek açılmadı
     skipped_repeat: int = 0
 
@@ -251,15 +313,16 @@ class ComponentFuzzer:
             linked = component.kind == "activity" and bool(self._bases(component))
             if not included and not linked:
                 self.skipped["disabled"] += 1
-            elif component.kind not in SUPPORTED_KINDS:
-                self.skipped[f"unsupported_{component.kind}"] += 1
             elif component.permission_protected:
                 self.skipped["permission_protected"] += 1
+            elif component.kind == "provider" and not component.authorities:
+                self.skipped["no_authority"] += 1
             else:
                 chosen.append(component)
                 if included:
                     self._startable.add(component.name)
-        return tuple(sorted(chosen, key=lambda c: (self._is_library(c), c.name)))
+        order = {kind: index for index, kind in enumerate(_KIND_ORDER)}
+        return tuple(sorted(chosen, key=lambda c: (self._is_library(c), order[c.kind], c.name)))
 
     def _is_library(self, component: ComponentHint) -> bool:
         return component.name.startswith(self.setup.library_prefixes)
@@ -275,20 +338,30 @@ class ComponentFuzzer:
     def _plan(self, launcher: str | None) -> tuple[ComponentCase, ...]:
         basic: list[ComponentCase] = []
         mutated: list[list[ComponentCase]] = []
-        links = {t.name: self._link_cases(t) for t in self.targets}
+        special = {
+            t.name: self._provider_cases(t) if t.kind == "provider" else self._link_cases(t)
+            for t in self.targets
+        }
         for library in (False, True):
-            group = [t for t in self.targets if self._is_library(t) is library]
-            startable = [t for t in group if t.name in self._startable]
-            basic += [
-                ComponentCase(component=t.name, kind=t.kind, label="empty")
-                for t in startable
-                if t.name != launcher
-            ]
-            basic += [case for t in startable for case in _filter_cases(t)]
-            basic += [case for t in group for case in links[t.name][0]]
+            first: list[ComponentCase] = []
+            rest_basic: list[ComponentCase] = []
+            late: list[ComponentCase] = []
+            for target in self.targets:  # tür sırasındadır
+                if self._is_library(target) is not library:
+                    continue
+                own = list(special[target.name][0])
+                if target.name in self._startable and target.kind != "provider":
+                    empty = [ComponentCase(component=target.name, kind=target.kind, label="empty")]
+                    if target.name == launcher:
+                        empty = []  # normal başlatmayla aynı
+                    late += empty if own else []
+                    own = [*(own or empty), *_filter_cases(target)]
+                first += own[:1]
+                rest_basic += own[1:]
+            basic += [*first, *rest_basic, *late]
         for target in self.targets:
-            rest = list(links[target.name][1])
-            if target.name in self._startable:
+            rest = list(special[target.name][1])
+            if target.name in self._startable and target.kind != "provider":
                 rest += self._extra_cases(target)
             self._rng.shuffle(rest)
             mutated.append(rest)
@@ -313,6 +386,53 @@ class ComponentFuzzer:
                 uri = f"{base.valid}?{query}"
                 case = _link(target, base, mutation.id, uri, f"{group}:query", mutation.pad, host)
                 (first if host else rest).append(case)
+        return basic, rest
+
+    def _provider_cases(self, target: ComponentHint) -> tuple[list[ComponentCase], list[ComponentCase]]:
+        """(temel vakalar, kalanlar). Yol koddan biliniyorsa (`provider_paths`) önce o denenir."""
+        probes = self.setup.extras.provider
+        basic: list[ComponentCase] = []
+        rest: list[ComponentCase] = []
+        for index, authority in enumerate(target.authorities[:MAX_AUTHORITIES]):
+            first = basic if index == 0 else rest
+            known = [p.strip("/").replace("#", BASE_VALUE).replace("*", "a") for p in target.provider_paths]
+            paths = list(dict.fromkeys([*known, *probes.paths, authority.rsplit(".", 1)[-1]])) or [""]
+            root = f"content://{authority}"
+
+            def case(
+                probe: str, label: str, path: str, op: str = "query", *, root: str = root, **more: str | None
+            ) -> ComponentCase:
+                return ComponentCase(
+                    component=target.name,
+                    kind=target.kind,
+                    label=f"provider:{label}",
+                    group=f"provider:{root.removeprefix('content://')}:{probe}",
+                    provider={
+                        "uri": f"{root}/{path}",
+                        "op": op,
+                        "probe": probe,
+                        **{k: v for k, v in more.items() if v is not None},
+                    },
+                )
+
+            for position, path in enumerate(paths):
+                (first if position == 0 else rest).append(case("data", f"data:/{path}", path))
+                for number, query in enumerate(probes.queries):
+                    if position > 0 and path not in known:
+                        continue  # genel yollarda yalnızca sorgu: SQL denemesi bilinen yollarda yapılır
+                    (first if position == number == 0 else rest).append(
+                        case(
+                            "sql",
+                            f"{query.id}:/{path}",
+                            path,
+                            projection=query.projection,
+                            where=query.where,
+                        )
+                    )
+            for number, read in enumerate(probes.reads):
+                (first if number == 0 else rest).append(
+                    case("file", read.id, read.path, "read", marker=probes.marker)
+                )
         return basic, rest
 
     def _extra_cases(self, target: ComponentHint) -> list[ComponentCase]:
@@ -349,8 +469,13 @@ class ComponentFuzzer:
 
     def on_result(self, action: Action, result: ActionResult) -> None:
         name = str(action.params["component"])
+        self.stats.cases[name] += 1
         if result.ok:
             self.stats.launched[name] += 1
+            channel = provider_leak(action.params, result.achieved)
+            if channel is not None:  # kanıtlandı: aynı açığı yeniden göstermek bütçe harcar
+                root = str(action.params["group"]).rsplit(":", 1)[0]
+                self._exhausted.add((name, f"{root}:{channel}"))
             self.stats.delivered += bool(result.achieved.get("delivered_to_existing"))
             return
         self.stats.errors[result.error_code or "UNKNOWN"] += 1
@@ -367,6 +492,9 @@ class ComponentFuzzer:
         stats = self.stats
         return {
             "targets": [t.name for t in self.targets],
+            "kinds": {t.name: t.kind for t in self.targets},
+            "cases_by_component": dict(sorted(stats.cases.items())),
+            "system_refusals": stats.system_refusals,
             "cases_planned": len(self.cases),
             "cases_run": sum(stats.launched.values()) + sum(stats.errors.values()),
             "launched": dict(sorted(stats.launched.items())),
@@ -421,6 +549,9 @@ def _filter_cases(target: ComponentHint) -> list[ComponentCase]:
                 action=action,
                 categories=flt.categories,
                 mime_type=_sample_mime(flt),
+                # Sistem yayınları (ör. BOOT_COMPLETED) uygulamalara yasaktır: reddedilmesi bileşenin
+                # diğer vakalarını kapatmasın.
+                group="start" if target.kind == "activity" else f"action:{action}",
             )
             if case not in cases:
                 cases.append(case)

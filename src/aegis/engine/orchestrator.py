@@ -70,7 +70,7 @@ from aegis.engine.findings_manager import FindingsManager
 from aegis.engine.fuzzer import Fuzzer
 from aegis.engine.image_hash import average_hash
 from aegis.engine.payloads import PayloadLibrary
-from aegis.engine.recovery import Problem, RecoveryLadder, crash_key
+from aegis.engine.recovery import Problem, RecoveryLadder, background_start_refused, crash_key
 from aegis.engine.replay import ReplayMode, ReplayPlan, ReplayStep
 from aegis.engine.screen_abstraction import ScreenAbstraction, content_digest, observed_texts
 from aegis.engine.screen_graph import ScreenGraph, action_signature
@@ -105,9 +105,15 @@ LOG_TEXT_MAX = 1000
 _DIRECT_STARTS = frozenset({ActionType.START_COMPONENT, ActionType.OPEN_DEEP_LINK})
 # Bileşen vakasının ilk maliyet tahmini (settle'a ek): başlatma + iki ekran okuması + BACK. Sonra ölçülür.
 COMPONENT_OVERHEAD_S = 1.5
+BACKGROUND_OVERHEAD_S = 1.0  # ekranı olmayan bileşen: ekran okunmaz, BACK yok
 # Yönlendirme vakasında web görünümü sayfayı (hata sayfası dahil) geç çizebilir: süreçteki ilk açılışta
 # settle süresi yetmeyebiliyor. Yalnızca ekranda web görünümü varken beklenir.
 WEB_LOAD_WAIT_S = 3.0
+# Faz sonundaki yeniden başlatma için ayrılan süre: süreç durdurulur, açılır ve setup flow koşulları yeniden
+# denetlenir (cihazda 2,0-2,7 sn). İlk başlatma tek başına ölçü değildir: 0,8 sn de 1,6 sn de sürse (soğuk
+# cihaz) yeniden başlatma aynı sürüyor. Daha yavaş cihazda ise ona göre büyür.
+RESTART_MIN_S = 2.8
+RESTART_MARGIN_S = 1.2
 LOG_TEXT_HEAD = 200
 _RESET_TRIGGERS: dict[ResetLevel, tuple[str, ...]] = {
     ResetLevel.RESTART: ("after_launch",),
@@ -195,6 +201,7 @@ class Orchestrator:
         self.component_setup = components
         self.components: ComponentFuzzer | None = None  # (A12) ipuçları gelince kurulur
         self._component_budget: dict[str, float] = {}
+        self._crashed_cases: set[str] = set()  # çöken doğrudan başlatmalar (aksiyon kimliği)
         self._started_at = 0.0  # son başlatma/sıfırlama isteği: önceki bileşen vakaları artık etkili değil
         self._start_cost = 0.0  # ilk başlatmanın süresi (COMPONENTS sonundaki yeniden başlatma payı)
         self._static_summary: dict[str, Any] | None = None
@@ -467,21 +474,28 @@ class Orchestrator:
                 "skipped_components": dict(sorted(fuzzer.skipped.items())),
             },
         )
-        cost = setup.config.settle_ms / 1000 + COMPONENT_OVERHEAD_S
-        # Faz sonundaki yeniden başlatma da bütçeden düşer.
+        restart = max(RESTART_MIN_S, self._start_cost + RESTART_MARGIN_S)
+        costs: dict[str, float] = {}  # vaka türü → bugüne kadarki en uzun vaka (ilk tahmin ihtiyatlıdır)
         while not self._stop_requests and not self._stop_reason:
-            if not self.budget.component_fits(cost + self._start_cost):
-                break
             case = fuzzer.next_case()
             if case is None:
                 break
+            action = case.to_action(setup.config.settle_ms)
+            kind = "redirect" if case.redirect_host else case.kind
+            overhead = COMPONENT_OVERHEAD_S if _opens_screen(action) else BACKGROUND_OVERHEAD_S
+            estimate = int(action.params["settle_ms"]) / 1000 + overhead
+            cost = costs.setdefault(kind, estimate + (WEB_LOAD_WAIT_S if case.redirect_host else 0))
+            # Faz sonundaki yeniden başlatma da bütçeden düşer. Sığmayan vaka denenmeden geçilir: kalan
+            # süreye daha kısa bir tür (ör. provider sorgusu) sığabilir.
+            if not self.budget.component_fits(cost + restart):
+                continue
             started = self.ctx.clock.now()
             try:
-                self._component_case(case.to_action(setup.config.settle_ms))
+                self._component_case(action)
             except DriverError as exc:
                 self._pending = None
                 self._recover(Problem.DRIVER, error=f"{type(exc).__name__}: {exc}"[:300])
-            cost = max(cost, self.ctx.clock.now() - started)
+            costs[kind] = max(cost, self.ctx.clock.now() - started)
         if not self._stop_requests and not self._stop_reason:
             try:
                 self._reset(ResetLevel.RESTART)
@@ -504,6 +518,27 @@ class Orchestrator:
         assert fuzzer is not None
         if self.evidence is not None:
             self.evidence.flush()
+        if not _opens_screen(action):
+            # Ekranı olmayan bileşen: ekran okunmaz, geri gidilmez. Çöken servisi sistem yeniden başlatır;
+            # durdurulmazsa aynı çökme bir sonraki vakaya karışır.
+            failures = self._component_failures()
+            result = self._perform(action, self._current or self._screen())
+            if result.ok and action.params["kind"] == "service":
+                stop = {"component": action.params["component"], "kind": "service", "stop": True}
+                self._perform(
+                    Action(
+                        action_id="",
+                        type=ActionType.START_COMPONENT,
+                        params={**stop, "component_cleanup": True},
+                        origin="static",
+                    ),
+                    self._current or self._screen(),
+                )
+            if not result.ok or self._component_failures() > failures:
+                # Tekrarlayan çökmede sistem diyalog açar ve çöken süreci diyalog kapanana dek donuk tutar;
+                # sonraki istek ona gidip zaman aşımına uğrar. Ekran okuması diyaloğu kapatır.
+                self._screen()
+            return
         before = sum(fuzzer.stats.crashed.values())
         start = self._screen()
         found = self._finding_count()
@@ -520,6 +555,10 @@ class Orchestrator:
                 ),
                 after,
             )
+
+    def _component_failures(self) -> int:
+        stats = self.components.stats if self.components is not None else None
+        return sum(stats.crashed.values()) + stats.system_refusals if stats is not None else 0
 
     def _finding_count(self) -> int:
         return sum(f.occurrences for f in self.findings.findings)
@@ -817,7 +856,7 @@ class Orchestrator:
         }
         if texts:
             data["texts"] = list(texts)
-        if self.action_log and self.action_log[-1][1].type in _DIRECT_STARTS:
+        if self.action_log and _opens_screen(self.action_log[-1][1]):
             component = self._component_at(self.ctx.clock.now())
             if component is not None:
                 data["component"] = component  # bu ekranı doğrudan başlatılan bileşen/deep link açtı
@@ -865,12 +904,19 @@ class Orchestrator:
         shown = _compact_result(result)
         if secret and result.text_after:
             shown = shown.model_copy(update={"text_after": redaction_token(result.text_after)})
-        self._emit("action_performed", {"result": shown.model_dump(mode="json", exclude_none=True)})
+        performed: dict[str, Any] = {"result": shown.model_dump(mode="json", exclude_none=True)}
+        if action.type is ActionType.START_COMPONENT and action.params.get("kind") == "provider":
+            performed["component"] = component_context(action)  # provider'da kanıt sonucun kendisidir
+        self._emit("action_performed", performed)
         if action.origin == "fuzzer" and self.fuzzer is not None:
             self.fuzzer.on_result(action, result)
         elif action.origin == "stress":
             self.stress.on_result(action, result)
-        elif action.type in _DIRECT_STARTS and self.components is not None:
+        elif (
+            self.components is not None
+            and action.type in _DIRECT_STARTS
+            and not action.params.get("component_cleanup")
+        ):
             self.components.on_result(action, result)
         self._note_privacy(action, secret)
         self.budget.record_action(screen.screen_hash)
@@ -879,7 +925,9 @@ class Orchestrator:
         if action.params.get("dangerous") and result.ok:
             self._rerun_flows = True  # ör. çıkış → setup flow'lar (giriş) yeniden
         settle_ms = self.config.run.settle_ms
-        if result.ok:  # bileşen vakası daha uzun bekler; başlatılamadıysa beklenecek bir şey yok
+        if _is_component(action) and not _opens_screen(action) and action.type is not ActionType.BACK:
+            settle_ms = int(action.params.get("settle_ms", 0)) if result.ok else 0  # oturacak ekran yok
+        elif result.ok:  # bileşen vakası daha uzun bekler; başlatılamadıysa beklenecek bir şey yok
             settle_ms = max(settle_ms, int(action.params.get("settle_ms", 0)))
         self.ctx.clock.sleep(settle_ms / 1000)
         crashed = self._drain(context=None)
@@ -1009,7 +1057,18 @@ class Orchestrator:
             if component is not None:
                 context = "component"
                 data["component"] = component
-                if is_crash and self.components is not None:
+                repeated = component["kind"] == "service" and component["action_id"] in self._crashed_cases
+                if is_crash and background_start_refused(dumped):
+                    data["ignored"] = "background_start"  # uygulamayı arka planda tutan araçtır
+                    if self.components is not None:
+                        self.components.stats.system_refusals += 1
+                elif is_crash and repeated:
+                    data["ignored"] = (
+                        "service_restart"  # çöken servisi sistem yeniden başlattı: yeni deneme değil
+                    )
+                elif is_crash:
+                    self._crashed_cases.add(component["action_id"])
+                if is_crash and "ignored" not in data and self.components is not None:
                     key = crash_key(dumped, self.app.app_id if self.app else None)
                     self.components.on_crash(component["name"], component["group"], key)
         if context:
@@ -1135,6 +1194,13 @@ class Orchestrator:
                 "components": self._component_summary(),
             },
         )
+
+
+def _opens_screen(action: Action) -> bool:
+    """Doğrudan başlatma bir ekran açar mı (activity, deep link)? Servis, receiver ve provider açmaz."""
+    return action.type is ActionType.OPEN_DEEP_LINK or (
+        action.type is ActionType.START_COMPONENT and action.params.get("kind", "activity") == "activity"
+    )
 
 
 def _is_component(action: Action) -> bool:
