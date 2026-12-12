@@ -10,7 +10,8 @@ from typing import Any, Literal
 
 from pydantic import Field
 
-from aegis.core.models import ContractModel
+from aegis.core.findings import FindingCandidate
+from aegis.core.models import AppInfo, ContractModel
 
 
 class IntentFilterHint(ContractModel):
@@ -39,3 +40,30 @@ class DynamicHints(ContractModel):
     network_security: dict[str, Any] = Field(default_factory=dict)  # cleartext domainler, kullanıcı CA güveni
     candidate_hosts: tuple[str, ...] = ()  # koddaki URL'lerden çıkarılan hostlar
     urls_in_code: tuple[str, ...] = ()
+
+
+class StaticLocation(ContractModel):
+    """(A11) Statik bulgunun konumu: dosya (`AndroidManifest.xml`, `res/xml/nsc.xml`, `classes.dex`) ve
+    içindeki öğe (`activity com.x.DebugActivity`, `Lcom/x/Net;->trust`). APK'da kaynak satırı yoktur."""
+
+    file: str
+    element: str = ""
+    excerpt: str = ""  # kısa alıntı (manifest öğesi, sır için maskeli değer)
+
+
+class StaticFinding(ContractModel):
+    candidate: FindingCandidate
+    location: StaticLocation
+
+
+class StaticResult(ContractModel):
+    """Statik analizin çıktısı (TDD-1 §13.1). `static/` üretir; motor (STATIC fazı) ve `aegis static` tüketir.
+    Motor `static`'e bağımlı olamadığı için (K9) model core'dadır (ADR 0025)."""
+
+    app: AppInfo
+    findings: tuple[StaticFinding, ...] = ()
+    hints: DynamicHints = Field(default_factory=DynamicHints)
+    depth: Literal["manifest", "full"] = "manifest"
+    complete: bool = True  # False: zaman sınırı aşıldı ya da bir adım başarısız (kısmi sonuç)
+    limitations: tuple[str, ...] = ()
+    stats: dict[str, Any] = Field(default_factory=dict)  # süreler (sn), sayaçlar
