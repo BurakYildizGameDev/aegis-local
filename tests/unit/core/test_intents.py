@@ -7,7 +7,7 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
-from aegis.core.intents import MAX_EXTRA_CHARS, IntentExtra
+from aegis.core.intents import MAX_EXTRA_CHARS, IntentExtra, padded_uri
 
 
 @pytest.mark.parametrize(
@@ -84,3 +84,11 @@ def test_preview() -> None:
     assert show("bool", True) == "k=true (bool)"
     assert show("int", -1) == "k=-1 (int)"
     assert show("string_array", ("a", "b")) == "k=[a, b]"
+
+
+def test_padded_uri() -> None:
+    assert padded_uri("x://h/", 3) == "x://h/AAA"
+    assert padded_uri("x://h/") == "x://h/"
+    for uri, pad in (("x://h/", MAX_EXTRA_CHARS), ("x://h/", -1), ("x://\x00", 0)):
+        with pytest.raises(ValueError, match="deep link"):
+            padded_uri(uri, pad)

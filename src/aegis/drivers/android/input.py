@@ -21,7 +21,7 @@ from typing import Any, Protocol
 from aegis.core.clock import Clock
 from aegis.core.config import AndroidInputConfig
 from aegis.core.errors import AegisError, DriverError
-from aegis.core.intents import IntentExtra
+from aegis.core.intents import IntentExtra, padded_uri
 from aegis.core.models import Action, ActionResult, ActionType, Bounds, Locator, ScreenState, UIElement
 from aegis.drivers.android.adb import AdbClient
 from aegis.drivers.android.components import ComponentError, ComponentLauncher
@@ -601,19 +601,14 @@ class InputPerformer:
     def _deep_link(self, action: Action, screen: ScreenState) -> dict[str, Any]:
         if not action.payload:
             raise DriverError("deep link URI'si yok")
-        out = self.adb.shell(
-            "am",
-            "start",
-            "-W",
-            "-a",
-            "android.intent.action.VIEW",
-            "-d",
-            action.payload,
-            self.app.package,
-            check=False,
-            timeout_s=60,
-        )
-        return {"achieved": {"total_time_ms": parse_total_time(out.stdout), "rc": out.rc}}
+        params = action.params
+        uri = padded_uri(action.payload, int(params.get("pad") or 0))
+        launcher = ComponentLauncher(self.adb, self.app.package)
+        try:
+            achieved = launcher.open_uri(uri, tuple(params.get("categories") or ()), params.get("mime_type"))
+        except ComponentError as exc:
+            raise _Refused(exc.code, exc.detail) from exc
+        return {"achieved": achieved}
 
     def _start_component(self, action: Action, screen: ScreenState) -> dict[str, Any]:
         params = action.params
