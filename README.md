@@ -5,7 +5,7 @@ emülatöründe kurar; statik analiz, ekran keşfi, girdi fuzzing'i, stres, ağ 
 yetkilendirme (IDOR) testlerini **tek bir olay zaman çizelgesinde** birleştirir ve her
 bulguyu kanıt + tekrar üretme komutuyla raporlar.
 
-> **Durum:** v0.1 — A-Faz 0–10 tamam, A-Faz 11 (APK statik analizi) geliştiriliyor. Android emülatöründe
+> **Durum:** v0.1 — A-Faz 0–11 tamam (replay/minimizasyon/diff ve APK statik analizi dahil); sıradaki A-Faz 12 (bileşen ve deep link fuzzing). Android emülatöründe
 > koşu yapılabiliyor: APK kurulur, setup flow ile giriş yapılır, ekranlar ziyaret edilmemiş aksiyonlara
 > öncelik veren stratejiyle keşfedilir; takılınca ya da uygulamadan çıkılınca kurtarma merdiveni devreye
 > girer. Formlar tip farkındalıklı payload'larla fuzz'lanıp gönderilir; girilen canary'ler sistem
