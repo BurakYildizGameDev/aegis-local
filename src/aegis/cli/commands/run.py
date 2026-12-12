@@ -52,6 +52,7 @@ from aegis.oracles.base import Oracle
 from aegis.oracles.canary_leak import CanaryLeakOracle
 from aegis.oracles.cpu_hang import CpuHangOracle
 from aegis.oracles.crash import CrashOracle
+from aegis.oracles.deep_link import DeepLinkRedirectOracle
 from aegis.oracles.error_dialog import ErrorDialogOracle
 from aegis.oracles.input_length import InputLengthOracle
 from aegis.oracles.memory_trend import MemoryTrendOracle
@@ -98,6 +99,7 @@ def default_oracles() -> list[Oracle]:
         InputLengthOracle(),
         CanaryLeakOracle(),
         StoragePlaintextOracle(),
+        DeepLinkRedirectOracle(),
     ]
 
 
