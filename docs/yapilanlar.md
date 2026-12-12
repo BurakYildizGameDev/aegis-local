@@ -3,7 +3,7 @@
 AegisLocal'ın Android sürümünde bugüne kadar tamamlanan işler. Plan: [Doküman 4 — Android yol haritası](tdd/4_AegisLocal_Yol_Haritasi_Android.md).
 Her faz tek bir PR olarak `main`'e birleşiyor. Ayrıntılı değişiklik listesi için [CHANGELOG](../CHANGELOG.md).
 
-Son güncelleme: 11 Aralık 2026 (A-Faz 9 PR'ı açıldı).
+Son güncelleme: 12 Aralık 2026 (A7–A9 birleşti; A-Faz 10 sürüyor).
 
 ## Durum özeti
 
@@ -16,9 +16,10 @@ Son güncelleme: 11 Aralık 2026 (A-Faz 9 PR'ı açıldı).
 | A4 | UI ağacı, girdi, sistem diyalogları, `AndroidDriver`, AegisTarget v1 | #5 | birleşti |
 | A5 | Çökme/ANR olayları, bellek ve CPU, ilgili oracle'lar, AegisTarget v2 | #7 | birleşti |
 | A6 | Keşif, ekran soyutlama, kurtarma, setup flow'lar, AegisTarget v3 | #9 | birleşti |
-| A7 | Fuzzing, payload kütüphanesi, canary, depolama taraması, AegisTarget v4 | #10 | incelemede |
-| A8 | Stres modu, süreç ölümü + son görevden geri yükleme, AegisTarget v5 | #11 | incelemede |
-| A9 | Kanıt deposu, HTML rapor, `aegis report`, kullanıcı belgeleri → v0.1.0 | #12 | incelemede |
+| A7 | Fuzzing, payload kütüphanesi, canary, depolama taraması, AegisTarget v4 | #10 | birleşti |
+| A8 | Stres modu, süreç ölümü + son görevden geri yükleme, AegisTarget v5 | #11 | birleşti |
+| A9 | Kanıt deposu, HTML rapor, `aegis report`, kullanıcı belgeleri → v0.1.0 | #12 | birleşti |
+| A10 | Replay, minimizasyon (ddmin), `aegis diff` | #13 | incelemede |
 
 ## Şu an çalışanlar
 
@@ -33,6 +34,10 @@ aegis payloads list|validate             # fuzz payload kütüphanesi
 aegis doctor --check-clean <koşu_dizini>  # cihaz ayarları koşu öncesiyle aynı mı?
 aegis doctor --restore <koşu_dizini>      # yarım kalan koşunun cihaz ayarlarını geri al
 aegis schema export --check              # report/events/config şemaları güncel mi?
+aegis report <koşu_dizini>                # raporu olaylardan yeniden üret
+aegis replay <koşu_dizini> --until F-0003 --attempts 5   # bulguyu yeniden oynat (A10)
+aegis minimize <koşu_dizini> --finding F-0003            # repro zincirini küçült (A10)
+aegis diff <koşu_a> <koşu_b>              # yeni / kapanan / süren bulgular (A10)
 ```
 
 Bir koşu `reports/<paket>_<zaman>/` altına `run.json`, `events.jsonl`, `report.json`, `findings.json`
@@ -212,12 +217,36 @@ Bir koşu `reports/<paket>_<zaman>/` altına `run.json`, `events.jsonl`, `report
   - Önceki turlar (`reports/a9-accept/`, düzeltmeler sırayla eklendikçe): ilk tur %88/%88/%75; ilk tur düzeltmesinden sonra %75/%75/%75 (T05 iki kez, T03 bir kez); GC eklenince %88/%75 (seed 43, Windows uyku moduna geçtiği için geçersiz).
   - "Yeni kullanıcı belgelerle 30 dakikada ilk raporu alabiliyor" kriteri bir başkasıyla denenmedi; açık.
 
+### A10 — Replay, minimizasyon ve diff
+- `aegis replay <koşu> --until F-xxxx`: uygulamayı sıfırlar (varsayılan `clear_data`), giriş akışını çalıştırır ve bulguya giden kayıtlı aksiyonları yeniden oynatır. Orkestratörde ayrı bir `REPLAY` fazı; oracle'lar, kurtarma ve kanıt aynen çalışıyor, sonuç yeni bir koşu dizini ve raporu.
+  - Setup flow ve kurtarma aksiyonları oynatılmıyor; gerektiğinde yeniden tetikleniyor (sırlar `--config`'ten).
+  - Olay günlüğünde kısaltılmış uzun payload'lar `payload_id` + tohumdan aynen yeniden üretiliyor; canary'ler aynı değerleriyle izleniyor.
+  - Her adımda ekran kayıttakiyle karşılaştırılıyor: `strict` sapmada duruyor, `tolerant` devam edip sapmayı yazıyor.
+  - `--attempts N` ile yeniden üretme oranı.
+- `aegis minimize <koşu> --finding F-xxxx`: her denemesi bir replay olan delta debugging (en çok 30 deneme). Önce kayıttaki ekran geçişlerinden adaylar deneniyor: başlangıçtan son ekran girişine en kısa yol + o girişten sonrası. Sonuç özgün koşuya eklenip rapor yeniden üretiliyor; kartta "Minimal adımlar".
+- `aegis diff <a> <b>`: bulgular parmak iziyle yeni / kapanan / süren.
+- AegisTarget: `-PaegisFixT01=true` derlemesi T01'i düzeltiyor (diff kabulü için).
+- Kabul (aegis34; kaynak: A9 kabul koşuları, aynı APK):
+
+  | Ölçüt | Sonuç | Kriter |
+  |---|---|---|
+  | T01 replay (seed 41, 54 adım) | 5/5 | ≥ 4/5 |
+  | T03 replay (seed 43, 8 adım) | 5/5 | ≥ 4/5 |
+  | T03 replay (seed 41, 57 adım) | 5/5 | ≥ 4/5 |
+  | T01 minimizasyonu | 54 → 3 adım (%94), 13 deneme, 8,5 dk | ≥ %70, ≤ 30 deneme |
+  | `diff`, T01 düzeltilmiş sürüm (seed 41) | T01 "kapanan" | kapanan |
+
+  - Minimal adımlar: var olan nota dokun → 5001 karakterlik başlık → Kaydet.
+  - Düzeltilmiş sürümle koşu 5001 karakterlik başlığı 3 kez denedi, çökme olmadı: T01 gerçekten kapandı, keşif kaçırmadı.
+  - Fake sürücüde 605 adımlık bir T01 zinciri 13 denemede 3 adıma iniyor; ekran adayları olmadan aynı bütçeyle ancak %38 kısalıyordu.
+  - A10 kaynak koşuları (seed 41/42, A10 koduyla) T03'ü bulmadı: döndürme senaryosu bu kez Kaydet'i değil başka düğmeleri hedefledi (keşfin gezdiği ekranlar cihaz zamanlamasına bağlı). Replay kabulü bu yüzden T03'ü içeren A9 koşularıyla yapıldı.
+
 ## Test durumu
 
 | Takım | Sonuç |
 |---|---|
-| Birim + entegrasyon (`pytest -m "not device and not e2e"`) | 675 geçti, kapsam %95 (çekirdek %99) |
-| Cihaz (`pytest -m device`) | 48 geçti, 1 atlandı (snapshot, ADR 0020), 1 düştü — aegis34 (API 34), A9 sonrası. Düşen performans bütçesi testi: takımın sonunda dokunma + bekleme 0,508 sn (sınır 0,5); yeni açılmış emülatörde tek başına geçti. A8'de de aynı (0,506 sn). A5 takımı aegis30 (API 30) üzerinde de geçmişti |
+| Birim + entegrasyon (`pytest -m "not device and not e2e"`) | 694 geçti, kapsam %95 (çekirdek %99) — A10 sonrası |
+| Cihaz (`pytest -m device`) | A10: `test_android_a10_device` (T01 replay) geçti. A9 sonrası tam takım: 48 geçti, 1 atlandı (snapshot, ADR 0020), 1 düştü — aegis34 (API 34), A9 sonrası. Düşen performans bütçesi testi: takımın sonunda dokunma + bekleme 0,508 sn (sınır 0,5); yeni açılmış emülatörde tek başına geçti. A8'de de aynı (0,506 sn). A5 takımı aegis30 (API 30) üzerinde de geçmişti |
 | Sözleşme testleri | fake ve Android sürücüsü aynı testleri geçiyor |
 
 ## Cihazda öğrenilenler
@@ -251,4 +280,6 @@ Bir koşu `reports/<paket>_<zaman>/` altına `run.json`, `events.jsonl`, `report
 - Activity sızıntısı (PERF-MEM-002) ancak keşif sızıntılı ekrana aynı süreç ömrü içinde en az iki kez girerse bulunuyor. Çökmesi bol uygulamada süreç sık yeniden başladığı için bu tohuma bağlı (A9 kabulünde 4 koşunun 3'ünde bulundu). Zorunlu GC yalnızca debuggable APK'da; release APK'da sayı gürültülü kalıyor.
 - T04 gibi belirli bir sihirli girdiyle tetiklenen hatalar fuzz ile bulunmuyor; v0.1 tespit matrisinin tavanı bu yüzden %88.
 - "Yeni kullanıcı belgelerle 30 dakikada ilk raporu alabiliyor" kriteri henüz bir başkasıyla denenmedi.
+- Replay en iyi çabadır: zamanlamaya bağlı hatalar her denemede çıkmayabilir (`--attempts` oranı gösterir). `clear_data` ile silinmeyen durum (harici depolama, sunucu) özgün koşudan farklı olabilir.
+- `diff`'te "kapanan", yalnızca "yeni koşuda görülmedi" demek; hedefli bir replay'le tam koşu karşılaştırılırsa replay'in denemediği bulgular da kapanan görünür. Activity sızıntısının parmak izi pencere adını içeriyor: aynı sızıntı başka pencerede yakalanırsa "kapanan + yeni" görünür.
 - Ağ yakalama (A13) henüz yok.

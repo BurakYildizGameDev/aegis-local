@@ -121,6 +121,31 @@ class EventWriter:
         self.close()
 
 
+# Koşu bittikten SONRA günlüğe eklenebilen olaylar (ADR 0024): `aegis minimize` sonucu. Koşu yine
+# "bitmiş" sayılır; rapor bunları da okur.
+POST_RUN_KINDS: frozenset[str] = frozenset({"finding_minimized"})
+
+
+def append_annotation(path: Path, kind: str, data: Mapping[str, Any]) -> RunEvent:
+    """Bitmiş bir koşunun günlüğüne koşu sonrası olay ekler. Sıra numarası devam eder; zaman damgası
+    son olayınki kalır (duvar saati olaylara yazılmaz, A2 determinizm sözleşmesi)."""
+    if kind not in POST_RUN_KINDS:
+        raise ValueError(f"koşu sonrası eklenemeyen olay türü: {kind!r}")
+    last: RunEvent | None = None
+    with path.open(encoding="utf-8") as fh:
+        for line in fh:
+            if line.strip():
+                last = RunEvent.model_validate_json(line)
+    if last is None or (last.kind != "run_finished" and last.kind not in POST_RUN_KINDS):
+        raise EventLogError(f"{path}: koşu bitmemiş (son olay run_finished değil)")
+    event = RunEvent(seq=last.seq + 1, ts=last.ts, kind=kind, data=dict(data))
+    with path.open("a", encoding="utf-8", newline="\n") as fh:
+        fh.write(event.model_dump_json() + "\n")
+        fh.flush()
+        os.fsync(fh.fileno())
+    return event
+
+
 _KNOWN_FIELDS = frozenset(RunEvent.model_fields)
 
 

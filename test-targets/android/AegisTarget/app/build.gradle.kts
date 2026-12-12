@@ -22,6 +22,13 @@ android {
         versionCode = 4
         versionName = "0.0.4"
 
+        // A10 `aegis diff` kabulü: -PaegisFixT01=true → T01 düzeltilmiş sürüm (uzun başlık kesilir).
+        val fixT01 = providers.gradleProperty("aegisFixT01").map { it.toBoolean() }.getOrElse(false)
+        buildConfigField("boolean", "FIX_T01", fixT01.toString())
+        if (fixT01) {
+            versionNameSuffix = "-fixT01"
+        }
+
         // T04 (native abort) için JNI kütüphanesi; derleme süresi için yalnızca emülatör/cihaz ABI'leri.
         ndk {
             abiFilters += listOf("x86_64", "arm64-v8a")
@@ -55,6 +62,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     lint {
