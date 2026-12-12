@@ -18,5 +18,7 @@
     <string name="login_error">E-posta veya parola hatalı</string>
     <string name="experimental_sync">Deneysel senkron</string>
     <string name="sync_now">Şimdi senkronize et</string>
+    <!-- T15 (A11): sahte AWS erişim anahtarı (gerçek değil; sır tarayıcı testi). -->
+    <string name="aws_access_key_id" translatable="false">AKIA4AEGISX7Q2LMN8RT</string>
     <string name="leaky_text">Galeri (açık örnek: %1$d)</string>
 </resources>

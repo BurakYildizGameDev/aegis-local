@@ -4,7 +4,9 @@
     <!-- API 33+: MainActivity bildirim iznini ister (izin diyaloğu politikası testi, A4). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- T13 (A11): allowBackup açık → uygulama verisi yedekle cihaz dışına çıkabilir. -->
     <application
+        android:allowBackup="true"
         android:label="@string/app_name"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
 
@@ -36,6 +38,29 @@
         <activity
             android:name=".LeakyActivity"
             android:exported="false" />
+
+        <!-- T14 (A11): izin korumasız, "Debug" adlı exported Activity; T10 (A12): user_id yoksa NPE. -->
+        <activity
+            android:name=".ExportedDebugActivity"
+            android:exported="true" />
+
+        <!-- T11 (A12): notes://open/abc → NumberFormatException. -->
+        <activity
+            android:name=".DeepLinkActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="notes" android:host="open" />
+            </intent-filter>
+        </activity>
+
+        <!-- A11/A12: izin korumasız exported provider, notları döndürür. -->
+        <provider
+            android:name=".NotesProvider"
+            android:authorities="com.aegis.target.notes"
+            android:exported="true" />
 
     </application>
 
