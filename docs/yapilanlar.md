@@ -3,7 +3,7 @@
 AegisLocal'ın Android sürümünde bugüne kadar tamamlanan işler. Plan: [Doküman 4 — Android yol haritası](tdd/4_AegisLocal_Yol_Haritasi_Android.md).
 Her faz tek bir PR olarak `main`'e birleşiyor. Ayrıntılı değişiklik listesi için [CHANGELOG](../CHANGELOG.md).
 
-Son güncelleme: 12 Aralık 2026 (A10 birleşti; A-Faz 11 PR'ı açıldı).
+Son güncelleme: 12 Aralık 2026 (A10 ve A11 birleşti; sıradaki A-Faz 12).
 
 ## Durum özeti
 
@@ -20,7 +20,7 @@ Son güncelleme: 12 Aralık 2026 (A10 birleşti; A-Faz 11 PR'ı açıldı).
 | A8 | Stres modu, süreç ölümü + son görevden geri yükleme, AegisTarget v5 | #11 | birleşti |
 | A9 | Kanıt deposu, HTML rapor, `aegis report`, kullanıcı belgeleri → v0.1.0 | #12 | birleşti |
 | A10 | Replay, minimizasyon (ddmin), `aegis diff` | #13 | birleşti |
-| A11 | APK statik analizi, `aegis static`, SARIF, AegisTarget 0.0.5 | #14 | incelemede |
+| A11 | APK statik analizi, `aegis static`, SARIF, AegisTarget 0.0.5 | #14 | birleşti |
 
 ## Şu an çalışanlar
 
