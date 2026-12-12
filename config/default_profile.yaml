@@ -101,7 +101,8 @@ redaction:
     - '(?i)bearer\s+(?P<secret>[a-z0-9._~+/=-]+)'
     - '(?i)"(?:password|passwd|pwd|secret|token|access_token|refresh_token|id_token)"\s*:\s*"(?P<secret>[^"]*)"'
 static:
-  depth: manifest                # manifest | full
+  enabled: true                  # Android koşularında STATIC fazı (aegis run --no-static)
+  depth: manifest                # manifest | full (DEX kod kuralları, zaman sınırlı)
   timeout_s: 300
   required_target_sdk: 36        # STATIC-AND-011 eşiği (Play zorunlu seviyesi, 2026-12)
   ignore_packages: ["androidx.", "android.support.", "com.google.", "kotlin.", "kotlinx.", "okhttp3.", "okio.", "retrofit2.", "com.squareup."]

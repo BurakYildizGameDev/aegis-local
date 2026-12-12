@@ -86,6 +86,7 @@ def render_html(report: Report, run_dir: RunDir) -> str:
         strategy=(started.data.get("strategy") or "") if started else "",
         stress=report.stress,
         replay=report.replay,
+        static=report.static,
     )
 
 
@@ -124,6 +125,7 @@ def _evidence(kind: EvidenceKind, caption: str, rel: str, path: Path) -> _Eviden
         EvidenceKind.LOG_EXCERPT,
         EvidenceKind.UI_TREE,
         EvidenceKind.FILE_EXCERPT,
+        EvidenceKind.STATIC_LOCATION,
     ):
         text = path.read_text(encoding="utf-8", errors="replace")
         item.text = text if len(text) <= TEXT_INLINE_MAX else text[:TEXT_INLINE_MAX] + "\n… (kısaltıldı)"
