@@ -27,6 +27,7 @@ from aegis.core.clock import Clock, FakeClock, SystemClock
 from aegis.core.config import RunConfig, config_sha256, default_config_dir, load_config
 from aegis.core.errors import AegisError, ConfigError, ExitCode, exit_code_for
 from aegis.core.events import EventWriter, append_annotation
+from aegis.core.findings import Finding
 from aegis.core.fingerprint import FINGERPRINT_VERSION
 from aegis.core.models import Platform, ResetLevel, TargetSpec
 from aegis.core.redaction import TOKEN_RE
@@ -415,7 +416,9 @@ def _load_report(path: Path) -> Report:
 
 
 def compare(a: Report, b: Report) -> dict[str, Any]:
-    """Parmak izine göre: yeni (yalnız B), kapanan (yalnız A; B'de görülmedi), süren (ikisinde)."""
+    """Parmak izine göre: yeni (yalnız B), kapanan (yalnız A; B'de görülmedi), süren (ikisinde).
+    Birleştirilmiş bulgunun bütün parmak izleri sayılır (ADR 0027): yalnızca arayüzden görülen bir çökme,
+    öbür koşuda deep link bulgusuyla birleşmişse aynı bulgudur."""
 
     def row(f: Any, other: Any = None) -> dict[str, Any]:
         out = {
@@ -429,15 +432,19 @@ def compare(a: Report, b: Report) -> dict[str, Any]:
             out["finding_id_b"] = other.finding_id
         return out
 
-    in_a = {f.fingerprint: f for f in a.findings}
-    in_b = {f.fingerprint: f for f in b.findings}
+    def prints(f: Finding) -> tuple[str, ...]:
+        return (f.fingerprint, *(m.fingerprint for m in f.merged))
+
+    in_b = {fp: f for f in b.findings for fp in prints(f)}
+    pairs = [(f, next((in_b[fp] for fp in prints(f) if fp in in_b), None)) for f in a.findings]
+    matched = {other.finding_id for _, other in pairs if other is not None}
     return {
         "fingerprint_version": a.fingerprint_version or FINGERPRINT_VERSION,
         "run_a": a.run.run_id,
         "run_b": b.run.run_id,
-        "new": [row(f) for fp, f in in_b.items() if fp not in in_a],
-        "closed": [row(f) for fp, f in in_a.items() if fp not in in_b],
-        "persisting": [row(f, in_b[fp]) for fp, f in in_a.items() if fp in in_b],
+        "new": [row(f) for f in b.findings if f.finding_id not in matched],
+        "closed": [row(f) for f, other in pairs if other is None],
+        "persisting": [row(f, other) for f, other in pairs if other is not None],
     }
 
 

@@ -20,6 +20,7 @@ RUN_DIR_PLACEHOLDER = "<run_dir>"
 SEVERITY_ORDER = (Severity.CRITICAL, Severity.HIGH, Severity.MEDIUM, Severity.LOW, Severity.INFO)
 _CRASH_TYPES = {"crash_managed", "crash_native"}
 
+_MERGE_FIELDS = ("origins", "merged", "severity")
 LIMITATION_FAKE = (
     "Sahte (fake) platform: bulgular modeldeki enjekte hatalardır, gerçek cihaz davranışı değildir."
 )
@@ -37,8 +38,8 @@ LIMITATION_NO_COMPONENTS = (
     "denenecek bileşen yok)."
 )
 LIMITATION_COMPONENTS_PARTIAL = (
-    "Bileşen fazı şimdilik yalnızca dışa açık Activity'leri deniyor; Service, Receiver, ContentProvider ve "
-    "deep link'ler denenmedi."
+    "Bileşen fazı şimdilik yalnızca dışa açık Activity'leri ve deep link'leri deniyor; Service, Receiver ve "
+    "ContentProvider denenmedi."
 )
 LIMITATION_RAPID_FALLBACK = (
     "Sürücü hızlı dokunmayı desteklemediği için rapid tap ardışık tekil dokunuşlarla yapıldı; "
@@ -129,6 +130,7 @@ def build_report(run_dir: RunDir) -> Report:
 def _findings(events: list[RunEvent], run_dir: RunDir) -> list[Finding]:
     found: dict[str, Finding] = {}
     occurrences: dict[str, int] = {}
+    merged: dict[str, dict[str, Any]] = {}  # (A12) birleştirmeyle değişen alanlar: origins, merged, severity
     minimized: dict[str, tuple[str, ...]] = {}  # (A10) `aegis minimize` sonucu, koşu sonrası olay
     evidence: dict[str, list[EvidenceRef]] = {}
     for event in events:
@@ -152,7 +154,13 @@ def _findings(events: list[RunEvent], run_dir: RunDir) -> list[Finding]:
                 )
             found[finding.finding_id] = finding
         else:
-            occurrences[event.data["finding_id"]] = int(event.data["occurrences"])
+            finding_id = str(event.data["finding_id"])
+            occurrences[finding_id] = int(event.data["occurrences"])
+            changed = merged.setdefault(finding_id, {})
+            changed.update((k, event.data[k]) for k in _MERGE_FIELDS if k in event.data)
+    for fid, changes in merged.items():
+        if fid in found and changes:
+            found[fid] = Finding.model_validate({**found[fid].model_dump(mode="json"), **changes})
     return [
         f.model_copy(
             update={

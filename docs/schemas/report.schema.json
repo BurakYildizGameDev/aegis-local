@@ -277,10 +277,26 @@
           "default": null,
           "title": "Masvs"
         },
+        "merged": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/MergedRule"
+          },
+          "title": "Merged",
+          "type": "array"
+        },
         "occurrences": {
           "default": 1,
           "title": "Occurrences",
           "type": "integer"
+        },
+        "origins": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Origins",
+          "type": "array"
         },
         "related_action_ids": {
           "default": [],
@@ -351,6 +367,38 @@
       ],
       "title": "FindingCategory",
       "type": "string"
+    },
+    "MergedRule": {
+      "additionalProperties": false,
+      "description": "(A12, ADR 0027) Aynı kök nedenin başka bir yoldan (başka kuralla) görülmesi.",
+      "properties": {
+        "fingerprint": {
+          "title": "Fingerprint",
+          "type": "string"
+        },
+        "origin": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Origin"
+        },
+        "rule_id": {
+          "title": "Rule Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "rule_id",
+        "fingerprint"
+      ],
+      "title": "MergedRule",
+      "type": "object"
     },
     "Platform": {
       "enum": [

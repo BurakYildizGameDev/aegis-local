@@ -10,7 +10,8 @@ STAB-CRASH-003'tür. Parmak izi anahtarı `core/fingerprint.py` ile normalize ed
 bozuk durum": uygulama çoğunlukla bozuk veriyi diske yazmıştır).
 
 Bileşen fuzz'ı (A12, ADR 0026): orkestratör çökmeyi dışa açık bir bileşenin doğrudan başlatılmasına
-bağladıysa olay `context: "component"` ve `component` (ad, girdi) taşır → CMP-CRASH-001.
+ya da deep link açılmasına bağladıysa olay `context: "component"` ve `component` (ad, tür, girdi) taşır →
+CMP-CRASH-001. Aynı stack arayüzden de görülürse `merge_key` ile tek bulguda birleşir (ADR 0027).
 
 Cihaz log akışı koptuğunda olay yalnızca `am_crash` ya da exit-info'dan gelebilir (stack yok): anahtar
 bu durumda olayın `metadata.exception` / `metadata.signal` alanından kurulur.
@@ -31,6 +32,23 @@ NATIVE = "STAB-CRASH-002"
 ON_LAUNCH = "STAB-CRASH-003"
 COMPONENT = "CMP-CRASH-001"
 EVIDENCE = ("screenshot_now", "log_window:-5s:+2s")
+
+
+def _component_text(name: str, component: dict[str, Any], summary: str) -> str:
+    entered = component.get("input")
+    if component.get("kind") == "deep_link":
+        who = (
+            "bir web sayfası ya da başka bir uygulama" if component.get("browsable") else "başka bir uygulama"
+        )
+        return (
+            f"`{name}` şu adresle açılınca uygulama çöktü: {entered}. Adres doğrulanmıyor; {who} aynı "
+            f"bağlantıyla uygulamayı çökertebilir.\n{summary}"
+        )
+    return (
+        f"`{name}` dışa açık: cihazdaki her uygulama onu istediği girdiyle başlatabilir. Şu girdiyle "
+        f"başlatılınca uygulama çöktü: {entered}. Girdi doğrulanmıyor; kötü niyetli bir uygulama bunu "
+        f"tekrarlayarak uygulamayı kullanılamaz hale getirebilir.\n{summary}"
+    )
 
 
 class CrashOracle(Oracle):
@@ -67,14 +85,16 @@ class CrashOracle(Oracle):
         if on_launch:
             title += " (başlatma sırasında)"
         component: dict[str, Any] = event.data.get("component") or {}
+        origin = "launch" if on_launch else "ui"
         if event.data.get("context") == "component" and component:
             rule = COMPONENT
             name = str(component.get("name"))
-            title = f"Dışa açık bileşen çöktü: {name.rsplit('.', 1)[-1]} ({root})"
-            summary = (
-                f"`{name}` dışa açık: cihazdaki her uygulama onu istediği girdiyle başlatabilir. Şu girdiyle "
-                f"başlatılınca uygulama çöktü: {component.get('input')}. Girdi doğrulanmıyor; kötü niyetli "
-                f"bir uygulama bunu tekrarlayarak uygulamayı kullanılamaz hale getirebilir.\n{summary}"
+            origin = "deep_link" if component.get("kind") == "deep_link" else "component"
+            summary = _component_text(name, component, summary)
+            title = (
+                f"Deep link uygulamayı çökertti: {name.rsplit('.', 1)[-1]} ({root})"
+                if origin == "deep_link"
+                else f"Dışa açık bileşen çöktü: {name.rsplit('.', 1)[-1]} ({root})"
             )
         return [
             FindingCandidate(
@@ -88,6 +108,9 @@ class CrashOracle(Oracle):
                 evidence_requests=EVIDENCE,
                 cwe="CWE-248" if kind == DeviceEventType.CRASH_MANAGED else None,
                 masvs="MASVS-PLATFORM-1" if rule == COMPONENT else None,
+                # Stack'siz anahtarlar (yalnızca istisna adı) birleştirilmez: aynı hata oldukları söylenemez.
+                merge_key=None if on_launch or "|" not in key else f"crash|{key}",
+                origin=origin,
                 extra={
                     "root_cause": root,
                     "pid": device_event.get("pid"),
