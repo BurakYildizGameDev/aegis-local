@@ -11,11 +11,16 @@ A7: fuzz fazında aksiyonları `Fuzzer` seçer (iş kalmazsa keşif stratejisi);
 satır içi fuzz vakaları çalışır. Canary'ler ve setup flow sırları `CanaryRegistry`'de tutulur ve
 `watch_strings` ile sürücüye bildirilir; uygulama depolaması yetenek varsa aralıklarla, parola
 canary'li gönderimden sonra ve koşu sonunda taranır (`storage_scan` olayı). Cihaz olaylarına ve
-tarama sonuçlarına sır değerleri maskelenerek yazılır. Stres A8, bileşen A12'de.
+tarama sonuçlarına sır değerleri maskelenerek yazılır.
 
 A10: `replay` planı verilirse test fazları yerine `REPLAY` fazı çalışır: kayıtlı aksiyonlar sırayla
 yeniden uygulanır, sapmalar `technical/replay_divergence` olarak yazılır ve hedef bulgunun parmak izi
 görülünce durulur (ADR 0024).
+
+A12: `components` verilirse ve STATIC ipuçlarında denenecek dışa açık bileşen varsa, keşiften önce
+`COMPONENTS` fazı çalışır (ADR 0026): her vaka bileşeni doğrudan başlatır, bekler ve BACK ile kapatır.
+Çökme, olay zamanından önceki son aksiyon bir bileşen başlatmasıysa ona bağlanır (`context: component`).
+Faz sonunda uygulama yeniden başlatılır: keşif temiz durumdan başlar.
 
 Duvar saati ve koşu kimliği olaylara yazılmaz (run.json'dadır): aynı tohum + aynı sürücü → bayt bayt
 aynı `events.jsonl`.
@@ -58,6 +63,7 @@ from aegis.core.severity import SeverityRules
 from aegis.drivers.base import BaseDriver
 from aegis.engine.budget import Budget
 from aegis.engine.canary import CanaryFactory, CanaryRegistry, canary_namespace
+from aegis.engine.component_fuzzer import ComponentFuzzer, ComponentSetup, describe_input
 from aegis.engine.evidence_collector import EvidenceCollector
 from aegis.engine.findings_manager import FindingsManager
 from aegis.engine.fuzzer import Fuzzer
@@ -94,6 +100,8 @@ _FAULT_TYPES = frozenset({"crash_managed", "crash_native", "anr"})
 # Olay günlüğünde uzun metinler kısaltılır (10.000 karakterlik payload'lar); tam değer payload_id +
 # tohumdan yeniden üretilir, uzunluk ve özet `params`/`achieved`'e yazılır.
 LOG_TEXT_MAX = 1000
+# Bileşen vakasının ilk maliyet tahmini (settle'a ek): başlatma + iki ekran okuması + BACK. Sonra ölçülür.
+COMPONENT_OVERHEAD_S = 1.5
 LOG_TEXT_HEAD = 200
 _RESET_TRIGGERS: dict[ResetLevel, tuple[str, ...]] = {
     ResetLevel.RESTART: ("after_launch",),
@@ -117,6 +125,7 @@ class RunResult:
     stress: dict[str, Any] | None = None  # stres özeti (report.stress ile aynı)
     replay: dict[str, Any] | None = None  # (A10) replay özeti (run_finished.replay ile aynı)
     static: dict[str, Any] | None = None  # (A11) statik analiz özeti (report.static ile aynı)
+    components: dict[str, Any] | None = None  # (A12) bileşen fazı özeti (run_finished.components ile aynı)
 
     @property
     def preflight_blocked(self) -> bool:
@@ -171,11 +180,17 @@ class Orchestrator:
         evidence_root: Path | None = None,
         replay: ReplayPlan | None = None,
         static: StaticRunner | None = None,
+        components: ComponentSetup | None = None,
     ) -> None:
         self.driver = driver
         self.replay = replay
         self.static = static
         self.hints: DynamicHints | None = None  # (A11) STATIC fazının ipuçları; COMPONENTS fazı (A12) tüketir
+        self.component_setup = components
+        self.components: ComponentFuzzer | None = None  # (A12) ipuçları gelince kurulur
+        self._component_budget: dict[str, float] = {}
+        self._started_at = 0.0  # son başlatma/sıfırlama isteği: önceki bileşen vakaları artık etkili değil
+        self._start_cost = 0.0  # ilk başlatmanın süresi (COMPONENTS sonundaki yeniden başlatma payı)
         self._static_summary: dict[str, Any] | None = None
         self.strategy = strategy
         self.ctx = ctx
@@ -332,6 +347,7 @@ class Orchestrator:
             stress=self.stress.summary() if self.stress.stats.scenarios else None,
             replay=self._replay_summary(),
             static=self._static_summary,
+            components=self._component_summary(),
         )
 
     def _start(self) -> None:
@@ -388,15 +404,18 @@ class Orchestrator:
         self._sync_watch()
         self._next_scan = self.ctx.clock.now() + self.config.privacy.storage_scan_interval_s
         start = self.replay.reset if self.replay is not None else None
+        began = self.ctx.clock.now()
         if start is None:
             crashes = self._launch(flows=False)
             triggers: tuple[str, ...] = ("after_launch",)
         else:
             # Replay aynı başlangıç durumundan başlar (TDD-1 §17.1): sıfırla + o seviyenin flow'ları.
             self._drain(context=None)
+            self._started_at = self.ctx.clock.now()
             self.driver.reset_app_state(start)
             crashes = self._after_start(())
             triggers = _RESET_TRIGGERS[start]
+        self._start_cost = self.ctx.clock.now() - began
         if not crashes and self.flows.has(list(triggers)):
             self._go(RunState.SETUP_FLOWS)
             self.flows.run(list(triggers))
@@ -416,7 +435,108 @@ class Orchestrator:
         self.hints = result.hints
         self._static_summary = static_summary(result)
 
+    # ------------------------------------------------------------ bileşenler (A12)
+    def _components_phase(self) -> None:
+        """COMPONENTS: dışa açık bileşenleri bozuk girdilerle doğrudan başlatır (TDD-2 §9, ADR 0026)."""
+        setup = self.component_setup
+        if setup is None or not setup.config.enabled or Capability.COMPONENT_LAUNCH not in self.caps:
+            return
+        if self.hints is None or self.app is None:
+            return
+        fuzzer = ComponentFuzzer(setup, self.hints, self.app, self.ctx.master_seed)
+        self.components = fuzzer
+        if not fuzzer.cases or setup.config.budget_ratio <= 0:
+            return
+        began = self.ctx.clock.now()
+        budget = self.budget.begin_components(setup.config.budget_ratio)
+        self._component_budget = {"budget_s": round(budget, 1)}
+        self._go(RunState.COMPONENTS)
+        self._emit(
+            "technical",
+            {
+                "name": "component_plan",
+                "budget_s": round(budget, 1),
+                "targets": [t.name for t in fuzzer.targets],
+                "cases": len(fuzzer.cases),
+                "skipped_components": dict(sorted(fuzzer.skipped.items())),
+            },
+        )
+        cost = setup.config.settle_ms / 1000 + COMPONENT_OVERHEAD_S
+        # Faz sonundaki yeniden başlatma da bütçeden düşer.
+        while not self._stop_requests and not self._stop_reason:
+            if not self.budget.component_fits(cost + self._start_cost):
+                break
+            case = fuzzer.next_case()
+            if case is None:
+                break
+            started = self.ctx.clock.now()
+            try:
+                self._component_case(case.to_action(setup.config.settle_ms))
+            except DriverError as exc:
+                self._pending = None
+                self._recover(Problem.DRIVER, error=f"{type(exc).__name__}: {exc}"[:300])
+            cost = max(cost, self.ctx.clock.now() - started)
+        if not self._stop_requests and not self._stop_reason:
+            try:
+                self._reset(ResetLevel.RESTART)
+            except DriverError as exc:
+                self._recover(Problem.DRIVER, error=f"{type(exc).__name__}: {exc}"[:300])
+        self._component_budget["elapsed_s"] = round(self.ctx.clock.now() - began, 1)
+        self.budget.rebase()
+        self._emit(
+            "technical",
+            {
+                "name": "phase_plan_rebased",
+                "phase_plan": [
+                    {"phase": s.phase.value, "duration_s": round(s.duration_s, 1)} for s in self.budget.plan
+                ],
+            },
+        )
+
+    def _component_case(self, action: Action) -> None:
+        fuzzer = self.components
+        assert fuzzer is not None
+        if self.evidence is not None:
+            self.evidence.flush()
+        before = sum(fuzzer.stats.crashed.values())
+        result = self._perform(action, self._screen())
+        after = self._screen()  # açılan ekran gözlenir (kapsam + ekran görüntüsü)
+        self._drain(context=None)
+        if result.ok and sum(fuzzer.stats.crashed.values()) == before:
+            # Temizlik: açılan bileşen (ya da açtığı dış uygulama) kapatılır. Çökmede kapatacak şey yok.
+            self._perform(
+                Action(
+                    action_id="", type=ActionType.BACK, params={"component_cleanup": True}, origin="static"
+                ),
+                after,
+            )
+
+    def _component_summary(self) -> dict[str, Any] | None:
+        if self.components is None:
+            return None
+        return {**self._component_budget, **self.components.summary()}
+
+    def _component_at(self, timestamp: float) -> dict[str, Any] | None:
+        """`timestamp` anındaki çökmenin bağlanacağı bileşen başlatması: ondan önceki son aksiyon (temizlik
+        BACK'leri sayılmaz) bir bileşen vakasıysa o; uygulama arada yeniden başlatıldıysa yok. Olay zamanı
+        esas alınır: çökme bloğu ~1 sn gecikmeyle, bir sonraki vaka başladıktan sonra da gelebilir."""
+        limit = min(timestamp, self.ctx.clock.now())
+        for started, action in reversed(self.action_log):
+            if started > limit or action.params.get("component_cleanup"):
+                continue
+            if action.type is not ActionType.START_COMPONENT or started < self._started_at:
+                return None
+            return {
+                "name": str(action.params.get("component")),
+                "kind": str(action.params.get("kind")),
+                "case": str(action.params.get("case")),
+                "input": describe_input(action.params),
+                "action_id": action.action_id,
+            }
+        return None
+
     def _test_phases(self) -> str:
+        self._components_phase()
         while True:
             if self._stop_requests:
                 return "interrupted"
@@ -467,7 +587,9 @@ class Orchestrator:
             self._rerun_flows = False
             self.flows.run(["after_launch"])
         screen = self._screen()
-        if not screen.is_target_app and step.expect_target:
+        # Bileşen başlatma önceki ekrana bağlı değildir: ekran karşılaştırması ve kurtarma gerekmez.
+        standalone = step.action.type is ActionType.START_COMPONENT
+        if not screen.is_target_app and step.expect_target and not standalone:
             alive = self.driver.collect_telemetry().process_alive
             self._recover(
                 Problem.LEFT_APP if alive else Problem.APP_DIED, foreground_app=screen.foreground_app
@@ -475,7 +597,7 @@ class Orchestrator:
             return  # aynı adım kurtarmadan sonra yeniden denenir
         recorded = step.action
         expected = recorded.screen_hash_before
-        if expected is not None and screen.screen_hash != expected:
+        if expected is not None and screen.screen_hash != expected and not standalone:
             divergence = {
                 "name": "replay_divergence",
                 "step": self._replay_done + 1,
@@ -677,8 +799,9 @@ class Orchestrator:
             return
         before, digest, action, result = self._pending
         self._pending = None
-        if action.params.get("stress"):
-            return  # stres senaryosu aksiyonu kenar ve "etkisiz aksiyon" sayılmaz (gezinme adımı sayılır)
+        if action.params.get("stress") or _is_component(action):
+            # Stres senaryosu ve bileşen vakası kenar ya da "etkisiz aksiyon" değildir (gezinme adımı öyle).
+            return
         self.graph.record(before.screen_hash, action, screen.screen_hash)
         if action.origin == "explorer":
             self.strategy.on_result(action, result, screen)
@@ -717,19 +840,26 @@ class Orchestrator:
             self.fuzzer.on_result(action, result)
         elif action.origin == "stress":
             self.stress.on_result(action, result)
+        elif action.type is ActionType.START_COMPONENT and self.components is not None:
+            self.components.on_result(action, result)
         self._note_privacy(action, secret)
         self.budget.record_action(screen.screen_hash)
         self._since_reset.append(action.action_id)
         self._pending = (screen, content_digest(screen), action, result)
         if action.params.get("dangerous") and result.ok:
             self._rerun_flows = True  # ör. çıkış → setup flow'lar (giriş) yeniden
-        self.ctx.clock.sleep(self.config.run.settle_ms / 1000)
+        settle_ms = self.config.run.settle_ms
+        if result.ok:  # bileşen vakası daha uzun bekler; başlatılamadıysa beklenecek bir şey yok
+            settle_ms = max(settle_ms, int(action.params.get("settle_ms", 0)))
+        self.ctx.clock.sleep(settle_ms / 1000)
         crashed = self._drain(context=None)
-        if crashed:
+        if crashed and not _is_component(action):
             self.graph.mark_tried(screen.screen_hash, action)
         if result.ok and not crashed:
             self.budget.reset_recoveries()
-        if self.budget.actions_done % self.config.telemetry.sample_every_n_actions == 0:
+        # COMPONENTS fazında bellek örneği alınmaz: üst üste açılan örnekler sızıntı gibi görünür.
+        sampled = self.budget.actions_done % self.config.telemetry.sample_every_n_actions == 0
+        if sampled and self.sm.state is not RunState.COMPONENTS:
             snapshot = self.driver.collect_telemetry()
             self._emit("telemetry", {"snapshot": snapshot.model_dump(mode="json")})
         return result
@@ -780,11 +910,13 @@ class Orchestrator:
         """Başlatır; başlatma sırasında çökme olduysa anahtarlarını döndürür (çökme döngüsü)."""
         # Önceki süreçten kalan olaylar (ör. gecikmeli gelen çökme bloğu) "launch" sayılmasın.
         self._drain(context=None)
+        self._started_at = self.ctx.clock.now()
         self.driver.launch()
         return self._after_start(("after_launch",) if flows else ())
 
     def _reset(self, level: ResetLevel) -> list[str]:
         self._drain(context=None)
+        self._started_at = self.ctx.clock.now()
         self.driver.reset_app_state(level)
         return self._after_start(_RESET_TRIGGERS[level])
 
@@ -841,6 +973,14 @@ class Orchestrator:
         if self._device_redactor is not None:
             dumped = self._device_redactor.redact_obj(dumped)  # ör. logda görünen giriş parolası
         data: dict[str, Any] = {"event": dumped}
+        if context is None and event.type.value.startswith("crash"):
+            component = self._component_at(event.timestamp)
+            if component is not None:
+                context = "component"
+                data["component"] = component
+                if self.components is not None:
+                    key = crash_key(dumped, self.app.app_id if self.app else None)
+                    self.components.on_crash(component["name"], key)
         if context:
             data["context"] = context
         self._emit("device_event", data)
@@ -872,7 +1012,7 @@ class Orchestrator:
             limit -= ANR_INPUT_TIMEOUT_S
         for started, action in reversed(self.action_log):
             if started <= limit and action.origin not in {"recovery", "setup_flow"}:
-                if action.screen_hash_before is not None:
+                if action.screen_hash_before is not None and not _is_component(action):
                     self.graph.mark_faulty(action.screen_hash_before, action_signature(action))
                 return
 
@@ -890,7 +1030,10 @@ class Orchestrator:
                 window = self.config.run.correlation_window_s + self._lookback(event)
                 anchor = self._anchor(event)
                 related = [a.action_id for t, a in self.action_log if anchor - window <= t <= anchor]
-                finding = self.findings.submit(candidate, event.seq, related, list(self._since_reset))
+                # Bileşen çökmesi tek başına tekrarlanır: zincir yalnızca o başlatmadır.
+                component = event.data.get("component") if event.kind == "device_event" else None
+                chain = [component["action_id"]] if component else list(self._since_reset)
+                finding = self.findings.submit(candidate, event.seq, related, chain)
                 if finding is not None:
                     self.budget.record_finding()
                     if self.evidence is not None:
@@ -958,8 +1101,13 @@ class Orchestrator:
                 "stress": self.stress.summary() if self.stress.stats.scenarios else None,
                 "evidence": self.evidence.summary() if self.evidence is not None else None,
                 "replay": self._replay_summary(),
+                "components": self._component_summary(),
             },
         )
+
+
+def _is_component(action: Action) -> bool:
+    return action.type is ActionType.START_COMPONENT or bool(action.params.get("component_cleanup"))
 
 
 def _compact_action(action: Action) -> Action:

@@ -447,9 +447,11 @@ Bitirirken: kabul kriterlerinin her birini nasıl doğruladığını göster; bi
 
 ### A-Faz 12 — Bileşen ve Deep Link Fuzzing
 
+> A12 üç PR'a bölündü (ADR 0026): **A12.1** altyapı + Activity (T10), **A12.2** deep link (T11, `DL-REDIR-001`), **A12.3** provider/service/receiver, rapor özeti ve tüm A12 kabulü.
+
 **Görevler:**
 - [ ] `drivers/android/components.py`: `start_activity(cls, action, categories, data, extras)`, `start_service`, `send_broadcast`, `content_query/read`; extras için tip güvenli `IntentExtra` modeli → `--es/--ei/--el/--ez/--ef/--eu/--esa` bayrakları; **tüm değerler `shlex.quote`**.
-- [ ] `payloads/intent_extras.yaml`: genel anahtar sözlüğü, tip mutasyonları (boş, çok uzun, negatif, maks int, yanlış tip, bozuk URI).
+- [x] `payloads/intent_extras.yaml`: genel anahtar sözlüğü, tip mutasyonları (boş, çok uzun, negatif, maks int, yanlış tip, bozuk URI).
 - [ ] `engine/component_fuzzer.py`: `COMPONENTS` fazı; plan (bileşen × filtre × extra mutasyonu, bütçeye göre örnekleme); her denemeden sonra settle + oracle + temizlik (`force-stop` değil BACK; çökme sonrası LAUNCH yok — bileşen fuzz'ı doğrudan başlatır).
 - [ ] Deep link fuzz: taban URI üretimi (filtre şema/host/yol'dan), mutasyonlar (TDD-2 §9.4).
 - [ ] Oracle/kurallar: `CMP-CRASH-001`, `CMP-PROV-001`, `DL-REDIR-001`; aynı parmak izi UI'da da görüldüyse birleştirme ve `origin` listesi.

@@ -43,6 +43,7 @@ from aegis.drivers.android.sdk import find_sdk_tools
 from aegis.drivers.base import BaseDriver
 from aegis.drivers.fake.app_model import load_app_model
 from aegis.drivers.fake.driver import FakeDriver
+from aegis.engine.component_fuzzer import ComponentSetup, load_extra_dictionary
 from aegis.engine.orchestrator import Orchestrator, RunResult
 from aegis.engine.payloads import PayloadLibrary, load_library, resolve_payload_path
 from aegis.engine.strategies.registry import STRATEGIES
@@ -72,6 +73,16 @@ def load_run_payloads(config: RunConfig) -> PayloadLibrary:
     if config.fuzz.prompt_injection_file:
         paths.append(resolve_payload_path(config.fuzz.prompt_injection_file))
     return load_library(*paths)
+
+
+def component_setup(config: RunConfig) -> ComponentSetup:
+    """(A12) COMPONENTS fazının yapılandırması ve extra sözlüğü; hatalı dosya koşuyu başlatmaz."""
+    components = config.platform.android.components
+    return ComponentSetup(
+        config=components,
+        extras=load_extra_dictionary(resolve_payload_path(components.extras_file)),
+        library_prefixes=tuple(config.static.ignore_packages),
+    )
 
 
 def default_oracles() -> list[Oracle]:
@@ -232,6 +243,7 @@ def _orchestrate(
     severity = load_severity_rules(default_config_dir() / "severity_rules.yaml")
     payloads = load_run_payloads(config)
     static_runner = None
+    components = component_setup(config) if platform is Platform.ANDROID else None
     if platform is Platform.ANDROID and config.static.enabled:
 
         def static_runner() -> StaticResult:
@@ -253,6 +265,7 @@ def _orchestrate(
             payloads=payloads,
             evidence_root=run_dir.root,
             static=static_runner,
+            components=components,
         )
         with _sigint(orchestrator):
             result = orchestrator.run()
@@ -388,12 +401,27 @@ def _print_summary(result: RunResult, run_dir: RunDir) -> None:
         )
     for line in static_lines(result.static):
         typer.echo(line)
+    for line in component_lines(result.components):
+        typer.echo(line)
     for line in _stress_lines(result.stress):
         typer.echo(line)
     if result.error:
         typer.echo(f"motor hatası: {result.error}", err=True)
     if result.report_written:
         typer.echo(f"rapor: {run_dir.report_json_path}")
+
+
+def component_lines(summary: dict[str, Any] | None) -> list[str]:
+    if not summary or "elapsed_s" not in summary:
+        return []
+    line = (
+        f"  bileşen: {len(summary['targets'])} hedef, "
+        f"{summary['cases_run']}/{summary['cases_planned']} vaka, "
+        f"{sum(summary['crashes'].values())} çökme ({summary['elapsed_s']}/{summary['budget_s']} sn)"
+    )
+    if summary["errors"]:
+        line += f"; başlatılamayan: {sum(summary['errors'].values())}"
+    return [line]
 
 
 def write_hints(run_dir: RunDir, hints: DynamicHints) -> Path:

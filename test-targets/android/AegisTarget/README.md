@@ -68,7 +68,7 @@ adb shell am start -n com.aegis.target/.LoginActivity
 | Login arkası gizli çökme | A6 | A6 |
 | T06 çift POST, T09 düz HTTP login, T12 eksik `items` | A13 | A13, A14 |
 | T07 log'a parola, T08 prefs'e parola | A7 | A7 |
-| T10 exported NPE, T11 deep link çökmesi | A11 | A12 |
+| T10 exported NPE (A12.1'de doğrulandı), T11 deep link çökmesi | A11 | A12 |
 | T13–T15 statik (allowBackup, ExportedDebugActivity, `strings.xml`'de sahte AWS anahtarı) + exported `NotesProvider` | A11 | A11 |
 | T16 süreç ölümü geri yükleme | A8 | A8 |
 | T17 IDOR, T18 kimliksiz admin (backend) | A13 | A15 |

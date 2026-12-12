@@ -1,0 +1,137 @@
+"""ComponentLauncher: komut satırı, tırnaklama ve `am` çıktısının sınıflandırılması (çıktılar API 34)."""
+
+from __future__ import annotations
+
+import json
+import shlex
+from pathlib import Path
+from typing import Any, cast
+
+import pytest
+
+from aegis.core.errors import DeviceUnavailable, DriverError
+from aegis.core.intents import IntentExtra
+from aegis.drivers.android.adb import AdbClient, CompletedCommand, quote_shell
+from aegis.drivers.android.components import (
+    COMPONENT_BAD_INTENT,
+    COMPONENT_DENIED,
+    COMPONENT_NOT_FOUND,
+    ComponentError,
+    ComponentLauncher,
+    extra_args,
+)
+
+HOSTILE: list[str] = json.loads(
+    (Path(__file__).resolve().parents[2] / "fixtures/android/hostile_payloads.json").read_text("utf-8")
+)
+PKG = "com.x"
+DENIED = (
+    "Starting: Intent { cmp=com.x/.S }\n\nException occurred while executing 'start':\n"
+    "java.lang.SecurityException: Permission Denial: starting Intent { cmp=com.x/.S } not exported from uid 1"
+)
+MISSING = (
+    "Starting: Intent { cmp=com.x/.N }\nError type 3\nError: Activity class {com.x/com.x.N} does not exist."
+)
+BAD = (
+    "\nException occurred while executing 'start':\n"
+    'java.lang.NumberFormatException: For input string: "99999999999"'
+)
+DELIVERED = (
+    "Starting: Intent { cmp=com.x/.S (has extras) }\n"
+    "Warning: Activity not started, intent has been delivered to currently running top-most instance."
+)
+
+
+class Adb:
+    def __init__(self, stdout: str = "", rc: int = 0) -> None:
+        self.calls: list[list[str]] = []
+        self.out = CompletedCommand((), rc, stdout, "", 0.0)
+
+    def shell(self, *argv: str, **_: Any) -> CompletedCommand:
+        self.calls.append(list(argv))
+        return self.out
+
+
+def make(stdout: str = "", rc: int = 0) -> tuple[ComponentLauncher, Adb]:
+    adb = Adb(stdout, rc)
+    return ComponentLauncher(cast(AdbClient, adb), PKG), adb
+
+
+def test_typed_extras_become_flags() -> None:
+    extras = [
+        IntentExtra(key="s", type="string", value="A", repeat=3),
+        IntentExtra(key="i", type="int", value=-1),
+        IntentExtra(key="l", type="long", value=2**40),
+        IntentExtra(key="f", type="float", value="NaN"),
+        IntentExtra(key="b", type="bool", value=False),
+        IntentExtra(key="u", type="uri", value="content://%%"),
+        IntentExtra(key="a", type="string_array", value=("", "x,y")),
+        IntentExtra(key="n", type="null"),
+    ]
+    assert quote_shell(extra_args(extras)) == (
+        "--es s AAA --ei i -1 --el l 1099511627776 --ef f NaN --ez b false --eu u content://%% "
+        "--esa a ',x\\,y' --esn n"
+    )
+
+
+def test_start_activity_full_command() -> None:
+    launcher, adb = make("Starting: Intent { }")
+    achieved = launcher.start_activity(
+        "com.x.V", "a.VIEW", ("c.DEFAULT", "c.B"), "x://1", "text/plain", [IntentExtra(key="k", type="null")]
+    )
+    assert quote_shell(adb.calls[0]) == (
+        "am start -f 0x18000000 -n com.x/com.x.V -a a.VIEW -c c.DEFAULT -c c.B -d x://1 -t text/plain --esn k"
+    )
+    assert achieved == {"rc": 0, "command": quote_shell(adb.calls[0])}
+
+
+@pytest.mark.parametrize("payload", [p for p in HOSTILE if "\x00" not in p])
+def test_hostile_extras_stay_single_argument(payload: str) -> None:
+    """K7: kabuk satırı geri ayrıştırıldığında payload tek ve aynı argümandır — anahtar olarak da."""
+    launcher, adb = make()
+    key = payload or "k"
+    launcher.start_activity(".V", extras=[IntentExtra(key=key, type="string", value=payload)])
+    parsed = shlex.split(quote_shell(adb.calls[0]))
+    assert parsed[-3:] == ["--es", key, payload]
+    assert len(parsed) == 9
+
+
+def test_service_and_broadcast() -> None:
+    launcher, adb = make()
+    launcher.start_service(".S", "a.X")
+    launcher.send_broadcast("com.y/.R")
+    assert adb.calls == [
+        ["am", "startservice", "-n", "com.x/.S", "-a", "a.X"],
+        ["am", "broadcast", "-n", "com.y/.R"],
+    ]
+
+
+@pytest.mark.parametrize(
+    ("stdout", "rc", "code"),
+    [(DENIED, 255, COMPONENT_DENIED), (MISSING, 0, COMPONENT_NOT_FOUND), (BAD, 255, COMPONENT_BAD_INTENT)],
+)
+def test_failures_are_classified(stdout: str, rc: int, code: str) -> None:
+    launcher, _ = make(stdout, rc)
+    with pytest.raises(ComponentError) as err:
+        launcher.start_activity(".S")
+    assert err.value.code == code
+    assert err.value.detail
+
+
+def test_other_failures_and_echo() -> None:
+    launcher, _ = make("error: device offline", 1)
+    with pytest.raises(DeviceUnavailable):
+        launcher.start_activity(".S")
+    launcher, _ = make("boom", 3)
+    with pytest.raises(DriverError):
+        launcher.start_activity(".S")
+    # `am`'ın geri yazdığı payload hata sanılmaz
+    launcher, _ = make("Starting: Intent { dat=x://SecurityException does not exist }")
+    assert launcher.start_activity(".S")["rc"] == 0
+
+
+def test_delivered_and_long_command() -> None:
+    launcher, _ = make(DELIVERED)
+    achieved = launcher.start_activity(".S", extras=[IntentExtra(key="k", type="string", value="A" * 9000)])
+    assert achieved["delivered_to_existing"] is True
+    assert len(achieved["command"]) == 501

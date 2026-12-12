@@ -54,6 +54,12 @@ rapora girer.
 - Kapatmak için `--no-static` kullanın.
 - Derinliği yapılandırmadan seçin: `static.depth: full`.
 - Statik analiz hata verirse koşu sürer; rapora sınırlama olarak yazılır.
+- Bulunan dışa açık Activity'ler keşiften önce **bileşen fazında** bozuk girdilerle doğrudan başlatılır.
+  Çökerse `CMP-CRASH-001` bulgusu çıkar: cihazdaki başka bir uygulama da aynı çökmeyi tetikleyebilir.
+  - `--no-static` bu fazı da kapatır. Yalnızca fazı kapatmak için
+    `platform.android.components.enabled: false`.
+  - Faz toplam sürenin en çok %10'unu kullanır (`platform.android.components.budget_ratio`).
+  - `static.depth: full` ile koddaki gerçek extra anahtarları kullanılır; denemeler daha isabetli olur.
 
 ## Kapsam taslağı
 

@@ -31,3 +31,4 @@ hiçbir ADR değişmezse CI başarısız olur (`scripts/check_schema_adr.py`).
 | [0023](0023-activity-sayimi-oncesi-gc.md) | Activity sızıntısı ölçümünden önce zorunlu GC (`run-as kill -10`) | Kabul edildi | A9 |
 | [0024](0024-replay-minimizasyon-diff.md) | Replay fazı, ddmin minimizasyonu (ekran adaylarıyla), koşu sonrası `finding_minimized`, diff | Kabul edildi | A10 |
 | [0025](0025-apk-statik-analizi.md) | APK statik analizi: core'da sonuç modelleri, `MethodIR` ile kod kuralları, ayrı süreçte zaman sınırı, konum kanıtı, `aegis static` | Kabul edildi | A11 |
+| [0026](0026-bilesen-fuzz-fazi.md) | Bileşen fuzz fazı: tipli extra'lar, yeni örnek bayrağı, %10 bütçe, çökmeyi olay zamanıyla bağlama | Kabul edildi | A12 |

@@ -3,11 +3,15 @@
 Toplam süre (`run.duration_s`) faz oranlarına (`run.phase_ratios`) göre dağıtılır. Ağ kaosu
 yalnızca ağ yakalama açıksa plana girer; kalan oranlar yeniden normalize edilir. Zaman yalnızca
 `Clock`'tan okunur (ADR 0004, K3).
+
+(A12) COMPONENTS fazı plana sonradan girer: hedefleri ancak STATIC'ten sonra bilinir. Toplam sürenin
+`budget_ratio` kadarını aşamaz (`component_fits`); bitince kalan fazlar kalan süreye oranları korunarak
+yeniden dağıtılır (`rebase`), böylece kullanılmayan bileşen süresi de keşif/fuzz/strese kalır.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from aegis.core.clock import Clock
 from aegis.core.config import RunConfig
@@ -54,6 +58,7 @@ class Budget:
         self._streak_screen: str | None = None
         self._streak = 0
         self._consecutive_recoveries = 0
+        self._components_until: float | None = None
         self.actions_done = 0
         self.findings = 0
 
@@ -85,6 +90,24 @@ class Budget:
             if self.remaining_s <= 0:
                 self._phase_index = len(self.plan)
         return self.current_phase
+
+    def begin_components(self, ratio: float) -> float:
+        """COMPONENTS fazını başlatır; fazın süre bütçesini (sn) döndürür."""
+        seconds = min(self.total_s * ratio, self.remaining_s)
+        self._components_until = self._clock.now() + seconds
+        return seconds
+
+    def component_fits(self, cost_s: float) -> bool:
+        """Tahmini maliyeti `cost_s` olan bir vaka bütçe dolmadan biter mi?"""
+        return self._components_until is not None and self._clock.now() + cost_s <= self._components_until
+
+    def rebase(self) -> None:
+        """Planı kalan süreye ölçekler ve ilk fazı şimdi başlatır."""
+        planned = sum(slot.duration_s for slot in self.plan)
+        factor = self.remaining_s / planned if planned > 0 else 0.0
+        self.plan = tuple(replace(slot, duration_s=slot.duration_s * factor) for slot in self.plan)
+        self._phase_index = 0
+        self._phase_start = self._clock.now()
 
     @property
     def exhausted(self) -> bool:
