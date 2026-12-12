@@ -11,6 +11,7 @@ from aegis.cli.commands.doctor import doctor
 from aegis.cli.commands.replay import diff, minimize, replay
 from aegis.cli.commands.report import report
 from aegis.cli.commands.run import run
+from aegis.cli.commands.static import static
 
 app = typer.Typer(
     name="aegis",
@@ -27,6 +28,7 @@ app.command("report")(report)
 app.command("replay")(replay)
 app.command("minimize")(minimize)
 app.command("diff")(diff)
+app.command("static")(static)
 
 
 def _version_callback(value: bool) -> None:
