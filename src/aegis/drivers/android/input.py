@@ -21,8 +21,10 @@ from typing import Any, Protocol
 from aegis.core.clock import Clock
 from aegis.core.config import AndroidInputConfig
 from aegis.core.errors import AegisError, DriverError
+from aegis.core.intents import IntentExtra
 from aegis.core.models import Action, ActionResult, ActionType, Bounds, Locator, ScreenState, UIElement
 from aegis.drivers.android.adb import AdbClient
+from aegis.drivers.android.components import ComponentError, ComponentLauncher
 from aegis.drivers.android.device_state import DeviceStateGuard
 from aegis.drivers.base import UNSUPPORTED
 
@@ -614,19 +616,34 @@ class InputPerformer:
         return {"achieved": {"total_time_ms": parse_total_time(out.stdout), "rc": out.rc}}
 
     def _start_component(self, action: Action, screen: ScreenState) -> dict[str, Any]:
-        component = str(action.params.get("component") or action.payload or "")
-        kind = str(action.params.get("kind", "activity"))
+        params = action.params
+        component = str(params.get("component") or action.payload or "")
+        kind = str(params.get("kind", "activity"))
         if not component:
             raise DriverError("bileşen adı yok")
-        verb = {"activity": "start", "service": "startservice", "receiver": "broadcast"}.get(kind)
-        if verb is None:
-            raise DriverError(f"bilinmeyen bileşen türü: {kind}")
-        extras: list[str] = []
-        for key, value in dict(action.params.get("extras") or {}).items():
-            extras += ["--es", str(key), str(value)]
-        name = component if "/" in component else f"{self.app.package}/{component}"
-        out = self.adb.shell("am", verb, "-n", name, *extras, check=False, timeout_s=60)
-        return {"achieved": {"rc": out.rc}}
+        extras = [IntentExtra.model_validate(e) for e in params.get("extras") or ()]
+        intent_action = params.get("action")
+        launcher = ComponentLauncher(self.adb, self.app.package)
+        try:
+            match kind:
+                case "activity":
+                    achieved = launcher.start_activity(
+                        component,
+                        intent_action,
+                        tuple(params.get("categories") or ()),
+                        params.get("data"),
+                        params.get("mime_type"),
+                        extras,
+                    )
+                case "service":
+                    achieved = launcher.start_service(component, intent_action, extras)
+                case "receiver":
+                    achieved = launcher.send_broadcast(component, intent_action, extras)
+                case _:
+                    raise DriverError(f"bilinmeyen bileşen türü: {kind}")
+        except ComponentError as exc:
+            raise _Refused(exc.code, exc.detail) from exc
+        return {"achieved": achieved}
 
     def _reset(self, action: Action, screen: ScreenState) -> dict[str, Any]:
         if self.on_reset is None:

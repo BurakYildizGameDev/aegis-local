@@ -20,6 +20,11 @@
           "title": "Enabled",
           "type": "boolean"
         },
+        "extras_file": {
+          "default": "payloads/intent_extras.yaml",
+          "title": "Extras File",
+          "type": "string"
+        },
         "include": {
           "items": {
             "enum": [
@@ -32,6 +37,18 @@
           },
           "title": "Include",
           "type": "array"
+        },
+        "max_same_crash": {
+          "default": 3,
+          "exclusiveMinimum": 0,
+          "title": "Max Same Crash",
+          "type": "integer"
+        },
+        "settle_ms": {
+          "default": 1500,
+          "minimum": 0,
+          "title": "Settle Ms",
+          "type": "integer"
         }
       },
       "title": "AndroidComponentsConfig",

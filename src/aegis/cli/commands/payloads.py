@@ -8,6 +8,7 @@ from typing import Annotated
 import typer
 
 from aegis.core.errors import ConfigError
+from aegis.engine.component_fuzzer import load_extra_dictionary
 from aegis.engine.payloads import PayloadLibrary, generate, load_library, resolve_payload_path
 
 app = typer.Typer(help="Fuzz payload kütüphanesi.", no_args_is_help=True)
@@ -59,9 +60,10 @@ def list_payloads(
 
 @app.command("validate")
 def validate(files: FileOption = None) -> None:
-    """Dosyaları şemayla doğrular; hata varsa çıkış kodu 2."""
+    """Dosyaları şemayla doğrular (varsayılanlarda extra sözlüğü dahil); hata varsa çıkış kodu 2."""
     try:
         library = _load(files)
+        extras = None if files else load_extra_dictionary(resolve_payload_path("payloads/intent_extras.yaml"))
     except ConfigError as exc:
         typer.echo(f"geçersiz: {exc}", err=True)
         raise typer.Exit(2) from exc
@@ -71,3 +73,5 @@ def validate(files: FileOption = None) -> None:
         f"geçerli: {len(library)} payload, {len(categories)} kategori ({', '.join(categories)}); "
         f"{blocked} tanesi UI'a gönderilmez"
     )
+    if extras is not None:
+        typer.echo(f"geçerli: extra sözlüğü — {len(extras.keys)} anahtar, {len(extras.mutations)} mutasyon")
