@@ -3,7 +3,7 @@
 #   cd test-targets/backend && uv run uvicorn app:app --host 127.0.0.1 --port 8000
 [project]
 name = "aegis-target-backend"
-version = "0.0.1"
+version = "0.1.0"
 requires-python = ">=3.12"
 dependencies = [
   "fastapi>=0.115",
