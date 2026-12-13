@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 
 from aegis.core.clock import FakeClock
-from aegis.core.config import RunConfig
+from aegis.core.config import NetworkSection, RunConfig
 from aegis.core.errors import DriverError, DriverTimeout, InstallFailed
 from aegis.core.models import (
     Action,
@@ -21,7 +21,7 @@ from aegis.core.models import (
     ResetLevel,
     TargetSpec,
 )
-from aegis.drivers.android.adb import parse_devices
+from aegis.drivers.android.adb import CompletedCommand, parse_devices
 from aegis.drivers.android.device_info import read_device_info
 from aegis.drivers.android.diagnostics import DoctorFacts
 from aegis.drivers.android.driver import AndroidDriver
@@ -580,6 +580,60 @@ def test_setup_routes_to_proxy_before_launch(tmp_path: Path) -> None:
     driver.teardown()
     assert driver.guard is not None
     assert driver.guard.is_clean()
+
+
+def test_system_ca_starts_before_launch_and_follows_reinstall(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    log: list[tuple[str, int]] = []
+
+    class FakeSystemCa:
+        alive = True
+
+        def __init__(self, *_: object) -> None: ...
+
+        @staticmethod
+        def check_root(_: object) -> None:
+            log.append(("root", 0))
+
+        def start(self, uid: int) -> None:
+            log.append(("start", uid))
+
+        def stop_watcher(self) -> None:
+            log.append(("stop", 0))
+
+        def notices(self) -> list[dict[str, object]]:
+            return []
+
+    monkeypatch.setattr("aegis.drivers.android.driver.SystemCa", FakeSystemCa)
+    driver, adb, _, target = build(tmp_path, [fixture("ui_compose_main.xml")])
+    driver.config = driver.config.model_copy(
+        update={"network": NetworkSection(enabled=True, ca_strategy="system_store_root")}
+    )
+    uids = iter(["10282", "10283", "10283"])
+    original = adb.shell_handler
+
+    def handler(argv: list[str]) -> CompletedCommand | None:
+        if argv[:4] == ["pm", "list", "packages", "-U"]:
+            return done(f"package:{PKG}.other uid:1\npackage:{PKG} uid:{next(uids)}\n")
+        return original(argv) if original else None
+
+    adb.shell_handler = handler
+    network = NetworkSpec(
+        mode=NetworkMode.SYSTEM_PROXY, proxy_host="127.0.0.1", proxy_port=8081, ca_cert_path=tmp_path / "ca"
+    )
+    driver.setup(target, network)
+    assert log == [("root", 0), ("start", 10282)]
+    driver.reset_app_state(ResetLevel.REINSTALL)
+    assert log[-1] == ("start", 10283)
+    FakeSystemCa.alive = False  # adb koptu, izleyici öldü
+    assert driver.reconnect()
+    assert len(log) == 4
+    driver.release_network()
+    assert driver.reconnect()
+    assert len(log) == 4  # proxy gitti: yeniden başlatılmaz
+    driver.teardown()
+    assert log[-1] == ("stop", 0)
 
 
 def test_release_network_reports_adb_errors(tmp_path: Path) -> None:

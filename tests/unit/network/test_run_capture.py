@@ -36,7 +36,6 @@ def test_wanted_only_when_enabled(monkeypatch: pytest.MonkeyPatch) -> None:
     [
         ({}, Platform.FAKE, "--platform android"),
         ({"mode": "wireguard"}, Platform.ANDROID, "wireguard"),
-        ({"ca_strategy": "apex_inject"}, Platform.ANDROID, "apex_inject"),
     ],
 )
 def test_unsupported_choices_fail_early(values: dict[str, object], platform: Platform, text: str) -> None:

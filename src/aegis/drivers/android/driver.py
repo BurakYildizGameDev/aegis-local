@@ -19,6 +19,7 @@ from __future__ import annotations
 import contextlib
 import io
 import random
+import re
 import time
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
@@ -81,6 +82,7 @@ from aegis.drivers.android.install import (
 )
 from aegis.drivers.android.logcat import HOLD_S, EventAssembler, LogcatHub, parse_line
 from aegis.drivers.android.storage import AppStorage
+from aegis.drivers.android.system_ca import SystemCa
 from aegis.drivers.android.system_dialogs import DialogState, classify, decide
 from aegis.drivers.android.telemetry import CpuSampler, median, parse_epoch_ns, parse_meminfo, parse_proc_stat
 from aegis.drivers.android.ui import UiReader, connect_u2, l1_screen_hash, parse_screen, short_activity
@@ -174,6 +176,7 @@ class AndroidDriver(BaseDriver):
         self._cpu = CpuSampler()
         self._cpu_main = CpuSampler()
         self._notices: list[dict[str, Any]] = []
+        self._system_ca: SystemCa | None = None
         self._exit_info_warned = False
         self._granted: list[str] = []  # kurulum sonrası verilmiş çalışma zamanı izinleri
         self._network: NetworkSpec | None = None
@@ -291,6 +294,8 @@ class AndroidDriver(BaseDriver):
     # ------------------------------------------------------------ kurulum
     def setup(self, target: TargetSpec, network: NetworkSpec | None) -> AppInfo:
         self._target = target
+        if network is not None and self._system_ca_wanted():
+            SystemCa.check_root(self.adb)  # cihazda bir şey değişmeden önce
         meta = self.apk_meta or read_apk_meta(target.artifact_path)
         self.apk_meta = meta
         paths = [*apk_paths(target.artifact_path), *target.extra_artifacts]
@@ -314,6 +319,8 @@ class AndroidDriver(BaseDriver):
         self._network = network
         if network is not None:
             route_to_proxy(self.guard, network)  # uygulama başlamadan önce: ilk istekler de görülsün
+        if network is not None and self._system_ca_wanted():
+            self._start_system_ca(network, meta.package)  # uygulama başlamadan önce
         self._connect()
         info = self.device_info()
         self._build_ui()
@@ -341,6 +348,34 @@ class AndroidDriver(BaseDriver):
             debuggable=meta.debuggable,
         )
         return self._app
+
+    # ------------------------------------------------------------ sistem CA'sı (ADR 0031)
+    def _system_ca_wanted(self) -> bool:
+        return self.config.network.ca_strategy == "system_store_root"
+
+    def _start_system_ca(self, network: NetworkSpec, package: str) -> None:
+        if self._system_ca is None:
+            if network.ca_cert_path is None:
+                raise DriverError("proxy CA sertifikası bulunamadı")
+            assert self.guard is not None
+            self._system_ca = SystemCa(self.adb, self.guard, network.ca_cert_path)
+        self._system_ca.start(self._package_uid(package))
+
+    def _package_uid(self, package: str) -> int:
+        out = self.adb.query("pm", "list", "packages", "-U", package).stdout
+        match = re.search(rf"^package:{re.escape(package)} uid:(\d+)", out, re.MULTILINE)
+        if match is None:
+            raise DriverError(f"{package}: uid bulunamadı")
+        return int(match[1])
+
+    def _restart_system_ca(self) -> None:
+        """Yeniden kurulumda uid değişir; bağlantı kopunca izleyici ölür."""
+        if self._system_ca is None or self._network is None or self._app is None:
+            return
+        try:
+            self._start_system_ca(self._network, self._app.app_id)
+        except DriverError as exc:
+            self._notices.append({"name": "ca_injection_failed", "error": str(exc)[:300]})
 
     def _build_ui(self) -> None:
         """uiautomator2 bağlantısı üzerinde okuyucu ve girdi katmanını (yeniden) kurar."""
@@ -452,6 +487,7 @@ class AndroidDriver(BaseDriver):
                 grant=self.cfg.grant_runtime_permissions,
                 package=package,
             )
+            self._restart_system_ca()
         elif level is ResetLevel.SNAPSHOT and self._snapshot is not None:
             self._load_snapshot(self._snapshot)
             performer, _, _ = self._require()
@@ -504,6 +540,8 @@ class AndroidDriver(BaseDriver):
             self.guard.reapply_reverses()
         except DriverError as exc:
             self._notices.append({"name": "proxy_route_failed", "error": str(exc)[:300]})
+        if self._system_ca is not None and not self._system_ca.alive:
+            self._restart_system_ca()
 
     def release_network(self) -> None:
         if self._network is None or self.guard is None:
@@ -523,6 +561,8 @@ class AndroidDriver(BaseDriver):
             self._force_stop(self._app.app_id)
         if self._hub is not None:
             self._hub.stop()
+        if self._system_ca is not None:
+            self._system_ca.stop_watcher()
         if self.reader is not None:
             self.reader.close()
         if self._u2 is not None:
@@ -769,6 +809,8 @@ class AndroidDriver(BaseDriver):
         return enriched
 
     def drain_notices(self) -> list[dict[str, Any]]:
+        if self._system_ca is not None:
+            self._notices += self._system_ca.notices()
         notices, self._notices = self._notices, []
         if self._hub is not None:
             notices += self._hub.drain_notices()

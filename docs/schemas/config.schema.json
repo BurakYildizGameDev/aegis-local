@@ -813,7 +813,6 @@
             "auto",
             "debug_overrides",
             "system_store_root",
-            "apex_inject",
             "none"
           ],
           "title": "Ca Strategy",

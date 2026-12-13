@@ -315,10 +315,16 @@ def _network_limitations(
         notes.append(
             f"HTTPS içeriği görülemedi ({rejected}): uygulama proxy CA'sına güvenmiyor ya da sertifika "
             "sabitleme kullanıyor (NET-TLS-001). Çözüm: debug build + debug-overrides "
-            "(`aegis cert export --format android-res`); release build debug-overrides'ı yok sayar."
+            "(`aegis cert export --format android-res`); release build debug-overrides'ı yok sayar. "
+            "Root'lu emülatörde release build için: `network.ca_strategy: system_store_root`."
         )
     elif summary.get("status") == CaptureStatus.NO_TRAFFIC.value:
         notes.append(LIMITATION_NO_TRAFFIC)
+    if failed := technical.get("ca_injection_failed"):
+        notes.append(
+            f"Proxy CA'sı uygulamanın bazı süreçlerine eklenemedi ({failed.get('error')}); o süreçlerin "
+            "HTTPS içeriği görülmemiş olabilir."
+        )
     unknown = ", ".join(summary.get("unattributed_hosts") or ())
     if unknown:
         notes.append(
