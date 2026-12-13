@@ -13,17 +13,22 @@ from typing import Any
 from urllib.parse import parse_qsl, quote_plus, unquote, unquote_plus
 
 from aegis.core.canary import CANARY_RE
-from aegis.core.network import FlowCanary, FlowPart, media_type
+from aegis.core.network import FlowCanary, FlowPart, FlowReflection, media_type
 from aegis.core.redaction import MIN_SECRET_LENGTH, TOKEN_RE, Redactor, redaction_token
 
 EXCERPT_BYTES = 4096
 PARSE_LIMIT = 2 * 1024 * 1024  # bundan büyük gövde yapısal olarak ayrıştırılmaz
 FALLBACK_WINDOW = 64 * 1024  # ayrıştırılamayan gövdede maskelenip kısaltılan baş kısım
 MAX_LEARNED_SECRETS = 500
+QUERY_MAX = 2048
+REFLECTION_MIN = 4
+REFLECTION_MAX = 2000
+REFLECTION_SHOWN = 200
+_HTML_TYPES = frozenset({"text/html", "application/xhtml+xml", "image/svg+xml"})
 
 _SENSITIVE_EXACT = frozenset(
     {"pwd", "pin", "otp", "cvv", "cvc", "apikey", "jwt", "authorization", "cookie", "setcookie"}
-    | {"session", "sessionid", "sid", "credential", "credentials"}
+    | {"session", "sid", "connectsid", "credential", "credentials"}
 )
 _SENSITIVE_PART = ("password", "passwd", "passphrase", "secret", "privatekey", "apikey")
 _JSON_PAIR = re.compile(r'"(?P<key>[^"\\]{1,80})"\s*:\s*(?:"(?P<text>(?:[^"\\]|\\.)*)"?|(?P<num>-?[\d.]+))')
@@ -41,7 +46,9 @@ _COOKIE_ATTRS = frozenset(
 def is_sensitive_key(name: str) -> bool:
     """`password`, `newPassword`, `access_token`, `X-Api-Key`... (ayraç ve büyük/küçük harf duyarsız)."""
     key = re.sub(r"[^a-z0-9]", "", name.lower())
-    return key in _SENSITIVE_EXACT or key.endswith("token") or any(part in key for part in _SENSITIVE_PART)
+    if key in _SENSITIVE_EXACT or key.endswith(("token", "sessionid", "sessid")):
+        return True
+    return any(part in key for part in _SENSITIVE_PART)
 
 
 def _mask(value: str) -> str:
@@ -126,6 +133,15 @@ class FlowMasker:
         decoded = unquote(masked)
         return masked if self.redact(decoded) == decoded else self.redact(decoded)
 
+    def query(self, pairs: Sequence[tuple[str, str]]) -> str | None:
+        if not pairs:
+            return None
+        return self._form_text(pairs)[:QUERY_MAX]
+
+    def _form_text(self, pairs: Iterable[tuple[str, str]]) -> str:
+        masked = ((self.redact(k), _mask(v) if is_sensitive_key(k) else self.redact(v)) for k, v in pairs)
+        return "&".join(f"{quote_plus(k)}={quote_plus(v, safe='*:')}" for k, v in masked)
+
     def headers(self, headers: Iterable[tuple[str, str]]) -> dict[str, str]:
         """Adlar küçük harf; yinelenen başlıklar birleştirilir (Set-Cookie satır satır)."""
         out: dict[str, str] = {}
@@ -163,8 +179,7 @@ class FlowMasker:
         if data is not None:
             text = json.dumps(self.json(data), ensure_ascii=False, separators=(",", ":"))
         elif form is not None:
-            masked = ((k, _mask(v) if is_sensitive_key(k) else self.redact(v)) for k, v in form)
-            text = "&".join(f"{quote_plus(k)}={quote_plus(v, safe='*:')}" for k, v in masked)
+            text = self._form_text(form)
         else:
             text = self._unstructured(body, content_type)
         return _truncate(text)
@@ -235,6 +250,36 @@ class FlowMasker:
             scan("response_header", name.lower(), value)
         for field, text in self._body_fields(resp_body, resp_content_type):
             scan("response_body", field, text)
+        return tuple(found.values())
+
+    # ---- yansıma
+    def find_reflections(
+        self,
+        *,
+        query: Sequence[tuple[str, str]],
+        req_body: bytes,
+        req_content_type: str,
+        resp_body: bytes,
+        resp_content_type: str,
+    ) -> tuple[FlowReflection, ...]:
+        """`<` içeren istek değerlerinden HTML yanıtında olduğu gibi görülenler. Tüm gövdeye bakılır: yansıma
+        çoğu sayfada ilk 4 KB'tan sonradır."""
+        if not resp_body or media_type(resp_content_type) not in _HTML_TYPES:
+            return ()
+        inputs: list[tuple[FlowPart, str | None, str]] = [("request_url", k, v) for k, v in query]
+        data = parse_json(req_body, req_content_type)
+        fields = _json_strings(data) if data is not None else (parse_form(req_body, req_content_type) or ())
+        inputs += [("request_body", name, value) for name, value in fields]
+        wanted = [i for i in inputs if "<" in i[2] and REFLECTION_MIN <= len(i[2]) <= REFLECTION_MAX]
+        if not wanted:
+            return ()
+        page = decode_text(resp_body[:PARSE_LIMIT], resp_content_type)
+        found: dict[tuple[str, str | None], FlowReflection] = {}
+        for part, name, value in wanted:
+            if value in page:
+                shown = _mask(value) if name and is_sensitive_key(name) else self.redact(value)
+                hit = FlowReflection(part=part, name=name, value=shown[:REFLECTION_SHOWN])
+                found.setdefault((part, name), hit)
         return tuple(found.values())
 
     def _values_in(self, text: str) -> Iterator[str]:

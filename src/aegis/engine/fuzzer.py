@@ -44,6 +44,8 @@ SUBMIT_WORDS = frozenset(
         "add", "ekle", "confirm", "onayla", "sign", "register", "kayit", "update", "guncelle",
     }
 )  # fmt: skip
+# Alanı olmayan ekranda bu sözcükler gönderim değil gezinmedir (ör. arama ekranını açan "Ara" düğmesi).
+_NEEDS_FIELD = frozenset({"search", "ara"})
 _WORD = re.compile(r"[a-z0-9]+")
 MAX_GOAL_FAILURES = 2
 _CANARY_KINDS: frozenset[str] = frozenset(
@@ -66,18 +68,37 @@ class _ScreenPlan:
     field_types: dict[str, FieldType] = field(default_factory=dict)
 
 
-def is_submit(element: UIElement) -> bool:
+def is_submit(element: UIElement, has_fields: bool = True) -> bool:
     if element.editable or not element.clickable or element.checkable:
         return False
+    words = SUBMIT_WORDS if has_fields else SUBMIT_WORDS - _NEEDS_FIELD
     labels = (element.text, element.content_desc, element.locator.resource_id or "")
     for label in labels:
         if not label:
             continue
         text = label.split(":id/", 1)[1] if ":id/" in label else label
         tokens = set(_WORD.findall(fold(re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", text).replace("_", " "))))
-        if tokens & SUBMIT_WORDS:
+        if tokens & words:
             return True
     return False
+
+
+def form_identity(screen: ScreenState) -> str:
+    """Formun kimliği: pencere + alanlar + gönder düğmesi. Ekran kimliği içerikle değişir (arama sonucu, hata
+    metni); form aynı kalır. Alanların kararlı kimliği (resource-id, açıklama) yoksa ekran kimliği döner:
+    iki ayrı form yanlışlıkla birleşmesin."""
+    fields = {_signature(e) for e in screen.elements if e.editable and e.enabled}
+    if not fields or not all(s.split(":", 1)[1].startswith(("id=", "desc=")) for s in fields):
+        return screen.screen_hash
+    submit = next((e.locator for e in screen.elements if is_submit(e)), None)
+    button = (submit.resource_id or submit.content_desc or submit.text or "") if submit is not None else ""
+    return "|".join(["form", screen.window_name or "", *sorted(fields), button])
+
+
+def _signature(element: UIElement) -> str:
+    return action_signature(
+        Action(action_id="", type=ActionType.INPUT_TEXT, target=element.locator, origin="fuzzer")
+    )
 
 
 class Fuzzer:
@@ -96,9 +117,10 @@ class Fuzzer:
         self.master_seed = master_seed
         self.capabilities = capabilities
         self.policy = policy or ActionPolicy()
-        self.plans: dict[str, _ScreenPlan] = {}
+        self.plans: dict[str, _ScreenPlan] = {}  # ekran → plan; aynı formun ekranları planı paylaşır
+        self._forms: dict[str, _ScreenPlan] = {}  # form kimliği → plan
         self._queue: list[Action] = []
-        self._queue_screen: str | None = None
+        self._queue_form: str | None = None
         self._nav: list[Action] = []
         self._goal: str | None = None
         self.goal_failures: dict[str, int] = {}
@@ -113,7 +135,7 @@ class Fuzzer:
     def reset_plan(self) -> None:
         """Başlatma/kurtarma sonrası yarım vaka ve gezinme planı geçersizdir."""
         self._queue = []
-        self._queue_screen = None
+        self._queue_form = None
         self._nav = []
         self._goal = None
 
@@ -123,7 +145,7 @@ class Fuzzer:
 
     def wants_inline(self, screen: ScreenState) -> bool:
         """Keşif sırasında bu ekranda satır içi fuzz vakası çalıştırılmalı mı?"""
-        if self._queue and self._queue_screen == screen.screen_hash:
+        if self._queue and self._queue_form == form_identity(screen):
             return True
         plan = self._plan_for(screen)
         return (
@@ -137,10 +159,10 @@ class Fuzzer:
             return None
         here = screen.screen_hash
         if self._queue:
-            if self._queue_screen == here:
+            if self._queue_form == form_identity(screen):
                 return self._queue.pop(0)
             self._queue = []  # vaka ortasında ekran değişti (çökme, gezinme): kalan adımlar geçersiz
-            self._queue_screen = None
+            self._queue_form = None
         plan = self._plan_for(screen)
         if plan is not None and plan.pending:
             self._nav = []
@@ -161,9 +183,9 @@ class Fuzzer:
 
     def summary(self) -> dict[str, int]:
         return {
-            "form_screens": len([p for p in self.plans.values() if p.pending or p.done]),
+            "form_screens": len([p for p in self._forms.values() if p.pending or p.done]),
             "cases": self.cases,
-            "pending": sum(len(p.pending) for p in self.plans.values()),
+            "pending": sum(len(p.pending) for p in self._forms.values()),
             "canaries": self.registry.factory.issued,
         }
 
@@ -174,9 +196,7 @@ class Fuzzer:
         for element in screen.elements:
             if not element.editable or not element.enabled or self.policy.classify(element) == "avoid":
                 continue
-            sig = action_signature(
-                Action(action_id="", type=ActionType.INPUT_TEXT, target=element.locator, origin="fuzzer")
-            )
+            sig = _signature(element)
             if sig in seen:
                 continue
             seen.add(sig)
@@ -193,6 +213,10 @@ class Fuzzer:
         fields = self.fields(screen)
         if not fields:
             return None
+        form = form_identity(screen)
+        if form in self._forms:
+            self.plans[here] = self._forms[form]
+            return self.plans[here]
         rng = random.Random(derive_seed(self.master_seed, "fuzzer", here))
         per_field: list[list[tuple[str, PayloadSpec]]] = []
         for f in fields:
@@ -205,7 +229,7 @@ class Fuzzer:
         for index in range(max((len(items) for items in per_field), default=0)):
             pending.extend(items[index] for items in per_field if index < len(items))
         plan = _ScreenPlan(pending=pending, field_types={f.signature: f.field_type for f in fields})
-        self.plans[here] = plan
+        self.plans[here] = self._forms[form] = plan
         return plan
 
     # ------------------------------------------------------------ vaka
@@ -227,7 +251,7 @@ class Fuzzer:
                 if submit is not None:
                     steps.append(submit)
             self._queue = steps[1:]
-            self._queue_screen = screen.screen_hash
+            self._queue_form = form_identity(screen)
             return steps[0]
         return None
 

@@ -1,7 +1,7 @@
 # Ağ trafiği
 
 AegisLocal uygulamanızın HTTP ve HTTPS trafiğini yakalar, kullandığı uç noktaların haritasını ve bir OpenAPI
-belgesi çıkarır. Ağ bulgularının çoğu sonraki sürümde gelecek.
+belgesi çıkarır ve trafikte güvenlik hatası arar.
 
 ```bash
 uv sync --extra android --extra network        # mitmproxy'yi kurar (bir kez)
@@ -49,6 +49,25 @@ varsa dokunmaz, eklemeniz gereken bloğu gösterir. Sonra `app/src/debug/Android
 - Release build'de HTTPS içeriği görülemez; uygulamanın ağı yine çalışır.
 
 Geliştirme sunucunuzun sertifikası kendi imzalıysa yapılandırmaya `network.upstream_insecure: true` yazın.
+
+## Bulgular
+
+| Kural | Ne demek | Ne yapmalı |
+|---|---|---|
+| `NET-CLEAR-002` (kritik) | Parola, token ya da oturum çerezi şifresiz HTTP ile gidiyor | HTTPS kullanın. Yerel sunucuda da açılır: yayın sürümünün HTTPS kullandığını doğrulayın |
+| `NET-CLEAR-001` | Yerel olmayan bir adrese şifresiz istek | HTTPS kullanın |
+| `NET-DUP-001` | Düğmeye hızlı dokununca aynı istek birden çok kez gidiyor | İlk dokunuşta düğmeyi kapatın, sunucuda `Idempotency-Key` kullanın |
+| `NET-5XX-002` | Sunucunun hata yanıtında SQL hatası ya da stack trace var | Ayrıntıyı yanıta yazmayın; sorgularda parametre kullanın |
+| `NET-5XX-001` | Beklenmeyen girdi sunucuda hataya yol açtı | Geçersiz girdiyi 4xx ile reddedin |
+| `NET-REFL-001` | Girdi HTML yanıtına kodlanmadan yazılıyor (XSS olasılığı) | HTML'e yazarken kodlayın |
+| `PRIV-3P-001` | Forma girilen değer üçüncü taraf bir adrese gidiyor | Kullanıcı girdisini analitik olaylarına eklemeyin |
+| `NET-TLS-001` | Uygulama CA'ya güvenmiyor; HTTPS içeriği görülemedi | CA'yı debug build'e ekleyin (yukarıda) |
+
+Bulgu kartında isteğin maskeli özeti ve onu tetikleyen aksiyonlar bulunur.
+
+Araç, kendi sunucularınızı kapsam dosyasından öğrenir. `config/scope.example.yaml` dosyasını `config/scope.yaml`
+olarak kopyalayıp `network.allowed_hosts` listesine yazın; listede olmayan adresler üçüncü taraf sayılır. Dosya
+yoksa `PRIV-3P-001` yalnızca bilinen analitik, reklam ve hata izleme adreslerinde aranır.
 
 ## Yalnızca kayıt (`aegis net record`)
 

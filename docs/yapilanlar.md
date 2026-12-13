@@ -3,7 +3,7 @@
 AegisLocal'ın Android sürümünde bugüne kadar tamamlanan işler. Plan: [Doküman 4 — Android yol haritası](tdd/4_AegisLocal_Yol_Haritasi_Android.md).
 Her faz tek bir PR olarak `main`'e birleşiyor. Ayrıntılı değişiklik listesi için [CHANGELOG](../CHANGELOG.md).
 
-Son güncelleme: 13 Aralık 2026 (v0.1.0 ve v0.2.0 etiketlendi; A-Faz 12 tamamlandı; A-Faz 13 dört PR'a bölündü: A13.1 birleşti, A13.2 incelemede).
+Son güncelleme: 13 Aralık 2026 (v0.1.0 ve v0.2.0 etiketlendi; A-Faz 12 tamamlandı; A-Faz 13 dört PR'a bölündü: A13.1 ve A13.2 birleşti, A13.3 incelemede).
 
 ## Durum özeti
 
@@ -25,7 +25,8 @@ Son güncelleme: 13 Aralık 2026 (v0.1.0 ve v0.2.0 etiketlendi; A-Faz 12 tamamla
 | A12.2 | Deep link fuzz'ı (T11, `DL-REDIR-001`), bulgu birleştirme | #18 | birleşti |
 | A12.3 | Servis, receiver ve provider fuzz'ı (`CMP-PROV-001`), bağlı bulgular, rapor özeti, tüm A12 kabulü | #19 | birleşti |
 | A13.1 | Ağ yakalama çekirdeği (cihazsız), `aegis net record`, OpenAPI çıkarımı, test backend'i | #20 | birleşti |
-| A13.2 | Cihazın proxy'ye bağlanması, `aegis run --enable-proxy`, `aegis cert export`, `NET-TLS-001` | #21 | incelemede |
+| A13.2 | Cihazın proxy'ye bağlanması, `aegis run --enable-proxy`, `aegis cert export`, `NET-TLS-001` | #21 | birleşti |
+| A13.3 | Ağ oracle'ları (`NET-CLEAR`, `NET-DUP`, `NET-5XX`, `NET-REFL`, `PRIV-3P`), UI–ağ korelasyonu, A13 ana kabulü | #22 | incelemede |
 
 ## Şu an çalışanlar
 
@@ -383,12 +384,36 @@ Bir koşu `reports/<paket>_<zaman>/` altına `run.json`, `events.jsonl`, `report
   - Son kodla 5 dakikalık üç koşuda negatif kontrol temiz; matris %88, %88, %75 (T04 her zamanki gibi, T16 seed 85'te kaçtı). Aynı tohumlarla proxy açık ve kapalı koşular eşit sonuç verdi (%88).
   - Ağ yakalamalı koşunun bulgusu `aegis replay` ile yine ağ yakalamayla yeniden üretildi.
 
+### A13.3 — Ağ oracle'ları ve A13 ana kabulü
+- Yakalanan trafikte yedi yeni kural çalışıyor: şifresiz HTTP (`NET-CLEAR-001/002`), çift gönderim (`NET-DUP-001`), sunucu hataları (`NET-5XX-001/002`), HTML'e kodlanmadan dönen girdi (`NET-REFL-001`) ve üçüncü tarafa giden kullanıcı verisi (`PRIV-3P-001`).
+- Her istek onu başlatan aksiyona bağlanıyor. Bulgu kartında isteğin maskeli özeti, raporda uç nokta tablosu var.
+- AegisTarget 0.0.9: Kaydet'in çift gönderimi (T06) ve sunucusu hatalı bir arama ekranı (X11, X12).
+- Kabul koşuları ve cihaz takımı beş kusur ortaya çıkardı; hepsi düzeltildi, testleri yazıldı:
+  - İçeriği değişen formda (arama sonuçları) fuzz planı her seferinde baştan başlıyordu; bir koşuda fuzz süresinin tamamı o ekranda geçti.
+  - Ulaşılamayan stres hedefinde (oturum açıkken giriş ekranı) senaryo rastgele bir düğmede harcanıyordu.
+  - Stres sayacı yalnızca formu sayıyordu; bir formda yapılan senaryo öteki senaryoları o formdan uzaklaştırıyordu.
+  - Hızlı dokunmadan sonraki tekil dokunuşun isteği hızlı dokunmaya yazılabiliyordu (yanlış `NET-DUP-001` riski).
+  - Yatayda çöken uygulamayı Android yatay başlatıyordu; koşu bir öncekinin nasıl bittiğine bağlı kalıyordu.
+- Kabul (aegis34, gerçek backend, 5 dakikalık koşular, proxy açık). Düzeltmeler turlar arasında eklendi:
+
+  | Tur | Tohumlar | v0.1 matrisi | T06 | T09 | Sonuç |
+  |---|---|---|---|---|---|
+  | 1 | 82, 84, 85 | %88, %88, %75 | 2/3 | 3/3 | geçti |
+  | 2 | 82, 84, 85, 86 | %75, %75, %75, %88 | 3/4 | 4/4 | kaldı (sayaç kusuru) |
+  | 3 | 82, 84, 85, 86, 87, 88 | %88, %75, %88, %88, %88, %88 | 5/6 | 6/6 | geçti |
+  | Onay (yön düzeltmesinden sonra) | 82, 84, 85 | %75, %88, %88 | 3/3 | 3/3 | geçti |
+
+  - 3. turun ölçütü (en az üçte ikisi ≥ %85) koşudan önce belirlendi; 87 ve 88 daha önce denenmemişti. Hızlı dokunma penceresi 3. turdan sonra düzeltildi; kayıtlardaki `NET-DUP-001` bulgularının hepsi dokunma sürerken gönderilmiş isteklere dayanıyor, sonuç değişmiyor.
+  - T06 seed 85'te kaçtı: alanda kalan 5001 karakterlik başlık ilk dokunuşta T01 çökmesini tetikledi. 3. turda X11 6 koşunun 5'inde, X12 3'ünde bulundu.
+  - Negatif kontrol 16 koşunun hepsinde temiz: debug build'de `NET-TLS-001` yok. 3. turda `openapi.json` kullanılan bütün uç noktaları içeriyor.
+  - `NET-DUP-001` ve `NET-REFL-001` `aegis replay` ile 2/2 denemede yeniden üretildi.
+
 ## Test durumu
 
 | Takım | Sonuç |
 |---|---|
-| Birim + entegrasyon (`pytest -m "not device and not e2e"`) | 1094 geçti, kapsam %94 — A13.2 sonrası |
-| Cihaz (`pytest -m device`) | A13.2 tam takım: 111 geçti, 1 atlandı (snapshot, ADR 0020), 1 düştü — aegis34 (API 34), AegisTarget 0.0.8. Düşen test performans bütçesi (0,545 sn, sınır 0,5 sn); emülatör uzun süredir açıktı, soğuk başlatınca geçti.<br>A12.3 sonrası tam takım, soğuk başlatılmış emülatörde: 104 geçti, 1 atlandı (snapshot, ADR 0020) — aegis34 (API 34), AegisTarget 0.0.7.<br>A11 sonrası tam takım, yeni açılmış emülatörde: 45 geçti, 1 atlandı (snapshot, ADR 0020) — aegis34 (API 34), AegisTarget 0.0.5. Uzun süre açık emülatörde koşulan ilk turda iki test düştü:<br>• Performans bütçesi: 0,511 sn, sınır 0,5 sn (bilinen sınır durumu).<br>• T16 geri yükleme testi: son görevlerden dönüşte yeni süreç, am_proc_start satırları sayılarak aranıyordu; dolu events tamponunda sayı değişmiyordu. PID ile tanıyacak şekilde düzeltildi, birim testi eklendi. |
+| Birim + entegrasyon (`pytest -m "not device and not e2e"`) | 1139 geçti, kapsam %94 — A13.3 sonrası |
+| Cihaz (`pytest -m device`) | A13.3 tam takım, soğuk başlatılmış emülatörde: 113 geçti, 1 atlandı (snapshot, ADR 0020) — aegis34 (API 34), AegisTarget 0.0.9.<br>A13.2 tam takım: 111 geçti, 1 atlandı (snapshot, ADR 0020), 1 düştü — aegis34 (API 34), AegisTarget 0.0.8. Düşen test performans bütçesi (0,545 sn, sınır 0,5 sn); emülatör uzun süredir açıktı, soğuk başlatınca geçti.<br>A12.3 sonrası tam takım, soğuk başlatılmış emülatörde: 104 geçti, 1 atlandı (snapshot, ADR 0020) — aegis34 (API 34), AegisTarget 0.0.7.<br>A11 sonrası tam takım, yeni açılmış emülatörde: 45 geçti, 1 atlandı (snapshot, ADR 0020) — aegis34 (API 34), AegisTarget 0.0.5. Uzun süre açık emülatörde koşulan ilk turda iki test düştü:<br>• Performans bütçesi: 0,511 sn, sınır 0,5 sn (bilinen sınır durumu).<br>• T16 geri yükleme testi: son görevlerden dönüşte yeni süreç, am_proc_start satırları sayılarak aranıyordu; dolu events tamponunda sayı değişmiyordu. PID ile tanıyacak şekilde düzeltildi, birim testi eklendi. |
 | Sözleşme testleri | fake ve Android sürücüsü aynı testleri geçiyor |
 
 ## Cihazda öğrenilenler
@@ -401,6 +426,7 @@ Bir koşu `reports/<paket>_<zaman>/` altına `run.json`, `events.jsonl`, `report
 - API 30'da `am_crash` 8 alanlı (API 34'te 9), exit-info her alanı ayrı satıra yazıyor ve `subreason` içermiyor.
 - API 30'da klavye kapandıktan sonra da `mIsInputViewShown=true` kalıyor; klavye durumu `mInputShown`'dan okunuyor.
 - Cihaz ya da uygulama yataydayken UI dökümündeki koordinatlar döndürülmüş ekrana göre; boyut her dökümde `rotation` değerine göre çevriliyor.
+- Yatayda çöken uygulama yeniden başlatılınca Android `user_rotation` ayarını kendisi yataya çeviriyor (API 34; düz `adb` ile de oluyor). Sürücü her başlatmadan sonra yönü denetliyor.
 - Uzun süre açık kalan emülatör yavaşlıyor (dokunma + bekleme 0,55 sn'ye çıktı); temiz açılışta bütçe içinde.
 - uiautomator2'nin kendi süreci her metin girişinde `UiObject2: Setting text to '<değer>'` logluyor. Bu aracın kendi logu; sızıntı sayılmıyor (aksi halde her girdi PRIV-LOG-003 olurdu).
 - Son görevler ekranı başlatıcının (launcher) içinde, bu yüzden ön plandaki pencereye bakarak geri dönüşün olup olmadığı anlaşılamıyor. Geri yüklenen süreç de ~1,4 sn içinde çökebiliyor. Bu nedenle dönüşün başarısı `am_proc_start` kaydıyla doğrulanıyor.
@@ -440,5 +466,5 @@ Bir koşu `reports/<paket>_<zaman>/` altına `run.json`, `events.jsonl`, `report
 - Replay en iyi çabadır: zamanlamaya bağlı hatalar her denemede çıkmayabilir (`--attempts` oranı gösterir). `clear_data` ile silinmeyen durum (harici depolama, sunucu) özgün koşudan farklı olabilir.
 - `diff`'te "kapanan", yalnızca "yeni koşuda görülmedi" demek; hedefli bir replay'le tam koşu karşılaştırılırsa replay'in denemediği bulgular da kapanan görünür. Activity sızıntısının parmak izi pencere adını içeriyor: aynı sızıntı başka pencerede yakalanırsa "kapanan + yeni" görünür.
 - Statik kod kuralları sabit argümanı aynı metotta geriye doğru izliyor, dallanmayı izlemiyor: `setJavaScriptEnabled(flag)` gibi değişkenle verilen değerler kaçar. `static.ignore_packages` listesinde olmayan kütüphanelerin kodu da bulgu üretebilir (çoğu POSSIBLE güvende).
-- Ağ bulgularından yalnızca `NET-TLS-001` var; diğerleri A13.3'te gelecek. WebSocket iletileri ve ham TCP kaydedilmiyor.
+- `PRIV-3P-001`, kapsam dosyası yoksa yalnızca bilinen analitik ve reklam adreslerinde aranıyor. WebSocket iletileri ve ham TCP kaydedilmiyor.
 - mitmproxy'nin istediği tornado sürümünde bilinen açıklar var. Depodaki kilit yamalı sürümü zorluyor, ama `pip` ile kuranlarda zorlama geçerli değil (araç tornado'yu çalıştırmıyor).

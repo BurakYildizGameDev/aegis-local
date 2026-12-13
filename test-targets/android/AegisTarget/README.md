@@ -4,9 +4,9 @@
 uygulamadaki belirli bir hatayı bulabildiğiyle kanıtlanır (TDD-2 §15). Mağazaya gitmez;
 yalnızca emülatörde test hedefidir.
 
-> **Durum (A-Faz 8, v5 — 0.0.4):** `LoginActivity` (View, giriş noktası; **giriş zorunlu**: yalnızca
+> **Durum (A-Faz 13, v9 — 0.0.9):** `LoginActivity` (View, giriş noktası; **giriş zorunlu**: yalnızca
 > `demo@aegis.test` / `Aegis-2026`; oturum hatırlanır, `pm clear` ile silinir; yanlış girişte hata metni)
-> → `MainActivity` (Compose not listesi, "+" ile yeni not, "Ayarlar", "Ağır" / "Native" / "Galeri";
+> → `MainActivity` (Compose not listesi, "+" ile yeni not, "Ara", "Ayarlar", "Ağır" / "Native" / "Galeri";
 > API 33+ bildirim izni ister) → `EditorFragment` (View; açıkken alttaki liste gizlenir),
 > `SettingsActivity` ("Deneysel senkron" anahtarı, "Şimdi senkronize et", "Hesabı sil" onaylı, "Çıkış"
 > oturumu kapatır), `HeavyActivity` (Compose), `NativeActivity` (Compose + JNI `libaegisnative.so`),
@@ -27,7 +27,10 @@ yalnızca emülatörde test hedefidir.
 > - **X07** `HistoryProvider` → `projection` SQL'e aynen konur, şema okunur
 > - **X08** `NotesProvider.openFile` → `..%2F` ile uygulamanın klasörü dışındaki dosya açılır
 > - **X09** `NotesProvider` → bütün notlar izinsiz okunur
+> - **T06** Kaydet'e her dokunuş `POST /notes` gönderir; hızlı dokununca aynı not yinelenir (`EditorFragment.kt`)
 > - **T09** her giriş denemesi parolayla birlikte düz HTTP'den de gider (`Backend.kt`)
+> - **X11** "Ara" ekranı: sunucu tırnaklı girdide SQL hatasını 500 gövdesinde döndürür
+> - **X12** "Ara" ekranı: sunucu girdiyi HTML yanıtına kodlamadan yazar
 > - **X10** ağ güvenlik yapılandırması `127.0.0.1`'e düz HTTP'ye izin verir
 > - **Negatif kontrol:** `RefreshReceiver` arka planda servis başlatır; sistemin reddetmesi bulgu OLMAMALI
 > - **T07** her giriş denemesi doğrulamadan önce `Log.d("AegisLogin", "login $email $password")`

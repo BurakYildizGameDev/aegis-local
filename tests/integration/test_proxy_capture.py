@@ -33,14 +33,20 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from typer.testing import CliRunner
 
 from aegis.cli.app import app
+from aegis.cli.network import network_oracles
 from aegis.core.config import RunConfig
 from aegis.core.errors import ProxyError
+from aegis.core.events import RunEvent
+from aegis.core.models import Action, ActionType
 from aegis.core.network import FlowSummary
 from aegis.core.redaction import redaction_token
+from aegis.engine.canary import CanaryFactory, CanaryRegistry
 from aegis.network import proxy_manager
 from aegis.network.flow_model import read_records
 from aegis.network.outputs import write_network_outputs
 from aegis.network.proxy_manager import ProxyManager, candidate_ports, port_is_free
+
+from ..unit.oracles.test_a7_oracles import RegCtx
 
 REPO = Path(__file__).resolve().parents[2]
 EMAIL, PASSWORD = "demo@aegis.test", "Aegis-2026"
@@ -337,6 +343,45 @@ def test_watched_secret_is_masked_and_located(start: Callable[..., ProxyManager]
     assert (redaction_token(secret), "request_url", "q") in parts
     assert (redaction_token(secret), "response_body", "query") in parts
     assert secret not in manager.flows_path.read_text(encoding="utf-8")
+
+
+def test_oracles_on_real_traffic(start: Callable[..., ProxyManager], backend: str) -> None:
+    """T06, T09, X11, X12: backend'in hataları proxy'nin ürettiği maskeli akışlardan bulunur."""
+    quote, tag = "aegis'\"", "<img src=x onerror=alert(1)>"
+    typed = [
+        Action(action_id=f"A{i}", type=ActionType.INPUT_TEXT, payload=p, payload_id=pid, origin="fuzzer")
+        for i, (p, pid) in enumerate([(quote, "sqli.unbalanced"), (tag, "xss.basic")])
+    ]
+    manager = start()
+    with client(manager, backend) as http:
+        token = http.post("/login", json={"email": EMAIL, "password": PASSWORD}).json()["access_token"]
+        auth = {"Authorization": f"Bearer {token}"}
+        for _ in range(3):
+            http.post("/notes", json={"title": "aynı", "body": "x"}, headers=auth)
+        http.get("/search", params={"q": quote})
+        http.get("/search", params={"q": "normal"})
+        http.get("/search/page", params={"q": tag})
+        http.get("/search/page", params={"q": "normal"})
+    flows, _ = collect(manager, 8)
+    ctx = RegCtx(CanaryRegistry(CanaryFactory("abcdef")), typed)
+    found: dict[str, list[str]] = {}
+    for oracle in network_oracles():
+        for seq, flow in enumerate(flows, 1):
+            data = {"flow": flow.model_dump(mode="json"), "owner": "app", "certain": True}
+            if flow.method == "POST" and flow.path == "/notes":
+                data["rapid_tap_action"] = "A9"
+            event = RunEvent(seq=seq, ts=1.0, kind="network_flow", data=data)
+            for candidate in oracle.on_event(ctx, event):
+                found.setdefault(candidate.rule_id, []).append(str(candidate.extra))
+                assert PASSWORD not in candidate.model_dump_json()
+                assert token not in candidate.model_dump_json()
+    assert {rule: len(items) for rule, items in found.items()} == {
+        "NET-CLEAR-002": 4,  # giriş + `Authorization` taşıyan üç istek
+        "NET-DUP-001": 1,
+        "NET-5XX-002": 1,
+        "NET-REFL-001": 1,
+    }
+    assert "sqli.unbalanced" in found["NET-5XX-002"][0]
 
 
 def test_unreachable_upstream_is_recorded(start: Callable[..., ProxyManager]) -> None:

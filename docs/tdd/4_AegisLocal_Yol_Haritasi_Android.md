@@ -479,10 +479,10 @@ Bitirirken: kabul kriterlerinin her birini nasıl doğruladığını göster; bi
 - [ ] Android ağ kurulumu (`system_proxy` ✔ A13.2; `wireguard` A13.4): `system_proxy` (guard'lı `adb reverse` + `http_proxy`; geri yüklemede `:0`), `wireguard` (mitmproxy WireGuard modu; istemci yapılandırması dosyası + QR'sız metin; kurulum yönergesi; VPN izni bir kez → snapshot).
 - [ ] `drivers/android/cert.py` + `aegis cert export --format android-res|pem|der` (✔ A13.2); `system_store_root` (API ≤ 33, `-writable-system`, `adb root/remount`, hash adı, yeniden başlatma); `apex_inject` deneysel (bayrak + açık uyarı; API 35'te topluluk kaynaklarıyla doğrulanmış, API 36 doğrulanmamış).
 - [x] Çalışma zamanı doğrulama (TDD-2 §7.4) → rapor rozeti + `limitations`.
-- [ ] Oracle'lar: `network/cleartext.py` (NET-CLEAR-001/002), `duplicate_request.py` (NET-DUP-001; rapid tap penceresi ile korelasyon), `server_error.py` (NET-5XX-001/002), `reflection.py` (NET-REFL-001), `tls_failure.py` (NET-TLS-001 ✔ A13.2), `canary_leak` ağ kanalı (PRIV-3P-001; üçüncü taraf = scope'taki uygulama hostları dışı).
-- [ ] UI–ağ korelasyonu: her akışa en yakın önceki aksiyon kimliği (`triggered_by_action`), stres hedef önceliği için.
+- [x] Oracle'lar: `network/cleartext.py` (NET-CLEAR-001/002), `duplicate_request.py` (NET-DUP-001; rapid tap penceresi ile korelasyon), `server_error.py` (NET-5XX-001/002), `reflection.py` (NET-REFL-001), `tls_failure.py` (NET-TLS-001 ✔ A13.2), `third_party.py` (PRIV-3P-001; üçüncü taraf = scope'taki uygulama hostları dışı).
+- [x] UI–ağ korelasyonu: her akışa en yakın önceki aksiyon kimliği (`triggered_by_action`), stres hedef önceliği için.
 - [x] `aegis net record` (cihazsız). Cihazlı yakalama `aegis run --enable-proxy` ile (A13.2).
-- [ ] **AegisTarget backend** (uç noktalar ✔ A13.1; uygulama tarafı A13.2–A13.3) (FastAPI, `127.0.0.1:8000`, `adb reverse tcp:8000`): `/login`, `/notes`, `/notes/{id}`, `/admin/stats`, `/search`, `/__reset`; T06 (çift POST), T09 (düz HTTP login). AegisTarget debug source set'inde `network_security_config` debug-overrides + `@raw/aegis_debug_ca`.
+- [x] **AegisTarget backend** (FastAPI, `127.0.0.1:8000`, `adb reverse tcp:8000`): `/login`, `/notes`, `/notes/{id}`, `/admin/stats`, `/search`, `/__reset`; T06 (çift POST), T09 (düz HTTP login). AegisTarget debug source set'inde `network_security_config` debug-overrides + `@raw/aegis_debug_ca`.
 
 **Testler:**
 - Birim: yol şablonlama tablosu; şema birleştirme; maskeleme (Authorization, Cookie, JSON parola); duplicate penceresi mantığı (sentetik akışlar).

@@ -593,3 +593,24 @@ def test_release_network_reports_adb_errors(tmp_path: Path) -> None:
     adb.fail_on = None
     driver.teardown()  # kalan girdi burada geri yüklenir
     assert driver.guard.is_clean()
+
+
+def test_app_always_starts_in_natural_orientation(tmp_path: Path) -> None:
+    """Yatayda çöken uygulama yeniden başlatılınca Android `user_rotation`'ı yataya çevirir (API 34)."""
+    driver, adb, device, target = build(tmp_path, [fixture("ui_compose_main.xml")])
+    driver.setup(target, None)
+
+    def turned() -> int:
+        return device.log.count(("orientation", "n"))
+
+    driver.launch()
+    assert turned() == 0  # yön zaten doğal: dokunulmaz
+    for start in (driver.launch, lambda: driver.reset_app_state(ResetLevel.CLEAR_DATA)):
+        before = turned()
+        adb.settings[("system", "user_rotation")] = "1"
+        start()
+        assert turned() == before + 1
+    assert [n["name"] for n in driver.drain_notices()].count("orientation_reset") == 2
+    device.fail.add("orientation")
+    driver.launch()  # yön kurulamasa da koşu sürer
+    assert "orientation_not_reset" in [n["name"] for n in driver.drain_notices()]

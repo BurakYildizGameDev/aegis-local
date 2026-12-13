@@ -18,11 +18,13 @@ import androidx.lifecycle.ViewModelProvider
  * - T03: Kaydet 1,5 sn süren "eşzamansız" bir iş başlatır; bu sürede ekran döndürülürse fragment
  *   yeniden yaratılır, eski örnek bağlamını kaybeder ve geri çağırma `requireContext()` ile
  *   IllegalStateException fırlatır.
+ * - T06 (A-Faz 13): hızlı dokununca aynı not sunucuya birden çok kez gönderilir (POST /notes).
  * - T16 (A-Faz 8): taslak `EditorDraftModel`'den okunur; süreç ölümünden sonra geri yüklenen fragment'ta
  *   `lateinit` taslak atanmamıştır → `UninitializedPropertyAccessException` (bkz. EditorDraft.kt).
  */
 class EditorFragment : Fragment() {
     private val handler = Handler(Looper.getMainLooper())
+    private var saving = false
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
         inflater.inflate(R.layout.fragment_editor, container, false)
@@ -45,7 +47,10 @@ class EditorFragment : Fragment() {
             // T01 düzeltmesi yalnızca -PaegisFixT01=true derlemesinde (A10 `aegis diff` kabulü): uzun başlık kesilir.
             val text = if (BuildConfig.FIX_T01) raw.take(MAX_TITLE) else raw
             require(text.length <= MAX_TITLE) { "title too long: ${text.length}" } // T01
-            save.isEnabled = false
+            // T06: istek her dokunuşta gider; "kaydediliyor" denetimi yalnızca yerel kaydı korur.
+            Backend.createNote(requireContext(), text, body.text.toString())
+            if (saving) return@setOnClickListener
+            saving = true
             handler.postDelayed({
                 // T03: dönüşten sonra bu örnek artık bağlı değil → requireContext() fırlatır.
                 Toast.makeText(requireContext(), R.string.saved, Toast.LENGTH_SHORT).show()

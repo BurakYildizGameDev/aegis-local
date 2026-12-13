@@ -63,11 +63,28 @@ def test_capture_takes_run_settings(tmp_path: Path) -> None:
     assert manager.raw_flows_path.name == "flows.mitm"
 
 
-def test_tls_oracle_only_with_capture() -> None:
+def test_network_oracles_only_with_capture() -> None:
     def rules(on: bool) -> set[str]:
         return {rule for oracle in default_oracles(network=on) for rule in oracle.rule_ids}
 
-    assert rules(True) - rules(False) == {"NET-TLS-001"}
+    assert rules(True) - rules(False) == {
+        "NET-TLS-001",
+        "NET-CLEAR-001",
+        "NET-CLEAR-002",
+        "NET-DUP-001",
+        "NET-5XX-001",
+        "NET-5XX-002",
+        "NET-REFL-001",
+        "PRIV-3P-001",
+    }
+
+
+def test_scope_file_defines_first_party_hosts(tmp_path: Path) -> None:
+    scope = tmp_path / "scope.yaml"
+    config = RunConfig.model_validate({"authz": {"scope_file": str(scope)}})
+    assert network.first_party_hosts(config) == ()
+    scope.write_text("network: {allowed_hosts: ['*.ornek.test']}\n", encoding="utf-8")
+    assert network.first_party_hosts(config) == ("*.ornek.test",)
 
 
 def test_console_summary() -> None:

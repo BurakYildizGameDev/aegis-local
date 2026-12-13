@@ -13,6 +13,7 @@ from pydantic import ValidationError
 from aegis.core.config import RunConfig, StressSection
 from aegis.core.models import Action, ActionType, Capability, ScreenState
 from aegis.drivers.fake.app_model import FakeAppModel
+from aegis.engine.screen_graph import ScreenGraph
 from aegis.engine.stress import StressEngine
 from aegis.reporting.builder import (
     LIMITATION_NO_PROCESS_DEATH,
@@ -75,6 +76,149 @@ def test_every_enabled_scenario_is_tried_once_before_weighted_picks() -> None:
     )
     limited = StressEngine(StressSection(), 1, ALL - {Capability.PROCESS_KILL})
     assert "process_death" not in limited._first_pass
+
+
+def test_button_that_sent_a_request_becomes_the_target() -> None:
+    """(A13) Adı "kaydet/gönder" gibi olmayan düğme POST gönderdiyse hızlı dokunma ona yapılır; bu ekran
+    diğer formlardan önce ama yalnızca bir kez öne geçer."""
+    engine = StressEngine(StressSection(), 1, ALL)
+    star = _button().model_copy(
+        update={"locator": _button().locator.model_copy(update={"resource_id": "com.t:id/star"}), "text": "*"}
+    )
+    screen = ScreenState(
+        screen_hash="s:fav",
+        abstraction_level=1,
+        foreground_app="com.t",
+        window_name=".Fav",
+        is_target_app=True,
+        elements=(star,),
+        captured_at=0.0,
+    )
+    assert engine._submit(screen) is None
+    tap = Action(
+        action_id="A1",
+        type=ActionType.TAP,
+        target=star.locator,
+        origin="explorer",
+        screen_hash_before="s:fav",
+    )
+    for change in (
+        {"type": ActionType.BACK},
+        {"type": ActionType.RAPID_TAP},  # ilk dokunuş ekran değiştirmiş olabilir: istek başka düğmenin
+        {"params": {"rapid_fallback": True}},
+        {"screen_hash_before": "img:00ff"},
+        {"target": None},
+    ):
+        engine.note_request(tap.model_copy(update=change))
+    assert engine.senders == {}
+    engine.note_request(tap)
+    assert engine._submit(screen) == star
+    engine.form_screens["s:aaa"] = True
+    assert engine._target_screens("rapid_tap")[0] == "s:fav"
+    engine.done_on["process_death", "s:fav"] = 5  # başka senaryo sırayı değiştirmez
+    assert engine._target_screens("rapid_tap")[0] == "s:fav"
+    engine.done_on["rapid_tap", "s:fav"] = 2
+    assert engine._target_screens("rapid_tap")[0] == "s:aaa"
+
+
+def test_unreachable_target_falls_through_to_the_next_one() -> None:
+    """Giriş düğmesi de istek gönderir, ama oturum açıkken giriş ekranına yol yoktur: senaryo bulunulan
+    ekrandaki rastgele düğmede harcanmaz, düzenleyiciye gidilir."""
+    engine = StressEngine(StressSection(), 1, ALL)
+    engine._first_pass = ["rapid_tap"]
+    for h in ("login", "editor"):
+        tap = Action(
+            action_id="A1",
+            type=ActionType.TAP,
+            target=_button().locator,
+            origin="setup_flow",
+            screen_hash_before=h,
+        )
+        engine.note_request(tap)
+    engine.done_on["rapid_tap", "editor"] = 1  # giriş ekranı sırada önde
+    assert engine._target_screens("rapid_tap") == ["login", "editor"]
+    graph = ScreenGraph()
+    for source, name, goal in (("home", "menu", "menu"), ("menu", "new", "editor")):
+        graph.observe(source)
+        graph.observe(goal)
+        locator = _button().locator.model_copy(update={"resource_id": f"p:id/{name}"})
+        step = Action(
+            action_id="A2", type=ActionType.TAP, target=locator, origin="explorer", screen_hash_before=source
+        )
+        graph.record(source, step, goal)
+
+    def at(h: str) -> ScreenState:
+        return ScreenState(
+            screen_hash=h,
+            abstraction_level=1,
+            foreground_app="p",
+            is_target_app=True,
+            elements=(_button(),),
+            captured_at=0.0,
+        )
+
+    seen = [engine.next_action(at(h), graph) for h in ("home", "menu", "editor")]
+    assert [a.target.resource_id for a in seen if a and a.target] == ["p:id/menu", "p:id/new", "p:id/save"]
+    assert seen[2] is not None
+    assert seen[2].type is ActionType.RAPID_TAP
+    assert engine.nav_failures["editor"] == 0
+
+
+def test_arriving_at_the_same_form_with_other_content_counts() -> None:
+    """Hedef, arama ekranının eski sonuçlu hâliydi: aynı form açılınca varılmış sayılır, geri dönülmez."""
+    field = _button().model_copy(
+        update={
+            "editable": True,
+            "clickable": False,
+            "locator": _button().locator.model_copy(update={"resource_id": "p:id/query"}),
+        }
+    )
+
+    def search(h: str) -> ScreenState:
+        return ScreenState(
+            screen_hash=h,
+            abstraction_level=2,
+            foreground_app="p",
+            is_target_app=True,
+            elements=(field, _button()),
+            captured_at=0.0,
+        )
+
+    engine = StressEngine(StressSection(), 1, ALL)
+    engine._first_pass = ["rapid_tap"]
+    engine.observe(search("s2:old"))
+    action = engine.next_action(search("s2:new"), ScreenGraph())
+    assert action is not None
+    assert action.type is ActionType.RAPID_TAP
+    assert engine.done_on.total() == 1
+
+
+def test_path_that_misses_the_goal_is_given_up() -> None:
+    engine = StressEngine(StressSection(), 1, ALL)
+    engine._first_pass = ["rapid_tap"]
+    engine.form_screens["editor"] = True
+    graph = ScreenGraph()
+    for h in ("home", "editor"):
+        graph.observe(h)
+    step = Action(
+        action_id="A1",
+        type=ActionType.TAP,
+        target=_button().locator,
+        origin="explorer",
+        screen_hash_before="home",
+    )
+    graph.record("home", step, "editor")
+    home = ScreenState(
+        screen_hash="home",
+        abstraction_level=1,
+        foreground_app="p",
+        is_target_app=True,
+        elements=(_button(),),
+        captured_at=0.0,
+    )
+    kinds = [a.type for _ in range(3) if (a := engine.next_action(home, graph))]
+    assert kinds[-1] is ActionType.RAPID_TAP  # dokunuş editöre götürmüyor: iki denemeden sonra bırakılır
+    assert engine.nav_failures["editor"] == 2
 
 
 def test_first_pass_scenario_that_cannot_be_built_stays_in_first_pass() -> None:

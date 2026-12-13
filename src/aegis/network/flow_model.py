@@ -19,6 +19,7 @@ from aegis.core.network import FlowSummary
 from aegis.network.endpoint_map import template_path
 from aegis.network.masking import FlowMasker
 from aegis.network.schema_infer import infer_body_schema
+from aegis.network.session_store import credential_fields
 
 Headers = tuple[tuple[str, str], ...]
 
@@ -108,6 +109,7 @@ def build_record(raw: RawFlow, masker: FlowMasker) -> FlowRecord:
         method=raw.method.upper(),
         path=path,
         path_template=masker.path(template_path(raw.path)),
+        query=masker.query(query),
         query_keys=tuple(dict.fromkeys(masker.redact(k) for k, _ in query)),
         req_headers=masker.headers(request.headers),
         req_body_size=request.body_size,
@@ -128,6 +130,14 @@ def build_record(raw: RawFlow, masker: FlowMasker) -> FlowRecord:
             resp_headers=response.headers,
             resp_body=response.content,
             req_content_type=request.content_type,
+            resp_content_type=response.content_type,
+        ),
+        credentials=credential_fields(raw),
+        reflections=masker.find_reflections(
+            query=query,
+            req_body=request.content,
+            req_content_type=request.content_type,
+            resp_body=response.content,
             resp_content_type=response.content_type,
         ),
         req_schema=infer_body_schema(request.content, request.content_type),
