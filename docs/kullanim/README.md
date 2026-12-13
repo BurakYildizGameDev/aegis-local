@@ -7,7 +7,7 @@ Bu belgeler bir Android uygulamasını AegisLocal ile ilk kez test etmek isteyen
 3. [Raporu okumak](03-raporu-okumak.md) — `report.html`, kanıtlar, sınırlamalar, tekrar üretme.
 4. [Sık sorunlar](04-sik-sorunlar.md) — emülatör, izin diyalogları, siyah ekran görüntüleri, Windows.
 5. [Statik analiz](05-statik-analiz.md) — `aegis static`, derinlik, SARIF, kapsam taslağı.
-6. [Ağ kaydı](06-ag-kaydi.md) — `aegis net record`, uç nokta haritası, OpenAPI.
+6. [Ağ trafiği](06-ag-kaydi.md) — `--enable-proxy`, HTTPS için CA, `aegis net record`, OpenAPI.
 
 Hedef: kurulum bittikten sonra 30 dakika içinde ilk raporu almak.
 

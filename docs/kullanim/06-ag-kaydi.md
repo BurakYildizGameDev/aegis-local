@@ -1,32 +1,71 @@
-# Ağ kaydı (`aegis net record`)
+# Ağ trafiği
 
-Proxy'den geçen HTTP ve HTTPS trafiğini kaydeder; sonunda uygulamanın kullandığı uç noktaların haritasını ve
-bir OpenAPI belgesi çıkarır.
-
-> Şimdilik proxy'yi uygulamaya siz tanıtıyorsunuz. Cihazın otomatik ayarlanması ve ağ bulguları sonraki
-> sürümde gelecek.
+AegisLocal uygulamanızın HTTP ve HTTPS trafiğini yakalar, kullandığı uç noktaların haritasını ve bir OpenAPI
+belgesi çıkarır. Ağ bulgularının çoğu sonraki sürümde gelecek.
 
 ```bash
 uv sync --extra android --extra network        # mitmproxy'yi kurar (bir kez)
+```
+
+## Koşu sırasında yakalama
+
+```bash
+aegis run --platform android --artifact app-debug.apk --enable-proxy
+```
+
+Araç cihazın proxy ayarını kendisi yapar ve koşu sonunda geri alır. Koşu zorla kapatılırsa cihaz internetsiz
+kalabilir: `aegis doctor --restore <koşu_dizini>` düzeltir.
+
+Koşu sonunda ve raporun başında HTTPS yakalamanın durumu yazar:
+
+| Durum | Anlamı |
+|---|---|
+| doğrulandı | HTTPS içeriği görülüyor |
+| kısmen | Bazı adresler CA'yı reddetti (ör. sertifika sabitleme) |
+| reddedildi | Uygulama CA'ya güvenmiyor; içerik yok (`NET-TLS-001`) |
+| yalnızca düz HTTP görüldü | HTTPS isteği olmadı |
+| akış yok | Uygulama ağ kullanmadı ya da proxy ayarını yok saydı (ör. Flutter) |
+
+Google servislerinin trafiği uygulamanızın sayılmaz. Araç bir bağlantının uygulamanızdan mı yoksa cihazdaki başka
+bir süreçten mi geldiğini ayırt edemezse bunu raporun sınırlamalarında yazar.
+
+### HTTPS için CA'yı debug build'e ekleyin
+
+Android uygulamaları varsayılan olarak yalnızca sistem CA'larına güvenir. Debug build'inize bir kez ekleyin:
+
+```bash
+aegis cert export --format android-res --out app/src/debug/res
+```
+
+Komut `raw/aegis_debug_ca.pem` ve `xml/network_security_config.xml` dosyalarını yazar. Yapılandırma dosyanız zaten
+varsa dokunmaz, eklemeniz gereken bloğu gösterir. Sonra `app/src/debug/AndroidManifest.xml` içine ekleyin:
+
+```xml
+<application android:networkSecurityConfig="@xml/network_security_config" />
+```
+
+- Dosyaları yalnızca **debug** source set'ine koyun. Release build `debug-overrides`'ı yok sayar.
+- Sertifika bilgisayarınıza özeldir: depoya eklemeyin (`.gitignore`), başka bilgisayarda yeniden üretin.
+- Release build'de HTTPS içeriği görülemez; uygulamanın ağı yine çalışır.
+
+Geliştirme sunucunuzun sertifikası kendi imzalıysa yapılandırmaya `network.upstream_insecure: true` yazın.
+
+## Yalnızca kayıt (`aegis net record`)
+
+Uygulamayı kendiniz kullanırken ya da cihaz olmadan kayıt almak için:
+
+```bash
 aegis net record                               # Ctrl+C'ye kadar kaydeder
 aegis net record --duration 60 --port 9090
 ```
 
-Komut proxy adresini ve CA dosyasının yolunu yazar. `--port` doluysa sıradaki boş port kullanılır. Proxy yalnızca
-`127.0.0.1`'de dinler.
-
-## HTTPS
-
-HTTPS içeriğini görmek için istemcinin AegisLocal'ın CA'sına güvenmesi gerekir:
-`~/.aegis/mitm-ca/mitmproxy-ca-cert.pem`. Bu CA'yı bilgisayarınızın sistem deposuna eklemeyin. Güvenmeyen
-istemci için ekranda "TLS reddedildi" satırı çıkar.
-
-Geliştirme sunucunuzun sertifikası kendi imzalıysa `--upstream-insecure` ekleyin. Verilmezse sunucu sertifikası
-doğrulanır ve hata ekranda görünür.
+Bu komutta proxy'yi istemciye siz tanıtırsınız; komut adresi ve CA dosyasının yolunu yazar. `--port` doluysa sıradaki
+boş port kullanılır. Proxy yalnızca `127.0.0.1`'de dinler. CA'yı bilgisayarınızın sistem deposuna eklemeyin. Kendi
+imzalı sunucu için `--upstream-insecure` ekleyin.
 
 ## Çıktı
 
-`reports/net_record_<zaman>/network/`:
+Koşu dizininin `network/` klasöründe:
 
 | Dosya | İçerik |
 |---|---|
