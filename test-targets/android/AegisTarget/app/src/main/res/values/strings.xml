@@ -16,6 +16,9 @@
     <string name="cancel">Vazgeç</string>
     <string name="logout">Çıkış</string>
     <string name="login_error">E-posta veya parola hatalı</string>
+    <string name="search_hint">Notlarda ara</string>
+    <string name="search_button">Ara</string>
+    <string name="search_failed">Arama başarısız</string>
     <string name="experimental_sync">Deneysel senkron</string>
     <string name="sync_now">Şimdi senkronize et</string>
     <!-- T15 (A11): sahte AWS erişim anahtarı (gerçek değil; sır tarayıcı testi). -->

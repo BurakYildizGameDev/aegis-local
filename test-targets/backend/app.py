@@ -6,6 +6,7 @@
     GET  /notes/{id}     sahiplik kontrolü YOK: başkasının notu da okunur (T17)
     GET  /admin/stats    kimlik doğrulama YOK (T18)
     GET  /search?q=      SQL'i birleştirir, hata metnini 500 gövdesinde döndürür (NET-5XX-002)
+    GET  /search/page?q= girdiyi HTML'e kodlamadan yazar (NET-REFL-001)
     POST /__reset        yalnızca AEGIS_TARGET_TEST_MODE=1 iken; veritabanını sıfırlar
     GET  /health
 
@@ -13,6 +14,7 @@ Veri bellekteki SQLite'tadır; süreç kapanınca kaybolur. `AEGIS_TARGET_DB=<do
 Emülatörden erişim: `adb reverse tcp:8000 tcp:8000` → cihazda 127.0.0.1:8000.
 """
 
+import html
 import os
 import secrets
 import sqlite3
@@ -21,7 +23,7 @@ from collections.abc import Iterable
 from typing import Annotated, Any
 
 from fastapi import Depends, FastAPI, Header, HTTPException
-from fastapi.responses import JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel
 
 # AegisTarget'ın giriş bilgileri (README) + IDOR testi için ikinci kullanıcı.
@@ -72,7 +74,7 @@ class Store:
 
 
 def create_app(db_path: str | None = None, test_mode: bool | None = None) -> FastAPI:
-    app = FastAPI(title="AegisTarget backend", version="0.1.0")
+    app = FastAPI(title="AegisTarget backend", version="0.1.2")
     store = Store(db_path or os.environ.get("AEGIS_TARGET_DB", ":memory:"))
     testing = os.environ.get("AEGIS_TARGET_TEST_MODE") == "1" if test_mode is None else test_mode
 
@@ -136,6 +138,13 @@ def create_app(db_path: str | None = None, test_mode: bool | None = None) -> Fas
             return {"query": q, "results": store.query(sql)}
         except sqlite3.Error as exc:
             return JSONResponse({"error": f"sqlite3.{type(exc).__name__}: {exc}", "sql": sql}, 500)
+
+    @app.get("/search/page")
+    def search_page(q: str = "") -> HTMLResponse:
+        # NET-REFL-001: girdi HTML'e kodlanmadan yazılır (doğrusu `html.escape(q)`).
+        found = store.query("SELECT title FROM notes WHERE instr(title, ?) > 0", [q])
+        items = "".join(f"<li>{html.escape(row['title'])}</li>" for row in found)
+        return HTMLResponse(f"<html><body><p>Aranan: {q}</p><ul>{items}</ul></body></html>")
 
     @app.post("/__reset")
     def reset() -> dict[str, str]:
