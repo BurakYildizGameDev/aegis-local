@@ -52,7 +52,7 @@ def capture_wanted(config: RunConfig, platform: Platform) -> bool:
     return True
 
 
-def build_capture(config: RunConfig, run_dir: RunDir, title: str) -> ProxyManager:
+def build_capture(config: RunConfig, run_dir: RunDir, title: str, emulator: bool = False) -> ProxyManager:
     """Olay günlüğü açıldıktan hemen sonra çağrılır: akışların zaman sıfırı olay günlüğününkiyle aynıdır."""
     return ProxyManager(
         run_dir.network_dir,
@@ -63,4 +63,5 @@ def build_capture(config: RunConfig, run_dir: RunDir, title: str) -> ProxyManage
         redaction_patterns=config.redaction.patterns,
         secret_values=config.secret_values(),
         title=title,
+        emulator=emulator,
     )

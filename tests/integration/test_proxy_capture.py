@@ -113,6 +113,15 @@ def start(tmp_path: Path, ca_dir: Path) -> Iterator[Callable[..., ProxyManager]]
         manager.stop()
 
 
+def test_emulator_host_reaches_this_computer(start: Callable[..., ProxyManager], backend: str) -> None:
+    """Uygulama `10.0.2.2` kullanır; proxy bilgisayarda çalıştığı için o adrese bağlanamazdı."""
+    manager = start(emulator=True)
+    with client(manager, backend.replace("127.0.0.1", "10.0.2.2")) as http:
+        assert http.get("/health").status_code == 200
+    manager.stop()
+    assert [f.host for f in manager.drain()[0]] == ["10.0.2.2"]
+
+
 def client(manager: ProxyManager, base_url: str, **kw: Any) -> httpx.Client:
     assert manager.spec is not None
     proxy = f"http://127.0.0.1:{manager.spec.proxy_port}"

@@ -160,7 +160,7 @@ def capture_run(
     clock = SystemClock()
     driver = AndroidDriver(adb, config, clock, random.Random(0), run_dir.guard_path, "a13")
     with EventWriter(run_dir.events_path, clock) as writer:
-        capture = build_capture(config, run_dir, PKG)
+        capture = build_capture(config, run_dir, PKG, emulator=driver.device_info().is_emulator)
         worker = threading.Thread(target=during, args=(capture,)) if during else None
         orchestrator = Orchestrator(
             driver=driver,

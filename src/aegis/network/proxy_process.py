@@ -43,6 +43,7 @@ class ProxySpec:
     raw_max_bytes: int = 200 * 1024 * 1024
     raw_keep: int = 2
     upstream_insecure: bool = False
+    emulator: bool = False  # 10.0.2.2 → bu bilgisayar
     redaction_patterns: tuple[str, ...] = ()
     secrets: tuple[str, ...] = field(default=(), repr=False)
 
@@ -147,6 +148,7 @@ async def _serve(
         epoch=spec.epoch,
         health_token=spec.health_token,
         raw_log=raw_log,
+        emulator=spec.emulator,
     )
     master.addons.add(recorder, _Lifecycle(master, masker, outbox, control, errors))
     await master.run()
