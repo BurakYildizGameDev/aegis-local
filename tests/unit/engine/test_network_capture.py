@@ -271,6 +271,16 @@ def test_rapid_tap_window(tmp_path: Path) -> None:
     assert orch._rapid_tap_at(14.0) == "A1"  # sıraya giren istek, sonraki aksiyon başlasa da
     assert orch._rapid_tap_at(18.1) is None
 
+    # Yeni dokunuş kendi isteğini gönderir: hızlı dokunmaya yazılırsa iki ayrı kayıt "çift gönderim" olurdu.
+    orch._spans.append((14.5, 14.6, act(3, ActionType.TAP)))
+    assert orch._rapid_tap_at(14.2) == "A1"
+    assert orch._rapid_tap_at(14.8) is None
+    orch._spans.pop()
+    orch._started_at = 13.5  # uygulama yeniden başladı
+    assert orch._rapid_tap_at(14.0) is None
+    assert orch._rapid_tap_at(12.0) == "A1"
+    orch._started_at = 0.0
+
     orch._spans.clear()  # yetenek yok: ardışık tekil dokunuşlar tek hızlı dokunmadır
     for i in range(4):
         orch._spans.append((20.0 + i, 20.1 + i, act(i + 3, ActionType.TAP, rapid_fallback=True)))
