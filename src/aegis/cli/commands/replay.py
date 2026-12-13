@@ -183,10 +183,10 @@ class _Session:
         write_run_manifest(
             run_dir, self.config, self.src.artifact, self.src.platform, self.src.master_seed, extra
         )
+        emulator = self.wants_capture and driver.device_info().is_emulator  # günlük açılmadan önce
         with EventWriter(run_dir.events_path, clock) as writer:
             capture = None
             if self.wants_capture:
-                emulator = driver.device_info().is_emulator
                 capture = build_capture(self.config, run_dir, self.app_id, emulator)
             orchestrator = Orchestrator(
                 driver=driver,
