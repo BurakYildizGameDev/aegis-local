@@ -500,16 +500,16 @@ Bitirirken: kabul kriterlerinin her birini nasıl doğruladığını göster; bi
 ### A-Faz 14 — Ağ Kaosu ve Offline Mock
 
 **Görevler:**
-- [ ] `network/addon_chaos.py`: kural modeli (`payloads/chaos_rules.yaml`), eşleşme (host/method/path/content_type joker), olasılık (alt tohum `derive_seed(master,"chaos")`), efektler: delay, status, json_mutation (drop_random_field, flip_type, null_field), truncate_body, replace_body, empty, kill_connection, inflate_json_array; kural kuyruğu (fazla göre aç/kapa).
-- [ ] Orkestratörde `NET_CHAOS` fazı (kaos yalnızca bu fazda aktif).
-- [ ] `oracles/network/chaos_resilience.py`: NET-CHAOS-001 (pencere içinde çökme), NET-CHAOS-002 (sonsuz yükleme = ui_stuck + spinner sınıfı); kanıt: orijinal ve mutasyonlu yanıt, uygulanan kural, istisna eşleşmesi (serileştirme istisnası adları listesi: `JsonDataException`, `JsonSyntaxException`, `SerializationException`, `MissingFieldException`, `SocketTimeoutException`, `EOFException`).
-- [ ] `network/addon_replay.py`: kayıttan yanıt; anahtar stratejisi yapılandırılabilir; `passthrough|404|502`.
-- [ ] CLI: `--enable-proxy-chaos`, `--chaos-rules <file>`, `--offline-mock <flows.mitm>`.
-- [ ] **AegisTarget:** T12 (`items` alanı eksik → `JsonDataException`).
+- [x] `network/addon_chaos.py` (motor: `network/chaos.py`): kural modeli (`payloads/chaos_rules.yaml`), eşleşme (host/method/path/content_type joker), olasılık (alt tohum `derive_seed(master,"chaos")`), efektler: delay, status, json_mutation (drop_random_field, flip_type, null_field), truncate_body, replace_body, empty, kill_connection, inflate_json_array; kural kuyruğu (fazla göre aç/kapa). *(Seçim uç nokta başına, yinelemesiz sıra: ADR 0033.)*
+- [x] Orkestratörde `NET_CHAOS` fazı (kaos yalnızca bu fazda aktif).
+- [x] `oracles/network/chaos_resilience.py`: NET-CHAOS-001 (pencere içinde çökme), NET-CHAOS-002 (sonsuz yükleme = ui_stuck + spinner sınıfı); kanıt: orijinal ve mutasyonlu yanıt, uygulanan kural, istisna eşleşmesi (serileştirme istisnası adları listesi: `JsonDataException`, `JsonSyntaxException`, `SerializationException`, `MissingFieldException`, `SocketTimeoutException`, `EOFException`).
+- [x] `network/addon_replay.py`: kayıttan yanıt; anahtar stratejisi yapılandırılabilir; `passthrough|404|502`.
+- [x] CLI: `--enable-proxy-chaos`, `--chaos-rules <file>`, `--offline-mock <flows.mitm>`.
+- [ ] **AegisTarget:** T12 (`items` alanı eksik → `JSONException`; ek bağımlılık gerekmesin diye Moshi yerine `org.json`), X13 (kapanmayan yüklenme göstergesi). *(Kod yazıldı; derleme ve cihaz doğrulaması bekliyor.)*
 
 **Kabul kriterleri:**
 - T12 bulunuyor; kanıtta silinen alan ve istisna adı görünüyor.
-- Kaos kapalı fazlarda hiçbir akışta `chaos_rule_id` yok (test).
+- Kaos kapalı fazlarda hiçbir akışta `chaos` alanı yok (test).
 - Backend kapalıyken `--offline-mock` ile keşif kayıtlı ekranlara ulaşıyor.
 
 ---

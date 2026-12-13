@@ -8,6 +8,7 @@ Bu belgeler bir Android uygulamasını AegisLocal ile ilk kez test etmek isteyen
 4. [Sık sorunlar](04-sik-sorunlar.md) — emülatör, izin diyalogları, siyah ekran görüntüleri, Windows.
 5. [Statik analiz](05-statik-analiz.md) — `aegis static`, derinlik, SARIF, kapsam taslağı.
 6. [Ağ trafiği](06-ag-kaydi.md) — `--enable-proxy`, HTTPS için CA, release build, WireGuard, `aegis net record`, OpenAPI.
+7. [Ağ kaosu ve çevrimdışı oynatma](07-ag-kaosu.md) — `--enable-proxy-chaos`, kendi kurallarınız, `--offline-mock`.
 
 Hedef: kurulum bittikten sonra 30 dakika içinde ilk raporu almak.
 
