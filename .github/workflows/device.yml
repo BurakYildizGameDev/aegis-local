@@ -65,9 +65,15 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: ./.github/actions/cihaz
-      - run: uv run pytest -m device -q -rs
+      - run: uv run pytest -m device -q -rs --basetemp="$RUNNER_TEMP/pytest"
       - if: always()
         run: bash scripts/ci/speed.sh
+      - if: failure()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: cihaz-testi-kayitlari
+          path: ${{ runner.temp }}/pytest
+          retention-days: 14
 
   run:
     name: kabul · tohum ${{ matrix.seed }}

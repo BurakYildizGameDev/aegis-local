@@ -30,8 +30,13 @@ nohup "$ANDROID_HOME/emulator/emulator" -avd "$AVD" -no-window -no-audio -no-boo
   -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
 for _ in $(seq 150); do
   if [ "$("$ADB" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; then
-    sleep 30 # açılıştan sonraki sistem işleri ölçümü bozmasın
-    "$ADB" devices
+    # Açılışın artçı işleri (ilk turda yük 12-17 ölçüldü) sürerken koşu başlamasın; en çok 4 dk.
+    for _ in $(seq 48); do
+      sleep 5
+      load=$("$ADB" shell cat /proc/loadavg | cut -d. -f1)
+      [ "$load" -lt 3 ] && break
+    done
+    "$ADB" shell uptime
     exit 0
   fi
   sleep 2
