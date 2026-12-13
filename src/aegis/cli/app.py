@@ -1,11 +1,13 @@
 """Typer kökü. Alt komutlar ilgili fazlarda eklenir (A2: run, A3: devices/doctor, ...)."""
 
+import io
+import sys
 from typing import Annotated
 
 import typer
 
 from aegis import __version__
-from aegis.cli.commands import payloads, schema
+from aegis.cli.commands import net, payloads, schema
 from aegis.cli.commands.devices import devices
 from aegis.cli.commands.doctor import doctor
 from aegis.cli.commands.replay import diff, minimize, replay
@@ -21,6 +23,7 @@ app = typer.Typer(
 )
 app.add_typer(schema.app, name="schema")
 app.add_typer(payloads.app, name="payloads")
+app.add_typer(net.app, name="net")
 app.command("run")(run)
 app.command("devices")(devices)
 app.command("doctor")(doctor)
@@ -55,4 +58,9 @@ def root(
 
 def main() -> None:
     """Konsol betiği giriş noktası (`aegis`)."""
+    # Çıktı boruya/dosyaya yönlendirilince Windows yerel kod sayfasını kullanır (Türkçe: cp1254); "→" gibi
+    # bir karakter komutu yarıda kesmesin, "?" olarak yazılsın.
+    for stream in (sys.stdout, sys.stderr):
+        if isinstance(stream, io.TextIOWrapper):
+            stream.reconfigure(errors="replace")
     app()
