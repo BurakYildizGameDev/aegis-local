@@ -1,0 +1,41 @@
+# Ağ kaosu kuralları (TDD-1 §14.3, ADR 0033). Yalnızca NET_CHAOS fazında uygulanır.
+#
+# match:       host, method, path ve content_type joker kabul eder (*, ?). Verilmeyen alan her şeyle eşleşir.
+# probability: bir isteğin bu kuralla bozulma olasılığı. Aynı uç noktada bir kural, eşleşen öteki kurallar
+#              denenmeden yinelenmez. Eşleşen kuralların toplamı 1'den azsa kalan istekler bozulmaz.
+# effect.type: delay | status | json_mutation | truncate_body | replace_body | kill_connection | inflate_json_array
+version: 1
+rules:
+  - id: chaos.drop_field
+    match: {content_type: "application/json", probability: 0.25}
+    effect: {type: json_mutation, op: drop_random_field}
+  - id: chaos.type_flip
+    match: {content_type: "application/json", probability: 0.10}
+    effect: {type: json_mutation, op: flip_type}        # sayı → metin, nesne → null, liste → {}
+  - id: chaos.null_field
+    match: {content_type: "application/json", probability: 0.10}
+    effect: {type: json_mutation, op: null_field}
+  - id: chaos.http500
+    match: {probability: 0.10}
+    effect: {type: status, code: 500, body: '{"error":"internal"}'}
+  - id: chaos.http429
+    match: {probability: 0.05}
+    effect: {type: status, code: 429, headers: {"Retry-After": "120"}}
+  - id: chaos.truncate
+    match: {probability: 0.05}
+    effect: {type: truncate_body, keep_ratio: 0.5}
+  - id: chaos.malformed
+    match: {probability: 0.05}
+    effect: {type: replace_body, body: '{"data": [1, 2,'}
+  - id: chaos.empty_200
+    match: {probability: 0.05}
+    effect: {type: replace_body, body: ''}
+  - id: chaos.delay.5s
+    match: {probability: 0.05}
+    effect: {type: delay, ms: 5000}
+  - id: chaos.reset
+    match: {probability: 0.05}
+    effect: {type: kill_connection}
+  - id: chaos.huge
+    match: {content_type: "application/json", probability: 0.02}
+    effect: {type: inflate_json_array, factor: 1000}    # 10 öğelik liste → 10.000
