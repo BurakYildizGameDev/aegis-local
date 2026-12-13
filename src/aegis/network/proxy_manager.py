@@ -61,6 +61,7 @@ class ProxyManager:
         keep_raw: bool = True,
         raw_max_bytes: int = RAW_MAX_BYTES,
         upstream_insecure: bool = False,
+        emulator: bool = False,
         redaction_patterns: Sequence[str] = (),
         secret_values: Iterable[str] = (),
         title: str = "AegisLocal ağ kaydı",
@@ -75,6 +76,7 @@ class ProxyManager:
         self._keep_raw = keep_raw
         self._raw_max_bytes = raw_max_bytes
         self._upstream_insecure = upstream_insecure
+        self._emulator = emulator
         self._patterns = tuple(redaction_patterns)
         self._secrets = tuple(secret_values)
         self._health_token = secrets.token_hex(16)
@@ -153,6 +155,7 @@ class ProxyManager:
             raw_flows_path=self.raw_flows_path.resolve() if self._keep_raw else None,
             raw_max_bytes=self._raw_max_bytes,
             upstream_insecure=self._upstream_insecure,
+            emulator=self._emulator,
             redaction_patterns=self._patterns,
             secrets=self._secrets,
         )

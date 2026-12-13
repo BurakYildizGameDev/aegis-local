@@ -283,7 +283,9 @@ def _orchestrate(
     if wants_capture:
         run_info["first_party_hosts"] = list(hosts)
     with EventWriter(run_dir.events_path, ctx.clock) as writer:
-        capture = build_capture(config, run_dir, app_id) if wants_capture else None
+        capture = None
+        if wants_capture:
+            capture = build_capture(config, run_dir, app_id, driver.device_info().is_emulator)
         orchestrator = Orchestrator(
             driver=driver,
             oracles=default_oracles(wants_capture, hosts),
