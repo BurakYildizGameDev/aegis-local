@@ -203,8 +203,10 @@ class StressEngine:
             return None
         scenario = self._want or self._pick()
         self._want = None
-        target = self._target_screen(scenario)
-        if target is not None and target != screen.screen_hash:
+        for target in self._target_screens(scenario):
+            if target == screen.screen_hash or self._form_of.get(target) == form_identity(screen):
+                break  # varıldı; aynı formun başka içerikli hâli de olur
+            # Yol yoksa (ör. oturum açıkken giriş ekranı) senaryo burada harcanmaz, sıradaki hedef denenir.
             nav = self._navigate(screen.screen_hash, target, graph)
             if nav is not None:
                 self._want = scenario
@@ -233,8 +235,9 @@ class StressEngine:
         names = [n for n in SCENARIOS if self.weights.get(n, 0) > 0]
         return self.rng.choices(names, weights=[self.weights[n] for n in names])[0]
 
-    def _target_screen(self, scenario: str) -> str | None:
-        """Gönderim adaylı (süreç ölümü için: alanlı) ekranlardan en az stres görmüş olan."""
+    def _target_screens(self, scenario: str) -> list[str]:
+        """Gönderim adaylı (süreç ölümü için: alanlı) ekranlar, en az stres görmüş olandan başlayarak.
+        Yolda olunan hedef başta kalır."""
         if scenario in _NEEDS_TARGET:
             pool = [h for h in self.form_screens if self.nav_failures[h] < MAX_NAV_FAILURES]
         elif scenario == "process_death":
@@ -244,16 +247,14 @@ class StressEngine:
                 if fields and self.nav_failures[h] < MAX_NAV_FAILURES
             ]
         else:
-            return None
-        if not pool:
-            return None
+            return []
 
         # İstek gönderdiği görülen ekran bir senaryo önde başlar; diğerleri yine sıraya girer.
-        def order(h: str) -> tuple[int, bool, str]:
+        def order(h: str) -> tuple[bool, int, bool, str]:
             sends = h in self.senders
-            return self.done_on[self._form_of.get(h, h)] - sends, not sends, h
+            return h != self._goal, self.done_on[self._form_of.get(h, h)] - sends, not sends, h
 
-        return min(pool, key=order)
+        return sorted(pool, key=order)
 
     def _navigate(self, here: str, goal: str, graph: ScreenGraphView) -> Action | None:
         if self._nav and self._goal == goal:
@@ -261,9 +262,13 @@ class StressEngine:
             if template.screen_hash_before in (None, here):
                 return self._fresh(template)
             self.nav_failures[goal] += 1
-        elif self._goal is not None and self._goal != goal:
+        elif self._goal == goal:
+            self.nav_failures[goal] += 1  # yol bitti ama hedefe varılmadı
+        elif self._goal is not None:
             self.nav_failures[self._goal] += 1
         self._nav, self._goal = [], None
+        if self.nav_failures[goal] >= MAX_NAV_FAILURES:
+            return None
         path = graph.path_to(goal, here)
         if not path:
             self.nav_failures[goal] += 1
