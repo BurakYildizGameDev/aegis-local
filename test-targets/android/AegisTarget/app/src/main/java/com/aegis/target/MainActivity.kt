@@ -60,6 +60,10 @@ class MainActivity : FragmentActivity() {
                         Row(Modifier.fillMaxWidth().padding(16.dp)) {
                             Text("Notlar", Modifier.weight(1f).testTag("title"), style = MaterialTheme.typography.headlineSmall)
                             TextButton(
+                                onClick = { open(SearchActivity::class.java) },
+                                modifier = Modifier.testTag("open_search"),
+                            ) { Text("Ara") }
+                            TextButton(
                                 onClick = { startActivity(Intent(this@MainActivity, SettingsActivity::class.java)) },
                                 modifier = Modifier.testTag("settings_button"),
                             ) { Text("Ayarlar") }

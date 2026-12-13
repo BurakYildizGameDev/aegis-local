@@ -11,6 +11,7 @@ AegisTarget'ın konuştuğu, **bilerek hatalı** küçük FastAPI servisi (TDD-2
 | `GET /notes/{id}` | Sahiplik kontrolü yok (T17) |
 | `GET /admin/stats` | Kimlik doğrulama yok (T18) |
 | `GET /search?q=` | SQL hata mesajını 500 gövdesinde döndürür (`NET-5XX-002`); ör. `q='` |
+| `GET /search/page?q=` | Girdiyi HTML'e kodlamadan yazar (`NET-REFL-001`); ör. `q=<b>x` |
 | `POST /__reset` | Veritabanını sıfırlar; yalnızca `AEGIS_TARGET_TEST_MODE=1` iken, yoksa 404 |
 | `GET /health` | — |
 
