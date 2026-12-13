@@ -43,6 +43,7 @@ class ProxySpec:
     raw_max_bytes: int = 200 * 1024 * 1024
     raw_keep: int = 2
     upstream_insecure: bool = False
+    wireguard_port: int | None = None  # doluysa WireGuard sunucusu da açılır (ADR 0032)
     emulator: bool = False  # 10.0.2.2 → bu bilgisayar
     redaction_patterns: tuple[str, ...] = ()
     secrets: tuple[str, ...] = field(default=(), repr=False)
@@ -135,7 +136,11 @@ async def _serve(
         with_termlog=False,
         with_dumper=False,
     )
+    modes = [f"regular@{spec.host}:{spec.port}"]
+    if spec.wireguard_port is not None:
+        modes.append(f"wireguard@{spec.host}:{spec.wireguard_port}")
     master.options.update(
+        mode=modes,
         onboarding=False,
         ssl_insecure=spec.upstream_insecure,
         stream_large_bodies=STREAM_LARGE_BODIES,
@@ -173,9 +178,10 @@ class _Lifecycle:
             # çıkacak. "Hazır" denmez, neden `failed` iletisiyle gider.
             return
         threading.Thread(target=self._control_loop, name="aegis-control", daemon=True).start()
-        addresses = self._master.addons.get("proxyserver").listen_addrs()
-        if addresses:
-            self._outbox.send("ready", addresses[0][1])
+        servers = self._master.addons.get("proxyserver").servers
+        addresses = [server.listen_addrs for server in servers if server.mode.type_name == "regular"]
+        if addresses and addresses[0]:
+            self._outbox.send("ready", addresses[0][0][1])
 
     def _control_loop(self) -> None:
         with contextlib.suppress(EOFError, OSError, RuntimeError):  # RuntimeError: olay döngüsü kapandı

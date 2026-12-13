@@ -1,12 +1,16 @@
 """`aegis net record` — yalnızca trafik kaydı ve uç nokta haritası (TDD-1 §18.3, ADR 0007).
 
 Proxy'yi açar, süre dolana ya da Ctrl+C'ye kadar kaydeder, sonunda `endpoint_map.json` ve `openapi.json`
-üretir. Çıktı sıradan bir koşu dizinidir (`mode: net_record`). Uygulamayı proxy'ye yönlendirmek şimdilik
-kullanıcıdadır; cihazın otomatik ayarlanması A13.2'de gelir.
+üretir. Çıktı sıradan bir koşu dizinidir (`mode: net_record`). Uygulamayı proxy'ye yönlendirmek
+kullanıcıdadır; `aegis run --enable-proxy` cihazı kendisi ayarlar.
+
+`aegis net wireguard` — proxy ayarını yok sayan uygulamalar için tünel yapılandırması ve kurulum adımları
+(ADR 0032).
 """
 
 from __future__ import annotations
 
+import re
 import time
 from datetime import UTC, datetime
 from pathlib import Path
@@ -18,24 +22,79 @@ from aegis import __version__
 from aegis.cli.commands.run import write_run_manifest
 from aegis.core.clock import SystemClock
 from aegis.core.config import RunConfig, config_sha256, load_config
-from aegis.core.errors import AegisError, ExitCode, ProxyError, exit_code_for
+from aegis.core.errors import AegisError, ConfigError, ExitCode, ProxyError, exit_code_for
 from aegis.core.events import EventWriter
 from aegis.core.models import SCHEMA_VERSION, Platform
-from aegis.core.network import FlowSummary
+from aegis.core.network import FlowSummary, tunnel_name
 from aegis.core.rundir import RunDir, create_run_dir
 from aegis.network.endpoint_map import EndpointMap
 from aegis.network.outputs import write_network_outputs
-from aegis.network.proxy_manager import INSTALL_HINT, ProxyManager, network_available
+from aegis.network.proxy_manager import INSTALL_HINT, ProxyManager, default_ca_dir, network_available
+from aegis.network.wireguard import write_client_config
 
 app = typer.Typer(help="Ağ trafiği kaydı ve uç nokta haritası.", no_args_is_help=True)
 
 POLL_S = 0.2
 MODE = "net_record"
+_PACKAGE = re.compile(r"[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+")
 
 
 @app.callback()
 def _root() -> None:
     """Ağ komutları."""
+
+
+WIREGUARD_STEPS = """Tünel yapılandırması yazıldı: {path}
+(özel anahtar içerir; depoya eklemeyin)
+
+Emülatörde bir kez yapılır:
+  1. WireGuard uygulamasını kurun: https://www.wireguard.com/install/ ya da Play Store
+  2. adb push "{path}" /sdcard/Download/
+  3. {package} uygulamasını kurun (yapılandırma yalnızca onu tünele alır)
+  4. WireGuard uygulamasında + → "Import from file or archive" → {name}.conf
+  5. `{name}` tünelini bir kez açıp VPN iznini verin
+
+Sonra yapılandırmanızda `network.mode: wireguard` yazıp `aegis run --enable-proxy` ile koşun; tüneli araç açar
+ve kapatır. HTTPS için uygulamanın proxy CA'sına güvenmesi yine gerekir (`aegis cert export`)."""
+
+
+@app.command("wireguard")
+def wireguard(
+    artifact: Annotated[
+        Path | None, typer.Option("--app", "-a", help="Hedef uygulama (.apk); paket adı buradan okunur.")
+    ] = None,
+    package: Annotated[str | None, typer.Option("--package", help="Paket adı (--app yerine).")] = None,
+    out: Annotated[
+        Path | None, typer.Option("--out", "-o", help="Yazılacak dosya (varsayılan ~/.aegis/wireguard/).")
+    ] = None,
+    show: Annotated[
+        bool, typer.Option("--show", help="Yapılandırmayı ekrana da yaz (özel anahtar görünür).")
+    ] = False,
+    config_file: Annotated[
+        Path | None, typer.Option("--config", "-c", help="Ek yapılandırma dosyası.")
+    ] = None,
+) -> None:
+    """Proxy ayarını yok sayan uygulamalar için WireGuard tüneli: yapılandırma ve kurulum adımları."""
+    try:
+        if (artifact is None) == (package is None):
+            raise ConfigError("--app ya da --package seçeneklerinden birini verin")
+        if not network_available():
+            raise ProxyError(INSTALL_HINT)
+        if artifact is not None:
+            from aegis.drivers.android.install import read_apk_meta
+
+            package = read_apk_meta(artifact).package
+        assert package is not None
+        if not _PACKAGE.fullmatch(package):
+            raise ConfigError(f"geçersiz paket adı: {package!r}")
+        port = load_config(config_file=config_file).network.wireguard_port
+        path = write_client_config(default_ca_dir(), package, port, out)
+    except AegisError as exc:
+        typer.echo(f"hata: {exc}", err=True)
+        raise typer.Exit(exit_code_for(exc)) from exc
+    typer.echo(WIREGUARD_STEPS.format(path=path, package=package, name=tunnel_name(package)))
+    if show:
+        typer.echo("\n" + path.read_text(encoding="utf-8"))
 
 
 @app.command("record")

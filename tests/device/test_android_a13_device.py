@@ -41,6 +41,7 @@ from aegis.core.rundir import create_run_dir
 from aegis.core.seeds import RunContext
 from aegis.core.severity import load_severity_rules
 from aegis.drivers.android.adb import AdbClient
+from aegis.drivers.android.device_state import VPN_CLIENT
 from aegis.drivers.android.driver import AndroidDriver
 from aegis.engine.orchestrator import Orchestrator
 from aegis.engine.strategies.base import ExplorationStrategy
@@ -53,6 +54,7 @@ from aegis.reporting.builder import build_report
 from .test_android_a6_device import AEGIS_APK, LOGIN_FLOW, PKG, ROOT
 
 RELEASE_APK = AEGIS_APK.parents[1] / "release/app-release.apk"
+DIRECT_APK = AEGIS_APK.parents[1] / "direct/app-direct.apk"
 BACKEND = ROOT / "test-targets/backend/serve.py"
 PASSWORD = "Aegis-2026"
 pytestmark = [
@@ -80,11 +82,11 @@ class Scripted(ExplorationStrategy):
         return Action(action_id="", type=ActionType.WAIT, params={"ms": 1000}, origin="explorer")
 
 
-def _ca_embedded() -> bool:
+def _ca_embedded(apk_path: Path = AEGIS_APK) -> bool:
     ca = default_ca_dir() / CA_CERT_NAME
     if not ca.is_file():
         return False
-    with zipfile.ZipFile(AEGIS_APK) as apk:
+    with zipfile.ZipFile(apk_path) as apk:
         wanted = ca.read_bytes().split()
         return any(
             apk.read(n).split() == wanted
@@ -139,7 +141,7 @@ def capture_run(
     *,
     strategy: ExplorationStrategy | None = None,
     oracles: Sequence[Oracle] = (),
-    ca_strategy: str = "auto",
+    network: dict[str, Any] | None = None,
 ) -> tuple[Report, list[RunEvent]]:
     config = RunConfig.model_validate(
         {
@@ -150,7 +152,7 @@ def capture_run(
                 "enabled": True,
                 "upstream_insecure": True,
                 "verify_window_s": 15,
-                "ca_strategy": ca_strategy,
+                **(network or {}),
             },
         }
     )
@@ -159,8 +161,9 @@ def capture_run(
     run_dir.write_manifest({"started_at": ""})
     clock = SystemClock()
     driver = AndroidDriver(adb, config, clock, random.Random(0), run_dir.guard_path, "a13")
+    emulator = driver.device_info().is_emulator
     with EventWriter(run_dir.events_path, clock) as writer:
-        capture = build_capture(config, run_dir, PKG, emulator=driver.device_info().is_emulator)
+        capture = build_capture(config, run_dir, PKG, emulator)
         worker = threading.Thread(target=during, args=(capture,)) if during else None
         orchestrator = Orchestrator(
             driver=driver,
@@ -299,7 +302,7 @@ def test_release_build_https_with_system_ca(adb: AdbClient, backend: None, tmp_p
                 stores[name] = int(adb.shell("su", "0", "sh", "-c", script).stdout.strip() or 0)
 
     report, events = capture_run(
-        adb, tmp_path, RELEASE_APK, 40, during=count_certs, ca_strategy="system_store_root"
+        adb, tmp_path, RELEASE_APK, 40, during=count_certs, network={"ca_strategy": "system_store_root"}
     )
     assert {("https", "/health", 200), ("https", "/notes", 200)} <= flows(events)
     assert report.network["status"] == "verified"
@@ -311,6 +314,26 @@ def test_release_build_https_with_system_ca(adb: AdbClient, backend: None, tmp_p
     assert stores["zygote"] == stores["init"]
     assert network_state(adb) == before
     assert ca_traces(adb) == ""
+
+
+def test_wireguard_sees_an_app_that_ignores_the_proxy(adb: AdbClient, backend: None, tmp_path: Path) -> None:
+    """A13.4 (ADR 0032): aynı uygulama `system_proxy` ile hiç görünmez, tünelle bütünüyle görünür."""
+    if not DIRECT_APK.is_file() or not _ca_embedded(DIRECT_APK):
+        pytest.skip("`direct` APK yok ya da bu bilgisayarın CA'sını içermiyor (assembleDirect)")
+    if not adb.shell("pm", "path", VPN_CLIENT, check=False).stdout.strip():
+        pytest.skip("WireGuard uygulaması kurulu değil (`aegis net wireguard`)")
+    before = network_state(adb)
+    report, events = capture_run(adb, tmp_path / "proxy", DIRECT_APK, 20)
+    assert flows(events) == set()
+    assert any("network.mode: wireguard" in note for note in report.limitations)
+
+    report, events = capture_run(adb, tmp_path / "tunnel", DIRECT_APK, 30, network={"mode": "wireguard"})
+    assert {("http", "/login", 200), ("https", "/health", 200), ("https", "/notes", 200)} <= flows(events)
+    assert report.network["status"] == "verified"
+    assert {host.split("://")[1].split(":")[0] for host in report.network["hosts"]} == {"10.0.2.2"}
+    assert [f.rule_id for f in report.findings] == []
+    assert network_state(adb) == before
+    assert adb.shell("pidof", VPN_CLIENT, check=False).stdout.strip() == ""  # tünel kapandı
 
 
 def test_proxy_death_returns_device_to_direct_network(adb: AdbClient, backend: None, tmp_path: Path) -> None:

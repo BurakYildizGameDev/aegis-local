@@ -62,6 +62,7 @@ class FakeCapture:
     """`batches`: her `drain()` çağrısında sırayla dönen (akışlar, bildirimler)."""
 
     def __init__(self, *batches: tuple[list[FlowSummary], list[dict[str, Any]]], fail: bool = False) -> None:
+        self.mode = NetworkMode.SYSTEM_PROXY
         self.batches = list(batches)
         self.fail = fail
         self.calls: list[str] = []
@@ -72,7 +73,7 @@ class FakeCapture:
         self.calls.append("start")
         if self.fail:
             raise ProxyError("port açılamadı")
-        return NetworkSpec(mode=NetworkMode.SYSTEM_PROXY, proxy_host="127.0.0.1", proxy_port=8080)
+        return NetworkSpec(mode=self.mode, proxy_host="127.0.0.1", proxy_port=8080)
 
     def watch_strings(self, values: tuple[str, ...]) -> None:
         self.watched = values
@@ -235,6 +236,29 @@ def test_failed_ca_injection_is_a_limitation(tmp_path: Path) -> None:
     notice = {"name": "ca_injection_failed", "error": "4242 izin yok"}
     *_, notes = run(tmp_path, FakeCapture(([], []), ([flow()], [notice])))
     assert any("bazı süreçlerine eklenemedi (4242 izin yok)" in n for n in notes)
+
+
+def test_everything_in_the_tunnel_belongs_to_the_app(tmp_path: Path) -> None:
+    """WireGuard tüneli yalnızca hedef uygulamayı kapsar: Google adresleri ve retler de onundur (ADR 0032)."""
+    capture = FakeCapture(([], []), ([flow("www.google.com")], [rejection("ads.test")]))
+    capture.mode = NetworkMode.WIREGUARD
+    result, events, _, notes = run(tmp_path, capture)
+    flows = [e.data for e in events if e.kind == "network_flow"]
+    assert [(d["flow"]["host"], d["owner"], d["certain"]) for d in flows] == [("www.google.com", "app", True)]
+    assert [f.rule_id for f in result.findings] == ["NET-TLS-001"]
+    assert any("WireGuard tüneliyle" in n for n in notes)
+    assert not any("yok sayan kütüphanelerin" in n for n in notes)
+
+
+def test_silent_app_gets_advice_for_the_mode(tmp_path: Path) -> None:
+    for name in ("a", "b"):
+        (tmp_path / name).mkdir()
+    *_, notes = run(tmp_path / "a", FakeCapture())
+    assert any("network.mode: wireguard" in n for n in notes)
+    capture = FakeCapture()
+    capture.mode = NetworkMode.WIREGUARD
+    *_, notes = run(tmp_path / "b", capture)
+    assert any("10.0.2.2" in n for n in notes)
 
 
 def timed_flow(ts: float, method: str = "POST", n: int = 1) -> FlowSummary:

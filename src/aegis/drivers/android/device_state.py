@@ -25,6 +25,7 @@ from aegis.drivers.android.adb import AdbClient
 
 GUARD_VERSION = 1
 CA_MOUNT = "/mnt/aegis_ca"  # bellekte (tmpfs): sistem CA'larının proxy CA'sı eklenmiş kopyası (ADR 0031)
+VPN_CLIENT = "com.wireguard.android"
 NULL = "null"  # `settings get` tanımsız anahtar için bunu döndürür
 Namespace = Literal["global", "system", "secure"]
 
@@ -33,7 +34,7 @@ class GuardEntry(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     seq: int
-    kind: Literal["setting", "reverse", "ca_mount"]
+    kind: Literal["setting", "reverse", "ca_mount", "vpn"]
     namespace: Namespace | None = None
     key: str | None = None
     spec: str | None = None  # reverse: "tcp:8080 tcp:8080"
@@ -133,6 +134,11 @@ class DeviceStateGuard:
             self._remove_ca_mount()
         self._record(GuardEntry(seq=self._next_seq(), kind="ca_mount", key=CA_MOUNT, original=None))
 
+    def record_vpn(self) -> None:
+        """Tünel açılmadan ÖNCE çağrılır; yeniden açmada ikinci girdi yazılmaz."""
+        if not any(e.kind == "vpn" and not e.restored for e in self.data.entries):
+            self._record(GuardEntry(seq=self._next_seq(), kind="vpn", key=VPN_CLIENT, original=None))
+
     def stop_ca_watcher(self) -> None:
         """Cihazdaki izleyici, onu başlatan adb bağlantısı kapanınca ölmüyor: kimliği dosyadan okunur."""
         script = f'p=$(cat {CA_MOUNT}/watcher.pid 2>/dev/null) && {{ pkill -P "$p"; kill "$p"; }}'
@@ -175,7 +181,9 @@ class DeviceStateGuard:
 
     def restore_network(self) -> list[RestoreError]:
         """Yalnızca proxy ayarını ve `adb reverse` kayıtlarını geri alır (koşu sürerken)."""
-        return self._restore_entries(lambda entry: entry.kind == "reverse" or entry.key == "http_proxy")
+        return self._restore_entries(
+            lambda entry: entry.kind in {"reverse", "vpn"} or entry.key == "http_proxy"
+        )
 
     def _restore_entries(self, wanted: Callable[[GuardEntry], bool]) -> list[RestoreError]:
         errors: list[RestoreError] = []
@@ -206,6 +214,8 @@ class DeviceStateGuard:
         elif entry.kind == "ca_mount":
             if self._ca_mounted():  # cihaz yeniden başladıysa zaten yoktur
                 self._remove_ca_mount()
+        elif entry.kind == "vpn":
+            self.adb.shell("am", "force-stop", VPN_CLIENT)  # tüneli de kapatır
         else:
             assert entry.spec is not None
             local = entry.spec.split()[0]
@@ -228,6 +238,9 @@ class DeviceStateGuard:
                     return False
             elif entry.kind == "ca_mount":
                 if self._ca_mounted():
+                    return False
+            elif entry.kind == "vpn":
+                if self.adb.query("pidof", VPN_CLIENT, check=False).stdout.strip():
                     return False
             else:
                 assert entry.spec is not None
