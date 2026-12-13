@@ -1,5 +1,6 @@
 """A0 duman testleri: paket kurulu, sürüm tek kaynaktan, CLI çalışıyor."""
 
+import os
 import subprocess
 import sys
 from importlib.metadata import version
@@ -34,3 +35,14 @@ def test_python_dash_m_entrypoint() -> None:
         check=True,
     )
     assert out.stdout.strip() == f"aegis {aegis.__version__}"
+
+
+def test_output_survives_narrow_codepage() -> None:
+    """Çıktı boruya gidince Windows yerel kod sayfasını kullanır; `→` komutu yarıda kesmemeli."""
+    code = (
+        "import typer; from aegis.cli import app as cli; "
+        "cli.app = lambda: typer.echo('a \\u2192 b'); cli.main()"
+    )
+    env = {**os.environ, "PYTHONIOENCODING": "cp1254"}
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, env=env, timeout=60, check=True)
+    assert out.stdout.strip() == b"a ? b"

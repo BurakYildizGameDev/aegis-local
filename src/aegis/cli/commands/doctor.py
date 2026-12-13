@@ -14,6 +14,7 @@ from aegis.drivers.android.adb import AdbClient
 from aegis.drivers.android.device_state import DeviceStateGuard, unrestored_guard
 from aegis.drivers.android.diagnostics import collect, diagnose
 from aegis.drivers.android.sdk import find_sdk_tools
+from aegis.network.proxy_manager import network_available
 
 _MARK = {True: "  ok ", False: "HATA "}
 
@@ -45,7 +46,18 @@ def doctor(
         raise typer.Exit(0)
     unrestored = [r.root for r in find_unfinished_runs(reports) if unrestored_guard(r.guard_path)]
     checks = diagnose(collect(serial=device, check_accel=not no_accel, unrestored_runs=unrestored))
-    raise typer.Exit(print_checks(checks))
+    raise typer.Exit(print_checks([*checks, network_check()]))
+
+
+def network_check() -> PreflightCheck:
+    ok = network_available()
+    return PreflightCheck(
+        name="network",
+        ok=ok,
+        severity="info",
+        detail="ağ yakalama paketleri (mitmproxy) kurulu" if ok else "ağ yakalama paketleri kurulu değil",
+        fix_hint=None if ok else "uv sync --extra network (yalnızca ağ yakalama için gerekir)",
+    )
 
 
 def print_checks(checks: list[PreflightCheck]) -> int:
