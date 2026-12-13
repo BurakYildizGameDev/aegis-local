@@ -64,6 +64,12 @@ sınırlama yazılır.
 - Hızlı dokunmadan öğrenilmez. İlk denemede ilk dokunuş düzenleyiciyi açtı, kalan 19 dokunuş aynı noktadaki Kaydet'e
   gitti ve istek yanlış düğmeye yazıldı; stres bu yüzden yanlış ekrana yöneldi.
 
+### Formun kimliği
+Arama ekranı eklenince fuzz fazının tamamı (95 sn) o ekranda geçti: her sonuç ekranın kimliğini değiştiriyor, fuzzer
+de planı baştan başlatıyordu. Fuzz planı ve stres sayacı artık forma bağlı: pencere, alanlar ve gönder düğmesi.
+Alanların kararlı kimliği yoksa eski davranış sürer, böylece iki ayrı form birleşmez. Alanı olmayan ekrandaki "Ara"
+düğmesi de gönderim değil, gezinme sayılır.
+
 ### Kanıt ve rapor
 - Ağ bulgularına isteğin maskeli özeti `network_flow` kanıtı olarak eklenir.
 - HTML raporda "Ağ" tablosu: uç nokta, çağrı sayısı, durum kodları, ortalama süre (en çok 50 satır).
