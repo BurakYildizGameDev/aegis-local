@@ -50,6 +50,8 @@ görmez. mitmproxy'nin WireGuard modu ve resmî Android istemcisiyle API 34'te �
 
 ## Sonuçlar
 
+- API 30, 34 ve 36 emülatörlerinde cihaz testiyle doğrulandı. `dumpsys connectivity` çıktısı sürüme göre değişiyor
+  (API 30: `Uid: 10173`, API 34: `Uids: <{10303-10303, …}>`); ikisi de okunur.
 - Yalnızca emülatör. Telefonda tünelin bilgisayara ulaşması için proxy'nin yerel ağı dinlemesi gerekirdi.
 - HTTPS için uygulamanın proxy CA'sına güvenmesi yine gerekir (`debug_overrides` ya da ADR 0031).
 - `127.0.0.1` kullanan uygulamalar bu modda görünmez; `system_proxy` görür.
