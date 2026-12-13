@@ -25,10 +25,11 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, ClassVar
 
-import httpx
 import pytest
 
 pytest.importorskip("mitmproxy")
+
+import httpx
 
 from aegis.cli.network import build_capture, network_oracles
 from aegis.core.clock import SystemClock
