@@ -23,7 +23,7 @@ from typing import Annotated, Any
 
 import typer
 
-from aegis.cli.network import build_capture, capture_wanted
+from aegis.cli.network import build_capture, capture_wanted, first_party_hosts
 from aegis.core.clock import Clock, FakeClock, SystemClock
 from aegis.core.config import RunConfig, config_sha256, default_config_dir, load_config
 from aegis.core.errors import AegisError, ConfigError, ExitCode, exit_code_for
@@ -144,6 +144,7 @@ class _Session:
         self.severity = load_severity_rules(default_config_dir() / "severity_rules.yaml")
         # Ağ yakalamalı koşunun tekrarı da yakalamalıdır: hem NET-* bulguları hem uygulamanın gördüğü ağ aynı.
         self.wants_capture = capture_wanted(self.config, src.platform)
+        self.first_party = first_party_hosts(self.config) if self.wants_capture else ()
         self._adb: AdbClient | None = None
         self._emulator: EmulatorHandle | None = None
         if src.platform is Platform.FAKE:
@@ -186,7 +187,7 @@ class _Session:
             capture = build_capture(self.config, run_dir, self.app_id) if self.wants_capture else None
             orchestrator = Orchestrator(
                 driver=driver,
-                oracles=default_oracles(network=capture is not None),
+                oracles=default_oracles(self.wants_capture, self.first_party),
                 strategy=RandomWalk(driver.capabilities()),  # replay'de kullanılmaz (yabancı ekranda geri)
                 ctx=ctx,
                 writer=writer,

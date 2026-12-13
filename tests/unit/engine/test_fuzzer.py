@@ -16,7 +16,7 @@ from aegis.core.models import (
     UIElement,
 )
 from aegis.engine.canary import CanaryFactory, CanaryRegistry
-from aegis.engine.fuzzer import Fuzzer, is_submit
+from aegis.engine.fuzzer import Fuzzer, form_identity, is_submit
 from aegis.engine.payloads import load_library
 from aegis.engine.screen_graph import ScreenGraph
 
@@ -172,6 +172,52 @@ def test_navigates_back_to_unfinished_form() -> None:
     assert step.target == open_form.target
     assert step.origin == "fuzzer"
     assert step.action_id == ""
+
+
+def test_form_keeps_its_plan_when_content_changes() -> None:
+    """Arama sonucu ekranın kimliğini her gönderimde değiştirir; form aynıdır ve plan baştan başlamaz."""
+    query, button = _el("search_query", editable=True), _el("search_button", text="Ara")
+
+    def results(n: int) -> ScreenState:
+        return _screen(f"s:{n}", query, button, _el(f"row{n}", text=f"Sonuç {n}"))
+
+    fuzzer = _fuzzer()
+    sent = []
+    for n in range(100):
+        first = fuzzer.next_action(results(n), ScreenGraph())
+        if first is None:
+            break
+        sent.append(first.payload_id)
+        # sonuç, girdiyle gönderim arasında da gelebilir: vaka bölünmez
+        submit = fuzzer.next_action(results(n + 1000), ScreenGraph())
+        assert submit is not None
+        assert submit.params == {"submit": True}
+    assert len(sent) == len(set(sent)) == 3  # max_payloads_per_field; her payload bir kez
+    assert fuzzer.summary()["form_screens"] == 1
+    assert fuzzer.summary()["pending"] == 0
+    assert not fuzzer.has_work(results(5000))
+
+
+def test_form_identity_separates_different_forms() -> None:
+    query, button = _el("search_query", editable=True), _el("search_button", text="Ara")
+    base = form_identity(_screen("s:1", query, button))
+    assert base == form_identity(_screen("s:2", query, button, _el("row", text="x")))
+    for other in (
+        _screen("s:3", query, _el("body", editable=True), button),
+        _screen("s:4", query, _el("save", text="Kaydet")),
+        _screen("s:5", query, button).model_copy(update={"window_name": ".Baska"}),
+    ):
+        assert form_identity(other) != base
+    # kararlı kimliği olmayan alan (ör. testTag'siz Compose): ekran kimliğine düşer
+    bare = query.model_copy(update={"locator": query.locator.model_copy(update={"resource_id": None})})
+    assert form_identity(_screen("s:6", bare, button)) == "s:6"
+    assert form_identity(_screen("s:7", button)) == "s:7"
+
+
+def test_search_button_without_field_is_navigation() -> None:
+    assert is_submit(_el("open_search", text="Ara"))
+    assert not is_submit(_el("open_search", text="Ara"), has_fields=False)
+    assert is_submit(_el("send", text="Gönder"), has_fields=False)
 
 
 def test_queue_dropped_when_screen_changes() -> None:

@@ -1,11 +1,13 @@
 package com.aegis.target
 
 import android.content.Context
+import android.os.Handler
 import android.util.Log
 import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLEncoder
 import java.util.concurrent.Executors
 
 /**
@@ -30,6 +32,27 @@ object Backend {
             val body = JSONObject().put("email", email).put("password", password).toString()
             val answer = request("POST", "$HTTP/login", body) ?: return@execute // T09
             runCatching { JSONObject(answer).getString("access_token") }.onSuccess { Session.setToken(app, it) }
+        }
+    }
+
+    /** **T06 (bilerek eklenmiş hata):** çağıran her dokunuşta çağırır; istek kimliği de yok. */
+    fun createNote(context: Context, title: String, body: String) {
+        val app = context.applicationContext
+        io.execute {
+            val token = Session.token(app) ?: return@execute
+            val note = JSONObject().put("title", title).put("body", body).toString()
+            request("POST", "$HTTPS/notes", note, token)
+        }
+    }
+
+    /** X11, X12: sunucudaki hatalı arama. `onPage` ana thread'de çağrılır; hata durumunda null. */
+    fun search(context: Context, query: String, onPage: (String?) -> Unit) {
+        val main = Handler(context.mainLooper)
+        io.execute {
+            val q = URLEncoder.encode(query, "UTF-8")
+            request("GET", "$HTTPS/search?q=$q")
+            val page = request("GET", "$HTTPS/search/page?q=$q")
+            main.post { onPage(page) }
         }
     }
 
