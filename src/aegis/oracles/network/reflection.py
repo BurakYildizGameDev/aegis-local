@@ -12,7 +12,7 @@ from typing import ClassVar
 from aegis.core.events import RunEvent
 from aegis.core.findings import Confidence, FindingCandidate, FindingCategory
 from aegis.oracles.base import Oracle, OracleContext
-from aegis.oracles.network.common import app_flow, endpoint, endpoint_key
+from aegis.oracles.network.common import endpoint, endpoint_key, server_flow
 
 RULE = "NET-REFL-001"
 
@@ -21,7 +21,7 @@ class ReflectionOracle(Oracle):
     rule_ids: ClassVar[tuple[str, ...]] = (RULE,)
 
     def on_event(self, ctx: OracleContext, event: RunEvent) -> list[FindingCandidate]:
-        flow = app_flow(event)
+        flow = server_flow(event)
         if flow is None:
             return []
         return [

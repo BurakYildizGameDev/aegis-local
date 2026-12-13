@@ -20,6 +20,13 @@ def app_flow(event: RunEvent) -> FlowSummary | None:
     return FlowSummary.model_validate(event.data["flow"])
 
 
+def server_flow(event: RunEvent) -> FlowSummary | None:
+    """Yanıtını gerçekten sunucunun verdiği akış. Aracın bozduğu (ağ kaosu) ya da kayıttan verdiği yanıt
+    sunucunun kusurunu göstermez."""
+    flow = app_flow(event)
+    return flow if flow is not None and flow.chaos is None and flow.mocked is None else None
+
+
 def owner_confidence(event: RunEvent, base: Confidence = Confidence.CONFIRMED) -> Confidence:
     """Düz HTTP'de akışın uygulamaya ait olduğu kesin değilse (adres APK'da yok) güven bir düşer."""
     if event.data.get("certain") or base is not Confidence.CONFIRMED:

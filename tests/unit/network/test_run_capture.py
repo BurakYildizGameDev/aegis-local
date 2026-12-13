@@ -75,6 +75,8 @@ def test_network_oracles_only_with_capture() -> None:
         "NET-TLS-001",
         "NET-CLEAR-001",
         "NET-CLEAR-002",
+        "NET-CHAOS-001",
+        "NET-CHAOS-002",
         "NET-DUP-001",
         "NET-5XX-001",
         "NET-5XX-002",
@@ -130,8 +132,8 @@ def test_device_is_queried_before_the_event_log_opens(
 
     class Stop(Exception): ...
 
-    def capture(_config: RunConfig, _run_dir: RunDir, _title: str, emulator: bool) -> None:
-        assert emulator
+    def capture(_config: RunConfig, _run_dir: RunDir, _title: str, emulator: bool, seed: int) -> None:
+        assert (emulator, seed) == (True, 1)
         raise Stop
 
     monkeypatch.setattr(run, "build_capture", capture)
