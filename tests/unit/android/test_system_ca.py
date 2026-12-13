@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -147,6 +148,19 @@ def test_notices_report_first_success_every_failure_and_death(tmp_path: Path, ca
         seen += ca.notices()
     assert sorted(n["name"] for n in seen) == ["ca_injected", "ca_injection_failed", "ca_watcher_stopped"]
     assert next(n for n in seen if n["name"] == "ca_injection_failed")["error"] == "13 izin yok"
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX kabuğu gerekir (cihazdaki betik)")
+def test_only_the_uid_field_selects_a_process() -> None:
+    def match(line: str) -> str:
+        script = system_ca._MATCH + 'match "$1" "$2"'
+        return subprocess.run(
+            ["sh", "-c", script, "sh", line, "10282"], capture_output=True, text=True
+        ).stdout
+
+    assert match("[0,9602,10282,com.aegis.target,next-top-activity,{x/y}]") == "9602\n"
+    assert match("[0,10282,10050,com.other,service,{x/y}]") == ""  # PID'si hedefin uid'sine eşit
+    assert match("[0,9602,102820,com.other,service,{x/y}]") == ""
 
 
 def test_watcher_that_does_not_start_is_an_error(tmp_path: Path, ca_file: Path) -> None:

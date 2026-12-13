@@ -52,8 +52,19 @@ chcon "$label" {CERTS} {CERTS}/*
 echo "$src"
 """
 
+# "[0,9602,10282,com.x,…]" → süreç kimliği, yalnızca üçüncü alan (uid) tutuyorsa. Satırda düz metin aramak,
+# PID'si hedefin uid'sine eşit olan başka bir uygulamaya da CA'yı bağlardı.
+_MATCH = """
+match() {
+  rest=${1#*,}; p=${rest%%,*}; rest=${rest#*,}
+  [ "${rest%%,*}" = "$2" ] && echo "$p"
+}
+"""
+
 # $1: uygulamanın uid'si, $2: CA deposunun yolu
-_WATCH = f"""
+_WATCH = (
+    _MATCH
+    + f"""
 echo $$ > {PID_FILE}
 inject() {{
   parent=$(grep -m1 '^PPid:' /proc/$1/status | tr -dc 0-9)
@@ -70,9 +81,10 @@ uid=$1; dst=$2
 for p in $(pgrep -u $uid); do inject $p; done
 echo ready
 logcat -b events -v raw -T 1 -s am_proc_start | while IFS= read -r line; do
-  case "$line" in *",$uid,"*) p=${{line#*,}}; inject ${{p%%,*}};; esac
+  p=$(match "$line" $uid) && inject $p
 done
 """
+)
 
 
 def subject_hash_old(pem: bytes) -> str:
