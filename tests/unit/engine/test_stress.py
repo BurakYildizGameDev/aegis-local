@@ -115,7 +115,9 @@ def test_button_that_sent_a_request_becomes_the_target() -> None:
     assert engine._submit(screen) == star
     engine.form_screens["s:aaa"] = True
     assert engine._target_screens("rapid_tap")[0] == "s:fav"
-    engine.done_on["s:fav"] = 2
+    engine.done_on["process_death", "s:fav"] = 5  # başka senaryo sırayı değiştirmez
+    assert engine._target_screens("rapid_tap")[0] == "s:fav"
+    engine.done_on["rapid_tap", "s:fav"] = 2
     assert engine._target_screens("rapid_tap")[0] == "s:aaa"
 
 
@@ -133,7 +135,7 @@ def test_unreachable_target_falls_through_to_the_next_one() -> None:
             screen_hash_before=h,
         )
         engine.note_request(tap)
-    engine.done_on["editor"] = 1  # giriş ekranı sırada önde
+    engine.done_on["rapid_tap", "editor"] = 1  # giriş ekranı sırada önde
     assert engine._target_screens("rapid_tap") == ["login", "editor"]
     graph = ScreenGraph()
     for source, name, goal in (("home", "menu", "menu"), ("menu", "new", "editor")):
