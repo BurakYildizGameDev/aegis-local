@@ -97,7 +97,8 @@ denenebilsin diye debug anahtarıyla imzalanır.
 | T04 native abort | A5 | A5, A7 |
 | T05 Activity sızıntısı | A5 | A5/A6 |
 | Login arkası gizli çökme | A6 | A6 |
-| T06 çift POST, T09 düz HTTP login, T12 eksik `items` | A13 | A13, A14 |
+| T06 çift POST, T09 düz HTTP login | A13 | A13 |
+| T12 eksik `items` (ağ kaosu), X13 kapanmayan yüklenme göstergesi | A14 | A14 |
 | T07 log'a parola, T08 prefs'e parola | A7 | A7 |
 | T10 exported NPE, T11 deep link çökmesi | A11 | A12 |
 | X02 / X03 deep link açık yönlendirme (tarayıcı / WebView) | A12 | A12 |

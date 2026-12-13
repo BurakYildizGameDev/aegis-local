@@ -6,6 +6,14 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 ## [Unreleased]
 
 ### Eklendi
+- **A-Faz 14 — Ağ kaosu ve çevrimdışı oynatma** (ADR 0033)
+  - `--enable-proxy-chaos`: koşunun son bölümünde sunucu yanıtları bilerek bozulur. Kurallar
+    `payloads/chaos_rules.yaml` içinde; kendi dosyanız `--chaos-rules` ile verilir.
+  - `NET-CHAOS-001`: bozuk yanıt uygulamayı çökertti. Bulgu bozulan alanı ve istisnayı, kanıt özgün ve bozulmuş
+    yanıtı birlikte gösterir. `NET-CHAOS-002`: yüklenme göstergesi kapanmıyor.
+  - Replay ve minimizasyon aynı uç noktayı aynı biçimde bozar.
+  - `--offline-mock <flows.mitm>`: istekler önceki bir koşunun kaydından yanıtlanır, sunucu gerekmez.
+  - AegisTarget'a T12 (eksik `items`) ve X13 (kapanmayan yüklenme göstergesi) eklendi.
 - **A-Faz 13.4 — İleri yakalama** (ADR 0031, ADR 0032)
   - `network.ca_strategy: system_store_root`: root'lu emülatörde release build'in HTTPS'i de görülür. CA yalnızca hedef
     uygulamaya sistem CA'sı gibi gösterilir; sistem bölümüne yazılmaz, yeniden başlatma gerekmez.
