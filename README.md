@@ -13,8 +13,8 @@ bulguyu kanıt + tekrar üretme komutuyla raporlar.
 > Activity sızıntısı, takılan ekran, hata diyaloğu, loga/diske düşen parola ve girdi bulunup JSON rapora
 > (kapsam bölümüyle) yazılır. Stres fazı hızlı dokunma, işlem sırasında döndürme ve süreç ölümünden sonra
 > son görevden geri yüklemeyi dener. Her bulgu kanıtlarıyla (ekran görüntüsü, stack trace, maskelenmiş
-> log penceresi) tek dosya, çevrimdışı açılan `report.html`'e yazılır. Ağ katmanı (A13) yapılıyor: trafik
-> kaydı ve uç nokta haritası (`aegis net record`) hazır, cihaza bağlanması ve ağ bulguları sırada.
+> log penceresi) tek dosya, çevrimdışı açılan `report.html`'e yazılır. Ağ katmanı (A13) yapılıyor: koşu
+> sırasında HTTP(S) yakalama, uç nokta haritası ve OpenAPI hazır, ağ bulguları sırada.
 > **Kullanım:** [docs/kullanim/](docs/kullanim/README.md) (kurulum → ilk rapor).
 > Ayrıntı: [docs/yapilanlar.md](docs/yapilanlar.md).
 
@@ -26,7 +26,8 @@ uv run aegis run --platform android --artifact app.apk --duration 120 --avd aegi
 uv run aegis run --platform android --artifact app.apk --duration 600 --config aegis_setup_flows.yaml  # girişli uygulama
 uv run aegis doctor --check-clean reports/<koşu_dizini>  # cihaz ayarları koşu öncesiyle aynı mı?
 uv run aegis run --platform fake --artifact tests/fixtures/fake_apps/notes.yaml --duration 60  # cihazsız deneme
-uv run aegis net record                                  # ağ trafiği kaydı + OpenAPI (--extra network gerekir)
+uv run aegis run --platform android --artifact app-debug.apk --enable-proxy   # ağ yakalamalı koşu
+uv run aegis net record                                  # yalnızca ağ kaydı + OpenAPI (--extra network gerekir)
 ```
 
 Her koşu `reports/<paket>_<zaman>/` altına `report.html`, `report.json`, `findings.json`, `events.jsonl`,

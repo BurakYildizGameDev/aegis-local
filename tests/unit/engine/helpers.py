@@ -10,6 +10,7 @@ from aegis.core.config import RunConfig
 from aegis.core.events import EventReader, EventWriter, RunEvent
 from aegis.core.findings import Severity
 from aegis.core.models import Platform, TargetSpec
+from aegis.core.network import NetworkCapture
 from aegis.core.seeds import RunContext
 from aegis.core.severity import SeverityRules
 from aegis.drivers.base import BaseDriver
@@ -45,6 +46,8 @@ def run_fake(
     evidence_root: Path | None = None,
     replay: Any = None,
     severity: SeverityRules | None = None,
+    capture: NetworkCapture | None = None,
+    static: Any = None,
 ) -> tuple[RunResult, list[RunEvent], Orchestrator]:
     clock = FakeClock()
     app = model if isinstance(model, FakeAppModel) else FakeAppModel.model_validate(model)
@@ -64,6 +67,8 @@ def run_fake(
             payloads=payloads,
             evidence_root=evidence_root,
             replay=replay,
+            capture=capture,
+            static=static,
         )
         if on_orchestrator is not None:
             on_orchestrator(orch)

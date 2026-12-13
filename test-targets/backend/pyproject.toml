@@ -1,11 +1,12 @@
 # AegisTarget backend — bilerek hatalı küçük FastAPI servisi (TDD-2 §15.3).
 # Ana aegis-local paketinden bağımsızdır; kendi ortamında çalışır:
-#   cd test-targets/backend && uv run uvicorn app:app --host 127.0.0.1 --port 8000
+#   cd test-targets/backend && uv run python serve.py   # HTTP 8000 + HTTPS 8443
 [project]
 name = "aegis-target-backend"
-version = "0.1.0"
+version = "0.1.1"
 requires-python = ">=3.12"
 dependencies = [
+  "cryptography>=43",
   "fastapi>=0.115",
   "uvicorn>=0.30",
 ]

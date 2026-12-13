@@ -109,6 +109,11 @@ class BaseDriver(ABC):
         True. Varsayılan: yenilenecek bir bağlantı yok → False (kurtarma merdiveni koşuyu bitirir)."""
         return False
 
+    def release_network(self) -> None:
+        """(A13, ADR 0029) Koşu sürerken cihazı proxy'den ayırıp doğrudan ağa döndürür: proxy süreci ölürse
+        uygulama koşunun kalanında ağsız kalmasın. Yinelenebilir. Varsayılan: yapılacak bir şey yok."""
+        return None
+
     # ---- eylem ----
     @abstractmethod
     def perform(self, action: Action) -> ActionResult:

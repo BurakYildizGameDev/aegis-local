@@ -3,12 +3,16 @@
 Proxy sürecinde çalışır. Her tamamlanan akış için `network/flows.jsonl`'a bir satır yazar, ham akışı
 `network/flows.mitm`'e ekler (boyut sınırında döndürülür) ve özeti ana sürece gönderir. İstek ve
 yanıtı DEĞİŞTİRMEZ; tek istisna ana sürecin sağlık isteğidir (`HEALTH_HOST`), o da kaydedilmez.
+
+Proxy CA'sını reddeden bir adresin sonraki bağlantıları çözülmeden geçirilir: içerik zaten görülemiyor,
+uygulamanın (ve sistem servislerinin) ağı ise çalışmaya devam eder (ADR 0029).
 """
 
 from __future__ import annotations
 
 import logging
 import os
+from collections import Counter
 from collections.abc import Callable
 from pathlib import Path
 from typing import IO, Any, BinaryIO
@@ -28,6 +32,7 @@ _FLOW_ID = "aegis_flow_id"
 _STREAMED_TYPES = ("text/event-stream", "video/", "audio/", "multipart/x-mixed-replace")
 
 Send = Callable[[str, Any], None]
+TlsKey = tuple[str, int]  # (SNI ya da adres, port)
 
 
 class RawLog:
@@ -90,6 +95,9 @@ class RecorderAddon:
         self.count = 0
         self._active: dict[str, http.HTTPFlow] = {}
         self._tls_errors: dict[str, str] = {}  # sunucu bağlantısı → TLS hatası
+        self._trusted: set[TlsKey] = set()  # en az bir istemcinin CA'yı kabul ettiği adresler
+        self._rejections: Counter[TlsKey] = Counter()
+        self._passthrough: set[TlsKey] = set()
         self._fh: IO[str] = flows_path.open("a", encoding="utf-8", newline="\n")
 
     # ---- HTTP
@@ -163,23 +171,35 @@ class RecorderAddon:
         )
 
     # ---- TLS
+    def tls_clienthello(self, data: tls.ClientHelloData) -> None:
+        if _tls_key(data.client_hello.sni, data.context.server.address) in self._passthrough:
+            data.ignore_connection = True
+
+    def tls_established_client(self, data: tls.TlsData) -> None:
+        self._trusted.add(_tls_key(data.conn.sni, data.context.server.address))
+
     def tls_failed_client(self, data: tls.TlsData) -> None:
-        """İstemci proxy sertifikasını reddetti (CA'ya güvenmiyor ya da sertifika sabitleme)."""
-        self._tls_notice("tls_failed_client", data)
+        """İstemci proxy sertifikasını reddetti (CA'ya güvenmiyor ya da sertifika sabitleme).
+
+        Sertifika uyarısı kesin kanıttır. El sıkışırken kopan bağlantı (ör. o anda durdurulan uygulama) ise
+        ancak yinelenirse ve adres hiç kabul edilmediyse ret sayılır (`confirmed`)."""
+        key = _tls_key(data.conn.sni, data.context.server.address)
+        self._rejections[key] += 1
+        trusted = key in self._trusted
+        certain = "does not trust" in (data.conn.error or "")
+        confirmed = certain or (self._rejections[key] >= 2 and not trusted)
+        if confirmed and not trusted:
+            self._passthrough.add(key)
+        self._tls_notice("tls_failed_client", data, confirmed=confirmed, passthrough=key in self._passthrough)
 
     def tls_failed_server(self, data: tls.TlsData) -> None:
         """Gerçek sunucunun sertifikası doğrulanamadı (ör. geliştirme sunucusunun kendi imzası)."""
         self._tls_errors[data.conn.id] = data.conn.error or "TLS kurulamadı"
         self._tls_notice("tls_failed_server", data)
 
-    def _tls_notice(self, name: str, data: tls.TlsData) -> None:
-        address = data.context.server.address
-        self.notice(
-            name,
-            host=data.conn.sni or (address[0] if address else None),
-            port=address[1] if address else None,
-            error=data.conn.error or "",
-        )
+    def _tls_notice(self, name: str, data: tls.TlsData, **extra: Any) -> None:
+        host, port = _tls_key(data.conn.sni, data.context.server.address)
+        self.notice(name, host=host, port=port, error=data.conn.error or "", **extra)
 
     def notice(self, name: str, **data: Any) -> None:
         self.send("notice", {"name": name, **data})
@@ -191,6 +211,10 @@ class RecorderAddon:
         self._fh.close()
         if self.raw_log is not None:
             self.raw_log.close()
+
+
+def _tls_key(sni: str | None, address: tuple[Any, ...] | None) -> TlsKey:
+    return (sni or (str(address[0]) if address else ""), int(address[1]) if address else 0)
 
 
 def _message(message: http.Request | http.Response) -> RawMessage:

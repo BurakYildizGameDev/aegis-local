@@ -3,7 +3,7 @@
 AegisLocal'ın Android sürümünde bugüne kadar tamamlanan işler. Plan: [Doküman 4 — Android yol haritası](tdd/4_AegisLocal_Yol_Haritasi_Android.md).
 Her faz tek bir PR olarak `main`'e birleşiyor. Ayrıntılı değişiklik listesi için [CHANGELOG](../CHANGELOG.md).
 
-Son güncelleme: 13 Aralık 2026 (v0.1.0 ve v0.2.0 etiketlendi; A-Faz 12 tamamlandı; A-Faz 13 dört PR'a bölündü: A13.1 incelemede).
+Son güncelleme: 13 Aralık 2026 (v0.1.0 ve v0.2.0 etiketlendi; A-Faz 12 tamamlandı; A-Faz 13 dört PR'a bölündü: A13.1 birleşti, A13.2 incelemede).
 
 ## Durum özeti
 
@@ -24,7 +24,8 @@ Son güncelleme: 13 Aralık 2026 (v0.1.0 ve v0.2.0 etiketlendi; A-Faz 12 tamamla
 | A12.1 | Bileşen fazı altyapısı, dışa açık Activity fuzz'ı (T10) | #17 | birleşti |
 | A12.2 | Deep link fuzz'ı (T11, `DL-REDIR-001`), bulgu birleştirme | #18 | birleşti |
 | A12.3 | Servis, receiver ve provider fuzz'ı (`CMP-PROV-001`), bağlı bulgular, rapor özeti, tüm A12 kabulü | #19 | birleşti |
-| A13.1 | Ağ yakalama çekirdeği (cihazsız), `aegis net record`, OpenAPI çıkarımı, test backend'i | #20 | incelemede |
+| A13.1 | Ağ yakalama çekirdeği (cihazsız), `aegis net record`, OpenAPI çıkarımı, test backend'i | #20 | birleşti |
+| A13.2 | Cihazın proxy'ye bağlanması, `aegis run --enable-proxy`, `aegis cert export`, `NET-TLS-001` | #21 | incelemede |
 
 ## Şu an çalışanlar
 
@@ -44,6 +45,8 @@ aegis replay <koşu_dizini> --until F-0003 --attempts 5   # bulguyu yeniden oyna
 aegis minimize <koşu_dizini> --finding F-0003            # repro zincirini küçült (A10)
 aegis diff <koşu_a> <koşu_b>              # yeni / kapanan / süren bulgular (A10)
 aegis static --artifact app.apk --depth full -f json,html,sarif   # yalnızca statik analiz (A11)
+aegis run --platform android --artifact app.apk --enable-proxy   # ağ yakalamalı koşu (A13.2)
+aegis cert export --format android-res --out app/src/debug/res   # HTTPS için CA'yı debug build'e ekle (A13.2)
 aegis net record --duration 60            # ağ trafiği kaydı, uç nokta haritası, OpenAPI (A13.1)
 ```
 
@@ -364,12 +367,28 @@ Bir koşu `reports/<paket>_<zaman>/` altına `run.json`, `events.jsonl`, `report
 - Yol üstünde bulunan iki eski hata düzeltildi: çıktı bir dosyaya/boruya yönlendirilince Türkçe Windows'ta `→` karakteri komutu düşürüyordu; statik koşunun raporu "Koşu erken bitti: static_complete" diyordu.
 - Android sürücüsü değişmedi; cihaz takımı bu parçada yeniden çalıştırılmadı.
 
+### A13.2 — Cihazın proxy'ye bağlanması
+- `aegis run --enable-proxy` cihazı proxy'ye kendisi bağlıyor ve koşu sonunda ayarları geri alıyor. HTTPS yakalamanın çalışıp çalışmadığını koşu sırasında denetleyip rapora yazıyor.
+- `aegis cert export`, proxy CA'sını debug build'e eklemek için gereken dosyaları üretiyor.
+- AegisTarget artık backend'iyle konuşuyor: giriş düz HTTP'den (T09), notlar HTTPS'ten.
+- Emülatörde ölçülüp tasarımı değiştiren üç şey:
+  - Android'in proxy ayarı küresel: Google servisleri de proxy'den geçiyor ve CA'yı reddediyor. Her akışa bir sahip atanıyor; yalnızca uygulamanınki bulguya ve haritaya giriyor.
+  - Bir kabul koşusunda başka bir süreç `ad.doubleclick.net`'i reddetti ve yanlış `NET-TLS-001` çıktı. Uygulama CA'ya güvendiğini gösterdiyse, APK'da geçmeyen adresin reddi artık bulgu değil, raporda "sahibi belirlenemedi" notu.
+  - CA'ya güvenmeyen release build'in bütün HTTPS istekleri düşüyordu. Reddeden adresler artık çözülmeden geçiriliyor, uygulamanın ağı çalışmaya devam ediyor.
+- Kabul (aegis34, gerçek backend):
+  - Debug build'de HTTPS akışları görülüyor ve `NET-TLS-001` yok; release build'de `NET-TLS-001` ve sınırlama var.
+  - Koşu sürerken proxy öldürülünce cihaz doğrudan ağa dönüyor, koşu tamamlanıyor, rapor bunu yazıyor.
+  - Koşu sonunda `http_proxy` ve `adb reverse` özgün durumda.
+  - Araç zorla öldürülünce proxy kendini kapatıyor; cihaz `aegis doctor --restore` ile düzeliyor.
+  - Son kodla 5 dakikalık üç koşuda negatif kontrol temiz; matris %88, %88, %75 (T04 her zamanki gibi, T16 seed 85'te kaçtı). Aynı tohumlarla proxy açık ve kapalı koşular eşit sonuç verdi (%88).
+  - Ağ yakalamalı koşunun bulgusu `aegis replay` ile yine ağ yakalamayla yeniden üretildi.
+
 ## Test durumu
 
 | Takım | Sonuç |
 |---|---|
-| Birim + entegrasyon (`pytest -m "not device and not e2e"`) | 1051 geçti, kapsam %94 — A13.1 sonrası |
-| Cihaz (`pytest -m device`) | A12.3 sonrası tam takım, soğuk başlatılmış emülatörde: 104 geçti, 1 atlandı (snapshot, ADR 0020) — aegis34 (API 34), AegisTarget 0.0.7.<br>A11 sonrası tam takım, yeni açılmış emülatörde: 45 geçti, 1 atlandı (snapshot, ADR 0020) — aegis34 (API 34), AegisTarget 0.0.5. Uzun süre açık emülatörde koşulan ilk turda iki test düştü:<br>• Performans bütçesi: 0,511 sn, sınır 0,5 sn (bilinen sınır durumu).<br>• T16 geri yükleme testi: son görevlerden dönüşte yeni süreç, am_proc_start satırları sayılarak aranıyordu; dolu events tamponunda sayı değişmiyordu. PID ile tanıyacak şekilde düzeltildi, birim testi eklendi. |
+| Birim + entegrasyon (`pytest -m "not device and not e2e"`) | 1094 geçti, kapsam %94 — A13.2 sonrası |
+| Cihaz (`pytest -m device`) | A13.2 tam takım: 111 geçti, 1 atlandı (snapshot, ADR 0020), 1 düştü — aegis34 (API 34), AegisTarget 0.0.8. Düşen test performans bütçesi (0,545 sn, sınır 0,5 sn); emülatör uzun süredir açıktı, soğuk başlatınca geçti.<br>A12.3 sonrası tam takım, soğuk başlatılmış emülatörde: 104 geçti, 1 atlandı (snapshot, ADR 0020) — aegis34 (API 34), AegisTarget 0.0.7.<br>A11 sonrası tam takım, yeni açılmış emülatörde: 45 geçti, 1 atlandı (snapshot, ADR 0020) — aegis34 (API 34), AegisTarget 0.0.5. Uzun süre açık emülatörde koşulan ilk turda iki test düştü:<br>• Performans bütçesi: 0,511 sn, sınır 0,5 sn (bilinen sınır durumu).<br>• T16 geri yükleme testi: son görevlerden dönüşte yeni süreç, am_proc_start satırları sayılarak aranıyordu; dolu events tamponunda sayı değişmiyordu. PID ile tanıyacak şekilde düzeltildi, birim testi eklendi. |
 | Sözleşme testleri | fake ve Android sürücüsü aynı testleri geçiyor |
 
 ## Cihazda öğrenilenler
@@ -421,5 +440,5 @@ Bir koşu `reports/<paket>_<zaman>/` altına `run.json`, `events.jsonl`, `report
 - Replay en iyi çabadır: zamanlamaya bağlı hatalar her denemede çıkmayabilir (`--attempts` oranı gösterir). `clear_data` ile silinmeyen durum (harici depolama, sunucu) özgün koşudan farklı olabilir.
 - `diff`'te "kapanan", yalnızca "yeni koşuda görülmedi" demek; hedefli bir replay'le tam koşu karşılaştırılırsa replay'in denemediği bulgular da kapanan görünür. Activity sızıntısının parmak izi pencere adını içeriyor: aynı sızıntı başka pencerede yakalanırsa "kapanan + yeni" görünür.
 - Statik kod kuralları sabit argümanı aynı metotta geriye doğru izliyor, dallanmayı izlemiyor: `setJavaScriptEnabled(flag)` gibi değişkenle verilen değerler kaçar. `static.ignore_packages` listesinde olmayan kütüphanelerin kodu da bulgu üretebilir (çoğu POSSIBLE güvende).
-- Ağ yakalama henüz `aegis run`'a bağlı değil (A13.2); ağ bulguları A13.3'te gelecek. WebSocket iletileri ve ham TCP kaydedilmiyor.
+- Ağ bulgularından yalnızca `NET-TLS-001` var; diğerleri A13.3'te gelecek. WebSocket iletileri ve ham TCP kaydedilmiyor.
 - mitmproxy'nin istediği tornado sürümünde bilinen açıklar var. Depodaki kilit yamalı sürümü zorluyor, ama `pip` ile kuranlarda zorlama geçerli değil (araç tornado'yu çalıştırmıyor).

@@ -23,6 +23,7 @@ from typing import Annotated, Any
 import typer
 
 from aegis import __version__
+from aegis.cli.network import build_capture, capture_wanted
 from aegis.core.clock import Clock, FakeClock, SystemClock
 from aegis.core.config import RunConfig, config_sha256, default_config_dir, load_config
 from aegis.core.errors import AegisError, ConfigError, ExitCode, exit_code_for
@@ -56,6 +57,7 @@ from aegis.oracles.deep_link import DeepLinkRedirectOracle
 from aegis.oracles.error_dialog import ErrorDialogOracle
 from aegis.oracles.input_length import InputLengthOracle
 from aegis.oracles.memory_trend import MemoryTrendOracle
+from aegis.oracles.network.tls_failure import TlsFailureOracle
 from aegis.oracles.process_death import ProcessDeathOracle
 from aegis.oracles.provider import ProviderLeakOracle
 from aegis.oracles.storage_plaintext import StoragePlaintextOracle
@@ -87,9 +89,10 @@ def component_setup(config: RunConfig) -> ComponentSetup:
     )
 
 
-def default_oracles() -> list[Oracle]:
+def default_oracles(network: bool = False) -> list[Oracle]:
     """Koşu başına taze oracle örnekleri; yeteneği eksik olanları motor kapatır (ADR 0005)."""
     return [
+        *([TlsFailureOracle()] if network else []),
         CrashOracle(),
         AnrOracle(),
         ProcessDeathOracle(),
@@ -140,11 +143,30 @@ def run(
         bool | None,
         typer.Option("--static/--no-static", help="Android: koşudan önce APK statik analizi (STATIC fazı)."),
     ] = None,
+    enable_proxy: Annotated[
+        bool | None,
+        typer.Option(
+            "--enable-proxy/--no-proxy",
+            help="Android: uygulamanın HTTP(S) trafiğini yakala.",
+        ),
+    ] = None,
 ) -> None:
     """Uygulamayı keşfeder, hataları arar ve rapor üretir."""
     try:
         code = _run(
-            artifact, platform, duration, seed, mode, config_file, out, strategy, fail_on, device, avd, static
+            artifact,
+            platform,
+            duration,
+            seed,
+            mode,
+            config_file,
+            out,
+            strategy,
+            fail_on,
+            device,
+            avd,
+            static,
+            enable_proxy,
         )
     except AegisError as exc:
         typer.echo(f"hata: {exc}", err=True)
@@ -165,6 +187,7 @@ def _run(
     device: str | None = None,
     avd: str | None = None,
     static: bool | None = None,
+    enable_proxy: bool | None = None,
 ) -> int:
     if platform not in {Platform.FAKE, Platform.ANDROID}:
         raise ConfigError(f"--platform {platform.value} desteklenmiyor (yalnızca android ve fake)")
@@ -177,10 +200,12 @@ def _run(
             "platform.android.device_serial": device,
             "platform.android.avd_name": avd,
             "static.enabled": static,
+            "network.enabled": enable_proxy,
         },
         config_file,
         mode,
     )
+    wants_capture = capture_wanted(config, platform)
     master_seed = config.run.master_seed if config.run.master_seed is not None else new_master_seed()
     base = Path(config.run.output_dir)
     unfinished = find_unfinished_runs(base)
@@ -212,7 +237,9 @@ def _run(
         )
     write_run_manifest(run_dir, config, artifact, platform, master_seed, manifest_extra)
     try:
-        return _orchestrate(driver, config, ctx, run_dir, artifact, platform, app_id, strategy_name, fail_on)
+        return _orchestrate(
+            driver, config, ctx, run_dir, artifact, platform, app_id, strategy_name, fail_on, wants_capture
+        )
     finally:
         if emulator is not None and emulator.owned:
             typer.echo(f"emülatör kapatılıyor ({emulator.serial}, araç başlatmıştı)", err=True)
@@ -229,8 +256,8 @@ def _orchestrate(
     app_id: str,
     strategy_name: str | None,
     fail_on: FailOn,
+    wants_capture: bool = False,
 ) -> int:
-
     run_info: dict[str, Any] = {"artifact": artifact.as_posix()}
     requested = config.explore.strategy
     if requested in STRATEGIES:
@@ -254,9 +281,10 @@ def _orchestrate(
             return AndroidApkAnalyzer().analyze(artifact, StaticContext(config.static))
 
     with EventWriter(run_dir.events_path, ctx.clock) as writer:
+        capture = build_capture(config, run_dir, app_id) if wants_capture else None
         orchestrator = Orchestrator(
             driver=driver,
-            oracles=default_oracles(),
+            oracles=default_oracles(network=capture is not None),
             strategy=STRATEGIES.get(chosen)(driver.capabilities(), config.explore),
             ctx=ctx,
             writer=writer,
@@ -270,6 +298,7 @@ def _orchestrate(
             evidence_root=run_dir.root,
             static=static_runner,
             components=components,
+            capture=capture,
         )
         with _sigint(orchestrator):
             result = orchestrator.run()
@@ -409,10 +438,24 @@ def _print_summary(result: RunResult, run_dir: RunDir) -> None:
         typer.echo(line)
     for line in _stress_lines(result.stress):
         typer.echo(line)
+    for line in network_lines(result.network):
+        typer.echo(line)
     if result.error:
         typer.echo(f"motor hatası: {result.error}", err=True)
     if result.report_written:
         typer.echo(f"rapor: {run_dir.report_json_path}")
+
+
+def network_lines(summary: dict[str, Any] | None) -> list[str]:
+    if not summary:
+        return []
+    lines = [
+        f"ağ: {summary.get('flows', 0)} akış, {summary.get('endpoints', 0)} uç nokta; "
+        f"HTTPS yakalama: {summary['https_status']}"
+    ]
+    if summary["rejected_hosts"]:
+        lines.append(f"  CA'ya güvenmeyen bağlantılar: {', '.join(summary['rejected_hosts'])}")
+    return lines
 
 
 def component_lines(summary: dict[str, Any] | None) -> list[str]:

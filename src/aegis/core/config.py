@@ -327,6 +327,8 @@ class NetworkSection(ConfigModel):
     port: int = Field(default=8080, ge=1, le=65535)  # doluysa otomatik boş port
     ca_strategy: Literal["auto", "debug_overrides", "system_store_root", "apex_inject", "none"] = "auto"
     verify_window_s: float = Field(default=30.0, gt=0)
+    # Sunucu sertifikasını doğrulama: yalnızca kendi imzalı geliştirme sunucuları için.
+    upstream_insecure: bool = False
     chaos: ChaosConfig = Field(default_factory=ChaosConfig)
     record_offline_mock: bool = True
 

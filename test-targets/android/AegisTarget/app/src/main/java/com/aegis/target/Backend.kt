@@ -1,0 +1,68 @@
+package com.aegis.target
+
+import android.content.Context
+import android.util.Log
+import org.json.JSONObject
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.Executors
+
+/**
+ * Test backend'i ile konuşan ince istemci (A-Faz 13; `test-targets/backend`). Uygulama backend olmadan
+ * da çalışır: istekler arka planda gider, hata yalnızca loglanır ve ekranı etkilemez.
+ *
+ * - **T09 (bilerek eklenmiş hata):** giriş isteği parolayla birlikte düz HTTP'den gider → NET-CLEAR-002.
+ * - Notlar HTTPS'ten okunur. Sertifikaya güvenilmezse (release build + proxy) istek el sıkışmada düşer.
+ *
+ * Adresler emülatörde `adb reverse` ile, proxy açıkken proxy üzerinden bilgisayardaki backend'e ulaşır.
+ */
+object Backend {
+    private const val TAG = "AegisBackend"
+    private const val HTTP = "http://127.0.0.1:8000"
+    private const val HTTPS = "https://127.0.0.1:8443"
+    private const val TIMEOUT_MS = 5000
+    private val io = Executors.newSingleThreadExecutor()
+
+    fun login(context: Context, email: String, password: String) {
+        val app = context.applicationContext
+        io.execute {
+            val body = JSONObject().put("email", email).put("password", password).toString()
+            val answer = request("POST", "$HTTP/login", body) ?: return@execute // T09
+            runCatching { JSONObject(answer).getString("access_token") }.onSuccess { Session.setToken(app, it) }
+        }
+    }
+
+    /** Sunucudaki notları okur; ekrana yazılması A-Faz 14'te (T12). */
+    fun sync(context: Context) {
+        val app = context.applicationContext
+        io.execute {
+            request("GET", "$HTTPS/health")
+            Session.token(app)?.let { request("GET", "$HTTPS/notes", token = it) }
+        }
+    }
+
+    /** Başarılı yanıtın gövdesi; hata durumunda null. */
+    private fun request(method: String, url: String, body: String? = null, token: String? = null): String? {
+        var connection: HttpURLConnection? = null
+        return try {
+            connection = URL(url).openConnection() as HttpURLConnection
+            connection.requestMethod = method
+            connection.connectTimeout = TIMEOUT_MS
+            connection.readTimeout = TIMEOUT_MS
+            token?.let { connection.setRequestProperty("Authorization", "Bearer $it") }
+            if (body != null) {
+                connection.doOutput = true
+                connection.setRequestProperty("Content-Type", "application/json")
+                connection.outputStream.use { it.write(body.toByteArray()) }
+            }
+            val ok = connection.responseCode in 200..299
+            if (ok) connection.inputStream.use { it.readBytes().decodeToString() } else null
+        } catch (e: IOException) {
+            Log.w(TAG, "$method $url: ${e.javaClass.simpleName}: ${e.message}")
+            null
+        } finally {
+            connection?.disconnect()
+        }
+    }
+}
