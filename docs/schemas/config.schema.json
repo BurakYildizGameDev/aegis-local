@@ -843,6 +843,11 @@
           "title": "Record Offline Mock",
           "type": "boolean"
         },
+        "upstream_insecure": {
+          "default": false,
+          "title": "Upstream Insecure",
+          "type": "boolean"
+        },
         "verify_window_s": {
           "default": 30.0,
           "exclusiveMinimum": 0,

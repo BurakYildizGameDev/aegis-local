@@ -14,7 +14,7 @@ import os
 import secrets
 import socket
 import time
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from multiprocessing.connection import Connection, wait
 from multiprocessing.context import SpawnProcess
 from pathlib import Path
@@ -23,6 +23,7 @@ from typing import Any, Literal
 from aegis.core.errors import ProxyError
 from aegis.core.models import NetworkMode, NetworkSpec
 from aegis.core.network import FlowSummary
+from aegis.network.outputs import write_network_outputs
 from aegis.network.proxy_process import HEALTH_HOST, ProxySpec, proxy_main
 from aegis.network.session_store import SessionStore
 
@@ -60,8 +61,10 @@ class ProxyManager:
         upstream_insecure: bool = False,
         redaction_patterns: Sequence[str] = (),
         secret_values: Iterable[str] = (),
+        title: str = "AegisLocal ağ kaydı",
     ) -> None:
         self.network_dir = network_dir
+        self.title = title
         self.ca_dir = ca_dir or default_ca_dir()
         self.sessions = SessionStore()
         self.spec: NetworkSpec | None = None
@@ -257,6 +260,11 @@ class ProxyManager:
         self._pump()
         self._close()
         return outcome
+
+    def summarize(self, skip_host: Callable[[str], bool] = lambda host: False) -> dict[str, Any]:
+        """Diskteki kayıttan `endpoint_map.json`, `openapi.json` ve `sessions.json` üretir."""
+        found = write_network_outputs(self.network_dir, self.title, self.sessions, skip_host)
+        return {"flows": found.flows, "endpoints": len(found.endpoints), "hosts": found.hosts}
 
     def _wait_exit(self, process: SpawnProcess, deadline: float) -> bool:
         """Beklerken boruyu boşaltır: dolu boru alt sürecin son kayıtları yazıp çıkmasını engellerdi."""
