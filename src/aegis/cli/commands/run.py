@@ -23,7 +23,7 @@ from typing import Annotated, Any
 import typer
 
 from aegis import __version__
-from aegis.cli.network import build_capture, capture_wanted
+from aegis.cli.network import build_capture, capture_wanted, first_party_hosts, network_oracles
 from aegis.core.clock import Clock, FakeClock, SystemClock
 from aegis.core.config import RunConfig, config_sha256, default_config_dir, load_config
 from aegis.core.errors import AegisError, ConfigError, ExitCode, exit_code_for
@@ -57,7 +57,6 @@ from aegis.oracles.deep_link import DeepLinkRedirectOracle
 from aegis.oracles.error_dialog import ErrorDialogOracle
 from aegis.oracles.input_length import InputLengthOracle
 from aegis.oracles.memory_trend import MemoryTrendOracle
-from aegis.oracles.network.tls_failure import TlsFailureOracle
 from aegis.oracles.process_death import ProcessDeathOracle
 from aegis.oracles.provider import ProviderLeakOracle
 from aegis.oracles.storage_plaintext import StoragePlaintextOracle
@@ -89,10 +88,10 @@ def component_setup(config: RunConfig) -> ComponentSetup:
     )
 
 
-def default_oracles(network: bool = False) -> list[Oracle]:
+def default_oracles(network: bool = False, first_party: Sequence[str] = ()) -> list[Oracle]:
     """Koşu başına taze oracle örnekleri; yeteneği eksik olanları motor kapatır (ADR 0005)."""
     return [
-        *([TlsFailureOracle()] if network else []),
+        *(network_oracles(first_party) if network else []),
         CrashOracle(),
         AnrOracle(),
         ProcessDeathOracle(),
@@ -280,11 +279,14 @@ def _orchestrate(
         def static_runner() -> StaticResult:
             return AndroidApkAnalyzer().analyze(artifact, StaticContext(config.static))
 
+    hosts = first_party_hosts(config) if wants_capture else ()
+    if wants_capture:
+        run_info["first_party_hosts"] = list(hosts)
     with EventWriter(run_dir.events_path, ctx.clock) as writer:
         capture = build_capture(config, run_dir, app_id) if wants_capture else None
         orchestrator = Orchestrator(
             driver=driver,
-            oracles=default_oracles(network=capture is not None),
+            oracles=default_oracles(wants_capture, hosts),
             strategy=STRATEGIES.get(chosen)(driver.capabilities(), config.explore),
             ctx=ctx,
             writer=writer,

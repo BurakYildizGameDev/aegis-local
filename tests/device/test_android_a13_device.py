@@ -3,6 +3,7 @@
 - debug build (gömülü CA): HTTPS akışları görülür, `NET-TLS-001` ÇIKMAZ (sistem servislerinin reddi sayılmaz),
 - release build: `NET-TLS-001` + sınırlama,
 - koşu sürerken proxy öldürülür: cihaz doğrudan ağa döner, koşu tamamlanır,
+- hedefli aksiyonlarla T06, T09, X11, X12 (A13.3) bulunur,
 - teardown sonrası `http_proxy` ve `adb reverse` özgün durumdadır.
 
 Debug build'e CA gömülmüş olmalı (AegisTarget README: `aegis cert export` + `assembleDebug`).
@@ -10,6 +11,7 @@ Debug build'e CA gömülmüş olmalı (AegisTarget README: `aegis cert export` +
 
 from __future__ import annotations
 
+import json
 import os
 import random
 import signal
@@ -18,20 +20,21 @@ import sys
 import threading
 import time
 import zipfile
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any, ClassVar
 
 import httpx
 import pytest
 
 pytest.importorskip("mitmproxy")
 
-from aegis.cli.network import build_capture
+from aegis.cli.network import build_capture, network_oracles
 from aegis.core.clock import SystemClock
 from aegis.core.config import RunConfig, default_config_dir
 from aegis.core.events import EventReader, EventWriter, RunEvent
-from aegis.core.models import Platform, TargetSpec
+from aegis.core.models import Action, ActionType, Platform, ScreenState, TargetSpec
 from aegis.core.report import Report
 from aegis.core.rundir import create_run_dir
 from aegis.core.seeds import RunContext
@@ -39,8 +42,10 @@ from aegis.core.severity import load_severity_rules
 from aegis.drivers.android.adb import AdbClient
 from aegis.drivers.android.driver import AndroidDriver
 from aegis.engine.orchestrator import Orchestrator
+from aegis.engine.strategies.base import ExplorationStrategy
 from aegis.engine.strategies.random_walk import RandomWalk
 from aegis.network.proxy_manager import CA_CERT_NAME, ProxyManager, default_ca_dir
+from aegis.oracles.base import Oracle
 from aegis.oracles.network.tls_failure import TlsFailureOracle
 from aegis.reporting.builder import build_report
 
@@ -53,6 +58,24 @@ pytestmark = [
     pytest.mark.device,
     pytest.mark.skipif(not AEGIS_APK.is_file(), reason="AegisTarget derlenmemiş"),
 ]
+
+
+class Scripted(ExplorationStrategy):
+    """Adımları sırayla yapar; hedef öğe ekranda değilse ve adımlar bitince bekler."""
+
+    name: ClassVar[str] = "scripted"
+
+    def __init__(self, steps: list[tuple[ActionType, str, dict[str, Any]]]) -> None:
+        self.steps = list(steps)
+
+    def next_action(self, screen: ScreenState, *_: Any) -> Action:
+        if self.steps:
+            kind, rid, fields = self.steps[0]
+            element = next((e for e in screen.elements if e.locator.resource_id == rid), None)
+            if element is not None:
+                self.steps.pop(0)
+                return Action(action_id="", type=kind, target=element.locator, origin="explorer", **fields)
+        return Action(action_id="", type=ActionType.WAIT, params={"ms": 1000}, origin="explorer")
 
 
 def _ca_embedded() -> bool:
@@ -106,11 +129,19 @@ def network_state(adb: AdbClient) -> tuple[str, str, str]:
 
 
 def capture_run(
-    adb: AdbClient, root: Path, apk: Path, duration: int, during: Callable[[ProxyManager], None] | None = None
+    adb: AdbClient,
+    root: Path,
+    apk: Path,
+    duration: int,
+    during: Callable[[ProxyManager], None] | None = None,
+    *,
+    strategy: ExplorationStrategy | None = None,
+    oracles: Sequence[Oracle] = (),
 ) -> tuple[Report, list[RunEvent]]:
     config = RunConfig.model_validate(
         {
-            "run": {"duration_s": duration},
+            "run": {"duration_s": duration, **({"phases": ["explore"]} if strategy else {})},
+            "explore": {"inline_fuzz": strategy is None, "stuck_after_actions": 50},
             "setup_flows": LOGIN_FLOW,
             "network": {"enabled": True, "upstream_insecure": True, "verify_window_s": 15},
         }
@@ -125,8 +156,8 @@ def capture_run(
         worker = threading.Thread(target=during, args=(capture,)) if during else None
         orchestrator = Orchestrator(
             driver=driver,
-            oracles=[TlsFailureOracle()],
-            strategy=RandomWalk(driver.capabilities()),
+            oracles=oracles or [TlsFailureOracle()],
+            strategy=strategy or RandomWalk(driver.capabilities()),
             ctx=RunContext(13, clock),
             writer=writer,
             config=config,
@@ -162,6 +193,51 @@ def test_debug_build_https_is_visible(adb: AdbClient, backend: None, tmp_path: P
     assert [f.rule_id for f in report.findings] == []  # negatif kontrol: NET-TLS-001 yok
     stamps = [(e.ts, e.data["flow"]["ts_request"]) for e in events if e.kind == "network_flow"]
     assert all(0 <= request <= seen for seen, request in stamps)  # akışlar koşunun zaman ekseninde
+
+
+def test_t06_t09_and_server_bugs(adb: AdbClient, backend: None, tmp_path: Path) -> None:
+    """A13.3: hedefli aksiyonlarla T06, T09, X11, X12; akışlar onları tetikleyen aksiyona bağlanır."""
+    if not _ca_embedded():
+        pytest.skip("debug APK'da bu bilgisayarın CA'sı yok (AegisTarget README, `aegis cert export`)")
+    script = [
+        (ActionType.TAP, "new_note", {}),
+        (ActionType.INPUT_TEXT, f"{PKG}:id/note_title", {"payload": "cift"}),
+        (ActionType.RAPID_TAP, f"{PKG}:id/save_button", {"params": {"count": 6, "interval_ms": 50}}),
+        (ActionType.TAP, "open_search", {}),
+        (
+            ActionType.INPUT_TEXT,
+            f"{PKG}:id/search_query",
+            {"payload": "aegis'\"", "payload_id": "sqli.unbalanced"},
+        ),
+        (ActionType.TAP, f"{PKG}:id/search_button", {}),
+        (
+            ActionType.INPUT_TEXT,
+            f"{PKG}:id/search_query",
+            {"payload": "<img src=x onerror=alert(1)>", "payload_id": "xss.basic"},
+        ),
+        (ActionType.TAP, f"{PKG}:id/search_button", {}),
+    ]
+    report, events = capture_run(
+        adb, tmp_path, AEGIS_APK, 60, strategy=Scripted(script), oracles=network_oracles()
+    )
+    found = {f.rule_id: f for f in report.findings}
+    assert set(found) == {"NET-CLEAR-002", "NET-DUP-001", "NET-5XX-002", "NET-REFL-001"}
+    assert found["NET-CLEAR-002"].title.endswith("POST /login")
+    assert found["NET-DUP-001"].title.endswith("POST /notes")
+    assert all("network_flow" in {e.kind.value for e in f.evidence} for f in report.findings)
+
+    actions = {e.data["action"]["action_id"]: e.data["action"] for e in events if e.kind == "action_planned"}
+    triggers = {
+        (e.data["flow"]["method"], e.data["flow"]["path"]): actions[e.data["triggered_by_action"]]
+        for e in events
+        if e.kind == "network_flow" and e.data["triggered_by_action"]
+    }
+    assert triggers[("POST", "/login")]["target"]["resource_id"] == f"{PKG}:id/login_button"
+    assert triggers[("POST", "/notes")]["type"] == "rapid_tap"
+    assert triggers[("GET", "/search/page")]["target"]["resource_id"] == f"{PKG}:id/search_button"
+
+    doc = json.loads(next(tmp_path.rglob("openapi.json")).read_text(encoding="utf-8"))
+    assert {"/login", "/health", "/notes", "/search", "/search/page"} == set(doc["paths"])
 
 
 def test_release_build_reports_tls_rejection(adb: AdbClient, backend: None, tmp_path: Path) -> None:

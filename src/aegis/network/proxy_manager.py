@@ -23,12 +23,14 @@ from typing import Any, Literal
 from aegis.core.errors import ProxyError
 from aegis.core.models import NetworkMode, NetworkSpec
 from aegis.core.network import FlowSummary
+from aegis.network.endpoint_map import netloc
 from aegis.network.outputs import write_network_outputs
 from aegis.network.proxy_process import HEALTH_HOST, ProxySpec, proxy_main
 from aegis.network.session_store import SessionStore
 
 LOOPBACK = "127.0.0.1"
 CA_CERT_NAME = "mitmproxy-ca-cert.pem"
+REPORTED_ENDPOINTS = 50  # rapordaki tablo; tamamı endpoint_map.json'da
 RAW_MAX_BYTES = 200 * 1024 * 1024
 PORT_ATTEMPTS = 20
 READY_TIMEOUT_S = 60.0  # soğuk diskte mitmproxy'nin ilk import'u uzun sürebilir
@@ -264,7 +266,21 @@ class ProxyManager:
     def summarize(self, skip_host: Callable[[str], bool] = lambda host: False) -> dict[str, Any]:
         """Diskteki kayıttan `endpoint_map.json`, `openapi.json` ve `sessions.json` üretir."""
         found = write_network_outputs(self.network_dir, self.title, self.sessions, skip_host)
-        return {"flows": found.flows, "endpoints": len(found.endpoints), "hosts": found.hosts}
+        table = [
+            {
+                "endpoint": f"{e.method} {e.scheme}://{netloc(e.host, e.port)}{e.path_template}",
+                "calls": e.calls,
+                "statuses": e.statuses,
+                "mean_ms": e.mean_ms,
+            }
+            for e in sorted(found.endpoints, key=lambda e: -e.calls)[:REPORTED_ENDPOINTS]
+        ]
+        return {
+            "flows": found.flows,
+            "endpoints": len(found.endpoints),
+            "hosts": found.hosts,
+            "endpoint_table": table,
+        }
 
     def _wait_exit(self, process: SpawnProcess, deadline: float) -> bool:
         """Beklerken boruyu boşaltır: dolu boru alt sürecin son kayıtları yazıp çıkmasını engellerdi."""

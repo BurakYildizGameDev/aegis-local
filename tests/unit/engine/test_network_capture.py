@@ -2,29 +2,35 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from aegis.core.clock import FakeClock
+from aegis.core.config import EvidenceSection
 from aegis.core.errors import DriverError, ProxyError
-from aegis.core.events import RunEvent
-from aegis.core.findings import Severity
+from aegis.core.events import EventWriter, RunEvent
+from aegis.core.findings import Confidence, Finding, FindingCategory, Severity
 from aegis.core.hints import DynamicHints, StaticResult
-from aegis.core.models import AppInfo, NetworkMode, NetworkSpec
+from aegis.core.models import Action, ActionType, AppInfo, Bounds, Locator, NetworkMode, NetworkSpec
 from aegis.core.network import CaptureStatus, FlowSummary, TrafficOwner, is_system_host
-from aegis.core.rundir import RunDir
+from aegis.core.rundir import RunDir, create_run_dir
 from aegis.core.severity import SeverityRules
 from aegis.drivers.fake.app_model import FakeAppModel
 from aegis.drivers.fake.driver import FakeDriver
+from aegis.engine.evidence_collector import EvidenceCollector
 from aegis.engine.network_monitor import NetworkMonitor
 from aegis.oracles.network.tls_failure import TlsFailureOracle
 from aegis.reporting.builder import LIMITATION_NO_NETWORK, LIMITATION_NO_TRAFFIC, build_report
+from aegis.reporting.html_report import render_html
 
 from .helpers import config, run_fake
 
+BOUNDS = Bounds(x1=0, y1=0, x2=10, y2=10)
 MODEL: dict[str, Any] = {
     "app_id": "com.t",
     "start": "home",
@@ -223,6 +229,117 @@ def test_rejected_ca_is_reported(tmp_path: Path) -> None:
     assert check.data["status"] == "rejected"
     assert check.ts >= 30  # doğrulama penceresi dolunca
     assert any("HTTPS içeriği görülemedi (api.test)" in n and "aegis cert export" in n for n in notes)
+
+
+def timed_flow(ts: float, method: str = "POST", n: int = 1) -> FlowSummary:
+    return flow().model_copy(
+        update={"flow_id": f"N{n:06d}", "ts_request": ts, "method": method, "status": 201}
+    )
+
+
+def test_flow_is_tied_to_the_action_that_caused_it(tmp_path: Path) -> None:
+    """İstek, kendi anındaki aksiyona bağlanır; motorun akışı okuduğu ana değil."""
+    _, _, orch = run_fake(tmp_path, MODEL, cfg=config(duration_s=10), capture=FakeCapture())
+    spans = list(orch._spans)
+    base = orch.writer.started_at
+    tap = next(i for i, s in enumerate(spans) if s[2].type.value == "tap")
+    started, ended, action = spans[tap]
+    assert orch._trigger(started + 0.001) == action
+    following = [s for s in spans[tap + 1 :] if s[0] > ended]
+    if following:
+        assert orch._trigger(following[0][0] - 0.001) == action
+    last = spans[-1]
+    assert orch._trigger(last[1] + 4.9) == last[2]
+    assert orch._trigger(last[1] + 5.1) is None  # korelasyon penceresi doldu (ör. arka plan yoklaması)
+    assert orch._trigger(base - 1) is None
+    orch._started_at = last[1] + 1
+    assert orch._trigger(last[1] + 2) is None  # uygulama yeniden başladı: istek açılıştan
+
+
+def test_rapid_tap_window(tmp_path: Path) -> None:
+    _, _, orch = run_fake(tmp_path, MODEL, cfg=config(duration_s=1), capture=FakeCapture())
+
+    def act(number: int, kind: ActionType, target: str = "save", **params: Any) -> Action:
+        locator = Locator(resource_id=target, class_name="Button", structural_path="0", bounds=BOUNDS)
+        return Action(action_id=f"A{number}", type=kind, target=locator, params=params, origin="stress")
+
+    orch._spans.clear()
+    orch._spans.append((10.0, 13.0, act(1, ActionType.RAPID_TAP)))
+    orch._spans.append((13.3, 13.4, act(2, ActionType.BACK)))
+    assert orch._rapid_tap_at(9.9) is None
+    assert orch._rapid_tap_at(11.0) == "A1"
+    assert orch._rapid_tap_at(14.0) == "A1"  # sıraya giren istek, sonraki aksiyon başlasa da
+    assert orch._rapid_tap_at(18.1) is None
+
+    orch._spans.clear()  # yetenek yok: ardışık tekil dokunuşlar tek hızlı dokunmadır
+    for i in range(4):
+        orch._spans.append((20.0 + i, 20.1 + i, act(i + 3, ActionType.TAP, rapid_fallback=True)))
+    assert {orch._rapid_tap_at(20.5 + i) for i in range(4)} == {"A3"}
+
+
+def test_flow_event_carries_correlation(tmp_path: Path) -> None:
+    capture = FakeCapture(*[([], [])] * 3, ([timed_flow(0.0)], []))
+    _, events, _, _ = run(tmp_path, capture)
+    [data] = [e.data for e in events if e.kind == "network_flow"]
+    assert data["certain"] is True
+    assert "triggered_by_action" in data
+
+
+def test_network_finding_keeps_the_request_as_evidence(tmp_path: Path) -> None:
+    """Bulgu kartında isteğin (maskeli) özeti, raporda uç nokta tablosu vardır."""
+    run_dir = create_run_dir(tmp_path, "com.t", datetime(2026, 12, 13, tzinfo=UTC))
+    run_dir.write_manifest({"started_at": ""})
+    bad = timed_flow(0.5, "GET").model_copy(
+        update={"status": 500, "resp_body_excerpt": "sqlite3.OperationalError: <x>"}
+    )
+    capture = FakeCapture(([bad], []))
+    capture.summarize = lambda skip_host: {  # type: ignore[method-assign]
+        "flows": 1,
+        "endpoints": 1,
+        "hosts": {},
+        "endpoint_table": [
+            {"endpoint": "GET https://api.test/x", "calls": 3, "statuses": {"500": 3}, "mean_ms": 12.5}
+        ],
+    }
+    clock = FakeClock()
+    driver = NetDriver(capture.calls)
+    driver.clock = clock
+    emitted: list[dict[str, Any]] = []
+
+    def emit(kind: str, data: dict[str, Any]) -> int:
+        emitted.append(data)
+        return 0
+
+    collector = EvidenceCollector(EvidenceSection(), run_dir.root, driver, driver.capabilities(), clock, emit)
+    event = RunEvent(seq=3, ts=1.0, kind="network_flow", data={"flow": bad.model_dump(mode="json")})
+    finding = Finding(
+        finding_id="F-0001",
+        fingerprint="f",
+        rule_id="NET-5XX-002",
+        title="t",
+        category=FindingCategory.NETWORK,
+        severity=Severity.HIGH,
+        confidence=Confidence.LIKELY,
+        description="d",
+        first_seen_seq=3,
+    )
+    collector.on_finding(finding, (), event, None)
+    [item] = emitted
+    assert item["ref"]["kind"] == "network_flow"
+    stored = json.loads((run_dir.root / item["ref"]["path"]).read_text(encoding="utf-8"))
+    assert (stored["flow_id"], stored["status"]) == ("N000001", 500)
+    assert "canaries" not in stored  # boş alanlar yazılmaz
+
+    with EventWriter(run_dir.events_path, clock) as writer:
+        writer.write("finding", {"new": True, "finding": finding.model_dump(mode="json")})
+        writer.write("evidence", item)
+        writer.write(
+            "run_finished", {"reason": "completed", "network": capture.summarize(lambda host: False)}
+        )
+    page = render_html(build_report(run_dir), run_dir)
+    assert "GET https://api.test/x" in page
+    assert "500 ×3" in page
+    assert "sqlite3.OperationalError: &lt;x&gt;" in page
 
 
 def test_no_traffic_and_server_certificate_notes(tmp_path: Path) -> None:

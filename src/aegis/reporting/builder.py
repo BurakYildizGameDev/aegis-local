@@ -33,6 +33,10 @@ LIMITATION_NETWORK_SCOPE = (
     "Ağ yakalama cihazın proxy ayarını kullanır: bu ayarı yok sayan kütüphanelerin (ör. Flutter) trafiği ve "
     "WebSocket iletilerinin içeriği görülmez. Google servislerinin trafiği uygulamanın sayılmaz."
 )
+LIMITATION_NO_SCOPE = (
+    "Kapsam dosyası (config/scope.yaml) yok: kullanıcı girdisinin üçüncü tarafa gitmesi (PRIV-3P-001) "
+    "yalnızca bilinen analitik, reklam ve hata izleme adreslerinde arandı."
+)
 LIMITATION_NO_TRAFFIC = (
     "Uygulamadan hiç ağ akışı görülmedi: uygulama ağ kullanmıyor ya da cihazın proxy ayarını yok sayıyor."
 )
@@ -211,7 +215,7 @@ def _limitations(events: list[RunEvent], started: RunEvent | None, finished: Run
     elif started and started.data.get("mode") == "net_record":
         notes.append(LIMITATION_NET_RECORD)
     else:
-        notes += _network_limitations(events, finished)
+        notes += _network_limitations(events, started, finished)
         notes += _component_limitations(started, finished)
     for event in events:
         if event.kind != "technical":
@@ -289,7 +293,9 @@ def _limitations(events: list[RunEvent], started: RunEvent | None, finished: Run
     return list(dict.fromkeys(notes))  # aynı sınırlama (ör. tekrarlayan akış kopması) bir kez
 
 
-def _network_limitations(events: list[RunEvent], finished: RunEvent | None) -> list[str]:
+def _network_limitations(
+    events: list[RunEvent], started: RunEvent | None, finished: RunEvent | None
+) -> list[str]:
     """Ağ yakalamanın neyi göremediği (TDD-2 §7.4)."""
     technical = {e.data.get("name"): e.data for e in events if e.kind == "technical"}
     if "proxy_start_failed" in technical:
@@ -302,6 +308,8 @@ def _network_limitations(events: list[RunEvent], finished: RunEvent | None) -> l
         "capture_check", {}
     )
     notes = [LIMITATION_NETWORK_SCOPE]
+    if started and started.data.get("first_party_hosts") == []:
+        notes.append(LIMITATION_NO_SCOPE)
     rejected = ", ".join(summary.get("rejected_hosts") or ())
     if rejected:
         notes.append(

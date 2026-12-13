@@ -80,6 +80,11 @@ class EventWriter:
     def last_seq(self) -> int:
         return self._seq
 
+    @property
+    def started_at(self) -> float:
+        """Olay zamanlarının (`ts`) sıfırı, `Clock` ekseninde."""
+        return self._t0
+
     def write(self, kind: str, data: Mapping[str, Any] | None = None) -> int:
         """Bir olay yazar ve sıra numarasını döndürür."""
         return self.emit(kind, data).seq

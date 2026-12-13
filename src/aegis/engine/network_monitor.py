@@ -46,6 +46,10 @@ class NetworkMonitor:
     def _certain(self, host: str) -> bool:
         return host.lower() in self._declared or is_local_host(host)
 
+    def certain(self, flow: FlowSummary) -> bool:
+        """Akış kesinlikle hedef uygulamanın mı (çözülen HTTPS, APK'da geçen ya da yerel adres)?"""
+        return flow.scheme == "https" or self._certain(flow.host)
+
     def on_flow(self, flow: FlowSummary, foreign: bool) -> TrafficOwner:
         # tls_error: istemciyle TLS kuruldu, sunucuyla kurulamadı; istek yine de çözülmüş sayılır.
         owner = self.owner(flow.host, foreign, flow.scheme == "https")
