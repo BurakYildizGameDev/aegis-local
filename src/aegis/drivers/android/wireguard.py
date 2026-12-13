@@ -50,9 +50,11 @@ def parse_vpn(dumpsys: str) -> VpnState | None:
     for line in dumpsys.splitlines():
         if "NetworkAgentInfo" not in line or not re.search(r"Transports: \S*\bVPN\b", line):
             continue
+        # API 34: "Uids: <{10303-10303, 20303-20303}>"; API 30, tek uygulamada: "Uid: 10173".
         uids = re.search(r"Uids: <([^>]*)>", line)
+        single = re.search(r"\bUid: (\d+)", line)
         owner = re.search(r"OwnerUid: (\d+)", line)
-        ranges = re.findall(r"(\d+)-(\d+)", uids[1]) if uids else []
+        ranges = re.findall(r"(\d+)-(\d+)", uids[1]) if uids else [(single[1], single[1])] if single else []
         return VpnState(int(owner[1]) if owner else None, tuple((int(a), int(b)) for a, b in ranges))
     return None
 

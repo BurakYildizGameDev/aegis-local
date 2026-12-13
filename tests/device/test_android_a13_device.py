@@ -125,9 +125,10 @@ def backend() -> Iterator[None]:
 def network_state(adb: AdbClient) -> tuple[str, str, str]:
     """(ayar, etkin proxy, adb reverse). Etkin değer ayardan ayrı tutulur ve gecikmeli güncellenir."""
     time.sleep(1)
+    effective = adb.shell("settings", "get", "global", "global_http_proxy_host").stdout.strip()
     return (
         adb.shell("settings", "get", "global", "http_proxy").stdout.strip(),
-        adb.shell("settings", "get", "global", "global_http_proxy_host").stdout.strip(),
+        "" if effective == "null" else effective,  # hiç proxy kullanılmamış cihazda "null", sonra boş
         adb.run("reverse", "--list").stdout.strip(),
     )
 

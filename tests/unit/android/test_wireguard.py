@@ -90,6 +90,7 @@ def test_real_dumpsys_is_parsed() -> None:
     assert state.only(10303)
     assert not state.only(10304)
     assert not VpnState(1, ((10000, 10999),)).only(10303)
+    assert parse_vpn(fixture("dumpsys_connectivity_vpn_api30.txt")) == VpnState(10170, ((10173, 10173),))
     without = [line for line in fixture("dumpsys_connectivity_vpn.txt").splitlines() if "tun0" not in line]
     assert len(without) == 2
     assert parse_vpn("\n".join(without)) is None  # NOT_VPN yeteneği VPN sayılmaz

@@ -47,7 +47,8 @@ aegis30 (API 30) ve aegis34'te (API 34) ölçüldü:
 
 ## Sonuçlar
 
-- Release build'in HTTPS'i uygulamaya dokunmadan görülür; `NET-TLS-001` çıkmaz.
+- Release build'in HTTPS'i uygulamaya dokunmadan görülür; `NET-TLS-001` çıkmaz. API 30, 34 ve 36 emülatörlerinde
+  cihaz testiyle doğrulandı.
 - Kendi CA listesini kullanan ya da sertifika sabitleyen uygulamalarda işe yaramaz; `NET-TLS-001` yine çıkar.
 - `isolatedProcess` süreçleri başka bir uid ile çalışır ve CA'yı görmez.
 - Google Play imajlarında ve sıradan telefonlarda kullanılamaz.
