@@ -5,16 +5,19 @@ API="${1:-34}"
 AVD="aegis${API}"
 IMAGE="system-images;android-${API};google_apis;x86_64"
 TOOLS="$ANDROID_HOME/cmdline-tools/latest/bin"
+# avdmanager XDG dizinini, emulator ~/.android'i seçebiliyor; ikisi de aynı yere baksın.
+export ANDROID_AVD_HOME="$HOME/.android/avd"
+mkdir -p "$ANDROID_AVD_HOME"
 
 # KVM aygıtı varsayılan olarak yalnızca root'a açıktır.
 echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
 sudo udevadm control --reload-rules
 sudo udevadm trigger --name-match=kvm
 
-yes | "$TOOLS/sdkmanager" --licenses >/dev/null || true
+yes 2>/dev/null | "$TOOLS/sdkmanager" --licenses >/dev/null || true
 "$TOOLS/sdkmanager" --install platform-tools emulator "$IMAGE" >/dev/null
 echo no | "$TOOLS/avdmanager" create avd --force --name "$AVD" --package "$IMAGE" --device pixel_6
-cat >> "${ANDROID_AVD_HOME:-$HOME/.android/avd}/$AVD.avd/config.ini" <<INI
+cat >> "$ANDROID_AVD_HOME/$AVD.avd/config.ini" <<INI
 hw.ramSize=4096
 hw.cpu.ncore=4
 hw.keyboard=yes
