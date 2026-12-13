@@ -6,6 +6,22 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 ## [Unreleased]
 
 ### Eklendi
+- **A-Faz 13.3 — Ağ oracle'ları** (ADR 0030)
+  - `NET-CLEAR-001/002`: şifresiz HTTP isteği; parola, token ya da oturum çerezi taşıyorsa kritik.
+  - `NET-DUP-001`: düğmeye hızlı dokununca aynı istek birden çok kez gönderiliyor ve sunucu kabul ediyor.
+  - `NET-5XX-001/002`: beklenmeyen girdiye sunucu hatası; hata yanıtında SQL hatası ya da stack trace.
+  - `NET-REFL-001`: girdi HTML yanıtına kodlanmadan yazılıyor.
+  - `PRIV-3P-001`: forma girilen değer üçüncü taraf bir adrese gidiyor. `config/scope.yaml` varsa
+    `network.allowed_hosts` dışındaki adresler, yoksa bilinen analitik ve reklam adresleri sayılır.
+  - Her istek onu tetikleyen aksiyona bağlanır; sunucuda değişiklik yapan düğmeler stres testinde öne alınır.
+  - Ağ bulgularına isteğin maskeli özeti kanıt olarak eklenir; HTML raporda uç nokta tablosu var.
+- **Düzeltme:** içeriği her gönderimde değişen formda (ör. arama sonuçları) fuzzer planı baştan başlatıyor ve fuzz
+  süresinin tamamını o ekranda harcayabiliyordu. Plan ve stres sayacı artık ekrana değil forma bağlı.
+- **Düzeltme:** her stres senaryosu önce sunucuya istek gönderen formda denenir; hedef ekrana o an ulaşılamıyorsa senaryo rastgele bir düğmede harcanmıyor, sıradaki hedefe
+  gidiliyor.
+- **Düzeltme:** uygulama her başlatmada doğal yönde açılır. Yatayda çöken uygulamayı Android yatay başlatıyordu; koşu,
+  bir öncekinin nasıl bittiğine bağlı kalıyordu.
+- AegisTarget 0.0.9: T06 (çift gönderim) ve arama ekranı (X11, X12) eklendi. Backend 0.1.2: `/search/page`.
 - **A-Faz 13.2 — Cihazın proxy'ye bağlanması** (ADR 0029)
   - `aegis run --enable-proxy`: uygulamanın HTTP(S) trafiği koşu sırasında yakalanır. Cihaz ayarları guard ile yapılır
     ve geri alınır; proxy ölürse cihaz doğrudan ağa döner, koşu sürer.
