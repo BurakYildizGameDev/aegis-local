@@ -56,6 +56,7 @@ BACKEND = ROOT / "test-targets/backend/serve.py"
 PASSWORD = "Aegis-2026"
 pytestmark = [
     pytest.mark.device,
+    pytest.mark.timeout(180),  # kurulum + koşu + kapanış
     pytest.mark.skipif(not AEGIS_APK.is_file(), reason="AegisTarget derlenmemiş"),
 ]
 
@@ -163,6 +164,7 @@ def capture_run(
             config=config,
             severity=load_severity_rules(default_config_dir() / "severity_rules.yaml"),
             target=TargetSpec(artifact_path=apk, platform=Platform.ANDROID, app_id=PKG),
+            evidence_root=run_dir.root,
             capture=capture,
         )
         if worker:
@@ -218,7 +220,7 @@ def test_t06_t09_and_server_bugs(adb: AdbClient, backend: None, tmp_path: Path) 
         (ActionType.TAP, f"{PKG}:id/search_button", {}),
     ]
     report, events = capture_run(
-        adb, tmp_path, AEGIS_APK, 60, strategy=Scripted(script), oracles=network_oracles()
+        adb, tmp_path, AEGIS_APK, 30, strategy=Scripted(script), oracles=network_oracles()
     )
     found = {f.rule_id: f for f in report.findings}
     assert set(found) == {"NET-CLEAR-002", "NET-DUP-001", "NET-5XX-002", "NET-REFL-001"}
