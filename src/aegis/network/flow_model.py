@@ -8,14 +8,14 @@ from __future__ import annotations
 
 import hashlib
 from collections.abc import Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qsl, urlsplit
 
 from pydantic import ValidationError
 
-from aegis.core.network import FlowSummary
+from aegis.core.network import FlowChaos, FlowSummary
 from aegis.network.endpoint_map import template_path
 from aegis.network.masking import FlowMasker
 from aegis.network.schema_infer import infer_body_schema
@@ -47,6 +47,17 @@ class RawMessage:
 
 
 @dataclass(frozen=True)
+class RawChaos:
+    """Kaos uygulanan akışta sunucunun özgün yanıtı (maskesiz)."""
+
+    rule_id: str
+    effect: str
+    detail: str
+    status: int
+    response: RawMessage
+
+
+@dataclass(frozen=True)
 class RawFlow:
     flow_id: str
     raw_id: str  # flows.mitm içindeki kimlik
@@ -62,6 +73,14 @@ class RawFlow:
     response: RawMessage = field(default_factory=RawMessage)
     error: str | None = None
     tls_error: str | None = None
+    chaos: RawChaos | None = None
+
+    @property
+    def served(self) -> RawFlow:
+        """Sunucunun gerçekte verdiği yanıtla: token'lar ve API şeması kaosun bozduğu yanıttan okunmaz."""
+        if self.chaos is None:
+            return self
+        return replace(self, status=self.chaos.status, response=self.chaos.response, chaos=None)
 
     @property
     def path(self) -> str:
@@ -96,6 +115,7 @@ def urlsplit_target(target: str) -> tuple[str, str]:
 
 def build_record(raw: RawFlow, masker: FlowMasker) -> FlowRecord:
     request, response = raw.request, raw.response
+    served = raw.served
     query = raw.query
     path = masker.path(raw.path)
     return FlowRecord(
@@ -122,6 +142,7 @@ def build_record(raw: RawFlow, masker: FlowMasker) -> FlowRecord:
         resp_body_excerpt=masker.excerpt(response.content, response.content_type),
         error=masker.redact(raw.error) if raw.error else None,
         tls_error=masker.redact(raw.tls_error) if raw.tls_error else None,
+        chaos=_chaos(raw.chaos, masker),
         canaries=masker.find_canaries(
             path=raw.path,
             query=query,
@@ -132,7 +153,7 @@ def build_record(raw: RawFlow, masker: FlowMasker) -> FlowRecord:
             req_content_type=request.content_type,
             resp_content_type=response.content_type,
         ),
-        credentials=credential_fields(raw),
+        credentials=credential_fields(served),
         reflections=masker.find_reflections(
             query=query,
             req_body=request.content,
@@ -141,7 +162,22 @@ def build_record(raw: RawFlow, masker: FlowMasker) -> FlowRecord:
             resp_content_type=response.content_type,
         ),
         req_schema=infer_body_schema(request.content, request.content_type),
-        resp_schema=infer_body_schema(response.content, response.content_type),
+        # API'yi sunucunun özgün yanıtı anlatır, aracın bozduğu değil.
+        resp_schema=infer_body_schema(served.response.content, served.response.content_type),
+    )
+
+
+def _chaos(chaos: RawChaos | None, masker: FlowMasker) -> FlowChaos | None:
+    if chaos is None:
+        return None
+    original = chaos.response
+    return FlowChaos(
+        rule_id=chaos.rule_id,
+        effect=chaos.effect,
+        detail=masker.redact(chaos.detail),
+        original_status=chaos.status,
+        original_body_size=original.body_size,
+        original_body_excerpt=masker.excerpt(original.content, original.content_type),
     )
 
 

@@ -25,7 +25,7 @@ NOTES = {"items": [{"id": 1, "title": "a"}, {"id": 2, "title": "b"}], "total": 2
 
 
 def target(body: Any = NOTES, path: str = "/notes", **kw: Any) -> Target:
-    raw = body if isinstance(body, bytes) or body is None else json.dumps(body).encode()
+    raw = body if isinstance(body, bytes) else json.dumps(body).encode()
     fields: dict[str, Any] = {"method": "GET", "host": "api.test", "content_type": "application/json", **kw}
     return Target(path=path, template=path, body=raw, **fields)
 
@@ -136,9 +136,9 @@ def test_rules_that_cannot_apply_are_skipped() -> None:
     assert engine(mutation).decide(target({})) is None
     assert engine({"type": "replace_body", "body": ""}).decide(target(b"")) is None
     assert engine({"type": "truncate_body", "keep_ratio": 0.5}).decide(target(b"")) is None
-    streamed = engine(mutation, {"type": "delay", "ms": 5}).decide(target(None))
-    assert streamed is not None  # gövdesi akıtılan yanıt yalnızca geciktirilebilir ya da koparılabilir
-    assert streamed.effect.type == "delay"
+    fallback = engine(mutation, {"type": "delay", "ms": 5}).decide(target(b""))
+    assert fallback is not None
+    assert fallback.effect.type == "delay"
 
 
 def test_match_patterns() -> None:
