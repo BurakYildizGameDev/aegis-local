@@ -24,6 +24,7 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from aegis.core.errors import ConfigError
+from aegis.core.network import ChaosPin
 from aegis.core.seeds import derive_seed
 
 MAX_DEPTH = 3  # bozulacak alanın en fazla derinliği
@@ -151,6 +152,7 @@ class Disruption:
     effect: Effect
     detail: str  # insan için: ne yapıldı
     body: bytes | None = None
+    field: str | None = None  # bozulan JSON alanı
 
 
 @dataclass(frozen=True)
@@ -168,13 +170,16 @@ class _Queue:
 
 
 class ChaosEngine:
-    def __init__(self, rules: ChaosRules, seed: int) -> None:
+    def __init__(self, rules: ChaosRules, seed: int, pin: ChaosPin | None = None) -> None:
+        self.pin = pin
         self.rules = rules.rules
         self.seed = seed
         self._queues: dict[tuple[str, str, str], _Queue] = {}
 
     def decide(self, target: Target) -> Disruption | None:
         """Bu yanıt bozulacak mı, nasıl? Uygulanamayan deneme (ör. listesi olmayan JSON'u büyütme) atlanır."""
+        if self.pin is not None:
+            return self._pinned(self.pin, target)
         matching = [rule for rule in self.rules if rule.match.accepts(target)]
         if not matching:
             return None
@@ -196,6 +201,16 @@ class ChaosEngine:
             if attempt == 0:
                 queue.cases = _order(matching, document, queue.rng)
         return None
+
+    def _pinned(self, pin: ChaosPin, target: Target) -> Disruption | None:
+        if (target.method, target.host, target.template) != (pin.method, pin.host, pin.path_template):
+            return None
+        rule = next((r for r in self.rules if r.id == pin.rule_id), None)
+        if rule is None:
+            return None
+        document = _json(target.body)
+        path = next((p for p in field_paths(document) if format_path(p) == pin.field), None)
+        return _apply(_Case(rule, path), target, document)
 
 
 def _order(rules: list[ChaosRule], document: Any, rng: random.Random) -> list[_Case]:
@@ -246,7 +261,9 @@ def _apply(case: _Case, target: Target, document: Any) -> Disruption | None:
         return None
     changed = copy.deepcopy(document)
     change = _change(changed, case.path, effect.op)
-    return None if change is None else Disruption(rule.id, effect, change, _dump(changed))
+    if change is None:
+        return None
+    return Disruption(rule.id, effect, change, _dump(changed), format_path(case.path))
 
 
 # ---------------------------------------------------------------- JSON

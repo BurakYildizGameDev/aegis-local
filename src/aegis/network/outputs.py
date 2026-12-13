@@ -24,6 +24,7 @@ def write_network_outputs(
 ) -> EndpointMap:
     """`skip_host`: hedef uygulamaya ait olmayan adresler (kayıtta kalır, haritaya girmez)."""
     records = [_as_served(r) for r in read_records(network_dir / "flows.jsonl") if not skip_host(r.host)]
+    records = [r for r in records if r.mocked != "missing"]  # aracın ürettiği 404/502 API'yi anlatmaz
     records.sort(key=lambda r: r.flow_id)  # istek sırası
     endpoints = build_endpoint_map(records)
     _write(network_dir / "endpoint_map.json", endpoints.model_dump(mode="json"))

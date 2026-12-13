@@ -34,7 +34,7 @@ from typer.testing import CliRunner
 
 from aegis.cli.app import app
 from aegis.cli.network import network_oracles
-from aegis.core.config import RunConfig
+from aegis.core.config import OfflineMockConfig, RunConfig
 from aegis.core.errors import ProxyError
 from aegis.core.events import RunEvent
 from aegis.core.models import Action, ActionType, NetworkMode
@@ -343,6 +343,81 @@ def test_token_is_masked_when_the_login_response_is_disrupted(
     assert len(token) > 10
     assert token not in text
     assert PASSWORD not in text
+
+
+# ---------------------------------------------------------------- çevrimdışı oynatma (A14, ADR 0033)
+@pytest.fixture
+def recorded(start: Callable[..., ProxyManager], backend: str, tmp_path: Path) -> Path:
+    """Bir koşunun ham kaydı; giriş yanıtı kaosla bozulmuş olsa da özgün yanıt oynatılmalı."""
+    manager = start(**chaos({"type": "replace_body", "body": "bozuk"}, path="/login"))
+    manager.set_chaos(True)
+    time.sleep(0.5)
+    with client(manager, backend) as http:
+        assert http.post("/login", json={"email": EMAIL, "password": PASSWORD}).text == "bozuk"
+        assert http.get("/health").status_code == 200
+    manager.stop()
+    manager.network_dir.rename(tmp_path / "recorded")  # oynatan koşu kendi dizinine yazar
+    return tmp_path / "recorded/flows.mitm"
+
+
+def test_recording_answers_while_the_backend_is_down(
+    recorded: Path, start: Callable[..., ProxyManager], backend: str
+) -> None:
+    port = int(backend.rsplit(":", 1)[1])
+    recorded.write_bytes(recorded.read_bytes()[:-5])  # proxy yazarken öldürülmüş gibi: son akış yarım
+    manager = start(mock=OfflineMockConfig(file=str(recorded)), upstream_insecure=True)
+    with client(manager, f"http://127.0.0.1:{port}") as http:
+        answer = http.post("/login", json={"email": "baska@x.test", "password": "y"})
+        assert answer.json()["access_token"]
+        assert http.get("/hic-istenmedi").status_code == 502
+        assert http.get("/health").status_code == 502  # yarım kalan kayıt
+    manager.stop()
+    assert [r.mocked for r in read_records(manager.flows_path)] == ["recording", "missing", "missing"]
+    endpoints = write_network_outputs(manager.network_dir, "x")
+    assert [e.path_template for e in endpoints.endpoints] == ["/login"]
+
+
+def test_https_recording_needs_no_server(tmp_path: Path, start: Callable[..., ProxyManager]) -> None:
+    """Sunucu yokken TLS el sıkışması da proxy'de tamamlanır (`connection_strategy: lazy`)."""
+    from mitmproxy.io import FlowWriter
+    from mitmproxy.test import tflow, tutils
+
+    closed = free_port()
+    path = tmp_path / "flows.mitm"
+    with path.open("wb") as fh:
+        request = tutils.treq(
+            host="127.0.0.1", port=closed, scheme=b"https", authority=b"", path=b"/notes", method=b"GET"
+        )
+        FlowWriter(fh).add(tflow.tflow(req=request, resp=tutils.tresp(content=b"kayit")))
+    manager = start(mock=OfflineMockConfig(file=str(path), on_missing="404"))
+    with client(manager, f"https://127.0.0.1:{closed}", verify=False) as http:
+        assert http.get("/notes").text == "kayit"
+        assert http.get("/baska").status_code == 404
+    manager.stop()
+
+
+def test_chaos_also_works_on_recorded_answers(
+    recorded: Path, start: Callable[..., ProxyManager], backend: str
+) -> None:
+    rules = chaos({"type": "json_mutation", "op": "null_field"}, path="/health")
+    manager = start(mock=OfflineMockConfig(file=str(recorded)), **rules)
+    manager.set_chaos(True)
+    time.sleep(0.5)
+    with client(manager, backend) as http:
+        assert None in http.get("/health").json().values()
+    manager.stop()
+    record = next(read_records(manager.flows_path))
+    assert (record.mocked, record.chaos is not None) == ("recording", True)
+
+
+def test_unusable_recording_stops_the_proxy(tmp_path: Path) -> None:
+    path = tmp_path / "flows.mitm"
+    path.write_bytes(b"")
+    manager = ProxyManager(
+        tmp_path / "network", port=free_port(), ca_dir=tmp_path / "ca", mock=OfflineMockConfig(file=str(path))
+    )
+    with pytest.raises(ProxyError, match="oynatılacak yanıt yok"):
+        manager.start()
 
 
 # ---------------------------------------------------------------- yaşam döngüsü

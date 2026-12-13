@@ -2,6 +2,8 @@
 
 - NET-5XX-002: 5xx gövdesinde SQL hatası ya da stack trace (bilgi sızıntısı; çoğu kez enjeksiyon belirtisi).
 - NET-5XX-001: fuzz girdisini taşıyan isteğe 5xx. Ağ geçidi hataları (502–504) girdiden doğmaz, sayılmaz.
+
+Aracın bozduğu ya da kayıttan verdiği yanıtlar sayılmaz.
 """
 
 from __future__ import annotations
@@ -15,7 +17,7 @@ from aegis.core.models import Action, ActionType
 from aegis.core.network import FlowSummary
 from aegis.core.redaction import redaction_token
 from aegis.oracles.base import Oracle, OracleContext
-from aegis.oracles.network.common import app_flow, endpoint, endpoint_key, request_values
+from aegis.oracles.network.common import endpoint, endpoint_key, request_values, server_flow
 
 RULE_INPUT = "NET-5XX-001"
 RULE_TRACE = "NET-5XX-002"
@@ -46,7 +48,7 @@ class ServerErrorOracle(Oracle):
     rule_ids: ClassVar[tuple[str, ...]] = (RULE_INPUT, RULE_TRACE)
 
     def on_event(self, ctx: OracleContext, event: RunEvent) -> list[FindingCandidate]:
-        flow = app_flow(event)
+        flow = server_flow(event)
         if flow is None or flow.status is None or flow.status < 500:
             return []
         cause = self._cause(ctx, flow)

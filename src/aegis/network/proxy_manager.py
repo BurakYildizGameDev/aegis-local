@@ -20,9 +20,10 @@ from multiprocessing.context import SpawnProcess
 from pathlib import Path
 from typing import Any, Literal
 
+from aegis.core.config import OfflineMockConfig
 from aegis.core.errors import ProxyError
 from aegis.core.models import NetworkMode, NetworkSpec
-from aegis.core.network import FlowSummary
+from aegis.core.network import ChaosPin, FlowSummary
 from aegis.network.chaos import ChaosRules
 from aegis.network.endpoint_map import netloc
 from aegis.network.outputs import write_network_outputs
@@ -66,6 +67,8 @@ class ProxyManager:
         wireguard_port: int | None = None,
         chaos_rules: ChaosRules | None = None,
         chaos_seed: int = 0,
+        chaos_pin: ChaosPin | None = None,
+        mock: OfflineMockConfig | None = None,
         redaction_patterns: Sequence[str] = (),
         secret_values: Iterable[str] = (),
         title: str = "AegisLocal ağ kaydı",
@@ -84,6 +87,8 @@ class ProxyManager:
         self._wireguard_port = wireguard_port
         self._chaos_rules = chaos_rules
         self._chaos_seed = chaos_seed
+        self._chaos_pin = chaos_pin
+        self._mock = mock or OfflineMockConfig()
         self._chaos_active = False
         self._patterns = tuple(redaction_patterns)
         self._secrets = tuple(secret_values)
@@ -172,6 +177,8 @@ class ProxyManager:
             wireguard_port=self._wireguard_port,
             chaos_rules=self._chaos_rules,
             chaos_seed=self._chaos_seed,
+            chaos_pin=self._chaos_pin,
+            mock=self._mock,
             redaction_patterns=self._patterns,
             secrets=self._secrets,
         )

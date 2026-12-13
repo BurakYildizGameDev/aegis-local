@@ -23,6 +23,7 @@ from mitmproxy import connection, http, tls
 from mitmproxy.io import FlowWriter
 from mitmproxy.proxy import server_hooks
 
+from aegis.network.addon_replay import MOCK_KEY
 from aegis.network.chaos import CHAOS_KEY
 from aegis.network.flow_model import FlowRecord, RawChaos, RawFlow, RawMessage, build_record
 from aegis.network.masking import FlowMasker
@@ -195,6 +196,7 @@ class RecorderAddon:
             error=error or (flow.error.msg if flow.error else None),
             tls_error=self._tls_errors.get(flow.server_conn.id),
             chaos=chaos,
+            mocked=flow.metadata.get(MOCK_KEY),
         )
 
     # ---- TLS
@@ -249,6 +251,7 @@ def _chaos(flow: http.HTTPFlow) -> RawChaos | None:
         effect=note["effect"],
         detail=note["detail"],
         status=note["status"],
+        field=note["field"],
         response=RawMessage(tuple((name, value) for name, value in note["headers"]), note["body"]),
     )
 

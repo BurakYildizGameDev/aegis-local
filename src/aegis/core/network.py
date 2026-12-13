@@ -49,10 +49,21 @@ class FlowChaos(ContractModel):
 
     rule_id: str
     effect: str
+    field: str | None = None  # bozulan JSON alanı: "items[].id"
     detail: str  # "`items` alanı silindi"
     original_status: int
     original_body_size: int = 0
     original_body_excerpt: str | None = None  # en fazla 4 KB, maskeli
+
+
+class ChaosPin(ContractModel):
+    """Yeniden oynatmada: yalnızca bu uç noktanın yanıtı, hep aynı biçimde bozulur (ADR 0033)."""
+
+    method: str
+    host: str
+    path_template: str
+    rule_id: str
+    field: str | None = None
 
 
 class FlowSummary(ContractModel):
@@ -80,6 +91,8 @@ class FlowSummary(ContractModel):
     error: str | None = None  # bağlantı koptu, sunucuya ulaşılamadı, yanıt tamamlanmadı...
     tls_error: str | None = None  # sunucuyla TLS kurulamadı (istemcinin reddi: technical/tls_failed_client)
     chaos: FlowChaos | None = None  # (A14) bu yanıtı araç bozdu
+    # (A14) yanıt sunucudan değil: kayıttan geldi ya da kayıtta yoktu (araç 404/502 verdi)
+    mocked: Literal["recording", "missing"] | None = None
     canaries: tuple[FlowCanary, ...] = ()
     credentials: tuple[FlowCredential, ...] = ()
     reflections: tuple[FlowReflection, ...] = ()

@@ -10,7 +10,7 @@ import hashlib
 from collections.abc import Iterator
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 from urllib.parse import parse_qsl, urlsplit
 
 from pydantic import ValidationError
@@ -54,6 +54,7 @@ class RawChaos:
     effect: str
     detail: str
     status: int
+    field: str | None
     response: RawMessage
 
 
@@ -74,6 +75,7 @@ class RawFlow:
     error: str | None = None
     tls_error: str | None = None
     chaos: RawChaos | None = None
+    mocked: Literal["recording", "missing"] | None = None
 
     @property
     def served(self) -> RawFlow:
@@ -143,6 +145,7 @@ def build_record(raw: RawFlow, masker: FlowMasker) -> FlowRecord:
         error=masker.redact(raw.error) if raw.error else None,
         tls_error=masker.redact(raw.tls_error) if raw.tls_error else None,
         chaos=_chaos(raw.chaos, masker),
+        mocked=raw.mocked,
         canaries=masker.find_canaries(
             path=raw.path,
             query=query,
@@ -174,6 +177,7 @@ def _chaos(chaos: RawChaos | None, masker: FlowMasker) -> FlowChaos | None:
     return FlowChaos(
         rule_id=chaos.rule_id,
         effect=chaos.effect,
+        field=masker.redact(chaos.field) if chaos.field else None,
         detail=masker.redact(chaos.detail),
         original_status=chaos.status,
         original_body_size=original.body_size,

@@ -60,6 +60,7 @@ class ChaosAddon:
             "rule_id": disruption.rule_id,
             "effect": effect.type,
             "detail": disruption.detail,
+            "field": disruption.field,
             "status": response.status_code,
             "headers": [list(pair) for pair in response.headers.items(multi=True)],  # type: ignore[no-untyped-call]
             "body": body,

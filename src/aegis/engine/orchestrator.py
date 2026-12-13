@@ -28,7 +28,7 @@ aynı `events.jsonl`.
 
 from __future__ import annotations
 
-from collections import deque
+from collections import Counter, deque
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -71,6 +71,7 @@ from aegis.engine.evidence_collector import EvidenceCollector
 from aegis.engine.findings_manager import FindingsManager
 from aegis.engine.fuzzer import Fuzzer
 from aegis.engine.image_hash import average_hash
+from aegis.engine.net_chaos import ChaosDriver
 from aegis.engine.network_monitor import NetworkMonitor
 from aegis.engine.payloads import PayloadLibrary
 from aegis.engine.recovery import Problem, RecoveryLadder, background_start_refused, crash_key
@@ -101,6 +102,9 @@ _ORACLE_KINDS = frozenset(
     }
 )
 _TLS_FAILURES = frozenset({"tls_failed_client", "tls_failed_server"})
+CHAOS_LOADING = "chaos_loading_stuck"  # (A14) bozuk yanıttan sonra yüklenme göstergesi kaybolmadı
+# `technical` olaylarından oracle'lara verilenler.
+_ORACLE_NOTICES = frozenset({"tls_failed_client", CHAOS_LOADING})
 _FAULT_TYPES = frozenset({"crash_managed", "crash_native", "anr"})
 # Olay günlüğünde uzun metinler kısaltılır (10.000 karakterlik payload'lar); tam değer payload_id +
 # tohumdan yeniden üretilir, uzunluk ve özet `params`/`achieved`'e yazılır.
@@ -316,6 +320,10 @@ class Orchestrator:
             ActionPolicy.from_config(config.explore),
             marker=self._stress_marker,
         )
+        # ---- A14: ağ kaosu
+        self.chaos = ChaosDriver(config.network.chaos)
+        self._mocked: Counter[str] = Counter()  # kayıttan verilen / kayıtta bulunamayan yanıtlar
+        self._plain_crashes: set[str] = set()  # bozuk yanıt olmadan da görülen çökmeler
         # ---- A10: replay
         self._replay_done = 0  # uygulanan betik adımı
         self._divergences: list[dict[str, Any]] = []
@@ -503,7 +511,14 @@ class Orchestrator:
             data["rapid_tap_action"] = tap
         if trigger is not None and owner is TrafficOwner.APP and flow.method in MUTATING_METHODS:
             self.stress.note_request(trigger)
-        self._emit("network_flow", data)
+        seq = self._emit("network_flow", data)
+        if flow.mocked is not None:
+            self._mocked[flow.mocked] += 1
+        if owner is TrafficOwner.APP:
+            opened = self.config.run.correlation_window_s
+            launched = trigger is None and 0 <= at - self._started_at <= opened
+            seen = flow.ts_response if flow.ts_response is not None else flow.ts_request
+            self.chaos.on_flow(flow, self.writer.started_at + seen, seq, trigger, launched)
 
     def _trigger(self, at: float) -> Action | None:
         """İsteği başlatan aksiyon: ondan önce başlamış son aksiyon, bitişinden sonra korelasyon penceresi
@@ -580,6 +595,11 @@ class Orchestrator:
                 **self.net_monitor.summary(),
                 **self.capture.summarize(self.net_monitor.outside_app),
             }
+            chaos = self.chaos.summary()
+            if chaos is not None:
+                self._net_summary["chaos"] = chaos
+            if self._mocked:
+                self._net_summary["offline_mock"] = dict(sorted(self._mocked.items()))
         except Exception as exc:  # ağ özeti raporu engellemesin
             self._emit(
                 "technical", {"name": "network_summary_failed", "error": f"{type(exc).__name__}: {exc}"[:300]}
@@ -923,10 +943,18 @@ class Orchestrator:
             return
         self._was_target = True
         self._foreign_actions = 0
+        wait, stuck = self.chaos.watch(screen, self.ctx.clock.now(), self.sm.state is RunState.NET_CHAOS)
+        if stuck is not None:
+            self._emit("technical", {"name": CHAOS_LOADING, **stuck})
+        if wait is not None:
+            self._perform(wait, screen)
+            return
         if self._no_effect >= self.config.explore.stuck_after_actions:
             self._recover(Problem.STUCK, actions=self._no_effect, screen_hash=screen.screen_hash)
             return
         action = self._stress_action(screen) or self._fuzz_action(screen)
+        if action is None and self.sm.state is RunState.NET_CHAOS:
+            action = self.chaos.next_action(screen, self.graph)
         if action is None and self.budget.allow_action(screen.screen_hash):
             action = self.strategy.next_action(screen, self.graph, self._rng, self.budget)
         if action is None:
@@ -1021,7 +1049,7 @@ class Orchestrator:
             return
         before, digest, action, result = self._pending
         self._pending = None
-        if action.params.get("stress") or _is_component(action):
+        if action.params.get("stress") or action.params.get("chaos") or _is_component(action):
             # Stres senaryosu ve bileşen vakası kenar ya da "etkisiz aksiyon" değildir (gezinme adımı öyle).
             return
         self.graph.record(before.screen_hash, action, screen.screen_hash)
@@ -1074,6 +1102,11 @@ class Orchestrator:
             self.components.on_result(action, result)
         self._note_privacy(action, secret)
         self.budget.record_action(screen.screen_hash)
+        reopened = action.type is ActionType.RESET
+        if reopened:  # uygulama sıfırdan açıldı: önceki aksiyonlar artık zincire girmez
+            self._since_reset = []
+            self._started_at = started
+            self._rerun_flows = True
         self._since_reset.append(action.action_id)
         self._pending = (screen, content_digest(screen), action, result)
         if action.params.get("dangerous") and result.ok:
@@ -1084,14 +1117,15 @@ class Orchestrator:
         elif result.ok:  # bileşen vakası daha uzun bekler; başlatılamadıysa beklenecek bir şey yok
             settle_ms = max(settle_ms, int(action.params.get("settle_ms", 0)))
         self.ctx.clock.sleep(settle_ms / 1000)
-        crashed = self._drain(context=None)
+        crashed = self._drain(context="launch" if reopened else None)
         if crashed and not _is_component(action):
             self.graph.mark_tried(screen.screen_hash, action)
         if result.ok and not crashed:
             self.budget.reset_recoveries()
-        # COMPONENTS fazında bellek örneği alınmaz: üst üste açılan örnekler sızıntı gibi görünür.
+        # COMPONENTS ve NET_CHAOS'ta bellek örneği alınmaz: üst üste açılan örnekler ve aracın şişirdiği
+        # yanıtlar sızıntı gibi görünür.
         sampled = self.budget.actions_done % self.config.telemetry.sample_every_n_actions == 0
-        if sampled and self.sm.state is not RunState.COMPONENTS:
+        if sampled and self.sm.state not in {RunState.COMPONENTS, RunState.NET_CHAOS}:
             snapshot = self.driver.collect_telemetry()
             self._emit("telemetry", {"snapshot": snapshot.model_dump(mode="json")})
         return result
@@ -1177,6 +1211,7 @@ class Orchestrator:
         if self.fuzzer is not None:
             self.fuzzer.reset_plan()
         self.stress.abort()
+        self.chaos.abort()
         if not self.budget.record_recovery():
             self._emit(
                 "recovery",
@@ -1227,9 +1262,24 @@ class Orchestrator:
                 if is_crash and "ignored" not in data and self.components is not None:
                     key = crash_key(dumped, self.app.app_id if self.app else None)
                     self.components.on_crash(component["name"], component["group"], key)
+        if is_crash and "component" not in data:
+            self._blame_chaos(data, event.timestamp)
         if context:
             data["context"] = context
         self._emit("device_event", data)
+
+    def _blame_chaos(self, data: dict[str, Any], at: float) -> None:
+        """(A14) Çökmeden az önce bozulan yanıtları olaya yazar. Aynı çökme bozuk yanıt olmadan da
+        görüldüyse nedeni ağ değildir."""
+        dumped = data["event"]
+        key = crash_key(dumped, self.app.app_id if self.app else None)
+        meta = dumped.get("metadata") or {}
+        text = "\n".join(str(v) for v in (dumped.get("raw"), dumped.get("summary"), *meta.values()) if v)
+        culprits = self.chaos.before(min(at, self.ctx.clock.now()), text, self._started_at)
+        if not culprits:
+            self._plain_crashes.add(key)
+        elif key not in self._plain_crashes:
+            data["chaos"] = culprits
 
     def _drain(self, context: str | None, crash_keys: list[str] | None = None) -> bool:
         """Cihaz olaylarını yazar ve oracle'lara verir; çökme olduysa True. Çökme/ANR ile ilişkilenen
@@ -1267,7 +1317,7 @@ class Orchestrator:
     def _emit(self, kind: str, data: dict[str, Any]) -> int:
         event = self.writer.emit(kind, data)
         self.recent.append(event)
-        if kind in _ORACLE_KINDS or (kind == "technical" and data.get("name") == "tls_failed_client"):
+        if kind in _ORACLE_KINDS or (kind == "technical" and data.get("name") in _ORACLE_NOTICES):
             self._dispatch(event)
         return event.seq
 
@@ -1284,7 +1334,15 @@ class Orchestrator:
                 if finding is not None:
                     self.budget.record_finding()
                     if self.evidence is not None:
-                        self.evidence.on_finding(finding, candidate.evidence_requests, event, self._current)
+                        flows = [
+                            e
+                            for seq in candidate.related_seqs
+                            for e in self.recent
+                            if e.seq == seq and e.kind == "network_flow" and e is not event
+                        ]
+                        self.evidence.on_finding(
+                            finding, candidate.evidence_requests, event, self._current, flows
+                        )
 
     @staticmethod
     def _lookback(event: RunEvent) -> float:
@@ -1308,6 +1366,10 @@ class Orchestrator:
     # ------------------------------------------------------------ durum
     def _go(self, target: RunState, **extra: Any) -> None:
         previous = self.sm.go(target)
+        if self.capture is not None:
+            # Kaos yalnızca kendi fazında açıktır; kurtarma ve yeniden başlatma sırasında da kapalıdır.
+            pinned = self.replay is not None and self.replay.script.chaos is not None
+            self.capture.set_chaos(target is RunState.NET_CHAOS or (target is RunState.REPLAY and pinned))
         self._emit("phase_changed", {"from": previous.value, "to": target.value, **extra})
 
     def _teardown(self, reason: str) -> None:

@@ -68,7 +68,8 @@ class CrashOracle(Oracle):
         summary = str(device_event.get("summary", "")) or "çökme"
         if event.data.get("ignored"):
             return []  # sistem davranışı: arka plan kısıtı ya da servisin yeniden başlatılması (ADR 0028)
-        on_launch = event.data.get("context") == "launch"
+        # Aracın bozduğu açılış yanıtı çökerttiyse uygulama "hiç açılmıyor" değildir (ADR 0033).
+        on_launch = event.data.get("context") == "launch" and not event.data.get("chaos")
         meta: dict[str, Any] = device_event.get("metadata") or {}
         if kind == DeviceEventType.CRASH_MANAGED:
             key = normalize_java_stack(raw, [ctx.app_id] if ctx.app_id else [])
@@ -87,7 +88,7 @@ class CrashOracle(Oracle):
         if on_launch:
             title += " (başlatma sırasında)"
         component: dict[str, Any] = event.data.get("component") or {}
-        origin = "launch" if on_launch else "ui"
+        origin = "launch" if on_launch else "network" if event.data.get("chaos") else "ui"
         if event.data.get("context") == "component" and component:
             rule = COMPONENT
             name = str(component.get("name"))
