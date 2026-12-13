@@ -28,6 +28,8 @@ from aegis.core.seeds import derive_seed
 
 MAX_DEPTH = 3  # bozulacak alanın en fazla derinliği
 MAX_INFLATED_BYTES = 10 * 1024 * 1024
+# Akışın üst verisindeki anahtar. flows.mitm'e de yazılır: çevrimdışı oynatma özgün yanıtı buradan alır.
+CHAOS_KEY = "aegis_chaos"
 FieldPath = tuple[str, ...]  # ("items", "[]", "title"): listenin bütün öğelerindeki `title`
 
 
@@ -138,7 +140,7 @@ class Target:
     path: str
     template: str
     content_type: str = ""  # parametresiz, küçük harf
-    body: bytes | None = None  # None: akıtılan yanıt, gövdesi değiştirilemez
+    body: bytes = b""
 
 
 @dataclass(frozen=True)
@@ -183,7 +185,7 @@ class ChaosEngine:
             self._queues[key] = queue
         if queue.rng.random() >= sum(rule.match.probability for rule in matching):
             return None
-        document = _json(target.body) if target.body else None
+        document = _json(target.body)
         allowed = {rule.id for rule in matching}
         for attempt in range(2):  # ikinci tur: denemeler tükendiyse baştan
             for case in [c for c in queue.cases if c.rule.id in allowed]:
@@ -222,8 +224,6 @@ def _apply(case: _Case, target: Target, document: Any) -> Disruption | None:
         return Disruption(rule.id, effect, f"yanıt {effect.ms} ms geciktirildi")
     if isinstance(effect, KillEffect):
         return Disruption(rule.id, effect, "bağlantı yanıt gelmeden koparıldı")
-    if body is None:
-        return None
     if isinstance(effect, StatusEffect):
         replaced = effect.body.encode("utf-8")
         return Disruption(rule.id, effect, f"yanıt {effect.code} ile değiştirildi", replaced)

@@ -22,6 +22,7 @@ from multiprocessing.connection import Connection
 from pathlib import Path
 from typing import IO, Any
 
+from aegis.network.chaos import ChaosEngine, ChaosRules
 from aegis.network.masking import FlowMasker
 
 HEALTH_HOST = "aegis-proxy.invalid"  # RFC 2606: gerçek bir host olamaz
@@ -44,6 +45,8 @@ class ProxySpec:
     raw_keep: int = 2
     upstream_insecure: bool = False
     wireguard_port: int | None = None  # doluysa WireGuard sunucusu da açılır (ADR 0032)
+    chaos_rules: ChaosRules | None = None
+    chaos_seed: int = 0
     emulator: bool = False  # 10.0.2.2 → bu bilgisayar
     redaction_patterns: tuple[str, ...] = ()
     secrets: tuple[str, ...] = field(default=(), repr=False)
@@ -129,6 +132,7 @@ async def _serve(
     from mitmproxy import options
     from mitmproxy.tools.dump import DumpMaster
 
+    from aegis.network.addon_chaos import ChaosAddon
     from aegis.network.addon_recorder import RawLog, RecorderAddon
 
     master = DumpMaster(
@@ -155,7 +159,10 @@ async def _serve(
         raw_log=raw_log,
         emulator=spec.emulator,
     )
-    master.addons.add(recorder, _Lifecycle(master, masker, outbox, control, errors))
+    chaos = ChaosAddon(ChaosEngine(spec.chaos_rules, spec.chaos_seed)) if spec.chaos_rules else None
+    if chaos is not None:
+        master.addons.add(chaos)  # kayıttan önce: kayda uygulamanın gördüğü yanıt girer
+    master.addons.add(recorder, _Lifecycle(master, masker, outbox, control, errors, chaos))
     await master.run()
 
 
@@ -164,8 +171,15 @@ class _Lifecycle:
     okunsaydı `Master.run()` başlarken kapatma isteğini silerdi."""
 
     def __init__(
-        self, master: Any, masker: FlowMasker, outbox: _Outbox, control: Connection, errors: _LastErrors
+        self,
+        master: Any,
+        masker: FlowMasker,
+        outbox: _Outbox,
+        control: Connection,
+        errors: _LastErrors,
+        chaos: Any = None,
     ) -> None:
+        self._chaos = chaos
         self._master = master
         self._masker = masker
         self._outbox = outbox
@@ -192,5 +206,7 @@ class _Lifecycle:
                 if kind == "watch":
                     # Maskeleyici olay döngüsünde kullanılıyor: değişiklik de orada yapılır.
                     self._master.event_loop.call_soon_threadsafe(self._masker.watch, data)
+                if kind == "chaos" and self._chaos is not None:
+                    self._master.event_loop.call_soon_threadsafe(setattr, self._chaos, "active", data)
         with contextlib.suppress(RuntimeError):
             self._master.shutdown()

@@ -42,6 +42,7 @@ from aegis.core.network import FlowSummary
 from aegis.core.redaction import redaction_token
 from aegis.engine.canary import CanaryFactory, CanaryRegistry
 from aegis.network import proxy_manager
+from aegis.network.chaos import ChaosRules
 from aegis.network.flow_model import read_records
 from aegis.network.outputs import write_network_outputs
 from aegis.network.proxy_manager import ProxyManager, candidate_ports, port_is_free
@@ -247,6 +248,101 @@ def test_killed_proxy_leaves_usable_record(start: Callable[..., ProxyManager], b
     assert manager.stop() == "already_dead"
     endpoints = write_network_outputs(manager.network_dir, "x", manager.sessions)
     assert [e.path_template for e in endpoints.endpoints] == ["/health"]
+
+
+# ---------------------------------------------------------------- ağ kaosu (A14, ADR 0033)
+def chaos(*effects: dict[str, Any], **match: Any) -> dict[str, Any]:
+    rules = [
+        {"id": f"t.{effect['type']}", "match": {"probability": 1.0, **match}, "effect": effect}
+        for effect in effects
+    ]
+    return {"chaos_rules": ChaosRules.model_validate({"version": 1, "rules": rules}), "chaos_seed": 5}
+
+
+def test_chaos_changes_responses_only_while_active(start: Callable[..., ProxyManager], backend: str) -> None:
+    manager = start(**chaos({"type": "json_mutation", "op": "drop_random_field"}, path="/health"))
+    with client(manager, backend) as http:
+        original = http.get("/health").json()
+        manager.set_chaos(True)
+        wait_for(lambda: http.get("/health").json() != original)  # komut boruyla, biraz sonra ulaşır
+        manager.set_chaos(False)
+        wait_for(lambda: http.get("/health").json() == original)
+        assert all(http.get("/health").json() == original for _ in range(5))
+    manager.stop()
+    records = list(read_records(manager.flows_path))
+    changed = [r for r in records if r.chaos is not None]
+    assert changed
+    assert records[0].chaos is None
+    assert all(r.chaos is None for r in records[-5:])
+    note = changed[0].chaos
+    assert note is not None
+    assert note.rule_id == "t.json_mutation"
+    assert note.detail.endswith("alanı silindi")
+    assert json.loads(note.original_body_excerpt or "") == original  # sunucunun verdiği
+    assert json.loads(changed[0].resp_body_excerpt or "") != original  # uygulamanın gördüğü
+    # Çıkarılan API şeması aracın bozduğu yanıttan etkilenmez.
+    assert all(r.resp_schema == records[0].resp_schema for r in records)
+
+
+def test_chaos_effects_reach_the_client(start: Callable[..., ProxyManager], backend: str) -> None:
+    manager = start(
+        **chaos(
+            {"type": "status", "code": 429, "headers": {"Retry-After": "120"}},
+            {"type": "kill_connection"},
+            {"type": "delay", "ms": 700},
+            {"type": "truncate_body", "keep_ratio": 0.5},
+        )
+    )
+    manager.set_chaos(True)
+    time.sleep(0.5)
+    seen: dict[str, Any] = {}
+    with client(manager, backend) as http:
+        for _ in range(4):  # her kural bir kez denenir
+            began = time.monotonic()
+            try:
+                reply = http.get("/health")
+            except httpx.HTTPError as exc:
+                seen["kill"] = type(exc).__name__
+                continue
+            if reply.status_code == 429:
+                seen["status"] = reply.headers["retry-after"]
+            elif time.monotonic() - began > 0.6:
+                seen["delay"] = reply.json()
+            else:
+                seen["truncate"] = reply.content
+    assert set(seen) == {"kill", "status", "delay", "truncate"}
+    assert seen["status"] == "120"
+    manager.stop()
+    records = {r.chaos.effect: r for r in read_records(manager.flows_path) if r.chaos is not None}
+    assert (records["kill_connection"].status, records["status"].status) == (None, 429)
+    assert all(r.chaos is not None and r.chaos.original_status == 200 for r in records.values())
+    slow = records["delay"]
+    assert slow.ts_response is not None
+    assert slow.ts_response - slow.ts_request >= 0.7
+    # Uç nokta haritası sunucunun gerçek durum kodlarını gösterir.
+    endpoints = write_network_outputs(manager.network_dir, "x")
+    assert [e.statuses for e in endpoints.endpoints] == [{"200": 4}]
+
+
+def test_token_is_masked_when_the_login_response_is_disrupted(
+    start: Callable[..., ProxyManager], backend: str
+) -> None:
+    """Token yalnızca özgün yanıtta geçer; maskeleyici onu yine öğrenmeli."""
+    manager = start(**chaos({"type": "status", "code": 500, "body": "x"}, path="/login"))
+    manager.set_chaos(True)
+    time.sleep(0.5)
+    with client(manager, backend) as http:
+        assert http.post("/login", json={"email": EMAIL, "password": PASSWORD}).status_code == 500
+        collect(manager, 1)
+        (token,) = manager.sessions.secret_values()
+        http.get("/search", params={"q": f"not {token}"})
+    manager.stop()
+    records = list(read_records(manager.flows_path))
+    assert records[0].chaos is not None
+    text = manager.flows_path.read_text(encoding="utf-8")
+    assert len(token) > 10
+    assert token not in text
+    assert PASSWORD not in text
 
 
 # ---------------------------------------------------------------- yaşam döngüsü
