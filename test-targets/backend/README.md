@@ -16,10 +16,10 @@ AegisTarget'ın konuştuğu, **bilerek hatalı** küçük FastAPI servisi (TDD-2
 
 ```bash
 cd test-targets/backend
-uv run uvicorn app:app --host 127.0.0.1 --port 8000
+uv run python serve.py                     # HTTP 8000 + HTTPS 8443 (kendi imzalı sertifika), aynı veri
 curl http://127.0.0.1:8000/health          # {"status":"ok"}
 
-# emülatörden erişim
+# proxy'siz koşuda emülatörden erişim (`aegis run --enable-proxy` ile gerekmez)
 adb reverse tcp:8000 tcp:8000
 ```
 

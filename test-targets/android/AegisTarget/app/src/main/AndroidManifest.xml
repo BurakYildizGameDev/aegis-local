@@ -3,13 +3,14 @@
 
     <!-- API 33+: MainActivity bildirim iznini ister (izin diyaloğu politikası testi, A4). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- X03 (A12): WebView'e yüklenen dış adres. -->
+    <!-- X03 (A12): WebView'e yüklenen dış adres; A13: backend istekleri. -->
     <uses-permission android:name="android.permission.INTERNET" />
 
     <!-- T13 (A11): allowBackup açık → uygulama verisi yedekle cihaz dışına çıkabilir. -->
     <application
         android:allowBackup="true"
         android:label="@string/app_name"
+        android:networkSecurityConfig="@xml/network_security_config"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
 
         <activity

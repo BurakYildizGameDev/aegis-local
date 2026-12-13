@@ -107,6 +107,7 @@ class MainActivity : FragmentActivity() {
         }
         composeRoot.isVisible = supportFragmentManager.backStackEntryCount == 0
         askNotificationPermission()
+        if (savedInstanceState == null) Backend.sync(this)
     }
 
     private fun askNotificationPermission() {

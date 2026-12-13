@@ -19,8 +19,8 @@ android {
         // Bilinçli olarak 34: birincil test imajı API 34 (TDD-2 §3.2, §15). Play'in güncel
         // zorunlu seviyesi 36'dır; AegisTarget mağazaya gitmeyen bir test hedefidir.
         targetSdk = 34
-        versionCode = 7
-        versionName = "0.0.7"
+        versionCode = 8
+        versionName = "0.0.8"
 
         // A10 `aegis diff` kabulü: -PaegisFixT01=true → T01 düzeltilmiş sürüm (uzun başlık kesilir).
         val fixT01 = providers.gradleProperty("aegisFixT01").map { it.toBoolean() }.getOrElse(false)
@@ -52,7 +52,15 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = false
+            // Yalnızca emülatörde kurulabilsin diye: A13 kabulü release build'i de dener.
+            signingConfig = signingConfigs.getByName("debug")
         }
+    }
+
+    // Proxy CA'sı makineye özeldir (`aegis cert export`, A13). Varsa debug build'e gömülür; yoksa proje yine
+    // derlenir, yalnızca HTTPS yakalanamaz.
+    if (file("src/debugCa/res/raw/aegis_debug_ca.pem").exists()) {
+        sourceSets.getByName("debug").res.directories.add("src/debugCa/res")
     }
 
     compileOptions {

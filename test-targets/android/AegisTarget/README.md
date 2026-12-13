@@ -27,6 +27,8 @@ yalnızca emülatörde test hedefidir.
 > - **X07** `HistoryProvider` → `projection` SQL'e aynen konur, şema okunur
 > - **X08** `NotesProvider.openFile` → `..%2F` ile uygulamanın klasörü dışındaki dosya açılır
 > - **X09** `NotesProvider` → bütün notlar izinsiz okunur
+> - **T09** her giriş denemesi parolayla birlikte düz HTTP'den de gider (`Backend.kt`)
+> - **X10** ağ güvenlik yapılandırması `127.0.0.1`'e düz HTTP'ye izin verir
 > - **Negatif kontrol:** `RefreshReceiver` arka planda servis başlatır; sistemin reddetmesi bulgu OLMAMALI
 > - **T07** her giriş denemesi doğrulamadan önce `Log.d("AegisLogin", "login $email $password")`
 > - **T08** her giriş denemesi doğrulamadan önce düz `SharedPreferences`'a (`login_draft.xml`, `pwd`)
@@ -55,7 +57,7 @@ yalnızca emülatörde test hedefidir.
 | UI | Jetpack Compose (BOM 2026.12.00), `testTagsAsResourceId = true`; bazı ekranlar View (A4+) |
 | JDK | 17+ (`JAVA_HOME`) |
 | NDK / CMake | 28.2.13676358 / 3.22.1 (T04; yalnızca `x86_64` ve `arm64-v8a`) |
-| Debug source set | `app/src/debug/` — A13'te `network_security_config` (debug-overrides) buraya eklenir |
+| Debug source set | `app/src/debugCa/res` — proxy CA'sı varsa debug build'e eklenir (aşağıda) |
 
 ## Derleme ve kurulum
 
@@ -65,6 +67,21 @@ yalnızca emülatörde test hedefidir.
 ./gradlew installDebug          # Windows: .\gradlew.bat installDebug
 adb shell am start -n com.aegis.target/.LoginActivity
 ```
+
+### Backend ve HTTPS yakalama (A13)
+
+Uygulama backend olmadan da çalışır; istekler arka planda düşer. Backend ile:
+
+```bash
+uv run python test-targets/backend/serve.py                  # HTTP 8000 + HTTPS 8443
+uv run aegis cert export -o test-targets/android/AegisTarget/app/src/debugCa/res/raw/aegis_debug_ca.pem
+./gradlew assembleDebug                                      # CA debug build'e gömülür
+./gradlew assembleRelease                                    # CA'sız: NET-TLS-001 kontrolü
+```
+
+CA bilgisayara özeldir ve depoya girmez. Dosya yoksa proje yine derlenir, yalnızca HTTPS yakalanamaz. Backend'in
+sertifikası kendi imzalıdır: `network.upstream_insecure: true` gerekir. Release build yalnızca emülatörde
+denenebilsin diye debug anahtarıyla imzalanır.
 
 ## Hata takvimi (Doküman 4, Ek A)
 
