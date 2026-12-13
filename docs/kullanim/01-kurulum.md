@@ -15,7 +15,7 @@ JDK yalnızca örnek hedef uygulamayı (AegisTarget) kendiniz derlemek isterseni
 
 ```bash
 git clone <depo> aegis-local && cd aegis-local
-uv sync --extra android
+uv sync --extra android          # ağ trafiği için ayrıca: --extra network
 uv run aegis --version
 ```
 
