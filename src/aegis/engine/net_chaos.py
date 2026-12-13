@@ -21,6 +21,7 @@ from typing import Any
 from aegis.core.config import ChaosConfig
 from aegis.core.models import Action, ActionType, ScreenState
 from aegis.core.network import FlowSummary
+from aegis.engine.navigation import find_path, is_visible
 from aegis.engine.screen_graph import action_signature
 from aegis.engine.strategies.base import ScreenGraphView
 
@@ -107,10 +108,12 @@ class ChaosDriver:
                 origin="chaos",
             )
         target = str(template.screen_hash_before)
-        if screen.screen_hash == target:
+        # Aynı pencerenin başka bir hâli de olur: liste dolunca ekran kimliği değişir, düğme yerinde durur.
+        variant = target in graph.siblings(screen.screen_hash)
+        if screen.screen_hash == target or (variant and is_visible(screen, template.target)):
             self._done(source)
             return _fresh(template)
-        path = graph.path_to(target, screen.screen_hash) if self._steps < MAX_STEPS else None
+        path = find_path(graph, screen, target) if self._steps < MAX_STEPS else None
         if not path:
             source.failures += 1
             self._goal = None

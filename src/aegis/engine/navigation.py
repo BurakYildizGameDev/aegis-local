@@ -17,12 +17,14 @@ def find_path(graph: ScreenGraphView, screen: ScreenState, goal: str) -> list[Ac
         return path
     for sibling in graph.siblings(screen.screen_hash):
         path = graph.path_to(goal, sibling)
-        if path and path[0].target is not None and _visible(screen, path[0].target):
+        if path and is_visible(screen, path[0].target):
             return path
     return None
 
 
-def _visible(screen: ScreenState, target: Locator) -> bool:
+def is_visible(screen: ScreenState, target: Locator | None) -> bool:
+    if target is None:
+        return False
     for element in screen.elements:
         locator = element.locator
         if not element.enabled:

@@ -399,6 +399,29 @@ def test_unreachable_source_is_given_up() -> None:
     assert driver.next_action(screen("far"), graph) is None
 
 
+def test_source_is_reached_from_another_state_of_its_window() -> None:
+    """Ana ekranın kimliği liste dolunca değişir; "Yenile" ikisinde de görünüyorsa ikisinde de kullanılır."""
+    template = tap("home")
+    assert template.target is not None
+    button = UIElement(
+        element_id="b",
+        element_type=ElementType.BUTTON,
+        locator=template.target,
+        bounds=Bounds(x1=0, y1=0, x2=9, y2=9),
+        clickable=True,
+        enabled=True,
+    )
+    graph = ScreenGraph()
+    for name in ("home", "loading", "bare"):
+        graph.observe(name, window_name=".Main", foreground_app="com.t")
+    driver = ChaosDriver(ChaosConfig())
+    driver.on_flow(flow(), 1.0, 1, template, launched=False)
+    assert driver.next_action(screen("bare"), graph) is None  # düğme yok, yol da yok
+    action = driver.next_action(screen("loading").model_copy(update={"elements": (button,)}), graph)
+    assert action is not None
+    assert (action.type, action.target) == (ActionType.TAP, template.target)
+
+
 def test_endless_loading_is_reported_once() -> None:
     driver = ChaosDriver(ChaosConfig(loading_timeout_s=3))
     driver.on_flow(flow(chaos=True), 10.0, 7, None, launched=False)
