@@ -3,7 +3,7 @@
 AegisLocal'ın Android sürümünde bugüne kadar tamamlanan işler. Plan: [Doküman 4 — Android yol haritası](tdd/4_AegisLocal_Yol_Haritasi_Android.md).
 Her faz tek bir PR olarak `main`'e birleşiyor. Ayrıntılı değişiklik listesi için [CHANGELOG](../CHANGELOG.md).
 
-Son güncelleme: 13 Aralık 2026 (v0.1.0 ve v0.2.0 etiketlendi; A-Faz 12 üç PR'a bölündü: A12.1 ve A12.2 birleşti, A12.3 incelemede).
+Son güncelleme: 13 Aralık 2026 (v0.1.0 ve v0.2.0 etiketlendi; A-Faz 12 tamamlandı; A-Faz 13 dört PR'a bölündü: A13.1 incelemede).
 
 ## Durum özeti
 
@@ -23,7 +23,8 @@ Son güncelleme: 13 Aralık 2026 (v0.1.0 ve v0.2.0 etiketlendi; A-Faz 12 üç PR
 | A11 | APK statik analizi, `aegis static`, SARIF, AegisTarget 0.0.5 → v0.2.0 | #14 | birleşti |
 | A12.1 | Bileşen fazı altyapısı, dışa açık Activity fuzz'ı (T10) | #17 | birleşti |
 | A12.2 | Deep link fuzz'ı (T11, `DL-REDIR-001`), bulgu birleştirme | #18 | birleşti |
-| A12.3 | Servis, receiver ve provider fuzz'ı (`CMP-PROV-001`), bağlı bulgular, rapor özeti, tüm A12 kabulü | #19 | incelemede |
+| A12.3 | Servis, receiver ve provider fuzz'ı (`CMP-PROV-001`), bağlı bulgular, rapor özeti, tüm A12 kabulü | #19 | birleşti |
+| A13.1 | Ağ yakalama çekirdeği (cihazsız), `aegis net record`, OpenAPI çıkarımı, test backend'i | #20 | incelemede |
 
 ## Şu an çalışanlar
 
@@ -43,6 +44,7 @@ aegis replay <koşu_dizini> --until F-0003 --attempts 5   # bulguyu yeniden oyna
 aegis minimize <koşu_dizini> --finding F-0003            # repro zincirini küçült (A10)
 aegis diff <koşu_a> <koşu_b>              # yeni / kapanan / süren bulgular (A10)
 aegis static --artifact app.apk --depth full -f json,html,sarif   # yalnızca statik analiz (A11)
+aegis net record --duration 60            # ağ trafiği kaydı, uç nokta haritası, OpenAPI (A13.1)
 ```
 
 Bir koşu `reports/<paket>_<zaman>/` altına `run.json`, `events.jsonl`, `report.json`, `findings.json`
@@ -350,11 +352,23 @@ Bir koşu `reports/<paket>_<zaman>/` altına `run.json`, `events.jsonl`, `report
   - Beş seed'den sonra iki küçük düzeltme yapıldı (takılan okuma komutları bir kez yineleniyor; cihaz hatasıyla yarım kalan replay denemesi orana katılmıyor). Son kodla bir koşu daha yapıldı (seed 76): aynı hataların hepsi bulundu, faz 28,6 sn, matris %90 (T04 ve T05 kaçtı).
   - Replay (seed 76): 9 dinamik bulgunun her biri 5/5 denemede yeniden üretildi.
 
+### A13.1 — Ağ yakalama çekirdeği
+- mitmproxy ayrı süreçte çalışıyor. Akışlar maskelenip `flows.jsonl`'a yazılıyor; kayıttan uç nokta haritası ve OpenAPI 3.1 belgesi çıkıyor. `aegis net record` bunu cihazsız kullanıma açıyor.
+- Test backend'i yazıldı: çift kayıt (T06), düz HTTP giriş (T09), sahiplik kontrolü olmayan not (T17), kimliksiz yönetici sayfası (T18), SQL hatasını sızdıran arama.
+- Kabul (cihazsız, gerçek proxy süreci ve gerçek backend ile):
+  - 11 istek doğru sıra, durum ve zamanla kayda geçti; `openapi.json` kullanılan 8 işlemin hepsini içeriyor.
+  - Gerçek token ve parola yalnızca ham kayıtta (`flows.mitm`) var, diğer dosyaların hiçbirinde yok.
+  - Proxy süreci öldürülünce kayıt kullanılabilir kalıyor ve ölüm bir kez bildiriliyor. Ana süreç öldürülünce proxy de kapanıyor. Gerçek Ctrl+C ile kapanış 0,8 sn.
+  - HTTPS: CA'ya güvenen istemcinin trafiği çözülüyor; güvenmeyen istemci ve sertifikası geçersiz sunucu ayrı ayrı bildiriliyor.
+- Yol haritasındaki "aynı konumda 5+ farklı değer" kuralı daraltıldı: olduğu gibi uygulansaydı `/login`, `/notes`, `/search`… tek uç nokta sayılırdı.
+- Yol üstünde bulunan iki eski hata düzeltildi: çıktı bir dosyaya/boruya yönlendirilince Türkçe Windows'ta `→` karakteri komutu düşürüyordu; statik koşunun raporu "Koşu erken bitti: static_complete" diyordu.
+- Android sürücüsü değişmedi; cihaz takımı bu parçada yeniden çalıştırılmadı.
+
 ## Test durumu
 
 | Takım | Sonuç |
 |---|---|
-| Birim + entegrasyon (`pytest -m "not device and not e2e"`) | 924 geçti, kapsam %94 — A12.3 sonrası |
+| Birim + entegrasyon (`pytest -m "not device and not e2e"`) | 1051 geçti, kapsam %94 — A13.1 sonrası |
 | Cihaz (`pytest -m device`) | A12.3 sonrası tam takım, soğuk başlatılmış emülatörde: 104 geçti, 1 atlandı (snapshot, ADR 0020) — aegis34 (API 34), AegisTarget 0.0.7.<br>A11 sonrası tam takım, yeni açılmış emülatörde: 45 geçti, 1 atlandı (snapshot, ADR 0020) — aegis34 (API 34), AegisTarget 0.0.5. Uzun süre açık emülatörde koşulan ilk turda iki test düştü:<br>• Performans bütçesi: 0,511 sn, sınır 0,5 sn (bilinen sınır durumu).<br>• T16 geri yükleme testi: son görevlerden dönüşte yeni süreç, am_proc_start satırları sayılarak aranıyordu; dolu events tamponunda sayı değişmiyordu. PID ile tanıyacak şekilde düzeltildi, birim testi eklendi. |
 | Sözleşme testleri | fake ve Android sürücüsü aynı testleri geçiyor |
 
@@ -407,4 +421,5 @@ Bir koşu `reports/<paket>_<zaman>/` altına `run.json`, `events.jsonl`, `report
 - Replay en iyi çabadır: zamanlamaya bağlı hatalar her denemede çıkmayabilir (`--attempts` oranı gösterir). `clear_data` ile silinmeyen durum (harici depolama, sunucu) özgün koşudan farklı olabilir.
 - `diff`'te "kapanan", yalnızca "yeni koşuda görülmedi" demek; hedefli bir replay'le tam koşu karşılaştırılırsa replay'in denemediği bulgular da kapanan görünür. Activity sızıntısının parmak izi pencere adını içeriyor: aynı sızıntı başka pencerede yakalanırsa "kapanan + yeni" görünür.
 - Statik kod kuralları sabit argümanı aynı metotta geriye doğru izliyor, dallanmayı izlemiyor: `setJavaScriptEnabled(flag)` gibi değişkenle verilen değerler kaçar. `static.ignore_packages` listesinde olmayan kütüphanelerin kodu da bulgu üretebilir (çoğu POSSIBLE güvende).
-- Ağ yakalama (A13) henüz yok.
+- Ağ yakalama henüz `aegis run`'a bağlı değil (A13.2); ağ bulguları A13.3'te gelecek. WebSocket iletileri ve ham TCP kaydedilmiyor.
+- mitmproxy'nin istediği tornado sürümünde bilinen açıklar var. Depodaki kilit yamalı sürümü zorluyor, ama `pip` ile kuranlarda zorlama geçerli değil (araç tornado'yu çalıştırmıyor).
