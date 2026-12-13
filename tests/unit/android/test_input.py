@@ -181,7 +181,7 @@ def test_input_text_without_id_and_send_keys_fallback() -> None:
 @pytest.mark.parametrize("kind", [ActionType.INPUT_TEXT, ActionType.CLEAR_TEXT])
 @pytest.mark.parametrize("vanishes", ["before", "while"])
 def test_field_that_left_the_screen_is_not_typed_elsewhere(kind: ActionType, vanishes: str) -> None:
-    """ "Kaydet"in gecikmeli kapattığı düzenleyici: yedek yol yeni ekranda başka bir yere dokunup yazıyordu."""
+    """Düzenleyici "Kaydet"ten 1,5 sn sonra kapanır; yedek yol yeni ekranda başka yere dokunup yazıyordu."""
     performer, device, adb = make()
     called: list[bool] = []
     performer.on_ime_needed = lambda: called.append(True)
