@@ -80,6 +80,7 @@ uv run python test-targets/backend/serve.py                  # HTTP 8000 + HTTPS
 uv run aegis cert export -o test-targets/android/AegisTarget/app/src/debugCa/res/raw/aegis_debug_ca.pem
 ./gradlew assembleDebug                                      # CA debug build'e gömülür
 ./gradlew assembleRelease                                    # CA'sız: NET-TLS-001 kontrolü
+./gradlew assembleDirect                                     # proxy ayarını yok sayar, backend 10.0.2.2: WireGuard testi
 ```
 
 CA bilgisayara özeldir ve depoya girmez. Dosya yoksa proje yine derlenir, yalnızca HTTPS yakalanamaz. Backend'in

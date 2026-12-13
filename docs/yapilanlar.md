@@ -3,7 +3,7 @@
 AegisLocal'ın Android sürümünde bugüne kadar tamamlanan işler. Plan: [Doküman 4 — Android yol haritası](tdd/4_AegisLocal_Yol_Haritasi_Android.md).
 Her faz tek bir PR olarak `main`'e birleşiyor. Ayrıntılı değişiklik listesi için [CHANGELOG](../CHANGELOG.md).
 
-Son güncelleme: 13 Aralık 2026 (v0.1.0 ve v0.2.0 etiketlendi; A-Faz 12 tamamlandı; A-Faz 13 dört PR'a bölündü: A13.1 ve A13.2 birleşti, A13.3 incelemede).
+Son güncelleme: 13 Aralık 2026 (v0.1.0 ve v0.2.0 etiketlendi; A-Faz 12 tamamlandı; A-Faz 13 dört PR'a bölündü: A13.1–A13.3 birleşti, A13.4'ün kabulü yinelenecek).
 
 ## Durum özeti
 
@@ -26,7 +26,8 @@ Son güncelleme: 13 Aralık 2026 (v0.1.0 ve v0.2.0 etiketlendi; A-Faz 12 tamamla
 | A12.3 | Servis, receiver ve provider fuzz'ı (`CMP-PROV-001`), bağlı bulgular, rapor özeti, tüm A12 kabulü | #19 | birleşti |
 | A13.1 | Ağ yakalama çekirdeği (cihazsız), `aegis net record`, OpenAPI çıkarımı, test backend'i | #20 | birleşti |
 | A13.2 | Cihazın proxy'ye bağlanması, `aegis run --enable-proxy`, `aegis cert export`, `NET-TLS-001` | #21 | birleşti |
-| A13.3 | Ağ oracle'ları (`NET-CLEAR`, `NET-DUP`, `NET-5XX`, `NET-REFL`, `PRIV-3P`), UI–ağ korelasyonu, A13 ana kabulü | #22 | incelemede |
+| A13.3 | Ağ oracle'ları (`NET-CLEAR`, `NET-DUP`, `NET-5XX`, `NET-REFL`, `PRIV-3P`), UI–ağ korelasyonu, A13 ana kabulü | #22 | birleşti |
+| A13.4 | Release build'in HTTPS'i (`system_store_root`), proxy ayarını yok sayan uygulamalar (`wireguard`) | — | kabul yinelenecek |
 
 ## Şu an çalışanlar
 
@@ -49,6 +50,7 @@ aegis static --artifact app.apk --depth full -f json,html,sarif   # yalnızca st
 aegis run --platform android --artifact app.apk --enable-proxy   # ağ yakalamalı koşu (A13.2)
 aegis cert export --format android-res --out app/src/debug/res   # HTTPS için CA'yı debug build'e ekle (A13.2)
 aegis net record --duration 60            # ağ trafiği kaydı, uç nokta haritası, OpenAPI (A13.1)
+aegis net wireguard --app app.apk        # proxy ayarını yok sayan uygulamalar için tünel (A13.4)
 ```
 
 Bir koşu `reports/<paket>_<zaman>/` altına `run.json`, `events.jsonl`, `report.json`, `findings.json`
@@ -408,12 +410,23 @@ Bir koşu `reports/<paket>_<zaman>/` altına `run.json`, `events.jsonl`, `report
   - Negatif kontrol 16 koşunun hepsinde temiz: debug build'de `NET-TLS-001` yok. 3. turda `openapi.json` kullanılan bütün uç noktaları içeriyor.
   - `NET-DUP-001` ve `NET-REFL-001` `aegis replay` ile 2/2 denemede yeniden üretildi.
 
+### A13.4 — İleri yakalama
+- **Release build'in HTTPS'i:** root'lu emülatörde `network.ca_strategy: system_store_root` ile uygulamaya dokunmadan görülüyor. CA yalnızca hedef uygulamanın süreçlerine bağlanıyor; zygote, init ve sistem bölümü değişmiyor (ADR 0031).
+  - Planlanan iki yöntemin (`-writable-system` + yeniden başlatma, deneysel `apex_inject`) yerine tek yöntem var. Bütün cihaza yapılan bağlama denendi ve bırakıldı: Google servislerinin 18 akışı hedef uygulamanın sayıldı.
+- **Proxy ayarını yok sayan uygulamalar:** `network.mode: wireguard` trafiği tünelden alıyor; `aegis net wireguard` yapılandırmayı ve kurulum adımlarını veriyor (ADR 0032). Aynı uygulamada `system_proxy` 0 akış, tünel 23 akış gördü.
+- İki yöntem de API 30, 34 ve 36'da cihaz testiyle doğrulandı. API 36 için geçici bir AVD kullanıldı, sonra silindi.
+- Yolda bulunup düzeltilenler:
+  - **A13.2'den kalan kusur:** proxy açıkken `10.0.2.2` kullanan uygulamanın istekleri zaman aşımına düşüyordu. AegisTarget `127.0.0.1` kullandığı için testler görmemişti.
+  - Bu düzeltmenin ilk hâli akışların zamanını kaydırdı; istekler bir önceki aksiyona bağlandı. Cihaz testi yakaladı, cihazsız bir test de eklendi.
+  - CA izleyicisi, süreç numarası hedefin uid'sine eşit olan başka bir uygulamayı da seçebiliyordu.
+- Kabul (aegis34, tohum 82, 84, 85): **ilk tur kaldı**, v0.1 matrisi %50, %62, %62. Aynı tohumlar A13.3'te %75, %88, %88 vermişti. Koşular yavaştı (aynı sürede %11–21 daha az aksiyon). Nedeni eski ve yeni kodun dönüşümlü koşusuyla ölçülecek, kabul yinelenecek. Negatif kontrol temiz.
+
 ## Test durumu
 
 | Takım | Sonuç |
 |---|---|
-| Birim + entegrasyon (`pytest -m "not device and not e2e"`) | 1139 geçti, kapsam %94 — A13.3 sonrası |
-| Cihaz (`pytest -m device`) | A13.3 tam takım, soğuk başlatılmış emülatörde: 113 geçti, 1 atlandı (snapshot, ADR 0020) — aegis34 (API 34), AegisTarget 0.0.9.<br>A13.2 tam takım: 111 geçti, 1 atlandı (snapshot, ADR 0020), 1 düştü — aegis34 (API 34), AegisTarget 0.0.8. Düşen test performans bütçesi (0,545 sn, sınır 0,5 sn); emülatör uzun süredir açıktı, soğuk başlatınca geçti.<br>A12.3 sonrası tam takım, soğuk başlatılmış emülatörde: 104 geçti, 1 atlandı (snapshot, ADR 0020) — aegis34 (API 34), AegisTarget 0.0.7.<br>A11 sonrası tam takım, yeni açılmış emülatörde: 45 geçti, 1 atlandı (snapshot, ADR 0020) — aegis34 (API 34), AegisTarget 0.0.5. Uzun süre açık emülatörde koşulan ilk turda iki test düştü:<br>• Performans bütçesi: 0,511 sn, sınır 0,5 sn (bilinen sınır durumu).<br>• T16 geri yükleme testi: son görevlerden dönüşte yeni süreç, am_proc_start satırları sayılarak aranıyordu; dolu events tamponunda sayı değişmiyordu. PID ile tanıyacak şekilde düzeltildi, birim testi eklendi. |
+| Birim + entegrasyon (`pytest -m "not device and not e2e"`) | 1162 geçti — A13.4, son iki düzeltmeden önce |
+| Cihaz (`pytest -m device`) | A13.4 tam takım, soğuk başlatılmış emülatörde: 114 geçti, 1 atlandı (snapshot, ADR 0020), 1 düştü — aegis34 (API 34). Düşen test performans bütçesi (0,515 sn, sınır 0,5 sn); nedeni kabulle birlikte ölçülecek.<br>A13.3 tam takım, soğuk başlatılmış emülatörde: 113 geçti, 1 atlandı (snapshot, ADR 0020) — aegis34 (API 34), AegisTarget 0.0.9.<br>A13.2 tam takım: 111 geçti, 1 atlandı (snapshot, ADR 0020), 1 düştü — aegis34 (API 34), AegisTarget 0.0.8. Düşen test performans bütçesi (0,545 sn, sınır 0,5 sn); emülatör uzun süredir açıktı, soğuk başlatınca geçti.<br>A12.3 sonrası tam takım, soğuk başlatılmış emülatörde: 104 geçti, 1 atlandı (snapshot, ADR 0020) — aegis34 (API 34), AegisTarget 0.0.7.<br>A11 sonrası tam takım, yeni açılmış emülatörde: 45 geçti, 1 atlandı (snapshot, ADR 0020) — aegis34 (API 34), AegisTarget 0.0.5. Uzun süre açık emülatörde koşulan ilk turda iki test düştü:<br>• Performans bütçesi: 0,511 sn, sınır 0,5 sn (bilinen sınır durumu).<br>• T16 geri yükleme testi: son görevlerden dönüşte yeni süreç, am_proc_start satırları sayılarak aranıyordu; dolu events tamponunda sayı değişmiyordu. PID ile tanıyacak şekilde düzeltildi, birim testi eklendi. |
 | Sözleşme testleri | fake ve Android sürücüsü aynı testleri geçiyor |
 
 ## Cihazda öğrenilenler
@@ -427,6 +440,10 @@ Bir koşu `reports/<paket>_<zaman>/` altına `run.json`, `events.jsonl`, `report
 - API 30'da klavye kapandıktan sonra da `mIsInputViewShown=true` kalıyor; klavye durumu `mInputShown`'dan okunuyor.
 - Cihaz ya da uygulama yataydayken UI dökümündeki koordinatlar döndürülmüş ekrana göre; boyut her dökümde `rotation` değerine göre çevriliyor.
 - Yatayda çöken uygulama yeniden başlatılınca Android `user_rotation` ayarını kendisi yataya çeviriyor (API 34; düz `adb` ile de oluyor). Sürücü her başlatmadan sonra yönü denetliyor.
+- CA deposunun yeri sürüme göre değişiyor: API 34'te `/apex/com.android.conscrypt/cacerts`, API 30'da `/system/etc/security/cacerts`. `am_proc_start` olayı uygulamanın ilk kodundan ~60 ms önce geliyor; CA bu arada bağlanıyor.
+- Cihazda başlatılan kabuk betiği, onu başlatan adb bağlantısı kapanınca ölmüyor; süreç kimliğiyle kapatılıyor.
+- Yeniden kurulan uygulamanın uid'si değişiyor, açık VPN eski uid'yi kapsamayı sürdürüyor.
+- WireGuard istemcisi açıkken durdurulduysa sonraki açılışta tüneli kendisi açıyor. VPN izin penceresi geri tuşunu yok sayıyor ve istemci durdurulunca kapanmıyor.
 - Uzun süre açık kalan emülatör yavaşlıyor (dokunma + bekleme 0,55 sn'ye çıktı); temiz açılışta bütçe içinde.
 - uiautomator2'nin kendi süreci her metin girişinde `UiObject2: Setting text to '<değer>'` logluyor. Bu aracın kendi logu; sızıntı sayılmıyor (aksi halde her girdi PRIV-LOG-003 olurdu).
 - Son görevler ekranı başlatıcının (launcher) içinde, bu yüzden ön plandaki pencereye bakarak geri dönüşün olup olmadığı anlaşılamıyor. Geri yüklenen süreç de ~1,4 sn içinde çökebiliyor. Bu nedenle dönüşün başarısı `am_proc_start` kaydıyla doğrulanıyor.

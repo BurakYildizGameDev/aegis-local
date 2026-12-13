@@ -6,6 +6,17 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 ## [Unreleased]
 
 ### Eklendi
+- **A-Faz 13.4 — İleri yakalama** (ADR 0031, ADR 0032)
+  - `network.ca_strategy: system_store_root`: root'lu emülatörde release build'in HTTPS'i de görülür. CA yalnızca hedef
+    uygulamaya sistem CA'sı gibi gösterilir; sistem bölümüne yazılmaz, yeniden başlatma gerekmez.
+  - `network.mode: wireguard` ve `aegis net wireguard`: proxy ayarını yok sayan uygulamaların trafiği WireGuard
+    tüneliyle yakalanır. Tünele yalnızca hedef uygulama girer; tüneli araç açar ve kapatır.
+  - İki yöntem de API 30, 34 ve 36 emülatörlerinde doğrulandı.
+  - AegisTarget'a `direct` çeşidi eklendi: proxy ayarını yok sayar, backend'e `10.0.2.2` ile gider.
+- **Düzeltme:** proxy açıkken emülatörde `10.0.2.2` adresine giden istekler zaman aşımına düşüyordu. Adres artık
+  bilgisayara çevriliyor.
+- **Kaldırıldı:** `network.ca_strategy: apex_inject`. Hiç çalışmamıştı ("henüz yok" hatası veriyordu); yerini
+  `system_store_root` aldı.
 - **A-Faz 13.3 — Ağ oracle'ları** (ADR 0030)
   - `NET-CLEAR-001/002`: şifresiz HTTP isteği; parola, token ya da oturum çerezi taşıyorsa kritik.
   - `NET-DUP-001`: düğmeye hızlı dokununca aynı istek birden çok kez gönderiliyor ve sunucu kabul ediyor.
