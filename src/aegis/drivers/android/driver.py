@@ -414,6 +414,23 @@ class AndroidDriver(BaseDriver):
     def launch(self) -> None:
         performer, _, _ = self._require()
         performer.launch()
+        self._hold_orientation()
+
+    def _hold_orientation(self) -> None:
+        """Uygulama her zaman doğal yönde başlar. Yataydayken çöken uygulama yeniden başlatılınca Android
+        `user_rotation`'ı kendisi yataya çeviriyor (API 34'te ölçüldü); koşunun sonucu bir önceki koşunun
+        nasıl bittiğine bağlı kalıyordu. Özgün değerler guard'da kayıtlıdır."""
+        if self.guard is None:
+            return
+        rotation = self.guard.get_setting("system", "user_rotation")
+        if rotation in {None, "0"}:
+            return
+        try:
+            self._connect().set_orientation("n")
+        except Exception as exc:  # yön kurulamaması koşuyu durdurmaz
+            self._notices.append({"name": "orientation_not_reset", "error": str(exc)[:300]})
+        else:
+            self._notices.append({"name": "orientation_reset", "user_rotation": rotation})
 
     def reset_app_state(self, level: ResetLevel) -> None:
         performer, _, app = self._require()
@@ -441,6 +458,7 @@ class AndroidDriver(BaseDriver):
         else:
             raise DriverError(f"sıfırlama seviyesi desteklenmiyor: {level.value}")
         performer.launch()
+        self._hold_orientation()
 
     def _load_snapshot(self, name: str) -> None:
         """Snapshot'a döner: logcat okuyucuları ve uiautomator2 bağlantısı yeniden kurulur. Cihaz
