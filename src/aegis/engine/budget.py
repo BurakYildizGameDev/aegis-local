@@ -34,7 +34,7 @@ def build_phase_plan(config: RunConfig) -> tuple[PhaseSlot, ...]:
         ratios = {RunState(p): run.phase_ratios.get(p, 0.0) for p in run.phases}
         if not any(ratios.values()):
             ratios = dict.fromkeys(ratios, 1.0)
-    if not config.network.enabled:
+    if not (config.network.enabled and config.network.chaos.enabled):
         ratios.pop(RunState.NET_CHAOS, None)
     total = sum(ratios.values())
     if total <= 0:

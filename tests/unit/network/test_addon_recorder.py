@@ -172,22 +172,69 @@ def test_one_bad_flow_does_not_stop_recording(harness: Harness, monkeypatch: pyt
     assert [line["flow_id"] for line in harness.lines()] == ["N000002"]
 
 
-def test_tls_failures_become_notices(harness: Harness) -> None:
-    def tls(conn_id: str, error: str | None, sni: str | None = None) -> Any:
-        return SimpleNamespace(
-            conn=SimpleNamespace(id=conn_id, sni=sni, error=error),
-            context=SimpleNamespace(server=SimpleNamespace(address=("10.0.0.1", 443))),
-        )
+UNTRUSTED = "The client does not trust the proxy's certificate for api.test"
+HUNG_UP = "The client disconnected during the handshake."
 
-    harness.addon.tls_failed_client(tls("c", "certificate unknown", "api.test"))
+
+def tls(conn_id: str, error: str | None = None, sni: str | None = None) -> Any:
+    return SimpleNamespace(
+        conn=SimpleNamespace(id=conn_id, sni=sni, error=error),
+        context=SimpleNamespace(server=SimpleNamespace(address=("10.0.0.1", 443))),
+        client_hello=SimpleNamespace(sni=sni),
+        ignore_connection=False,
+    )
+
+
+def passed_through(harness: Harness, sni: str) -> bool:
+    hello = tls("yeni", sni=sni)
+    harness.addon.tls_clienthello(hello)
+    return bool(hello.ignore_connection)
+
+
+def test_tls_failures_become_notices(harness: Harness) -> None:
+    harness.addon.tls_failed_client(tls("c", UNTRUSTED, "api.test"))
     flow = tflow.tflow(err=True)
     harness.addon.tls_failed_server(tls(flow.server_conn.id, "self-signed"))
     harness.play(flow)
     assert harness.notices() == [
-        {"name": "tls_failed_client", "host": "api.test", "port": 443, "error": "certificate unknown"},
+        {
+            "name": "tls_failed_client",
+            "host": "api.test",
+            "port": 443,
+            "error": UNTRUSTED,
+            "confirmed": True,
+            "passthrough": True,
+        },
         {"name": "tls_failed_server", "host": "10.0.0.1", "port": 443, "error": "self-signed"},
     ]
     assert harness.lines()[0]["tls_error"] == "self-signed"
+
+
+def test_rejecting_host_is_passed_through_afterwards(harness: Harness) -> None:
+    """İçeriği görülemeyen adresin ağı da kesilmesin: sonraki bağlantılar çözülmeden geçer."""
+    assert not passed_through(harness, "api.test")
+    harness.addon.tls_failed_client(tls("c", UNTRUSTED, "api.test"))
+    assert passed_through(harness, "api.test")
+    assert not passed_through(harness, "diger.test")
+
+
+def test_broken_handshake_counts_only_when_repeated(harness: Harness) -> None:
+    """El sıkışırken durdurulan uygulama CA'yı reddetmiş sayılmaz."""
+    harness.addon.tls_failed_client(tls("c1", HUNG_UP, "api.test"))
+    assert not passed_through(harness, "api.test")
+    harness.addon.tls_failed_client(tls("c2", HUNG_UP, "api.test"))
+    assert passed_through(harness, "api.test")
+    assert [n["confirmed"] for n in harness.notices()] == [False, True]
+
+
+def test_host_trusted_by_one_client_keeps_being_decrypted(harness: Harness) -> None:
+    """Adrese hem uygulama (güvenir) hem sistem (güvenmez) bağlanabilir: uygulamanınki görülür."""
+    harness.addon.tls_established_client(tls("c1", sni="api.test"))
+    for conn_id in ("c2", "c3"):
+        harness.addon.tls_failed_client(tls(conn_id, HUNG_UP, "api.test"))
+    harness.addon.tls_failed_client(tls("c4", UNTRUSTED, "api.test"))
+    assert not passed_through(harness, "api.test")
+    assert [n["confirmed"] for n in harness.notices()] == [False, False, True]
 
 
 def test_raw_log_rotation_is_bounded(tmp_path: Path) -> None:

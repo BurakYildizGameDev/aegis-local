@@ -58,7 +58,7 @@ from aegis.drivers.android.app_state import (
     stale_snapshots,
 )
 from aegis.drivers.android.device_info import read_device_info
-from aegis.drivers.android.device_state import DeviceStateGuard, prepare_device
+from aegis.drivers.android.device_state import DeviceStateGuard, prepare_device, route_to_proxy
 from aegis.drivers.android.diagnostics import collect, diagnose
 from aegis.drivers.android.emulator import (
     snapshot_delete,
@@ -113,6 +113,7 @@ BASE_CAPABILITIES = frozenset(
         Capability.CRASH_EVENTS,
         Capability.MEMORY_METRICS,
         Capability.CPU_METRICS,
+        Capability.NETWORK_PROXY,
     }
 )
 EXIT_INFO_MIN_API = 30
@@ -175,6 +176,7 @@ class AndroidDriver(BaseDriver):
         self._notices: list[dict[str, Any]] = []
         self._exit_info_warned = False
         self._granted: list[str] = []  # kurulum sonrası verilmiş çalışma zamanı izinleri
+        self._network: NetworkSpec | None = None
         self._snapshot: str | None = None  # RESET_SNAPSHOT için snapshot adı
 
     # ------------------------------------------------------------ yetenekler / ortam
@@ -309,6 +311,9 @@ class AndroidDriver(BaseDriver):
             datetime.now(UTC).isoformat(timespec="seconds"),
         )
         prepare_device(self.guard, self.cfg)
+        self._network = network
+        if network is not None:
+            route_to_proxy(self.guard, network)  # uygulama başlamadan önce: ilk istekler de görülsün
         self._connect()
         info = self.device_info()
         self._build_ui()
@@ -363,7 +368,7 @@ class AndroidDriver(BaseDriver):
 
     def _prepare_snapshot(self, package: str, paths: Sequence[Path]) -> None:
         """Kurulum + hazırlık sonrası temiz durum snapshot'ı (varsa yeniden kullanılır)."""
-        port = self.config.network.port if self.config.network.enabled else 0
+        port = self._network.proxy_port if self._network is not None else 0
         name = snapshot_name(package, port, apk_hash8(paths))
         try:
             existing = snapshot_list(self.adb)
@@ -455,6 +460,7 @@ class AndroidDriver(BaseDriver):
             raise DeviceUnavailable(f"snapshot'a dönülemedi: {exc}") from exc
         self._u2 = None
         self._build_ui()
+        self._reconnect_network()
         self._hub = self._hub_factory(self.adb)
         self._hub.watch = self._watch
         self._hub.start(clear=True)
@@ -470,7 +476,24 @@ class AndroidDriver(BaseDriver):
         except Exception as exc:
             self._notices.append({"name": "reconnect_failed", "error": f"{type(exc).__name__}: {exc}"[:300]})
             return False
+        self._reconnect_network()
         return True
+
+    def _reconnect_network(self) -> None:
+        if self._network is None or self.guard is None:
+            return
+        try:
+            self.guard.reapply_reverses()
+        except DriverError as exc:
+            self._notices.append({"name": "proxy_route_failed", "error": str(exc)[:300]})
+
+    def release_network(self) -> None:
+        if self._network is None or self.guard is None:
+            return
+        self._network = None
+        errors = self.guard.restore_network()
+        if errors:
+            raise DriverError("proxy ayarı geri alınamadı: " + "; ".join(e.error for e in errors))
 
     def teardown(self) -> None:
         """İdempotent: uygulamayı durdurur, uiautomator sunucusunu kapatır, guard'ı geri yükler."""

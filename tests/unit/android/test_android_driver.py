@@ -15,6 +15,8 @@ from aegis.core.models import (
     ActionType,
     Capability,
     DeviceEventType,
+    NetworkMode,
+    NetworkSpec,
     Platform,
     ResetLevel,
     TargetSpec,
@@ -129,8 +131,8 @@ def test_capabilities_are_honest(tmp_path: Path) -> None:
     assert Capability.RAPID_TAP in caps
     assert {Capability.CRASH_EVENTS, Capability.MEMORY_METRICS, Capability.CPU_METRICS} <= caps
     assert Capability.EXIT_REASON in caps  # fixture cihazı API 34
-    for not_yet in (Capability.NETWORK_PROXY, Capability.RESET_SNAPSHOT):
-        assert not_yet not in caps
+    assert Capability.NETWORK_PROXY in caps
+    assert Capability.RESET_SNAPSHOT not in caps
     assert Capability.APP_STORAGE_READ in caps  # A7: debuggable fixture APK → run-as
 
 
@@ -557,3 +559,37 @@ def test_stuck_pidof_is_retried_once(tmp_path: Path) -> None:
     assert driver._pidofs(PKG) == (int(adb.pid),)
     with pytest.raises(DriverTimeout):  # ikinci kez de takılırsa kurtarma devralır
         driver._pidofs(PKG)
+
+
+def test_setup_routes_to_proxy_before_launch(tmp_path: Path) -> None:
+    driver, adb, _, target = build(tmp_path, [fixture("ui_compose_main.xml")])
+    network = NetworkSpec(mode=NetworkMode.SYSTEM_PROXY, proxy_host="127.0.0.1", proxy_port=8081)
+    driver.setup(target, network)
+    assert adb.settings[("global", "http_proxy")] == "127.0.0.1:8081"
+    assert adb.reverse == {"tcp:8081": "tcp:8081"}
+    adb.reverse.clear()
+    assert driver.reconnect()
+    assert adb.reverse == {"tcp:8081": "tcp:8081"}
+
+    driver.release_network()
+    driver.release_network()  # yinelenebilir
+    assert ("global", "http_proxy") not in adb.settings
+    assert adb.reverse == {}
+    assert driver.reconnect()
+    assert adb.reverse == {}  # ölü proxy'ye yeniden bağlanmaz
+    driver.teardown()
+    assert driver.guard is not None
+    assert driver.guard.is_clean()
+
+
+def test_release_network_reports_adb_errors(tmp_path: Path) -> None:
+    driver, adb, _, target = build(tmp_path, [fixture("ui_compose_main.xml")])
+    driver.release_network()  # setup öncesi: yapılacak bir şey yok
+    driver.setup(target, NetworkSpec(mode=NetworkMode.SYSTEM_PROXY, proxy_host="127.0.0.1", proxy_port=8081))
+    adb.fail_on = lambda args: DriverError("adb koptu") if args[0] == "reverse" else None
+    with pytest.raises(DriverError, match="geri alınamadı"):
+        driver.release_network()
+    assert driver.reconnect()
+    adb.fail_on = None
+    driver.teardown()  # kalan girdi burada geri yüklenir
+    assert driver.guard.is_clean()

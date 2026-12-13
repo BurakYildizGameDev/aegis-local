@@ -6,6 +6,16 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 ## [Unreleased]
 
 ### Eklendi
+- **A-Faz 13.2 — Cihazın proxy'ye bağlanması** (ADR 0029)
+  - `aegis run --enable-proxy`: uygulamanın HTTP(S) trafiği koşu sırasında yakalanır. Cihaz ayarları guard ile yapılır
+    ve geri alınır; proxy ölürse cihaz doğrudan ağa döner, koşu sürer.
+  - `aegis cert export --format android-res|pem|der`: proxy CA'sını debug build'e eklemek için dosyaları üretir.
+  - HTTPS yakalamanın çalışıp çalışmadığı koşu sırasında denetlenir; sonuç raporun başında ve sınırlamalarda yazar.
+  - `NET-TLS-001`: uygulama proxy CA'sını reddediyor (güvenmiyor ya da sertifika sabitleme var). Google servislerinin ve
+    öndeki başka uygulamanın retleri sayılmaz.
+  - CA'yı reddeden adresler ilk retten sonra çözülmeden geçirilir: yakalama uygulamanın ağını kesmez.
+  - `aegis replay` ve `aegis minimize` ağ yakalamalı koşuyu ağ yakalamayla oynatır.
+- AegisTarget 0.0.8: backend'e bağlandı; T09 (düz HTTP giriş) ve X10 eklendi. Backend 0.1.1: `serve.py` ile HTTPS.
 - **A-Faz 13.1 — Ağ yakalama çekirdeği** (ADR 0007; A13 dört PR'a bölündü)
   - `aegis net record [--port] [--duration] [--upstream-insecure]`: proxy'den geçen HTTP(S) trafiğini kaydeder.
     Çıktı: `network/flows.jsonl` (maskeli özet), `endpoint_map.json`, `openapi.json`, `sessions.json` (maskeli) ve
@@ -46,6 +56,7 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 - AegisTarget: T10 (`ExportedDebugActivity`, `user_id` yoksa NPE) doğrulandı.
 
 ### Değişti
+- `NET_CHAOS` fazı yalnızca `network.chaos.enabled` iken süre alır.
 - Takılan salt okunur adb sorguları bir kez yinelenir; cihaz hatasıyla yarım kalan replay denemeleri yeniden
   üretme oranına katılmaz, ayrıca yazılır.
 - Çökme başına ~2 sn kazanıldı: çökmesi raporlanmış sürecin ölüm kaydı artık bekletilmiyor (bütün fazlar).
@@ -62,6 +73,7 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 
 ### Şema
 - `report`: `Finding.origins`, `Finding.merged`, `Finding.linked`, `Report.components`.
+- `config.network.upstream_insecure`: sunucu sertifikasını doğrulama (varsayılan `false`).
 - `config.platform.android.components`: `extras_file`, `settle_ms`, `max_same_crash`.
 
 ## [0.2.0] - 2026-12-12

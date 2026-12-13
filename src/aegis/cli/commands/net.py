@@ -65,15 +65,22 @@ def record(
 ) -> None:
     """Proxy'den geçen HTTP(S) trafiğini kaydeder; uç nokta haritası ve OpenAPI belgesi üretir."""
     try:
-        config = load_config({"network.port": port, "run.output_dir": str(out) if out else None}, config_file)
-        code = _record(config, duration, ca_dir, upstream_insecure)
+        config = load_config(
+            {
+                "network.port": port,
+                "network.upstream_insecure": upstream_insecure or None,
+                "run.output_dir": str(out) if out else None,
+            },
+            config_file,
+        )
+        code = _record(config, duration, ca_dir)
     except AegisError as exc:
         typer.echo(f"hata: {exc}", err=True)
         raise typer.Exit(exit_code_for(exc)) from exc
     raise typer.Exit(code)
 
 
-def _record(config: RunConfig, duration: float | None, ca_dir: Path | None, upstream_insecure: bool) -> int:
+def _record(config: RunConfig, duration: float | None, ca_dir: Path | None) -> int:
     if not network_available():  # koşu dizini oluşturmadan önce
         raise ProxyError(INSTALL_HINT)
     run_dir = create_run_dir(Path(config.run.output_dir), MODE, datetime.now(UTC))
@@ -88,7 +95,7 @@ def _record(config: RunConfig, duration: float | None, ca_dir: Path | None, upst
             ca_dir=ca_dir,
             epoch=time.time(),  # olay günlüğünün sıfırıyla aynı an
             keep_raw=config.network.record_offline_mock,
-            upstream_insecure=upstream_insecure,
+            upstream_insecure=config.network.upstream_insecure,
             redaction_patterns=config.redaction.patterns,
             secret_values=config.secret_values(),
         )
@@ -165,9 +172,13 @@ class _Session:
             if notice["name"] == "proxy_died":
                 died = True
                 typer.echo(f"ağ yakalama kesildi (t={event.ts:.1f} sn): proxy süreci öldü", err=True)
-            elif notice["name"] == "tls_failed_client":
+            elif notice["name"] == "tls_failed_client" and notice.get("confirmed"):
                 self.tls_rejected = True
-                typer.echo(f"  TLS reddedildi: {host} — istemci proxy CA'sına güvenmiyor", err=True)
+                typer.echo(
+                    f"  TLS reddedildi: {host} — istemci proxy CA'sına güvenmiyor"
+                    + ("; bu adres artık çözülmeden geçirilecek" if notice.get("passthrough") else ""),
+                    err=True,
+                )
             elif notice["name"] == "tls_failed_server":
                 typer.echo(f"  sunucu sertifikası geçersiz: {host}: {notice.get('error')}", err=True)
         return died
