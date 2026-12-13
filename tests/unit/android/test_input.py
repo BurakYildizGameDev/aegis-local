@@ -161,6 +161,7 @@ def test_input_text_without_id_and_send_keys_fallback() -> None:
     )
     field = next(e for e in state.elements if e.editable)
     device.missing_ids.add("username")  # id var ama seçiciyle bulunamıyor → dokun + odaklı
+    device.screens = [fixture("ui_webview.xml")]  # alan hâlâ ekranda
     device.set_text_error = RuntimeError("ACTION_SET_TEXT başarısız")
     result = performer.perform(action(ActionType.INPUT_TEXT, field.locator, "abcdefghij"), state)
     assert result.ok
@@ -175,6 +176,27 @@ def test_input_text_without_id_and_send_keys_fallback() -> None:
     device.get_text_error = RuntimeError("okunamadı")
     unread = performer.perform(action(ActionType.INPUT_TEXT, field.locator, "z"), state)
     assert unread.text_after is None
+
+
+@pytest.mark.parametrize("kind", [ActionType.INPUT_TEXT, ActionType.CLEAR_TEXT])
+@pytest.mark.parametrize("vanishes", ["before", "while"])
+def test_field_that_left_the_screen_is_not_typed_elsewhere(kind: ActionType, vanishes: str) -> None:
+    """ "Kaydet"in gecikmeli kapattığı düzenleyici: yedek yol yeni ekranda başka bir yere dokunup yazıyordu."""
+    performer, device, adb = make()
+    called: list[bool] = []
+    performer.on_ime_needed = lambda: called.append(True)
+    state = screen()
+    email = "com.aegis.target:id/email"
+    device.screens = [fixture("ui_compose_main.xml")]  # giriş ekranının yerine ana ekran geldi
+    if vanishes == "before":
+        device.missing_ids.add(email)
+    else:
+        device.set_text_error = device.clear_error = RuntimeError("UiObjectNotFoundError")
+    result = performer.perform(action(kind, element(state, email).locator, "abc"), state)
+    assert (result.ok, result.error_code) == (False, "ELEMENT_NOT_FOUND")
+    assert not [e for e in device.log if e[0] in {"click", "send_keys", "clear_text"}]
+    assert not any("KEYCODE_DEL" in c[-1] for c in adb.calls)
+    assert called == []  # cihazın klavyesi boşuna değiştirilmez
 
 
 def test_keyboard_hidden_after_input() -> None:
