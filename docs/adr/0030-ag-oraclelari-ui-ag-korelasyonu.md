@@ -35,6 +35,8 @@ CSRF belirteçleri ve sıradan çerezler (`theme`, `consent`) kimlik bilgisi say
   kesinlikle uygulamanın mı).
 - Tetikleyen aksiyon, isteğin **kendi zamanından** (`ts_request`) önce başlamış son aksiyondur. Aksiyonun bitişinden
   sonra `run.correlation_window_s` geçtiyse ya da uygulama arada yeniden başlatıldıysa istek hiçbir aksiyona bağlanmaz.
+- Hızlı dokunmanın penceresi, dokunma bittikten sonra da sıradaki istekler için açık kalır; yeni bir dokunuş ya da
+  uygulamanın yeniden başlaması kapatır. Yoksa aynı içerikli iki ayrı gönderim çift gönderim sayılırdı.
 - Bulgunun aksiyon zinciri ve log penceresi de bu zamana göre kurulur.
 
 ### Kurallar

@@ -517,13 +517,19 @@ class Orchestrator:
 
     def _rapid_tap_at(self, at: float) -> str | None:
         """`at` anını kapsayan hızlı dokunma. İstekler sıraya girebilir: pencere dokunma bittikten sonra da
-        korelasyon süresi kadar açıktır. Yetenek yoksa ardışık tekil dokunuşlar tek hızlı dokunma sayılır."""
+        korelasyon süresi kadar açıktır. Yeni bir dokunuş ya da uygulamanın yeniden başlaması onu kapatır:
+        sonraki istek onların olabilir ve aynı içerikli iki ayrı gönderim çift gönderim sanılırdı.
+        Yetenek yoksa ardışık tekil dokunuşlar tek hızlı dokunma sayılır."""
         window = self.config.run.correlation_window_s
         for index in range(len(self._spans) - 1, -1, -1):
             started, ended, action = self._spans[index]
-            if started > at or not _is_rapid(action):
+            if started > at:
                 continue
-            if at - ended > window:
+            if not _is_rapid(action):
+                if action.type in _PASSIVE:
+                    continue
+                return None
+            if at - ended > window or started < self._started_at <= at:
                 return None
             while action.params.get("rapid_fallback") and index > 0:
                 before = self._spans[index - 1][2]
@@ -1348,6 +1354,19 @@ class Orchestrator:
                 "network": self._net_summary,
             },
         )
+
+
+# İstek başlatması beklenmeyen aksiyonlar: hızlı dokunmanın sıradaki istekleri bunlardan sonra da gelebilir.
+_PASSIVE = frozenset(
+    {
+        ActionType.BACK,
+        ActionType.ROTATE,
+        ActionType.WAIT,
+        ActionType.SCROLL,
+        ActionType.SWIPE,
+        ActionType.SYSTEM,
+    }
+)
 
 
 def _is_rapid(action: Action) -> bool:
