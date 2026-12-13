@@ -1,0 +1,39 @@
+"""Hedef ekrana giden yol, daha önce görülmemiş ekrandan da.
+
+Ekran kimliği görünen öğelere bağlıdır: liste henüz çizilmemişken okunan ana ekran, bilinenden farklı bir
+kimlik alır ve grafikte hiçbir kenarı yoktur. Böyle bir ekranda aynı pencerenin bilinen hâllerine bakılır:
+onlardan hedefe giden yolun ilk adımındaki öğe şu an da görünüyorsa yol buradan da geçerlidir.
+"""
+
+from __future__ import annotations
+
+from aegis.core.models import Action, Locator, ScreenState
+from aegis.engine.strategies.base import ScreenGraphView
+
+
+def find_path(graph: ScreenGraphView, screen: ScreenState, goal: str) -> list[Action] | None:
+    path = graph.path_to(goal, screen.screen_hash)
+    if path:
+        return path
+    for sibling in graph.siblings(screen.screen_hash):
+        path = graph.path_to(goal, sibling)
+        if path and path[0].target is not None and _visible(screen, path[0].target):
+            return path
+    return None
+
+
+def _visible(screen: ScreenState, target: Locator) -> bool:
+    for element in screen.elements:
+        locator = element.locator
+        if not element.enabled:
+            continue
+        if target.resource_id or locator.resource_id:
+            if target.resource_id == locator.resource_id:
+                return True
+        elif (target.content_desc, target.text) != (None, None) and (
+            target.class_name,
+            target.content_desc,
+            target.text,
+        ) == (locator.class_name, locator.content_desc, locator.text):
+            return True
+    return False

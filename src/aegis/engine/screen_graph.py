@@ -157,6 +157,19 @@ class ScreenGraph:
                 queue.append(nxt)
         return None
 
+    def siblings(self, screen_hash: str) -> list[str]:
+        node = self.nodes.get(screen_hash)
+        if node is None or not node.window_name:
+            return []
+        same = [
+            n
+            for n in self.nodes.values()
+            if n is not node
+            and n.is_target_app
+            and (n.foreground_app, n.window_name) == (node.foreground_app, node.window_name)
+        ]
+        return [n.screen_hash for n in sorted(same, key=lambda n: (-n.visits, n.screen_hash))]
+
     def reachable(self, start: str) -> dict[str, int]:
         """`start`'tan ulaşılabilen hedef-uygulama ekranları → yol uzunluğu."""
         adjacency = self._adjacency()
