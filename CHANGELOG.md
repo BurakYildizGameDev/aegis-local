@@ -6,6 +6,16 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 ## [Unreleased]
 
 ### Eklendi
+- **A-Faz 13.1 — Ağ yakalama çekirdeği** (ADR 0007; A13 dört PR'a bölündü)
+  - `aegis net record [--port] [--duration] [--upstream-insecure]`: proxy'den geçen HTTP(S) trafiğini kaydeder.
+    Çıktı: `network/flows.jsonl` (maskeli özet), `endpoint_map.json`, `openapi.json`, `sessions.json` (maskeli) ve
+    `flows.mitm` (ham, **maskelenmez**; `network.record_offline_mock: false` ile kapanır).
+  - mitmproxy ayrı süreçte çalışır. Süreç ölürse kayıt o ana kadar kalır ve raporda "Ağ yakalama kesildi" yazar;
+    ana süreç ölürse proxy kendini kapatır.
+  - Parola, token ve çerezler maskelenir; yakalanan bir token sonraki akışlarda nerede geçerse orada da.
+  - `aegis doctor` ağ paketlerinin kurulu olup olmadığını gösterir.
+- AegisTarget backend 0.1.0: `/login`, `/notes`, `/notes/{id}`, `/admin/stats`, `/search`, `/__reset` (T06, T09, T12,
+  T17, T18'in sunucu tarafı).
 - **A-Faz 12.3 — Servis, receiver ve provider** (ADR 0028)
   - Dışa açık servis ve receiver'lar bozuk extra'larla çağrılır (`CMP-CRASH-001`). Arka planda servis başlatma
     kısıtından doğan çökmeler bulgu sayılmaz, sınırlama olarak yazılır.
@@ -44,6 +54,11 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 - `START_COMPONENT` aksiyonu tipli extra alır; Activity'ler her seferinde yeni örnek açar
   (`NEW_TASK | MULTIPLE_TASK`) ve `am` hataları kodla döner (`COMPONENT_DENIED`, `COMPONENT_NOT_FOUND`,
   `COMPONENT_BAD_INTENT`).
+
+### Düzeltildi
+- Çıktı bir dosyaya ya da boruya yönlendirildiğinde yerel kod sayfasında olmayan bir karakter (ör. Türkçe Windows'ta
+  `→`) komutu artık yarıda kesmiyor.
+- `aegis static` raporu tamamlanmış analize "Koşu erken bitti: static_complete" demiyor.
 
 ### Şema
 - `report`: `Finding.origins`, `Finding.merged`, `Finding.linked`, `Report.components`.

@@ -12,7 +12,7 @@ hiçbir ADR değişmezse CI başarısız olur (`scripts/check_schema_adr.py`).
 | [0004](0004-tek-thread-ana-dongu.md) | Ana döngü tek thread; arka plan yalnızca kuyruğa yazar | Kabul edildi | A0 |
 | [0005](0005-yetenek-bayraklari.md) | Yetenek bayrakları; platform dalı yasak | Kabul edildi | A0 |
 | [0006](0006-oracle-siddet-belirlemez.md) | Oracle şiddet belirlemez; şiddet tablosu yapılandırmada | Kabul edildi | A1 |
-| 0007 | mitmproxy ayrı süreçte; kaos eklenti içinde | Planlandı | A13 |
+| [0007](0007-mitmproxy-ayri-surec.md) | mitmproxy ayrı süreçte (`spawn` + boru); akış kaydı, maskeleme, uç nokta haritası, OpenAPI; kaos aynı eklenti sürecine A14'te eklenecek | Kabul edildi | A13 |
 | 0008 | IDOR yalnızca gerçek backend + kapsam dosyası | Planlandı | A15 |
 | 0009 | Ekran soyutlama seviyeleri ve uyarlamalı inceltme | ADR 0020 ile karşılandı | A6 |
 | [0010](0010-canary-gizlilik-oracle.md) | Canary tabanlı gizlilik oracle'ları, fuzzer ve depolama taraması | Kabul edildi | A7 |

@@ -20,11 +20,18 @@ RUN_DIR_PLACEHOLDER = "<run_dir>"
 SEVERITY_ORDER = (Severity.CRITICAL, Severity.HIGH, Severity.MEDIUM, Severity.LOW, Severity.INFO)
 _CRASH_TYPES = {"crash_managed", "crash_native"}
 
+# budget_exhausted: `aegis run`; static_*: `aegis static` (eksiği kendi sınırlamasında yazar);
+# duration_elapsed / stopped: `aegis net record`.
+NORMAL_REASONS = {"budget_exhausted", "static_complete", "static_partial", "duration_elapsed", "stopped"}
 _MERGE_FIELDS = ("origins", "merged", "severity", "linked")
 LIMITATION_FAKE = (
     "Sahte (fake) platform: bulgular modeldeki enjekte hatalardır, gerçek cihaz davranışı değildir."
 )
 LIMITATION_NO_NETWORK = "Ağ yakalama kapalıydı: ağ, gizlilik (3. taraf) ve yetkilendirme bulguları aranmadı."
+LIMITATION_NET_RECORD = (
+    "Yalnızca ağ kaydı (`aegis net record`): uygulamayı araç kullanmadı; çökme, bellek ve "
+    "gizlilik bulguları aranmadı."
+)
 LIMITATION_COMPOSE_COVERAGE = (
     "Uygulama tek pencereli görünüyor: pencere kapsama oranı anlamsız; ana kapsam ölçüsü "
     "ekran (hash) sayısıdır."
@@ -83,6 +90,7 @@ def build_report(run_dir: RunDir) -> Report:
     graph = finished.data.get("graph", {}) if finished else {}
     stress: dict[str, Any] = (finished.data.get("stress") or {}) if finished else {}
     static = _static(events)
+    network: dict[str, Any] = (finished.data.get("network") or {}) if finished else {}
 
     return Report(
         run=ReportRun(
@@ -105,6 +113,8 @@ def build_report(run_dir: RunDir) -> Report:
             peak_memory_kb=max(memory) if memory else None,
             crashes=sum(1 for d in device_events if d.get("type") in _CRASH_TYPES),
             unique_crashes=len(crash_rule_findings),
+            network_flows=sum(1 for e in events if e.kind == "network_flow"),
+            endpoints=int(network.get("endpoints", 0)),
         ),
         findings=tuple(sorted(findings, key=lambda f: (SEVERITY_ORDER.index(f.severity), f.finding_id))),
         coverage={
@@ -117,6 +127,7 @@ def build_report(run_dir: RunDir) -> Report:
             "graph": graph,
         },
         static=static,
+        network=network,
         stress=stress,
         components=dict((finished.data.get("components") or {}) if finished else {}),
         replay=dict((finished.data.get("replay") or {}) if finished else {}),
@@ -189,6 +200,8 @@ def _limitations(events: list[RunEvent], started: RunEvent | None, finished: Run
         notes.append(LIMITATION_FAKE)
     if started and started.data.get("mode") == "static":
         notes.append(LIMITATION_STATIC_ONLY)
+    elif started and started.data.get("mode") == "net_record":
+        notes.append(LIMITATION_NET_RECORD)
     else:
         notes.append(LIMITATION_NO_NETWORK)
         notes += _component_limitations(started, finished)
@@ -230,6 +243,10 @@ def _limitations(events: list[RunEvent], started: RunEvent | None, finished: Run
             notes.append(f"Statik analiz başarısız oldu ({event.data.get('error')}); statik bulgular eksik.")
         elif name == "exit_info_unavailable":
             notes.append("Süreç çıkış sebepleri (exit-info) okunamadı; ölüm sebepleri eksik olabilir.")
+        elif name == "proxy_died":
+            notes.append(
+                f"Ağ yakalama kesildi (t={event.ts:.1f} sn): proxy süreci öldü; sonraki trafik görülmedi."
+            )
         elif name == "engine_error":
             notes.append(f"Koşu motor hatasıyla bitti: {event.data.get('error')}")
     capabilities = set(started.data.get("capabilities") or ()) if started else set()
@@ -255,7 +272,7 @@ def _limitations(events: list[RunEvent], started: RunEvent | None, finished: Run
         )
     if finished is None:
         notes.append("Koşu tamamlanmadı (run_finished olayı yok); rapor eksik olabilir.")
-    elif finished.data.get("reason") not in {"budget_exhausted"}:
+    elif finished.data.get("reason") not in NORMAL_REASONS:
         notes.append(f"Koşu erken bitti: {finished.data.get('reason')}.")
     return list(dict.fromkeys(notes))  # aynı sınırlama (ör. tekrarlayan akış kopması) bir kez
 

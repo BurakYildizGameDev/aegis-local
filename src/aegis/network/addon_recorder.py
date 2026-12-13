@@ -1,0 +1,201 @@
+"""mitmproxy eklentisi: akışları kaydeder — TDD-1 §14.1–14.2, ADR 0007.
+
+Proxy sürecinde çalışır. Her tamamlanan akış için `network/flows.jsonl`'a bir satır yazar, ham akışı
+`network/flows.mitm`'e ekler (boyut sınırında döndürülür) ve özeti ana sürece gönderir. İstek ve
+yanıtı DEĞİŞTİRMEZ; tek istisna ana sürecin sağlık isteğidir (`HEALTH_HOST`), o da kaydedilmez.
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+from collections.abc import Callable
+from pathlib import Path
+from typing import IO, Any, BinaryIO
+
+from mitmproxy import http, tls
+from mitmproxy.io import FlowWriter
+
+from aegis.network.flow_model import FlowRecord, RawFlow, RawMessage, build_record
+from aegis.network.masking import FlowMasker
+from aegis.network.proxy_process import HEALTH_HOST
+from aegis.network.session_store import Credential, extract_credentials
+
+log = logging.getLogger(__name__)
+
+_FLOW_ID = "aegis_flow_id"
+# Boyutu baştan bilinmeyen sürekli yanıtlar tamponlanırsa istemci hiç veri alamaz.
+_STREAMED_TYPES = ("text/event-stream", "video/", "audio/", "multipart/x-mixed-replace")
+
+Send = Callable[[str, Any], None]
+
+
+class RawLog:
+    """`flows.mitm`: sınırı aşınca `flows.1.mitm`, `flows.2.mitm`... (1 = en yeni eski parça)."""
+
+    def __init__(self, path: Path, max_bytes: int, keep: int) -> None:
+        self.path = path
+        self.max_bytes = max_bytes
+        self.keep = keep
+        self.rotations = 0
+        self._fh: BinaryIO = self._open()
+        self._writer = FlowWriter(self._fh)
+
+    def _open(self) -> BinaryIO:
+        # Ham kayıt gerçek parola ve token içerir: yalnızca kullanıcı okuyabilir (POSIX).
+        fd = os.open(self.path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_BINARY", 0), 0o600)
+        return os.fdopen(fd, "wb")
+
+    def part(self, number: int) -> Path:
+        return self.path.with_name(f"{self.path.stem}.{number}{self.path.suffix}") if number else self.path
+
+    def add(self, flow: http.HTTPFlow) -> bool:
+        """Akışı yazar; döndürme olduysa True."""
+        rotated = self._fh.tell() >= self.max_bytes
+        if rotated:
+            self._rotate()
+        self._writer.add(flow)
+        self._fh.flush()
+        return rotated
+
+    def _rotate(self) -> None:
+        self._fh.close()
+        for number in range(self.keep, 0, -1):
+            if self.part(number - 1).is_file():
+                os.replace(self.part(number - 1), self.part(number))
+        self.rotations += 1
+        self._fh = self._open()
+        self._writer = FlowWriter(self._fh)
+
+    def close(self) -> None:
+        self._fh.close()
+
+
+class RecorderAddon:
+    def __init__(
+        self,
+        flows_path: Path,
+        masker: FlowMasker,
+        send: Send,
+        *,
+        epoch: float,
+        health_token: str,
+        raw_log: RawLog | None = None,
+    ) -> None:
+        self.masker = masker
+        self.send = send
+        self.epoch = epoch
+        self.health_token = health_token
+        self.raw_log = raw_log
+        self.count = 0
+        self._active: dict[str, http.HTTPFlow] = {}
+        self._tls_errors: dict[str, str] = {}  # sunucu bağlantısı → TLS hatası
+        self._fh: IO[str] = flows_path.open("a", encoding="utf-8", newline="\n")
+
+    # ---- HTTP
+    def requestheaders(self, flow: http.HTTPFlow) -> None:
+        if flow.request.host == HEALTH_HOST:
+            return
+        self.count += 1
+        flow.metadata[_FLOW_ID] = f"N{self.count:06d}"
+        self._active[flow.id] = flow
+
+    def request(self, flow: http.HTTPFlow) -> None:
+        if flow.request.host == HEALTH_HOST:
+            flow.response = http.Response.make(200, self.health_token, {"content-type": "text/plain"})
+
+    def responseheaders(self, flow: http.HTTPFlow) -> None:
+        if flow.response is None:
+            return
+        if flow.response.headers.get("content-type", "").lower().startswith(_STREAMED_TYPES):
+            flow.response.stream = True
+
+    def response(self, flow: http.HTTPFlow) -> None:
+        if flow.websocket is None:
+            self._finish(flow)
+
+    def websocket_end(self, flow: http.HTTPFlow) -> None:
+        self._finish(flow)
+
+    def error(self, flow: http.HTTPFlow) -> None:
+        self._finish(flow)
+
+    def _finish(self, flow: http.HTTPFlow, error: str | None = None) -> None:
+        if self._active.pop(flow.id, None) is None:
+            return
+        try:
+            record, credentials = self._record(flow, error)
+        except Exception as exc:
+            # Tek bir beklenmedik gövde yakalamayı durdurmamalı; kayıp akış sessiz de kalmamalı.
+            log.exception("akış kaydedilemedi")
+            self.notice("flow_record_failed", flow_id=flow.metadata[_FLOW_ID], error=type(exc).__name__)
+            return
+        self._fh.write(record.model_dump_json(exclude_defaults=True) + "\n")
+        self._fh.flush()
+        self.send("flow", (record.summary(), credentials))
+        if self.raw_log is not None and self.raw_log.add(flow):
+            self.notice("flow_log_rotated", rotations=self.raw_log.rotations, keep=self.raw_log.keep)
+
+    def _record(self, flow: http.HTTPFlow, error: str | None) -> tuple[FlowRecord, list[Credential]]:
+        raw = self._raw(flow, error)
+        credentials = extract_credentials(raw)
+        self.masker.learn(c.secret for c in credentials if c.worth_learning)
+        return build_record(raw, self.masker), credentials
+
+    def _raw(self, flow: http.HTTPFlow, error: str | None) -> RawFlow:
+        request, response = flow.request, flow.response
+        ended = (response.timestamp_end or response.timestamp_start) if response else None
+        return RawFlow(
+            flow_id=flow.metadata[_FLOW_ID],
+            raw_id=flow.id,
+            ts_request=request.timestamp_start - self.epoch,
+            scheme=request.scheme,
+            host=request.pretty_host,
+            port=request.port,
+            method=request.method,
+            target=request.path,
+            request=_message(request),
+            ts_response=ended - self.epoch if ended is not None else None,
+            status=response.status_code if response else None,
+            response=_message(response) if response else RawMessage(),
+            error=error or (flow.error.msg if flow.error else None),
+            tls_error=self._tls_errors.get(flow.server_conn.id),
+        )
+
+    # ---- TLS
+    def tls_failed_client(self, data: tls.TlsData) -> None:
+        """İstemci proxy sertifikasını reddetti (CA'ya güvenmiyor ya da sertifika sabitleme)."""
+        self._tls_notice("tls_failed_client", data)
+
+    def tls_failed_server(self, data: tls.TlsData) -> None:
+        """Gerçek sunucunun sertifikası doğrulanamadı (ör. geliştirme sunucusunun kendi imzası)."""
+        self._tls_errors[data.conn.id] = data.conn.error or "TLS kurulamadı"
+        self._tls_notice("tls_failed_server", data)
+
+    def _tls_notice(self, name: str, data: tls.TlsData) -> None:
+        address = data.context.server.address
+        self.notice(
+            name,
+            host=data.conn.sni or (address[0] if address else None),
+            port=address[1] if address else None,
+            error=data.conn.error or "",
+        )
+
+    def notice(self, name: str, **data: Any) -> None:
+        self.send("notice", {"name": name, **data})
+
+    def done(self) -> None:
+        """Kapanış: yanıtı gelmemiş istekler de kayda geçer."""
+        for flow in list(self._active.values()):
+            self._finish(flow, "yakalama bittiğinde yanıt tamamlanmamıştı")
+        self._fh.close()
+        if self.raw_log is not None:
+            self.raw_log.close()
+
+
+def _message(message: http.Request | http.Response) -> RawMessage:
+    headers = tuple(message.headers.items(multi=True))
+    if message.raw_content is None:  # akıtıldı (stream_large_bodies)
+        length = message.headers.get("content-length", "")
+        return RawMessage(headers, None, int(length) if length.isdigit() else None)
+    return RawMessage(headers, message.get_content(strict=False) or b"")

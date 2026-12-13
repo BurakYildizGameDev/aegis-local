@@ -1,0 +1,206 @@
+"""mitmproxy eklentisi süreç başlatmadan, mitmproxy'nin kendi test akışlarıyla (A13.1, ADR 0007)."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+
+pytest.importorskip("mitmproxy")
+
+from mitmproxy import http
+from mitmproxy.io import FlowReader
+from mitmproxy.test import tflow
+
+from aegis.core.network import FlowSummary
+from aegis.core.redaction import redaction_token
+from aegis.network.addon_recorder import RawLog, RecorderAddon
+from aegis.network.masking import FlowMasker
+from aegis.network.proxy_process import HEALTH_HOST
+
+EPOCH = 946681200.0  # tflow akışları bu andan 0–3 sn sonradır
+TOKEN = "tok-abcdefgh-123"
+
+
+class Harness:
+    def __init__(self, root: Path, raw_log: RawLog | None = None) -> None:
+        self.sent: list[tuple[str, Any]] = []
+        self.path = root / "flows.jsonl"
+        self.addon = RecorderAddon(
+            self.path,
+            FlowMasker(),
+            lambda kind, data: self.sent.append((kind, data)),
+            epoch=EPOCH,
+            health_token="saglik",
+            raw_log=raw_log,
+        )
+
+    def play(self, flow: http.HTTPFlow) -> http.HTTPFlow:
+        self.addon.requestheaders(flow)
+        self.addon.request(flow)
+        if flow.error:
+            self.addon.error(flow)
+        elif flow.response:
+            self.addon.responseheaders(flow)
+            self.addon.response(flow)
+        return flow
+
+    def lines(self) -> list[dict[str, Any]]:
+        return [json.loads(line) for line in self.path.read_text(encoding="utf-8").splitlines()]
+
+    def notices(self) -> list[dict[str, Any]]:
+        return [data for kind, data in self.sent if kind == "notice"]
+
+
+@pytest.fixture
+def harness(tmp_path: Path) -> Harness:
+    return Harness(tmp_path)
+
+
+def json_flow(body: dict[str, Any] | None = None, **headers: str) -> http.HTTPFlow:
+    flow = tflow.tflow(resp=True)
+    flow.request.headers.update(headers)
+    if body is not None:
+        assert flow.response is not None
+        flow.response.headers["content-type"] = "application/json"
+        flow.response.text = json.dumps(body)
+    return flow
+
+
+def test_flow_is_written_and_sent(harness: Harness) -> None:
+    harness.play(json_flow({"access_token": TOKEN}, authorization=f"Bearer {TOKEN}"))
+    line = harness.lines()[0]
+    assert line["flow_id"] == "N000001"
+    assert line["ts_request"] == 0.0
+    assert line["status"] == 200
+    assert TOKEN not in harness.path.read_text(encoding="utf-8")
+    kind, (summary, credentials) = harness.sent[0]
+    assert kind == "flow"
+    assert isinstance(summary, FlowSummary)
+    assert {c.value for c in credentials} == {f"Bearer {TOKEN}", TOKEN}
+
+
+def test_learned_token_masks_later_flows(harness: Harness) -> None:
+    harness.play(json_flow({"access_token": TOKEN}))
+    later = tflow.tflow(resp=True)
+    later.request.path = f"/ws/{TOKEN}"
+    harness.play(later)
+    assert harness.lines()[1]["path"] == f"/ws/{redaction_token(TOKEN)}"
+
+
+def test_ordinary_cookie_does_not_hide_later_text(harness: Harness) -> None:
+    harness.play(json_flow(cookie="consent=accepted; sid=9f8e7d6c5b4a"))
+    harness.play(json_flow({"state": "accepted", "echo": "9f8e7d6c5b4a"}))
+    assert "accepted" not in harness.lines()[0]["req_headers"]["cookie"]  # çerez değerleri yine maskeli
+    excerpt = json.loads(harness.lines()[1]["resp_body_excerpt"])
+    assert excerpt == {"state": "accepted", "echo": redaction_token("9f8e7d6c5b4a")}
+
+
+def test_health_request_is_answered_and_not_recorded(harness: Harness) -> None:
+    flow = tflow.tflow()
+    flow.request.host = HEALTH_HOST
+    harness.play(flow)
+    assert flow.response is not None
+    assert flow.response.text == "saglik"
+    assert harness.sent == []
+    assert harness.lines() == []
+
+
+def test_requests_and_responses_are_not_modified(harness: Harness) -> None:
+    flow = json_flow({"password": "Aegis-2026"}, authorization=f"Bearer {TOKEN}")
+    before = flow.get_state()
+    harness.play(flow)
+    after = flow.get_state()
+    assert (after["request"], after["response"]) == (before["request"], before["response"])
+
+
+def test_connection_error_is_recorded(harness: Harness) -> None:
+    harness.play(tflow.tflow(err=True))
+    line = harness.lines()[0]
+    assert line["error"] == "error"
+    assert "status" not in line
+
+
+def test_response_then_error_is_recorded_once(harness: Harness) -> None:
+    flow = harness.play(tflow.tflow(resp=True))
+    harness.addon.error(flow)
+    assert len(harness.lines()) == 1
+
+
+@pytest.mark.parametrize(
+    ("content_type", "streamed"),
+    [("text/event-stream", True), ("Video/mp4", True), ("application/json", False), ("", False)],
+)
+def test_endless_responses_are_streamed(harness: Harness, content_type: str, streamed: bool) -> None:
+    flow = tflow.tflow(resp=True)
+    assert flow.response is not None
+    flow.response.headers["content-type"] = content_type
+    harness.addon.responseheaders(flow)
+    assert bool(flow.response.stream) is streamed
+
+
+def test_streamed_body_uses_content_length(harness: Harness) -> None:
+    flow = tflow.tflow(resp=True)
+    assert flow.response is not None
+    flow.response.raw_content = None
+    flow.response.headers["content-length"] = "7000000"
+    harness.play(flow)
+    assert harness.lines()[0]["resp_body_size"] == 7_000_000
+
+
+def test_unfinished_requests_are_flushed_on_shutdown(harness: Harness) -> None:
+    harness.play(tflow.tflow())
+    assert harness.lines() == []
+    harness.addon.done()
+    assert "tamamlanmamıştı" in harness.lines()[0]["error"]
+
+
+def test_one_bad_flow_does_not_stop_recording(harness: Harness, monkeypatch: pytest.MonkeyPatch) -> None:
+    def broken(*_: object) -> None:
+        raise RuntimeError("beklenmedik")
+
+    with monkeypatch.context() as patch:
+        patch.setattr("aegis.network.addon_recorder.build_record", broken)
+        harness.play(tflow.tflow(resp=True))
+    harness.play(tflow.tflow(resp=True))
+    assert harness.notices() == [
+        {"name": "flow_record_failed", "flow_id": "N000001", "error": "RuntimeError"}
+    ]
+    assert [line["flow_id"] for line in harness.lines()] == ["N000002"]
+
+
+def test_tls_failures_become_notices(harness: Harness) -> None:
+    def tls(conn_id: str, error: str | None, sni: str | None = None) -> Any:
+        return SimpleNamespace(
+            conn=SimpleNamespace(id=conn_id, sni=sni, error=error),
+            context=SimpleNamespace(server=SimpleNamespace(address=("10.0.0.1", 443))),
+        )
+
+    harness.addon.tls_failed_client(tls("c", "certificate unknown", "api.test"))
+    flow = tflow.tflow(err=True)
+    harness.addon.tls_failed_server(tls(flow.server_conn.id, "self-signed"))
+    harness.play(flow)
+    assert harness.notices() == [
+        {"name": "tls_failed_client", "host": "api.test", "port": 443, "error": "certificate unknown"},
+        {"name": "tls_failed_server", "host": "10.0.0.1", "port": 443, "error": "self-signed"},
+    ]
+    assert harness.lines()[0]["tls_error"] == "self-signed"
+
+
+def test_raw_log_rotation_is_bounded(tmp_path: Path) -> None:
+    raw_log = RawLog(tmp_path / "flows.mitm", max_bytes=1, keep=2)
+    harness = Harness(tmp_path, raw_log)
+    ids = [harness.play(tflow.tflow(resp=True)).id for _ in range(5)]
+    harness.addon.done()
+
+    def stored(name: str) -> list[str]:
+        with (tmp_path / name).open("rb") as fh:
+            return [flow.id for flow in FlowReader(fh).stream()]
+
+    assert sorted(p.name for p in tmp_path.glob("*.mitm")) == ["flows.1.mitm", "flows.2.mitm", "flows.mitm"]
+    assert [stored("flows.mitm"), stored("flows.1.mitm"), stored("flows.2.mitm")] == [[i] for i in ids[:1:-1]]
+    assert harness.notices()[-1] == {"name": "flow_log_rotated", "rotations": 4, "keep": 2}
+    assert len(harness.lines()) == 5  # özetler kaybolmaz

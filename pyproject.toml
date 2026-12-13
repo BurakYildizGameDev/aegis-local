@@ -29,10 +29,19 @@ dev = [
   "pip-audit>=2.7",
   "pre-commit>=4",
   "types-PyYAML>=6",
+  # tests/integration: AegisTarget backend'i (test-targets/backend) süreç içinde çalıştırılır.
+  "fastapi>=0.115",
+  "uvicorn>=0.30",
 ]
 
 [project.scripts]
 aegis = "aegis.cli.app:main"
+
+# mitmproxy 12.3.1 tornado'yu <=6.5.10'a sabitliyor; o sürümde bilinen açıklar var (CVE-2026-116577 ve
+# diğerleri, düzeltme 6.6.1). tornado'yu yalnızca mitmweb kullanır, AegisLocal onu çalıştırmaz.
+# mitmproxy sabitlemeyi yükselttiğinde kaldırın.
+[tool.uv]
+override-dependencies = ["tornado>=6.6.1"]
 
 [build-system]
 requires = ["hatchling>=1.25"]
@@ -81,6 +90,11 @@ plugins = ["pydantic.mypy"]
 [[tool.mypy.overrides]]
 module = ["uiautomator2.*", "androguard.*", "adbutils.*", "genson.*"]
 ignore_missing_imports = true
+
+# mitmproxy tipli ama bazı işlevlerinin imzası eksik (FlowWriter, AddonManager.add).
+[[tool.mypy.overrides]]
+module = ["aegis.network.addon_recorder", "aegis.network.proxy_process"]
+disallow_untyped_calls = false
 
 # ---------------------------------------------------------------- pytest
 [tool.pytest.ini_options]

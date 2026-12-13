@@ -130,6 +130,7 @@ def test_static_only_run_report_and_sarif(tmp_path: Path) -> None:
     assert report.run.device is None
     assert LIMITATION_STATIC_ONLY in report.limitations
     assert not any("Ağ yakalama" in note for note in report.limitations)
+    assert not any("erken bitti" in note for note in report.limitations)
 
     sarif = build_sarif(report, RunDir(tmp_path), "app.apk")
     run = sarif["runs"][0]
