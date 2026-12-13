@@ -47,8 +47,6 @@ def capture_wanted(config: RunConfig, platform: Platform) -> bool:
         raise ConfigError("ağ yakalama yalnızca `--platform android` ile çalışır")
     if network.mode is not NetworkMode.SYSTEM_PROXY:
         raise ConfigError(f"network.mode: {network.mode.value} henüz yok; `system_proxy` kullanın")
-    if network.ca_strategy in {"system_store_root", "apex_inject"}:
-        raise ConfigError(f"network.ca_strategy: {network.ca_strategy} henüz yok; `auto` kullanın")
     if not network_available():
         raise ProxyError(INSTALL_HINT)
     return True

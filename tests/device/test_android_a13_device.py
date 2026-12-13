@@ -139,13 +139,19 @@ def capture_run(
     *,
     strategy: ExplorationStrategy | None = None,
     oracles: Sequence[Oracle] = (),
+    ca_strategy: str = "auto",
 ) -> tuple[Report, list[RunEvent]]:
     config = RunConfig.model_validate(
         {
             "run": {"duration_s": duration, **({"phases": ["explore"]} if strategy else {})},
             "explore": {"inline_fuzz": strategy is None, "stuck_after_actions": 50},
             "setup_flows": LOGIN_FLOW,
-            "network": {"enabled": True, "upstream_insecure": True, "verify_window_s": 15},
+            "network": {
+                "enabled": True,
+                "upstream_insecure": True,
+                "verify_window_s": 15,
+                "ca_strategy": ca_strategy,
+            },
         }
     )
     adb.run("uninstall", PKG, check=False)  # giriş akışı (POST /login) baştan görülsün
@@ -255,6 +261,56 @@ def test_release_build_reports_tls_rejection(adb: AdbClient, backend: None, tmp_
     assert report.network["rejected_hosts"] == ["127.0.0.1"]
     assert any("HTTPS içeriği görülemedi (127.0.0.1)" in note for note in report.limitations)
     assert not any(scheme == "https" for scheme, _, _ in flows(events))
+
+
+def ca_traces(adb: AdbClient) -> str:
+    """Cihazda kalan bağlama, klasör ve izleyici süreci."""
+    script = (
+        "grep aegis_ca /proc/mounts; ls -d /mnt/aegis_ca 2>/dev/null; ps -A -o ARGS | grep '[a]m_proc_start'"
+    )
+    return adb.shell("sh", "-c", script, check=False).stdout.strip()
+
+
+def test_release_build_https_with_system_ca(adb: AdbClient, backend: None, tmp_path: Path) -> None:
+    """A13.4 (ADR 0031): CA yalnızca hedef uygulamaya sistem CA'sı gibi görünür."""
+    if not RELEASE_APK.is_file():
+        pytest.skip("release APK derlenmemiş (assembleRelease)")
+    if adb.shell("su", "0", "id", "-u", check=False).stdout.strip() != "0":
+        pytest.skip("root'lu emülatör gerekiyor (Google APIs imajı)")
+    before = network_state(adb)
+    assert ca_traces(adb) == ""
+    stores: dict[str, int] = {}
+
+    def count_certs(_: ProxyManager) -> None:
+        """Koşu sürerken: uygulama fazladan bir CA görür, zygote ve sistem görmez."""
+        deadline = time.monotonic() + 60
+        while time.monotonic() < deadline and "app" not in stores:
+            time.sleep(1)
+            mount = adb.shell("su", "0", "sh", "-c", "ls -d /mnt/aegis_ca/certs", check=False).stdout.strip()
+            pid = adb.shell("pidof", PKG, check=False).stdout.split()
+            if not mount or not pid:
+                continue
+            time.sleep(1)
+            for name, process in (("app", pid[0]), ("zygote", "$(pidof zygote64)"), ("init", "1")):
+                script = (
+                    "d=/apex/com.android.conscrypt/cacerts; [ -d $d ] || d=/system/etc/security/cacerts; "
+                    f"nsenter --mount=/proc/{process}/ns/mnt -- /system/bin/ls $d | wc -l"
+                )
+                stores[name] = int(adb.shell("su", "0", "sh", "-c", script).stdout.strip() or 0)
+
+    report, events = capture_run(
+        adb, tmp_path, RELEASE_APK, 40, during=count_certs, ca_strategy="system_store_root"
+    )
+    assert {("https", "/health", 200), ("https", "/notes", 200)} <= flows(events)
+    assert report.network["status"] == "verified"
+    assert "NET-TLS-001" not in {f.rule_id for f in report.findings}
+    notices = [e.data["name"] for e in events if e.kind == "technical" and "name" in e.data]
+    assert "ca_injected" in notices
+    assert not {"ca_injection_failed", "ca_watcher_stopped"} & set(notices)
+    assert stores["app"] == stores["init"] + 1
+    assert stores["zygote"] == stores["init"]
+    assert network_state(adb) == before
+    assert ca_traces(adb) == ""
 
 
 def test_proxy_death_returns_device_to_direct_network(adb: AdbClient, backend: None, tmp_path: Path) -> None:

@@ -231,6 +231,12 @@ def test_rejected_ca_is_reported(tmp_path: Path) -> None:
     assert any("HTTPS içeriği görülemedi (api.test)" in n and "aegis cert export" in n for n in notes)
 
 
+def test_failed_ca_injection_is_a_limitation(tmp_path: Path) -> None:
+    notice = {"name": "ca_injection_failed", "error": "4242 izin yok"}
+    *_, notes = run(tmp_path, FakeCapture(([], []), ([flow()], [notice])))
+    assert any("bazı süreçlerine eklenemedi (4242 izin yok)" in n for n in notes)
+
+
 def timed_flow(ts: float, method: str = "POST", n: int = 1) -> FlowSummary:
     return flow().model_copy(
         update={"flow_id": f"N{n:06d}", "ts_request": ts, "method": method, "status": 201}

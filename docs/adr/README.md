@@ -36,3 +36,4 @@ hiçbir ADR değişmezse CI başarısız olur (`scripts/check_schema_adr.py`).
 | [0028](0028-servis-receiver-provider.md) | Servis, receiver ve provider denemeleri; arka plan kısıtının ayıklanması; statik ↔ dinamik bulgu bağı | Kabul edildi | A12 |
 | [0029](0029-cihazin-proxyye-baglanmasi.md) | Cihazın proxy'ye bağlanması: trafiğin sahibi, yakalamanın doğrulanması, reddeden adresin geçirilmesi, `release_network` | Kabul edildi | A13 |
 | [0030](0030-ag-oraclelari-ui-ag-korelasyonu.md) | Ağ oracle'ları: maskeleme öncesi denetimler, akış–aksiyon korelasyonu, üçüncü taraf tanımı, stres önceliği | Kabul edildi | A13 |
+| [0031](0031-sistem-ca-yalnizca-hedef-uygulamaya.md) | Release build'in HTTPS'i: CA yalnızca hedef uygulamanın süreçlerine sistem CA'sı gibi bağlanır; `apex_inject` kalkar | Kabul edildi | A13 |

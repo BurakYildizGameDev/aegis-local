@@ -325,7 +325,8 @@ class NetworkSection(ConfigModel):
     enabled: bool = False
     mode: NetworkMode = NetworkMode.SYSTEM_PROXY
     port: int = Field(default=8080, ge=1, le=65535)  # doluysa otomatik boş port
-    ca_strategy: Literal["auto", "debug_overrides", "system_store_root", "apex_inject", "none"] = "auto"
+    # system_store_root: root'lu emülatörde CA yalnızca hedef uygulamaya sistem CA'sı gibi görünür (ADR 0031)
+    ca_strategy: Literal["auto", "debug_overrides", "system_store_root", "none"] = "auto"
     verify_window_s: float = Field(default=30.0, gt=0)
     # Sunucu sertifikasını doğrulama: yalnızca kendi imzalı geliştirme sunucuları için.
     upstream_insecure: bool = False

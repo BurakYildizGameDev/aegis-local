@@ -38,7 +38,8 @@ class TlsFailureOracle(Oracle):
                     f"Uygulama `{host}:{data.get('port')}` bağlantısında proxy sertifikasını reddetti: "
                     "AegisLocal'ın CA'sına güvenmiyor ya da sertifika sabitleme kullanıyor. Bu adresteki "
                     "istekler incelenmedi. Kendi uygulamanızda görmek için debug build'e `debug-overrides` "
-                    "ekleyin: `aegis cert export --format android-res`."
+                    "ekleyin: `aegis cert export --format android-res`; root'lu emülatörde release build "
+                    "için `network.ca_strategy: system_store_root` kullanın."
                 ),
                 related_seqs=(event.seq,),
                 masvs="MASVS-NETWORK-2",
