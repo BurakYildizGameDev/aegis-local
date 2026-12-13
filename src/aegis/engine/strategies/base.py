@@ -32,6 +32,10 @@ class ScreenGraphView(Protocol):
 
     def path_to(self, target: str, start: str) -> list[Action] | None: ...
 
+    def siblings(self, screen_hash: str) -> list[str]:
+        """Aynı pencerenin bilinen öteki hâlleri, en çok ziyaret edilenden başlayarak."""
+        ...
+
     def reachable(self, start: str) -> dict[str, int]: ...
 
 
