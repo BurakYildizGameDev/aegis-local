@@ -467,17 +467,22 @@ Bitirirken: kabul kriterlerinin her birini nasıl doğruladığını göster; bi
 
 ### A-Faz 13 — Ağ: Pasif Yakalama, Sertifika ve Ağ Oracle'ları
 
+> A13 dört PR'a bölündü (ADR 0007): **A13.1** yakalama çekirdeği, `aegis net record`, test backend'i (cihazsız);
+> **A13.2** cihaza bağlama (`system_proxy`, CA, çalışma zamanı doğrulaması, `NET-TLS-001`); **A13.3** ağ oracle'ları,
+> UI–ağ korelasyonu ve tüm A13 kabulü (T06, T09); **A13.4** ileri yakalama (`wireguard`, `system_store_root`,
+> deneysel `apex_inject`).
+
 **Görevler:**
-- [ ] `network/proxy_manager.py`: `multiprocessing` ile mitmproxy `DumpMaster`; boş port (`port` doluysa artır); `~/.aegis/mitm-ca/` confdir; hazır olma kontrolü; flows kuyruğu; kapanış merdiveni (5 s / 10 s); süreç çökerse ana koşu devam + `technical` olayı (`name=proxy_died`). Windows'ta `multiprocessing` `spawn` kullanır: sürece aktarılan her nesne picklable olmalı.
-- [ ] `network/addon_recorder.py`: `FlowSummary` (TDD-1 §14.2); maskeleme; gövde kesitleri (4 KB); canary arama; `flows.jsonl` + `flows.mitm` (döndürme 200 MB); `tls_failed_client` → teknik olay.
-- [ ] `network/flow_model.py`, `endpoint_map.py` (yol şablonlama kuralları + 5+ farklı değer kuralı), `schema_infer.py` (genson → OpenAPI 3.1), `SessionStore` ilk sürüm (kimlik materyali yakalama, maskeli).
+- [x] `network/proxy_manager.py`: `multiprocessing` ile mitmproxy `DumpMaster`; boş port (`port` doluysa artır); `~/.aegis/mitm-ca/` confdir; hazır olma kontrolü; flows kuyruğu; kapanış merdiveni (5 s / 10 s); süreç çökerse ana koşu devam + `technical` olayı (`name=proxy_died`). Windows'ta `multiprocessing` `spawn` kullanır: sürece aktarılan her nesne picklable olmalı.
+- [x] `network/addon_recorder.py`: `FlowSummary` (TDD-1 §14.2); maskeleme; gövde kesitleri (4 KB); canary arama; `flows.jsonl` + `flows.mitm` (döndürme 200 MB); `tls_failed_client` → teknik olay.
+- [x] `network/flow_model.py`, `endpoint_map.py` (yol şablonlama kuralları + 5+ farklı değer kuralı), `schema_infer.py` (genson → OpenAPI 3.1), `SessionStore` ilk sürüm (kimlik materyali yakalama, maskeli).
 - [ ] Android ağ kurulumu: `system_proxy` (guard'lı `adb reverse` + `http_proxy`; geri yüklemede `:0`), `wireguard` (mitmproxy WireGuard modu; istemci yapılandırması dosyası + QR'sız metin; kurulum yönergesi; VPN izni bir kez → snapshot).
 - [ ] `drivers/android/cert.py` + `aegis cert export --format android-res|pem|der`; `system_store_root` (API ≤ 33, `-writable-system`, `adb root/remount`, hash adı, yeniden başlatma); `apex_inject` deneysel (bayrak + açık uyarı; API 35'te topluluk kaynaklarıyla doğrulanmış, API 36 doğrulanmamış).
 - [ ] Çalışma zamanı doğrulama (TDD-2 §7.4) → rapor rozeti + `limitations`.
 - [ ] Oracle'lar: `network/cleartext.py` (NET-CLEAR-001/002), `duplicate_request.py` (NET-DUP-001; rapid tap penceresi ile korelasyon), `server_error.py` (NET-5XX-001/002), `reflection.py` (NET-REFL-001), `tls_failure.py` (NET-TLS-001), `canary_leak` ağ kanalı (PRIV-3P-001; üçüncü taraf = scope'taki uygulama hostları dışı).
 - [ ] UI–ağ korelasyonu: her akışa en yakın önceki aksiyon kimliği (`triggered_by_action`), stres hedef önceliği için.
-- [ ] `aegis net record`.
-- [ ] **AegisTarget backend** (FastAPI, `127.0.0.1:8000`, `adb reverse tcp:8000`): `/login`, `/notes`, `/notes/{id}`, `/admin/stats`, `/search`, `/__reset`; T06 (çift POST), T09 (düz HTTP login). AegisTarget debug source set'inde `network_security_config` debug-overrides + `@raw/aegis_debug_ca`.
+- [x] `aegis net record` (cihazsız; `--artifact` ile cihaz kurulumu A13.2'de).
+- [ ] **AegisTarget backend** (uç noktalar ✔ A13.1; uygulama tarafı A13.2–A13.3) (FastAPI, `127.0.0.1:8000`, `adb reverse tcp:8000`): `/login`, `/notes`, `/notes/{id}`, `/admin/stats`, `/search`, `/__reset`; T06 (çift POST), T09 (düz HTTP login). AegisTarget debug source set'inde `network_security_config` debug-overrides + `@raw/aegis_debug_ca`.
 
 **Testler:**
 - Birim: yol şablonlama tablosu; şema birleştirme; maskeleme (Authorization, Cookie, JSON parola); duplicate penceresi mantığı (sentetik akışlar).
