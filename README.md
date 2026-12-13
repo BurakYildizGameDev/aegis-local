@@ -27,6 +27,7 @@ uv run aegis run --platform android --artifact app.apk --duration 600 --config a
 uv run aegis doctor --check-clean reports/<koşu_dizini>  # cihaz ayarları koşu öncesiyle aynı mı?
 uv run aegis run --platform fake --artifact tests/fixtures/fake_apps/notes.yaml --duration 60  # cihazsız deneme
 uv run aegis run --platform android --artifact app-debug.apk --enable-proxy   # ağ yakalamalı koşu
+uv run aegis net wireguard --app app-debug.apk           # proxy ayarını yok sayan uygulamalar için tünel
 uv run aegis net record                                  # yalnızca ağ kaydı + OpenAPI (--extra network gerekir)
 ```
 
@@ -67,6 +68,7 @@ uv run pre-commit install               # commit öncesi kontroller
 | [docs/tdd/1_AegisLocal_TDD_Tam_Proje.md](docs/tdd/1_AegisLocal_TDD_Tam_Proje.md) | Tam proje (Android + Windows + iOS) tasarımı |
 | [docs/tdd/3_AegisLocal_Yol_Haritasi_Tam_Proje.md](docs/tdd/3_AegisLocal_Yol_Haritasi_Tam_Proje.md) | Tam proje yol haritası |
 | [docs/yapilanlar.md](docs/yapilanlar.md) | Tamamlanan fazların özeti, cihazda öğrenilenler, sınırlamalar |
+| [docs/sonraki-platformlar.md](docs/sonraki-platformlar.md) | Android'den sonra: Windows ve iOS kararları, GitHub Actions maliyeti |
 | [CHANGELOG.md](CHANGELOG.md) | Ayrıntılı değişiklik günlüğü |
 | [docs/adr/](docs/adr/) | Mimari karar kayıtları |
 

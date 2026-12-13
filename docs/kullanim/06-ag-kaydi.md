@@ -24,7 +24,10 @@ Koşu sonunda ve raporun başında HTTPS yakalamanın durumu yazar:
 | kısmen | Bazı adresler CA'yı reddetti (ör. sertifika sabitleme) |
 | reddedildi | Uygulama CA'ya güvenmiyor; içerik yok (`NET-TLS-001`) |
 | yalnızca düz HTTP görüldü | HTTPS isteği olmadı |
-| akış yok | Uygulama ağ kullanmadı ya da proxy ayarını yok saydı (ör. Flutter) |
+| akış yok | Uygulama ağ kullanmadı ya da proxy ayarını yok saydı (ör. Flutter; aşağıda WireGuard) |
+
+Bilgisayarınızdaki geliştirme sunucusuna uygulamadan `127.0.0.1` ya da emülatörde `10.0.2.2` ile ulaşabilirsiniz;
+ikisi de yakalanır.
 
 Google servislerinin trafiği uygulamanızın sayılmaz. Araç bir bağlantının uygulamanızdan mı yoksa cihazdaki başka
 bir süreçten mi geldiğini ayırt edemezse bunu raporun sınırlamalarında yazar.
@@ -46,9 +49,53 @@ varsa dokunmaz, eklemeniz gereken bloğu gösterir. Sonra `app/src/debug/Android
 
 - Dosyaları yalnızca **debug** source set'ine koyun. Release build `debug-overrides`'ı yok sayar.
 - Sertifika bilgisayarınıza özeldir: depoya eklemeyin (`.gitignore`), başka bilgisayarda yeniden üretin.
-- Release build'de HTTPS içeriği görülemez; uygulamanın ağı yine çalışır.
+- Release build'de HTTPS içeriği görülemez (root'lu emülatörde görülebilir, aşağıda); uygulamanın ağı yine çalışır.
 
 Geliştirme sunucunuzun sertifikası kendi imzalıysa yapılandırmaya `network.upstream_insecure: true` yazın.
+
+### Release build'in HTTPS'i (root'lu emülatör)
+
+Uygulamayı değiştirmeden HTTPS içeriğini görmek için yapılandırma dosyanıza yazın:
+
+```yaml
+network:
+  ca_strategy: system_store_root
+```
+
+Araç proxy CA'sını koşu boyunca yalnızca sizin uygulamanıza sistem CA'sı gibi gösterir; öteki uygulamalar ve sistem
+bölümü değişmez, koşu bitince iz kalmaz.
+
+- "Google APIs" emülatör imajı gerekir. Google Play imajlarında ve telefonlarda root olmadığı için çalışmaz.
+- Sertifika sabitleyen ya da kendi CA listesini kullanan uygulamada işe yaramaz.
+
+### Proxy ayarını yok sayan uygulamalar (WireGuard)
+
+Bazı uygulamalar (ör. Flutter) Android'in proxy ayarını kullanmaz ve raporda "akış yok" yazar. Bu uygulamalar için
+trafiği WireGuard tüneliyle yakalayın. Yalnızca emülatörde çalışır.
+
+Bir kez hazırlayın:
+
+```bash
+aegis net wireguard --app app-debug.apk
+```
+
+Komut tünel yapılandırmasını `~/.aegis/wireguard/` altına yazar ve emülatörde yapılacak adımları gösterir: resmî
+WireGuard uygulamasını kurmak, dosyayı eklemek ve tüneli bir kez açıp VPN iznini vermek. Sonra yapılandırma
+dosyanıza yazın:
+
+```yaml
+network:
+  mode: wireguard
+```
+
+`aegis run --enable-proxy` tüneli kendisi açar ve koşu bitince kapatır.
+
+- Tünele yalnızca hedef uygulama girer. Her uygulama için komutu bir kez çalıştırın.
+- HTTPS içeriği için uygulamanın CA'ya güvenmesi yine gerekir: `aegis cert export` ya da `system_store_root`.
+- Sunucunuza `10.0.2.2` ile bağlanın. `127.0.0.1` cihazın kendisidir ve tünelden geçmez.
+- Yapılandırma dosyası özel anahtar içerir; depoya eklemeyin.
+- WireGuard uygulamasını elle açarsanız son tüneli kendiliğinden açabilir. Proxy çalışmıyorken uygulamanız ağsız
+  kalır; tüneli uygulamadan kapatın.
 
 ## Bulgular
 
@@ -61,7 +108,7 @@ Geliştirme sunucunuzun sertifikası kendi imzalıysa yapılandırmaya `network.
 | `NET-5XX-001` | Beklenmeyen girdi sunucuda hataya yol açtı | Geçersiz girdiyi 4xx ile reddedin |
 | `NET-REFL-001` | Girdi HTML yanıtına kodlanmadan yazılıyor (XSS olasılığı) | HTML'e yazarken kodlayın |
 | `PRIV-3P-001` | Forma girilen değer üçüncü taraf bir adrese gidiyor | Kullanıcı girdisini analitik olaylarına eklemeyin |
-| `NET-TLS-001` | Uygulama CA'ya güvenmiyor; HTTPS içeriği görülemedi | CA'yı debug build'e ekleyin (yukarıda) |
+| `NET-TLS-001` | Uygulama CA'ya güvenmiyor; HTTPS içeriği görülemedi | CA'yı debug build'e ekleyin ya da root'lu emülatörde `system_store_root` kullanın (yukarıda) |
 
 Bulgu kartında isteğin maskeli özeti ve onu tetikleyen aksiyonlar bulunur.
 
