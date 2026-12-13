@@ -45,15 +45,18 @@ def capture_wanted(config: RunConfig, platform: Platform) -> bool:
         return False
     if platform is not Platform.ANDROID:
         raise ConfigError("ağ yakalama yalnızca `--platform android` ile çalışır")
-    if network.mode is not NetworkMode.SYSTEM_PROXY:
-        raise ConfigError(f"network.mode: {network.mode.value} henüz yok; `system_proxy` kullanın")
+    if network.mode is NetworkMode.LOCAL_CAPTURE:
+        raise ConfigError(
+            "network.mode: local_capture Android'de yok; `system_proxy` ya da `wireguard` kullanın"
+        )
     if not network_available():
         raise ProxyError(INSTALL_HINT)
     return True
 
 
 def build_capture(config: RunConfig, run_dir: RunDir, title: str, emulator: bool = False) -> ProxyManager:
-    """Olay günlüğü açıldıktan hemen sonra çağrılır: akışların zaman sıfırı olay günlüğününkiyle aynıdır."""
+    """Olay günlüğü açıldıktan hemen sonra çağrılır: akışların zaman sıfırı olay günlüğününkiyle aynıdır.
+    Arada cihaz sorgusu yapılırsa akışlar o kadar erken görünür ve yanlış aksiyona bağlanır."""
     return ProxyManager(
         run_dir.network_dir,
         port=config.network.port,
@@ -64,4 +67,7 @@ def build_capture(config: RunConfig, run_dir: RunDir, title: str, emulator: bool
         secret_values=config.secret_values(),
         title=title,
         emulator=emulator,
+        wireguard_port=config.network.wireguard_port
+        if config.network.mode is NetworkMode.WIREGUARD
+        else None,
     )

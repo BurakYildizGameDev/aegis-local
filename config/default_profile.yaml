@@ -80,6 +80,7 @@ network:
   enabled: false
   mode: system_proxy             # system_proxy | wireguard | none
   port: 8080                     # doluysa otomatik boş port
+  wireguard_port: 51820          # yalnızca mode: wireguard (kurulum: aegis net wireguard)
   ca_strategy: auto              # auto | debug_overrides | system_store_root | none
   verify_window_s: 30
   chaos:

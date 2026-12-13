@@ -6,6 +6,7 @@ import android.util.Log
 import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
+import java.net.Proxy
 import java.net.URL
 import java.net.URLEncoder
 import java.util.concurrent.Executors
@@ -21,8 +22,10 @@ import java.util.concurrent.Executors
  */
 object Backend {
     private const val TAG = "AegisBackend"
-    private const val HTTP = "http://127.0.0.1:8000"
-    private const val HTTPS = "https://127.0.0.1:8443"
+    // `direct` çeşidi proxy ayarını yok sayan uygulamaları (ör. Flutter) temsil eder: A13.4, WireGuard.
+    private val HOST = if (BuildConfig.DIRECT_BACKEND) "10.0.2.2" else "127.0.0.1"
+    private val HTTP = "http://$HOST:8000"
+    private val HTTPS = "https://$HOST:8443"
     private const val TIMEOUT_MS = 5000
     private val io = Executors.newSingleThreadExecutor()
 
@@ -69,7 +72,10 @@ object Backend {
     private fun request(method: String, url: String, body: String? = null, token: String? = null): String? {
         var connection: HttpURLConnection? = null
         return try {
-            connection = URL(url).openConnection() as HttpURLConnection
+            val target = URL(url)
+            connection =
+                (if (BuildConfig.DIRECT_BACKEND) target.openConnection(Proxy.NO_PROXY) else target.openConnection())
+                    as HttpURLConnection
             connection.requestMethod = method
             connection.connectTimeout = TIMEOUT_MS
             connection.readTimeout = TIMEOUT_MS

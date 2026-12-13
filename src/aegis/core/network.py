@@ -6,6 +6,7 @@ Oracle'lar ve rapor yalnızca bunu görür (ham trafik `network/flows.mitm`'dedi
 
 from __future__ import annotations
 
+import hashlib
 import ipaddress
 from collections.abc import Callable
 from enum import StrEnum
@@ -149,6 +150,12 @@ def is_local_host(host: str) -> bool:
         return ipaddress.ip_address(host).is_private
     except ValueError:
         return host.lower() == "localhost"
+
+
+def tunnel_name(package: str) -> str:
+    """WireGuard istemcisindeki tünelin adı (en çok 15 karakter). Uygulama başına ayrı: yapılandırma yalnızca
+    o uygulamayı tünele alır."""
+    return "aegis-" + hashlib.sha256(package.encode()).hexdigest()[:6]
 
 
 def is_tool_host(host: str) -> bool:

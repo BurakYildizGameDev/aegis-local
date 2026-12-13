@@ -62,6 +62,7 @@ class ProxyManager:
         raw_max_bytes: int = RAW_MAX_BYTES,
         upstream_insecure: bool = False,
         emulator: bool = False,
+        wireguard_port: int | None = None,
         redaction_patterns: Sequence[str] = (),
         secret_values: Iterable[str] = (),
         title: str = "AegisLocal ağ kaydı",
@@ -77,6 +78,7 @@ class ProxyManager:
         self._raw_max_bytes = raw_max_bytes
         self._upstream_insecure = upstream_insecure
         self._emulator = emulator
+        self._wireguard_port = wireguard_port
         self._patterns = tuple(redaction_patterns)
         self._secrets = tuple(secret_values)
         self._health_token = secrets.token_hex(16)
@@ -118,6 +120,11 @@ class ProxyManager:
             raise ProxyError(INSTALL_HINT)
         self.network_dir.mkdir(parents=True, exist_ok=True)
         self.ca_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+        if self._wireguard_port is not None and not udp_port_is_free(self._wireguard_port):
+            raise ProxyError(
+                f"WireGuard portu dolu (UDP {self._wireguard_port}); portu kullanan programı kapatın ya da "
+                "`network.wireguard_port` değerini değiştirip tüneli cihaza yeniden ekleyin"
+            )
         epoch = self._epoch if self._epoch is not None else time.time()
         error = ""
         for port in candidate_ports(self._port):
@@ -126,7 +133,7 @@ class ProxyManager:
                 self._check_health(listening)
                 ca = self.ca_dir / CA_CERT_NAME
                 self.spec = NetworkSpec(
-                    mode=NetworkMode.SYSTEM_PROXY,
+                    mode=NetworkMode.SYSTEM_PROXY if self._wireguard_port is None else NetworkMode.WIREGUARD,
                     proxy_host=LOOPBACK,
                     proxy_port=listening,
                     ca_cert_path=ca if ca.is_file() else None,
@@ -156,6 +163,7 @@ class ProxyManager:
             raw_max_bytes=self._raw_max_bytes,
             upstream_insecure=self._upstream_insecure,
             emulator=self._emulator,
+            wireguard_port=self._wireguard_port,
             redaction_patterns=self._patterns,
             secrets=self._secrets,
         )
@@ -327,6 +335,15 @@ def port_is_free(port: int) -> bool:
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
         probe.settimeout(0.3)
         return probe.connect_ex((LOOPBACK, port)) != 0
+
+
+def udp_port_is_free(port: int) -> bool:
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+        try:
+            probe.bind((LOOPBACK, port))
+        except OSError:
+            return False
+    return True
 
 
 def candidate_ports(first: int) -> Iterator[int]:

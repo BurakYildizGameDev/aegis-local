@@ -325,6 +325,8 @@ class NetworkSection(ConfigModel):
     enabled: bool = False
     mode: NetworkMode = NetworkMode.SYSTEM_PROXY
     port: int = Field(default=8080, ge=1, le=65535)  # doluysa otomatik boş port
+    # `mode: wireguard` (UDP). Cihazdaki tünel yapılandırmasında yazılıdır; doluysa başka porta geçilmez.
+    wireguard_port: int = Field(default=51820, ge=1, le=65535)
     # system_store_root: root'lu emülatörde CA yalnızca hedef uygulamaya sistem CA'sı gibi görünür (ADR 0031)
     ca_strategy: Literal["auto", "debug_overrides", "system_store_root", "none"] = "auto"
     verify_window_s: float = Field(default=30.0, gt=0)
