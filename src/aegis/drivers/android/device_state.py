@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import os
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
@@ -19,6 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from aegis.core.config import AndroidSection
 from aegis.core.errors import DriverError
+from aegis.core.models import NetworkSpec
 from aegis.drivers.android.adb import AdbClient
 
 GUARD_VERSION = 1
@@ -124,6 +126,13 @@ class DeviceStateGuard:
         )
         self.adb.run("reverse", local, remote)
 
+    def reapply_reverses(self) -> None:
+        """Cihaz bağlantısı yenilenince `adb reverse` kayıtları silinir; geri yüklenmemiş olanlar yeniden
+        kurulur (özgün değerler guard'da zaten kayıtlı)."""
+        for entry in self.data.entries:
+            if entry.kind == "reverse" and not entry.restored and entry.spec is not None:
+                self.adb.run("reverse", *entry.spec.split())
+
     def reverse_list(self) -> dict[str, str]:
         """`adb reverse --list` → {yerel: uzak}."""
         out = self.adb.run("reverse", "--list", check=False).stdout
@@ -137,9 +146,19 @@ class DeviceStateGuard:
     # ------------------------------------------------------------ geri yükleme
     def restore_all(self) -> list[RestoreError]:
         """Girdileri ters sırayla geri yükler; hata olsa da devam eder ve hataları döndürür."""
+        errors = self._restore_entries(lambda entry: True)
+        self.data.restored = not errors
+        self._save()
+        return errors
+
+    def restore_network(self) -> list[RestoreError]:
+        """Yalnızca proxy ayarını ve `adb reverse` kayıtlarını geri alır (koşu sürerken)."""
+        return self._restore_entries(lambda entry: entry.kind == "reverse" or entry.key == "http_proxy")
+
+    def _restore_entries(self, wanted: Callable[[GuardEntry], bool]) -> list[RestoreError]:
         errors: list[RestoreError] = []
         for entry in reversed(self.data.entries):
-            if entry.restored:
+            if entry.restored or not wanted(entry):
                 continue
             try:
                 self._restore(entry)
@@ -148,8 +167,6 @@ class DeviceStateGuard:
                 continue
             entry.restored = True
             self._save()
-        self.data.restored = not errors
-        self._save()
         return errors
 
     def _restore(self, entry: GuardEntry) -> None:
@@ -238,6 +255,14 @@ def prepare_device(guard: DeviceStateGuard, cfg: AndroidSection) -> list[dict[st
             continue
         guard.set_setting(namespace, key, value)
     return [e.model_dump() for e in guard.data.entries]
+
+
+def route_to_proxy(guard: DeviceStateGuard, network: NetworkSpec) -> None:
+    """`system_proxy` (TDD-2 §7.2): cihazdaki port `adb reverse` ile bilgisayardaki proxy'ye bağlanır, sonra
+    küresel HTTP proxy ayarlanır. Ayar çalışan süreçlere de yayınlanır."""
+    port = network.proxy_port
+    guard.add_reverse(f"tcp:{port} tcp:{port}")
+    guard.set_setting("global", "http_proxy", f"{network.proxy_host}:{port}")
 
 
 def unrestored_guard(path: Path) -> bool:

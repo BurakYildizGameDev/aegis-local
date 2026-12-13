@@ -37,7 +37,7 @@ from typing import Any
 from aegis import __version__
 from aegis.core.clock import Clock
 from aegis.core.config import RunConfig, config_sha256
-from aegis.core.errors import DriverError
+from aegis.core.errors import AegisError, DriverError
 from aegis.core.events import EventWriter, RunEvent
 from aegis.core.findings import Finding
 from aegis.core.fingerprint import FINGERPRINT_VERSION
@@ -58,6 +58,7 @@ from aegis.core.models import (
     ScreenState,
     TargetSpec,
 )
+from aegis.core.network import NetworkCapture, TrafficOwner
 from aegis.core.redaction import Redactor, redaction_token
 from aegis.core.seeds import RunContext
 from aegis.core.severity import SeverityRules
@@ -69,6 +70,7 @@ from aegis.engine.evidence_collector import EvidenceCollector
 from aegis.engine.findings_manager import FindingsManager
 from aegis.engine.fuzzer import Fuzzer
 from aegis.engine.image_hash import average_hash
+from aegis.engine.network_monitor import NetworkMonitor
 from aegis.engine.payloads import PayloadLibrary
 from aegis.engine.recovery import Problem, RecoveryLadder, background_start_refused, crash_key
 from aegis.engine.replay import ReplayMode, ReplayPlan, ReplayStep
@@ -97,6 +99,7 @@ _ORACLE_KINDS = frozenset(
         "storage_scan",
     }
 )
+_TLS_FAILURES = frozenset({"tls_failed_client", "tls_failed_server"})
 _FAULT_TYPES = frozenset({"crash_managed", "crash_native", "anr"})
 # Olay günlüğünde uzun metinler kısaltılır (10.000 karakterlik payload'lar); tam değer payload_id +
 # tohumdan yeniden üretilir, uzunluk ve özet `params`/`achieved`'e yazılır.
@@ -137,6 +140,7 @@ class RunResult:
     stress: dict[str, Any] | None = None  # stres özeti (report.stress ile aynı)
     replay: dict[str, Any] | None = None  # (A10) replay özeti (run_finished.replay ile aynı)
     static: dict[str, Any] | None = None  # (A11) statik analiz özeti (report.static ile aynı)
+    network: dict[str, Any] | None = None  # (A13) ağ yakalama özeti (run_finished.network ile aynı)
     components: dict[str, Any] | None = None  # (A12) bileşen fazı özeti (run_finished.components ile aynı)
 
     @property
@@ -184,7 +188,7 @@ class Orchestrator:
         config: RunConfig,
         severity: SeverityRules,
         target: TargetSpec,
-        network: NetworkSpec | None = None,
+        capture: NetworkCapture | None = None,
         report_hook: Callable[[], None] | None = None,
         run_info: dict[str, Any] | None = None,
         scratch_dir: Path | None = None,
@@ -210,7 +214,12 @@ class Orchestrator:
         self.writer = writer
         self.config = config
         self.target = target
-        self.network = network
+        self.capture = capture
+        self.network: NetworkSpec | None = None  # yakalama başlayınca dolar
+        self.net_monitor = NetworkMonitor()
+        self._net_summary: dict[str, Any] | None = None
+        self._net_check_at: float | None = None  # doğrulama penceresinin sonu (TDD-2 §7.4)
+        self._foreign_seen = False  # son ağ okumasından beri önde başka uygulama göründü mü
         self.report_hook = report_hook
         self.run_info = dict(run_info or {})
         self.scratch_dir = scratch_dir
@@ -361,6 +370,7 @@ class Orchestrator:
             replay=self._replay_summary(),
             static=self._static_summary,
             components=self._component_summary(),
+            network=self._net_summary,
         )
 
     def _start(self) -> None:
@@ -407,6 +417,7 @@ class Orchestrator:
             self._static_phase()
         self._go(RunState.SETUP)
         self.device = self.driver.device_info()
+        self._start_capture()
         self.app = self.driver.setup(self.target, self.network)
         self._go(
             RunState.LAUNCH,
@@ -429,10 +440,97 @@ class Orchestrator:
             crashes = self._after_start(())
             triggers = _RESET_TRIGGERS[start]
         self._start_cost = self.ctx.clock.now() - began
+        if self.network is not None:
+            self._net_check_at = self.ctx.clock.now() + self.config.network.verify_window_s
         if not crashes and self.flows.has(list(triggers)):
             self._go(RunState.SETUP_FLOWS)
             self.flows.run(list(triggers))
         return None
+
+    # ------------------------------------------------------------ ağ yakalama (A13)
+    def _start_capture(self) -> None:
+        """Proxy'yi cihaz hazırlığından önce başlatır. Başlamazsa koşu ağsız sürer (sınırlama yazılır)."""
+        if self.capture is None:
+            return
+        self.net_monitor = NetworkMonitor(self.hints.candidate_hosts if self.hints is not None else ())
+        try:
+            self.network = self.capture.start()
+        except AegisError as exc:
+            self.capture = None
+            self._emit("technical", {"name": "proxy_start_failed", "error": str(exc)[:500]})
+            return
+        self._emit(
+            "technical",
+            {"name": "proxy_started", "host": self.network.proxy_host, "port": self.network.proxy_port},
+        )
+
+    def _drain_network(self) -> None:
+        if self.capture is None or self.network is None:
+            return
+        away = self._current is not None and not self._current.is_target_app
+        foreign = away or self._foreign_seen
+        self._foreign_seen = away
+        flows, notices = self.capture.drain()
+        for flow in flows:
+            owner = self.net_monitor.on_flow(flow, foreign)
+            if owner in {TrafficOwner.APP, TrafficOwner.FOREIGN}:
+                self._emit("network_flow", {"flow": flow.model_dump(mode="json"), "owner": owner.value})
+        for notice in notices:
+            if notice["name"] in _TLS_FAILURES:
+                failed_for = self.net_monitor.on_tls_failure(notice, foreign)
+                if failed_for is not None:
+                    self._emit_tls_failure(notice, failed_for)
+                continue
+            self._emit("technical", {**notice, "source": "proxy"})
+            if notice["name"] == "proxy_died":
+                self._release_network()
+        self._check_capture()
+
+    def _check_capture(self) -> None:
+        """Yakalama çalışıyor mu: ilk çözülen HTTPS akışında ya da pencere dolunca bir kez yazılır."""
+        if self._net_check_at is None:
+            return
+        if self.net_monitor.decrypted or self.ctx.clock.now() >= self._net_check_at:
+            self._net_check_at = None
+            self._settle_tls()
+            self._emit("technical", {"name": "capture_check", **self.net_monitor.summary()})
+
+    def _settle_tls(self) -> None:
+        for notice, owner in self.net_monitor.settle():
+            self._emit_tls_failure(notice, owner)
+
+    def _emit_tls_failure(self, notice: dict[str, Any], owner: TrafficOwner) -> None:
+        self._emit("technical", {**notice, "source": "proxy", "owner": owner.value})
+
+    def _release_network(self) -> None:
+        """Proxy öldü: cihaz ona yönlü kalırsa uygulama koşunun kalanında ağsız kalır."""
+        self._net_check_at = None
+        try:
+            self.driver.release_network()
+        except DriverError as exc:
+            self._emit("technical", {"name": "network_release_failed", "error": str(exc)[:300]})
+            return
+        self._emit("technical", {"name": "network_released"})
+
+    def _stop_capture(self) -> None:
+        """Cihaz proxy'den ayrıldıktan SONRA çağrılır; son akışlar da olay günlüğüne girer."""
+        if self.capture is None or self.network is None:
+            return
+        try:
+            outcome = self.capture.stop()
+            self._net_check_at = None
+            self._drain_network()
+            self._settle_tls()
+            self._emit("technical", {"name": "proxy_stopped", "outcome": outcome})
+            self._net_summary = {
+                **self.net_monitor.summary(),
+                **self.capture.summarize(self.net_monitor.outside_app),
+            }
+        except Exception as exc:  # ağ özeti raporu engellemesin
+            self._emit(
+                "technical", {"name": "network_summary_failed", "error": f"{type(exc).__name__}: {exc}"[:300]}
+            )
+            self._net_summary = self.net_monitor.summary()
 
     def _static_phase(self) -> None:
         """(A11) STATIC: cihazdan bağımsız APK analizi. Başarısız olursa dinamik koşu sürer (sınırlama)."""
@@ -822,6 +920,7 @@ class Orchestrator:
         screen = self.abstraction.apply(raw)
         new_screen = screen.screen_hash != self._last_screen
         self._current = screen
+        self._foreign_seen = self._foreign_seen or not screen.is_target_app
         self._observe(screen)
         if self.evidence is not None:
             self.evidence.on_screen(screen, new_screen)
@@ -960,6 +1059,8 @@ class Orchestrator:
         if len(self.registry) != self._watched:
             self._watched = len(self.registry)
             self.driver.watch_strings(self.registry.values())
+            if self.capture is not None:
+                self.capture.watch_strings(self.registry.values())
 
     # ------------------------------------------------------------ depolama taraması
     def _maybe_scan(self) -> None:
@@ -1079,6 +1180,7 @@ class Orchestrator:
         """Cihaz olaylarını yazar ve oracle'lara verir; çökme olduysa True. Çökme/ANR ile ilişkilenen
         aksiyon grafikte "hatalı" işaretlenir (stratejiler aynı hatayı tekrar tetiklemesin)."""
         crashed = False
+        self._drain_network()
         for notice in self.driver.drain_notices():
             self._emit("technical", {**notice, "source": "driver"})
         if self.evidence is not None:
@@ -1110,7 +1212,7 @@ class Orchestrator:
     def _emit(self, kind: str, data: dict[str, Any]) -> int:
         event = self.writer.emit(kind, data)
         self.recent.append(event)
-        if kind in _ORACLE_KINDS:
+        if kind in _ORACLE_KINDS or (kind == "technical" and data.get("name") == "tls_failed_client"):
             self._dispatch(event)
         return event.seq
 
@@ -1172,6 +1274,7 @@ class Orchestrator:
             self.driver.teardown()
         except Exception as exc:  # teardown hatası raporu engellemesin
             self._emit("technical", {"name": "teardown_failed", "error": f"{type(exc).__name__}: {exc}"})
+        self._stop_capture()
 
     def _finish(self, reason: str) -> None:
         self._emit(
@@ -1192,6 +1295,7 @@ class Orchestrator:
                 "evidence": self.evidence.summary() if self.evidence is not None else None,
                 "replay": self._replay_summary(),
                 "components": self._component_summary(),
+                "network": self._net_summary,
             },
         )
 

@@ -7,7 +7,13 @@ import pytest
 
 from aegis.core.config import AndroidSection
 from aegis.core.errors import DriverError
-from aegis.drivers.android.device_state import DeviceStateGuard, prepare_device, unrestored_guard
+from aegis.core.models import NetworkMode, NetworkSpec
+from aegis.drivers.android.device_state import (
+    DeviceStateGuard,
+    prepare_device,
+    route_to_proxy,
+    unrestored_guard,
+)
 
 from .fakes import FakeAdb
 
@@ -147,3 +153,43 @@ def test_rotation_keys_tracked_even_when_already_at_test_value(tmp_path: Path) -
     assert guard.restore_all() == []
     assert adb.settings[("system", "accelerometer_rotation")] == "0"
     assert guard.is_clean()
+
+
+NETWORK = NetworkSpec(mode=NetworkMode.SYSTEM_PROXY, proxy_host="127.0.0.1", proxy_port=8081)
+
+
+def test_route_to_proxy_and_release_during_run(tmp_path: Path) -> None:
+    """Proxy ölünce yalnızca ağ girdileri geri alınır; diğer hazırlık ayarları koşu sonuna kadar kalır."""
+    adb = FakeAdb()
+    adb.settings[("global", "http_proxy")] = "kurum.test:3128"
+    adb.reverse = {"tcp:8081": "tcp:9999", "tcp:8000": "tcp:8000"}
+    guard = make(tmp_path, adb)
+    guard.set_setting("system", "user_rotation", "0")
+    route_to_proxy(guard, NETWORK)
+    assert adb.settings[("global", "http_proxy")] == "127.0.0.1:8081"
+    assert adb.reverse["tcp:8081"] == "tcp:8081"
+
+    assert guard.restore_network() == []
+    assert adb.settings[("global", "http_proxy")] == "kurum.test:3128"  # kullanıcının kendi proxy'si
+    assert adb.reverse == {"tcp:8081": "tcp:9999", "tcp:8000": "tcp:8000"}
+    assert adb.settings[("system", "user_rotation")] == "0"
+    assert unrestored_guard(guard.path)  # koşu sürüyor
+
+    adb.calls.clear()
+    assert guard.restore_all() == []
+    assert not any("http_proxy" in str(call) for call in adb.calls)  # ikinci kez dokunulmaz
+    assert guard.is_clean()
+
+
+def test_reverses_are_reapplied_after_reconnect(tmp_path: Path) -> None:
+    adb = FakeAdb()
+    guard = make(tmp_path, adb)
+    route_to_proxy(guard, NETWORK)
+    adb.reverse.clear()  # adb sunucusu yeniden başladı
+    guard.reapply_reverses()
+    assert adb.reverse == {"tcp:8081": "tcp:8081"}
+    assert len(guard.data.entries) == 2  # yeni guard girdisi yok
+    assert guard.restore_all() == []
+    adb.calls.clear()
+    guard.reapply_reverses()
+    assert adb.calls == []

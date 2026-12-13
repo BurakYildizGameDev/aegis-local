@@ -6,11 +6,14 @@ Oracle'lar ve rapor yalnızca bunu görür (ham trafik `network/flows.mitm`'dedi
 
 from __future__ import annotations
 
-from typing import Literal
+import ipaddress
+from collections.abc import Callable
+from enum import StrEnum
+from typing import Any, Literal, Protocol
 
 from pydantic import Field
 
-from aegis.core.models import ContractModel
+from aegis.core.models import ContractModel, NetworkSpec
 
 FlowPart = Literal["request_url", "request_header", "request_body", "response_header", "response_body"]
 
@@ -52,6 +55,85 @@ class FlowSummary(ContractModel):
     @property
     def content_type(self) -> str:
         return media_type(self.resp_headers.get("content-type", ""))
+
+
+class NetworkCapture(Protocol):
+    """Motorun ağ yakalamaya bakışı (ADR 0029). `network.ProxyManager` yapısal olarak karşılar: motor
+    `network` paketini import edemez (K9). Hiçbir çağrı koşuyu süresiz bekletmez."""
+
+    def start(self) -> NetworkSpec: ...
+
+    def watch_strings(self, values: tuple[str, ...]) -> None: ...
+
+    def drain(self) -> tuple[list[FlowSummary], list[dict[str, Any]]]:
+        """Son çağrıdan beri biten akışlar ve teknik bildirimler. BLOKLAMAZ."""
+        ...
+
+    def stop(self) -> str: ...
+
+    def summarize(self, skip_host: Callable[[str], bool]) -> dict[str, Any]:
+        """`stop()` sonrası: uç nokta haritasını ve OpenAPI belgesini yazar; `flows`, `endpoints`, `hosts`."""
+        ...
+
+
+class TrafficOwner(StrEnum):
+    APP = "app"
+    SYSTEM = "system"  # Google servisleri, bağlantı denetimi
+    FOREIGN = "foreign_app"  # önde başka bir uygulama varken geldi (ör. tarayıcı)
+    UNKNOWN = "unknown"  # uygulama mı başka bir süreç mi ayırt edilemedi
+    TOOL = "tool"  # aracın yönlendirme denemeleri (`.invalid`)
+
+
+class CaptureStatus(StrEnum):
+    """Yakalama gerçekten çalışıyor mu (TDD-2 §7.4)?"""
+
+    VERIFIED = "verified"
+    PARTIAL = "partial"
+    REJECTED = "rejected"
+    HTTP_ONLY = "http_only"
+    NO_TRAFFIC = "no_traffic"
+
+    @property
+    def label(self) -> str:
+        return _STATUS_LABELS[self.value]
+
+
+_STATUS_LABELS = {
+    "verified": "doğrulandı",
+    "partial": "kısmen (bazı adresler reddetti)",
+    "rejected": "reddedildi",
+    "http_only": "yalnızca düz HTTP görüldü",
+    "no_traffic": "akış yok",
+}
+
+# Emülatörde ölçüldü (API 34): bekleyen cihazda da bu adreslere istek gidiyor.
+_SYSTEM_SUFFIXES = (
+    "google.com",
+    "googleapis.com",
+    "gstatic.com",
+    "gvt1.com",
+    "gvt2.com",
+    "android.com",
+    "googleadservices.com",
+    "doubleclick.net",
+)
+
+
+def is_system_host(host: str) -> bool:
+    name = host.lower().rstrip(".")
+    return any(name == suffix or name.endswith("." + suffix) for suffix in _SYSTEM_SUFFIXES)
+
+
+def is_local_host(host: str) -> bool:
+    """Geliştirme sunucusu: cihazda bu adreslere hedef uygulamadan başkası bağlanmaz."""
+    try:
+        return ipaddress.ip_address(host).is_private
+    except ValueError:
+        return host.lower() == "localhost"
+
+
+def is_tool_host(host: str) -> bool:
+    return host.lower().rstrip(".").endswith(".invalid")  # RFC 2606: gerçek bir sunucu olamaz
 
 
 def media_type(content_type: str) -> str:

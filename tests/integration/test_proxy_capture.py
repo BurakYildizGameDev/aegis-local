@@ -429,6 +429,14 @@ def test_rejected_ca_becomes_notice(start: Callable[..., ProxyManager], https_se
 
     wait_for(seen)
     assert (notices[0]["name"], notices[0]["host"]) == ("tls_failed_client", "localhost")
+    assert notices[0]["confirmed"]
+
+    # Adres artık çözülmeden geçer: istemci gerçek sunucunun sertifikasını görür, ağı çalışmaya devam eder.
+    with client(manager, https_server, verify=False) as http:
+        answer = http.get("/gizli")
+        assert answer.json() == {"secure": True}
+    assert manager.stop() == "graceful"
+    assert manager.drain()[0] == []  # içerik kayda girmez
 
 
 def test_untrusted_upstream_is_reported(start: Callable[..., ProxyManager], https_server: str) -> None:

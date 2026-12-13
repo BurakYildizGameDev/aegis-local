@@ -13,6 +13,7 @@ from typing import Any
 from aegis.core.events import EventReader, RunEvent
 from aegis.core.findings import EvidenceRef, Finding, Severity
 from aegis.core.models import AppInfo, DeviceInfo
+from aegis.core.network import CaptureStatus
 from aegis.core.report import Report, ReportRun, ReportSummary
 from aegis.core.rundir import RunDir
 
@@ -28,6 +29,13 @@ LIMITATION_FAKE = (
     "Sahte (fake) platform: bulgular modeldeki enjekte hatalardır, gerçek cihaz davranışı değildir."
 )
 LIMITATION_NO_NETWORK = "Ağ yakalama kapalıydı: ağ, gizlilik (3. taraf) ve yetkilendirme bulguları aranmadı."
+LIMITATION_NETWORK_SCOPE = (
+    "Ağ yakalama cihazın proxy ayarını kullanır: bu ayarı yok sayan kütüphanelerin (ör. Flutter) trafiği ve "
+    "WebSocket iletilerinin içeriği görülmez. Google servislerinin trafiği uygulamanın sayılmaz."
+)
+LIMITATION_NO_TRAFFIC = (
+    "Uygulamadan hiç ağ akışı görülmedi: uygulama ağ kullanmıyor ya da cihazın proxy ayarını yok sayıyor."
+)
 LIMITATION_NET_RECORD = (
     "Yalnızca ağ kaydı (`aegis net record`): uygulamayı araç kullanmadı; çökme, bellek ve "
     "gizlilik bulguları aranmadı."
@@ -203,7 +211,7 @@ def _limitations(events: list[RunEvent], started: RunEvent | None, finished: Run
     elif started and started.data.get("mode") == "net_record":
         notes.append(LIMITATION_NET_RECORD)
     else:
-        notes.append(LIMITATION_NO_NETWORK)
+        notes += _network_limitations(events, finished)
         notes += _component_limitations(started, finished)
     for event in events:
         if event.kind != "technical":
@@ -247,6 +255,10 @@ def _limitations(events: list[RunEvent], started: RunEvent | None, finished: Run
             notes.append(
                 f"Ağ yakalama kesildi (t={event.ts:.1f} sn): proxy süreci öldü; sonraki trafik görülmedi."
             )
+        elif name == "network_release_failed":
+            notes.append(
+                "Proxy öldükten sonra cihazın ağ ayarı geri alınamadı; uygulama bundan sonra ağsız kaldı."
+            )
         elif name == "engine_error":
             notes.append(f"Koşu motor hatasıyla bitti: {event.data.get('error')}")
     capabilities = set(started.data.get("capabilities") or ()) if started else set()
@@ -275,6 +287,44 @@ def _limitations(events: list[RunEvent], started: RunEvent | None, finished: Run
     elif finished.data.get("reason") not in NORMAL_REASONS:
         notes.append(f"Koşu erken bitti: {finished.data.get('reason')}.")
     return list(dict.fromkeys(notes))  # aynı sınırlama (ör. tekrarlayan akış kopması) bir kez
+
+
+def _network_limitations(events: list[RunEvent], finished: RunEvent | None) -> list[str]:
+    """Ağ yakalamanın neyi göremediği (TDD-2 §7.4)."""
+    technical = {e.data.get("name"): e.data for e in events if e.kind == "technical"}
+    if "proxy_start_failed" in technical:
+        error = technical["proxy_start_failed"].get("error")
+        return [f"Ağ yakalama başlatılamadı ({error}); ağ bulguları aranmadı."]
+    if "proxy_started" not in technical:
+        return [LIMITATION_NO_NETWORK]
+    # Koşu yarıda kaldıysa özet yoktur; son ara denetim kullanılır.
+    summary: dict[str, Any] = (finished.data.get("network") if finished else None) or technical.get(
+        "capture_check", {}
+    )
+    notes = [LIMITATION_NETWORK_SCOPE]
+    rejected = ", ".join(summary.get("rejected_hosts") or ())
+    if rejected:
+        notes.append(
+            f"HTTPS içeriği görülemedi ({rejected}): uygulama proxy CA'sına güvenmiyor ya da sertifika "
+            "sabitleme kullanıyor (NET-TLS-001). Çözüm: debug build + debug-overrides "
+            "(`aegis cert export --format android-res`); release build debug-overrides'ı yok sayar."
+        )
+    elif summary.get("status") == CaptureStatus.NO_TRAFFIC.value:
+        notes.append(LIMITATION_NO_TRAFFIC)
+    unknown = ", ".join(summary.get("unattributed_hosts") or ())
+    if unknown:
+        notes.append(
+            f"Proxy CA'sını reddeden bazı bağlantıların sahibi belirlenemedi ({unknown}): cihazdaki "
+            "başka bir uygulama ya da bu adreslerde sertifika sabitleme. Adresler uygulamanızınsa içerikleri "
+            "görülmedi."
+        )
+    servers = ", ".join(summary.get("server_tls_errors") or ())
+    if servers:
+        notes.append(
+            f"Sunucu sertifikası doğrulanamadı ({servers}): uygulama gerçek yanıt yerine proxy hatası (502) "
+            "aldı. Kendi imzalı geliştirme sunucusu için `network.upstream_insecure: true`."
+        )
+    return notes
 
 
 def _component_limitations(started: RunEvent | None, finished: RunEvent | None) -> list[str]:

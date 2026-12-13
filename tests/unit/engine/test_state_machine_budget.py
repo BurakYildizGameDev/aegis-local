@@ -61,8 +61,12 @@ def test_auto_plan_drops_net_chaos_without_network() -> None:
 
 
 def test_plan_with_network_and_explicit_phases() -> None:
-    with_net = RunConfig.model_validate({"run": {"duration_s": 100}, "network": {"enabled": True}})
-    assert [s.phase for s in build_phase_plan(with_net)][-1] is RunState.NET_CHAOS
+    def plan(network: dict[str, object]) -> list[RunState]:
+        config = RunConfig.model_validate({"run": {"duration_s": 100}, "network": network})
+        return [s.phase for s in build_phase_plan(config)]
+
+    assert plan({"enabled": True, "chaos": {"enabled": True}})[-1] is RunState.NET_CHAOS
+    assert RunState.NET_CHAOS not in plan({"enabled": True})  # yalnızca yakalama: kaosa süre ayrılmaz
     explicit = build_phase_plan(cfg(phases=["stress", "explore"]))
     assert [s.phase for s in explicit] == [RunState.EXPLORE, RunState.STRESS]  # sıra sabit
     zero = build_phase_plan(

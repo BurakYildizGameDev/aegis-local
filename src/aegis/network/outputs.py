@@ -6,6 +6,7 @@ Proxy süreci öldürülse de çalışır: girdi yalnızca diskteki kayıttır.
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -15,8 +16,15 @@ from aegis.network.schema_infer import build_openapi
 from aegis.network.session_store import SessionStore
 
 
-def write_network_outputs(network_dir: Path, title: str, sessions: SessionStore | None = None) -> EndpointMap:
-    records = sorted(read_records(network_dir / "flows.jsonl"), key=lambda r: r.flow_id)  # istek sırası
+def write_network_outputs(
+    network_dir: Path,
+    title: str,
+    sessions: SessionStore | None = None,
+    skip_host: Callable[[str], bool] = lambda host: False,
+) -> EndpointMap:
+    """`skip_host`: hedef uygulamaya ait olmayan adresler (kayıtta kalır, haritaya girmez)."""
+    records = [r for r in read_records(network_dir / "flows.jsonl") if not skip_host(r.host)]
+    records.sort(key=lambda r: r.flow_id)  # istek sırası
     endpoints = build_endpoint_map(records)
     _write(network_dir / "endpoint_map.json", endpoints.model_dump(mode="json"))
     _write(network_dir / "openapi.json", build_openapi(records, title))

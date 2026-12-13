@@ -23,6 +23,7 @@ from typing import Annotated, Any
 
 import typer
 
+from aegis.cli.network import build_capture, capture_wanted
 from aegis.core.clock import Clock, FakeClock, SystemClock
 from aegis.core.config import RunConfig, config_sha256, default_config_dir, load_config
 from aegis.core.errors import AegisError, ConfigError, ExitCode, exit_code_for
@@ -94,6 +95,8 @@ def _source(run_dir: Path, config_file: Path | None, artifact: Path | None, out:
     overrides = {
         "run.master_seed": seed,
         "run.output_dir": str(out) if out else (recorded.get("run") or {}).get("output_dir"),
+        # `--enable-proxy` komut satırından verilmiş olabilir; --config dosyasında görünmez.
+        "network.enabled": (recorded.get("network") or {}).get("enabled"),
     }
     if config_file is not None:
         config = load_config(overrides, config_file, mode)
@@ -139,6 +142,8 @@ class _Session:
         self.base = Path(self.config.run.output_dir)
         self.payloads = load_run_payloads(self.config)
         self.severity = load_severity_rules(default_config_dir() / "severity_rules.yaml")
+        # Ağ yakalamalı koşunun tekrarı da yakalamalıdır: hem NET-* bulguları hem uygulamanın gördüğü ağ aynı.
+        self.wants_capture = capture_wanted(self.config, src.platform)
         self._adb: AdbClient | None = None
         self._emulator: EmulatorHandle | None = None
         if src.platform is Platform.FAKE:
@@ -178,9 +183,10 @@ class _Session:
             run_dir, self.config, self.src.artifact, self.src.platform, self.src.master_seed, extra
         )
         with EventWriter(run_dir.events_path, clock) as writer:
+            capture = build_capture(self.config, run_dir, self.app_id) if self.wants_capture else None
             orchestrator = Orchestrator(
                 driver=driver,
-                oracles=default_oracles(),
+                oracles=default_oracles(network=capture is not None),
                 strategy=RandomWalk(driver.capabilities()),  # replay'de kullanılmaz (yabancı ekranda geri)
                 ctx=ctx,
                 writer=writer,
@@ -195,6 +201,7 @@ class _Session:
                 payloads=self.payloads,
                 evidence_root=run_dir.root,
                 replay=plan,
+                capture=capture,
             )
             result = orchestrator.run()
         return result, run_dir

@@ -86,6 +86,7 @@ network:
     enabled: false
     rules_file: payloads/chaos_rules.yaml
     window_s: 8
+  upstream_insecure: false        # sunucu sertifikasını doğrulama (yalnızca kendi imzalı geliştirme sunucusu)
   record_offline_mock: true
 authz:
   enabled: false                 # scope.yaml olmadan açılamaz
