@@ -23,6 +23,7 @@ object Session {
     private const val PREFS = "session"
     private const val KEY_LOGGED_IN = "logged_in"
     private const val KEY_EXP_SYNC = "experimental_sync"
+    private const val KEY_TOKEN = "token"
     private const val DRAFT = "login_draft"
     private const val SECURE = "secure_prefs"
 
@@ -46,7 +47,14 @@ object Session {
     }
 
     fun logout(context: Context) {
-        prefs(context).edit().putBoolean(KEY_LOGGED_IN, false).apply()
+        prefs(context).edit().putBoolean(KEY_LOGGED_IN, false).remove(KEY_TOKEN).apply()
+    }
+
+    /** Backend'in verdiği erişim token'ı (A-Faz 13). */
+    fun token(context: Context): String? = prefs(context).getString(KEY_TOKEN, null)
+
+    fun setToken(context: Context, token: String) {
+        prefs(context).edit().putString(KEY_TOKEN, token).apply()
     }
 
     fun experimentalSync(context: Context): Boolean = prefs(context).getBoolean(KEY_EXP_SYNC, false)
