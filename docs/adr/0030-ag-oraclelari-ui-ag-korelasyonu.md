@@ -61,6 +61,8 @@ sınırlama yazılır.
 ### Stres önceliği
 - Tekil bir dokunuşu POST/PUT/PATCH/DELETE izlediyse o düğme, adı ne olursa olsun gönderim düğmesi sayılır.
 - Ekranı stres sırasında bir senaryo öne geçer; diğer formlar sırasını kaybetmez.
+- Hedef ekrana yol yoksa sıradaki hedef denenir. Giriş düğmesi de istek gönderdiği için öne geçiyordu; oturum açıkken
+  o ekrana yol olmadığından senaryo rastgele bir düğmede harcanıyordu (kabul koşusunda T06 ve T03 böyle kaçtı).
 - Hızlı dokunmadan öğrenilmez. İlk denemede ilk dokunuş düzenleyiciyi açtı, kalan 19 dokunuş aynı noktadaki Kaydet'e
   gitti ve istek yanlış düğmeye yazıldı; stres bu yüzden yanlış ekrana yöneldi.
 
