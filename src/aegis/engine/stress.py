@@ -108,7 +108,9 @@ class StressEngine:
         self._form_of: dict[
             str, str
         ] = {}  # ekran → form kimliği (içerik değişince ekran değişir, form değişmez)
-        self.done_on: Counter[str] = Counter()  # form → orada yapılan senaryo sayısı
+        # (senaryo, form) → kaç kez yapıldı. Formda başka bir senaryo yapılmış olması sırayı değiştirmez:
+        # her senaryo önce istek gönderen formda, sonra diğerlerinde denenir.
+        self.done_on: Counter[tuple[str, str]] = Counter()
         self.nav_failures: Counter[str] = Counter()
         self._nav: list[Action] = []
         self._goal: str | None = None
@@ -222,7 +224,7 @@ class StressEngine:
         if not steps:
             return None
         self.stats.scenarios[scenario] += 1
-        self.done_on[form_identity(screen)] += 1
+        self.done_on[scenario, form_identity(screen)] += 1
         self.current = scenario
         self.queue = steps[1:]
         if not self.queue:
@@ -252,7 +254,7 @@ class StressEngine:
         # İstek gönderdiği görülen ekran bir senaryo önde başlar; diğerleri yine sıraya girer.
         def order(h: str) -> tuple[bool, int, bool, str]:
             sends = h in self.senders
-            return h != self._goal, self.done_on[self._form_of.get(h, h)] - sends, not sends, h
+            return h != self._goal, self.done_on[scenario, self._form_of.get(h, h)] - sends, not sends, h
 
         return sorted(pool, key=order)
 
