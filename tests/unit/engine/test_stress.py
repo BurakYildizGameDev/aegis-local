@@ -77,6 +77,47 @@ def test_every_enabled_scenario_is_tried_once_before_weighted_picks() -> None:
     assert "process_death" not in limited._first_pass
 
 
+def test_button_that_sent_a_request_becomes_the_target() -> None:
+    """(A13) Adı "kaydet/gönder" gibi olmayan düğme POST gönderdiyse hızlı dokunma ona yapılır; bu ekran
+    diğer formlardan önce ama yalnızca bir kez öne geçer."""
+    engine = StressEngine(StressSection(), 1, ALL)
+    star = _button().model_copy(
+        update={"locator": _button().locator.model_copy(update={"resource_id": "com.t:id/star"}), "text": "*"}
+    )
+    screen = ScreenState(
+        screen_hash="s:fav",
+        abstraction_level=1,
+        foreground_app="com.t",
+        window_name=".Fav",
+        is_target_app=True,
+        elements=(star,),
+        captured_at=0.0,
+    )
+    assert engine._submit(screen) is None
+    tap = Action(
+        action_id="A1",
+        type=ActionType.TAP,
+        target=star.locator,
+        origin="explorer",
+        screen_hash_before="s:fav",
+    )
+    for change in (
+        {"type": ActionType.BACK},
+        {"type": ActionType.RAPID_TAP},  # ilk dokunuş ekran değiştirmiş olabilir: istek başka düğmenin
+        {"params": {"rapid_fallback": True}},
+        {"screen_hash_before": "img:00ff"},
+        {"target": None},
+    ):
+        engine.note_request(tap.model_copy(update=change))
+    assert engine.senders == {}
+    engine.note_request(tap)
+    assert engine._submit(screen) == star
+    engine.form_screens["s:aaa"] = True
+    assert engine._target_screen("rapid_tap") == "s:fav"
+    engine.done_on["s:fav"] = 2
+    assert engine._target_screen("rapid_tap") == "s:aaa"
+
+
 def test_first_pass_scenario_that_cannot_be_built_stays_in_first_pass() -> None:
     engine = StressEngine(StressSection(), 3, ALL)
     engine._first_pass = ["tap_rotate", "background"]

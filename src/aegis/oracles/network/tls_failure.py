@@ -31,7 +31,7 @@ class TlsFailureOracle(Oracle):
             FindingCandidate(
                 rule_id=RULE,
                 title=f"HTTPS içeriği görülemedi: {host}",
-                category=FindingCategory.DYNAMIC_SECURITY,
+                category=FindingCategory.NETWORK,
                 confidence=Confidence.CONFIRMED,
                 fingerprint_key=host,
                 description=(

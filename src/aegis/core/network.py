@@ -15,6 +15,7 @@ from pydantic import Field
 
 from aegis.core.models import ContractModel, NetworkSpec
 
+MUTATING_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 FlowPart = Literal["request_url", "request_header", "request_body", "response_header", "response_body"]
 
 
@@ -24,6 +25,21 @@ class FlowCanary(ContractModel):
     canary: str
     part: FlowPart
     name: str | None = None  # sorgu anahtarı, başlık adı ya da gövde alanı (biliniyorsa)
+
+
+class FlowCredential(ContractModel):
+    """Akıştaki kimlik bilgisinin yeri; değer taşımaz."""
+
+    part: FlowPart
+    name: str  # başlık, çerez, sorgu anahtarı ya da gövde alanı
+
+
+class FlowReflection(ContractModel):
+    """İstekteki bir değer HTML yanıtında kodlanmadan geri döndü."""
+
+    part: FlowPart  # değerin istekteki yeri
+    name: str | None = None
+    value: str  # maskeli, kısaltılmış
 
 
 class FlowSummary(ContractModel):
@@ -38,6 +54,7 @@ class FlowSummary(ContractModel):
     path: str  # sorgusuz, maskeli
     path_template: str  # /notes/{id}
     query_keys: tuple[str, ...] = ()
+    query: str | None = None  # "q=a&token=***REDACTED***": maskeli, kısaltılmış
     req_headers: dict[str, str] = Field(default_factory=dict)  # küçük harf adlar, maskeli değerler
     req_body_size: int = 0
     req_body_sha256: str | None = None
@@ -51,6 +68,8 @@ class FlowSummary(ContractModel):
     tls_error: str | None = None  # sunucuyla TLS kurulamadı (istemcinin reddi: technical/tls_failed_client)
     chaos_rule_id: str | None = None  # (A14) bu akışa uygulanan kaos kuralı
     canaries: tuple[FlowCanary, ...] = ()
+    credentials: tuple[FlowCredential, ...] = ()
+    reflections: tuple[FlowReflection, ...] = ()
 
     @property
     def content_type(self) -> str:

@@ -29,7 +29,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from aegis.core.config import StressSection
-from aegis.core.models import Action, ActionResult, ActionType, Capability, ScreenState, UIElement
+from aegis.core.models import Action, ActionResult, ActionType, Capability, Locator, ScreenState, UIElement
 from aegis.core.seeds import derive_seed
 from aegis.engine.fuzzer import is_submit
 from aegis.engine.strategies.base import ScreenGraphView
@@ -104,6 +104,7 @@ class StressEngine:
         self.queue: list[_Step] = []
         self.current: str | None = None
         self.form_screens: dict[str, bool] = {}  # gönderim adayı görülen ekran → düzenlenebilir alan var mı
+        self.senders: dict[str, set[str]] = {}  # ekran → sunucuda değişiklik yapan istek gönderen düğmeler
         self.done_on: Counter[str] = Counter()  # ekran → orada yapılan senaryo sayısı
         self.nav_failures: Counter[str] = Counter()
         self._nav: list[Action] = []
@@ -159,6 +160,20 @@ class StressEngine:
                     "field_restored": (restore.marker in texts) if restore.marker else None,
                 }
             )
+
+    def note_request(self, action: Action) -> None:
+        """(A13) `action` bir POST/PUT/PATCH/DELETE isteği tetikledi: düğme, adı ne olursa olsun gönderim
+        adayıdır ve ekranı stres hedefleri arasında öne geçer.
+
+        Hızlı dokunmadan öğrenilmez: ilk dokunuş ekran değiştirirse isteği yeni ekrandaki düğme gönderir.
+        Ağacı okunamayan ekran (`img:`) da atlanır: oraya güvenilir gidilemez."""
+        here = action.screen_hash_before
+        if action.type is not ActionType.TAP or action.target is None or here is None:
+            return
+        if action.params.get("rapid_fallback") or here.startswith("img:"):
+            return
+        self.senders.setdefault(here, set()).add(_ident(action.target))
+        self.form_screens.setdefault(here, False)
 
     def abort(self) -> None:
         """Kurtarma başladı: yarım senaryo bırakılır."""
@@ -228,7 +243,8 @@ class StressEngine:
             return None
         if not pool:
             return None
-        return min(pool, key=lambda h: (self.done_on[h], h))
+        # İstek gönderdiği görülen ekran bir senaryo önde başlar; diğerleri yine sıraya girer.
+        return min(pool, key=lambda h: (self.done_on[h] - (h in self.senders), h not in self.senders, h))
 
     def _navigate(self, here: str, goal: str, graph: ScreenGraphView) -> Action | None:
         if self._nav and self._goal == goal:
@@ -257,7 +273,9 @@ class StressEngine:
             for e in screen.elements
             if e.enabled and e.clickable and not e.editable and self.policy.classify(e) == "ok"
         ]
-        return next((e for e in buttons if is_submit(e)), None)
+        known = self.senders.get(screen.screen_hash, set())
+        sender = next((e for e in buttons if _ident(e.locator) in known), None)
+        return sender or next((e for e in buttons if is_submit(e)), None)
 
     def _any_button(self, screen: ScreenState) -> UIElement | None:
         buttons = [
@@ -274,7 +292,8 @@ class StressEngine:
             element = self._submit(screen) or self._any_button(screen)
             if element is None:
                 return []
-            submit = is_submit(element)
+            known = self.senders.get(screen.screen_hash, set())
+            submit = is_submit(element) or _ident(element.locator) in known
             if scenario == "rapid_tap":
                 return self._rapid_tap(element, submit)
             delay = self.rng.randint(*c.rotate_after_tap_ms)
@@ -462,6 +481,10 @@ class StressEngine:
         if s.failures:
             out["failures"] = dict(sorted(s.failures.items()))
         return out
+
+
+def _ident(locator: Locator) -> str:
+    return locator.resource_id or locator.content_desc or locator.text or locator.structural_path or ""
 
 
 def _interval_stats(values: list[int]) -> dict[str, Any]:

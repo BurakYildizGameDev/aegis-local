@@ -126,6 +126,7 @@ def _evidence(kind: EvidenceKind, caption: str, rel: str, path: Path) -> _Eviden
         EvidenceKind.UI_TREE,
         EvidenceKind.FILE_EXCERPT,
         EvidenceKind.STATIC_LOCATION,
+        EvidenceKind.NETWORK_FLOW,
     ):
         text = path.read_text(encoding="utf-8", errors="replace")
         item.text = text if len(text) <= TEXT_INLINE_MAX else text[:TEXT_INLINE_MAX] + "\n… (kısaltıldı)"

@@ -139,6 +139,22 @@ class EvidenceCollector:
                         pinned=True,
                     )
                 )
+        if event.kind == "network_flow":
+            flow = event.data["flow"]  # proxy sürecinde maskelendi
+            refs.append(
+                self.store.put(
+                    json.dumps(
+                        {k: v for k, v in flow.items() if v not in (None, [], {}, "")},
+                        ensure_ascii=False,
+                        indent=1,
+                    ).encode("utf-8"),
+                    EvidenceKind.NETWORK_FLOW,
+                    ext="json",
+                    captured_at=now,
+                    caption=f"ağ isteği {flow['flow_id']}: {flow['method']} {flow['path']}",
+                    pinned=True,
+                )
+            )
         anchor = float(device_event.get("timestamp", now)) if device_event else now
         for request in requests:
             if request == "screenshot_now" and self._can_shot:

@@ -3,12 +3,39 @@
 from __future__ import annotations
 
 import time
+from collections.abc import Sequence
+from pathlib import Path
 
 from aegis.core.config import RunConfig
 from aegis.core.errors import ConfigError, ProxyError
 from aegis.core.models import NetworkMode, Platform
 from aegis.core.rundir import RunDir
+from aegis.core.scope import load_scope
 from aegis.network.proxy_manager import INSTALL_HINT, ProxyManager, network_available
+from aegis.oracles.base import Oracle
+from aegis.oracles.network.cleartext import CleartextOracle
+from aegis.oracles.network.duplicate_request import DuplicateRequestOracle
+from aegis.oracles.network.reflection import ReflectionOracle
+from aegis.oracles.network.server_error import ServerErrorOracle
+from aegis.oracles.network.third_party import ThirdPartyLeakOracle
+from aegis.oracles.network.tls_failure import TlsFailureOracle
+
+
+def network_oracles(first_party: Sequence[str] = ()) -> list[Oracle]:
+    return [
+        TlsFailureOracle(),
+        CleartextOracle(),
+        DuplicateRequestOracle(),
+        ServerErrorOracle(),
+        ReflectionOracle(),
+        ThirdPartyLeakOracle(first_party),
+    ]
+
+
+def first_party_hosts(config: RunConfig) -> tuple[str, ...]:
+    """Kapsam dosyasındaki `network.allowed_hosts`: uygulamanın kendi sunucuları. Dosya yoksa boş."""
+    path = Path(config.authz.scope_file)
+    return load_scope(path).network.allowed_hosts if path.is_file() else ()
 
 
 def capture_wanted(config: RunConfig, platform: Platform) -> bool:

@@ -9,16 +9,20 @@ from __future__ import annotations
 import re
 from collections.abc import Iterator
 from dataclasses import dataclass, field
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
+from aegis.core.network import FlowCredential, FlowPart
 from aegis.core.redaction import redaction_token
-from aegis.network.flow_model import RawFlow
-from aegis.network.masking import cookie_pairs, parse_json, set_cookie_pair
+from aegis.network.masking import cookie_pairs, is_sensitive_key, parse_form, parse_json, set_cookie_pair
+
+if TYPE_CHECKING:
+    from aegis.network.flow_model import RawFlow
 
 CredentialSource = Literal["request_header", "request_cookie", "response_cookie", "response_body"]
 MIN_SECRET = 8
 MIN_PLAIN_SECRET = 20  # rakamsız değer ancak bu uzunluktan sonra sır sayılır
 
+_CSRF = re.compile(r"csrf|xsrf", re.IGNORECASE)  # kimlik kanıtlamaz
 _HEADERS = frozenset({"authorization", "x-api-key", "x-auth-token"})
 _TOKEN_FIELDS = frozenset(
     {"accesstoken", "refreshtoken", "idtoken", "authtoken", "sessiontoken", "token", "jwt"}
@@ -71,6 +75,51 @@ def extract_credentials(raw: RawFlow) -> list[Credential]:
         for key, value in _token_fields(parse_json(raw.response.content, raw.response.content_type)):
             add("response_body", key, value)
     return found
+
+
+def credential_fields(raw: RawFlow) -> tuple[FlowCredential, ...]:
+    """Akışta kimlik bilgisi taşıyan alanların yeri ve adı (değerleri değil)."""
+    found: dict[tuple[FlowPart, str], None] = {}
+
+    def add(part: FlowPart, name: str, value: object) -> None:
+        present = isinstance(value, str | int | float) and not isinstance(value, bool) and str(value) != ""
+        if present and is_sensitive_key(name) and not _CSRF.search(name):
+            found[(part, name)] = None
+
+    request = raw.request
+    for header, value in request.headers:
+        if header.lower() == "cookie":
+            for key, cookie in cookie_pairs(value):
+                add("request_header", key, cookie)
+        else:
+            add("request_header", header.lower(), value.strip())
+    for key, value in raw.query:
+        add("request_url", key, value)
+    data = parse_json(request.content, request.content_type)
+    if data is not None:
+        for key, node in _json_pairs(data):
+            add("request_body", key, node)
+    else:
+        for key, value in parse_form(request.content, request.content_type) or ():
+            add("request_body", key, value)
+    for credential in extract_credentials(raw):
+        if credential.source == "response_body":
+            found[("response_body", credential.name)] = None
+        elif credential.source == "response_cookie":
+            add("response_header", credential.name, credential.value)
+    return tuple(FlowCredential(part=part, name=name) for part, name in found)
+
+
+def _json_pairs(node: Any) -> Iterator[tuple[str, Any]]:
+    stack = [node]
+    while stack:
+        current = stack.pop()
+        if isinstance(current, dict):
+            for key, value in current.items():
+                yield str(key), value
+                stack.append(value)
+        elif isinstance(current, list):
+            stack.extend(current)
 
 
 def _token_fields(node: Any) -> Iterator[tuple[str, str]]:

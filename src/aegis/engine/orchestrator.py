@@ -58,7 +58,7 @@ from aegis.core.models import (
     ScreenState,
     TargetSpec,
 )
-from aegis.core.network import NetworkCapture, TrafficOwner
+from aegis.core.network import MUTATING_METHODS, FlowSummary, NetworkCapture, TrafficOwner
 from aegis.core.redaction import Redactor, redaction_token
 from aegis.core.seeds import RunContext
 from aegis.core.severity import SeverityRules
@@ -237,6 +237,7 @@ class Orchestrator:
         self.ladder = RecoveryLadder(_RecoveryHost(self), explore.crash_loop_threshold)
         self.recent: deque[RunEvent] = deque(maxlen=RECENT_EVENTS)
         self.action_log: deque[tuple[float, Action]] = deque(maxlen=RECENT_EVENTS)
+        self._spans: deque[tuple[float, float, Action]] = deque(maxlen=RECENT_EVENTS)  # başlangıç, bitiş
         self.app: AppInfo | None = None
         self.device: DeviceInfo | None = None
         self._oracle_ctx = _OracleContext(self)
@@ -474,7 +475,7 @@ class Orchestrator:
         for flow in flows:
             owner = self.net_monitor.on_flow(flow, foreign)
             if owner in {TrafficOwner.APP, TrafficOwner.FOREIGN}:
-                self._emit("network_flow", {"flow": flow.model_dump(mode="json"), "owner": owner.value})
+                self._emit_flow(flow, owner)
         for notice in notices:
             if notice["name"] in _TLS_FAILURES:
                 failed_for = self.net_monitor.on_tls_failure(notice, foreign)
@@ -485,6 +486,52 @@ class Orchestrator:
             if notice["name"] == "proxy_died":
                 self._release_network()
         self._check_capture()
+
+    def _emit_flow(self, flow: FlowSummary, owner: TrafficOwner) -> None:
+        """Akışı, onu tetikleyen aksiyonla birlikte yazar (TDD-2 §9: UI–ağ korelasyonu)."""
+        at = self.writer.started_at + flow.ts_request
+        trigger = self._trigger(at)
+        data: dict[str, Any] = {
+            "flow": flow.model_dump(mode="json"),
+            "owner": owner.value,
+            "certain": self.net_monitor.certain(flow),
+            "triggered_by_action": trigger.action_id if trigger is not None else None,
+        }
+        tap = self._rapid_tap_at(at)
+        if tap is not None:
+            data["rapid_tap_action"] = tap
+        if trigger is not None and owner is TrafficOwner.APP and flow.method in MUTATING_METHODS:
+            self.stress.note_request(trigger)
+        self._emit("network_flow", data)
+
+    def _trigger(self, at: float) -> Action | None:
+        """İsteği başlatan aksiyon: ondan önce başlamış son aksiyon, bitişinden sonra korelasyon penceresi
+        dolmadıysa. Uygulama arada yeniden başlatıldıysa istek açılıştan gelir: aksiyon yok."""
+        for started, ended, action in reversed(self._spans):
+            if started > at:
+                continue
+            restarted = started < self._started_at <= at
+            fresh = at - ended <= self.config.run.correlation_window_s
+            return action if fresh and not restarted else None
+        return None
+
+    def _rapid_tap_at(self, at: float) -> str | None:
+        """`at` anını kapsayan hızlı dokunma. İstekler sıraya girebilir: pencere dokunma bittikten sonra da
+        korelasyon süresi kadar açıktır. Yetenek yoksa ardışık tekil dokunuşlar tek hızlı dokunma sayılır."""
+        window = self.config.run.correlation_window_s
+        for index in range(len(self._spans) - 1, -1, -1):
+            started, ended, action = self._spans[index]
+            if started > at or not _is_rapid(action):
+                continue
+            if at - ended > window:
+                return None
+            while action.params.get("rapid_fallback") and index > 0:
+                before = self._spans[index - 1][2]
+                if not before.params.get("rapid_fallback") or before.target != action.target:
+                    break
+                index, action = index - 1, before
+            return action.action_id
+        return None
 
     def _check_capture(self) -> None:
         """Yakalama çalışıyor mu: ilk çözülen HTTPS akışında ya da pencere dolunca bir kez yazılır."""
@@ -999,6 +1046,7 @@ class Orchestrator:
         self._emit("action_planned", {"action": logged.model_dump(mode="json", exclude_none=True)})
         started = self.ctx.clock.now()  # korelasyon başlangıca göre: donmuş uygulamada eylem uzun sürer
         result = self.driver.perform(action)
+        self._spans.append((started, self.ctx.clock.now(), action))
         self.action_log.append((started, action))  # oracle'lar action_performed'da aksiyonu görebilsin
         shown = _compact_result(result)
         if secret and result.text_after:
@@ -1242,6 +1290,8 @@ class Orchestrator:
         """Korelasyon penceresinin sonu: cihaz olayının kendi zamanı (çökme asenkron olabilir; drain
         sonra gelir), yoksa şimdi. Gelecekteki bir zaman kabul edilmez."""
         now = self.ctx.clock.now()
+        if event.kind == "network_flow":
+            return min(self.writer.started_at + float(event.data["flow"]["ts_request"]), now)
         if event.kind == "device_event":
             stamp = (event.data.get("event") or {}).get("timestamp")
             if isinstance(stamp, int | float):
@@ -1298,6 +1348,10 @@ class Orchestrator:
                 "network": self._net_summary,
             },
         )
+
+
+def _is_rapid(action: Action) -> bool:
+    return action.type is ActionType.RAPID_TAP or bool(action.params.get("rapid_fallback"))
 
 
 def _opens_screen(action: Action) -> bool:
