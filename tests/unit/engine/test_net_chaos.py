@@ -422,6 +422,16 @@ def test_source_is_reached_from_another_state_of_its_window() -> None:
     assert (action.type, action.target) == (ActionType.TAP, template.target)
 
 
+def test_requests_of_the_login_flow_count_as_launch() -> None:
+    """Cihazda görüldü: `/notes` yalnızca girişten sonra istendi; kaos uygulamayı hiç yeniden açmadı (T12)."""
+    driver = ChaosDriver(ChaosConfig())
+    login = tap("login").model_copy(update={"origin": "setup_flow"})
+    driver.on_flow(flow(path="/notes"), 1.0, 1, login, launched=False)
+    reopen = driver.next_action(screen("home"), ScreenGraph())
+    assert reopen is not None
+    assert (reopen.type, reopen.params["level"]) == (ActionType.RESET, "restart")
+
+
 def test_endless_loading_is_reported_once() -> None:
     driver = ChaosDriver(ChaosConfig(loading_timeout_s=3))
     driver.on_flow(flow(chaos=True), 10.0, 7, None, launched=False)

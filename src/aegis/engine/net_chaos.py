@@ -65,12 +65,18 @@ class ChaosDriver:
 
     # ------------------------------------------------------------ istekler
     def on_flow(self, flow: FlowSummary, at: float, seq: int, trigger: Action | None, launched: bool) -> None:
-        """Uygulamanın akışı. `launched`: tetikleyen aksiyon yok, istek uygulama açılırken gönderildi."""
+        """Uygulamanın akışı. `launched`: tetikleyen aksiyon yok, istek uygulama açılırken gönderildi.
+
+        Setup flow'un (giriş) başlattığı istekler de açılışındır: giriş ekranına yalnızca yeniden açınca
+        dönülür, oturum hatırlanıyorsa aynı istekler açılışta gider."""
         if flow.chaos is not None:
             self.rules[flow.chaos.rule_id] += 1
             self._flows.append(_Disrupted(at, seq, flow))
         endpoint = f"{flow.method} {flow.host}{flow.path_template}"
-        if launched or (trigger is not None and trigger.type in {ActionType.RESET, ActionType.LAUNCH}):
+        opening = trigger is not None and (
+            trigger.origin == "setup_flow" or trigger.type in {ActionType.RESET, ActionType.LAUNCH}
+        )
+        if launched or opening:
             self._sources.setdefault(REOPEN, _Source(None)).endpoints.add(endpoint)
             return
         if trigger is None or trigger.type is not ActionType.TAP or trigger.target is None:

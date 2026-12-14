@@ -126,8 +126,7 @@ def test_offline_mock_reaches_the_recorded_screens(adb: AdbClient, tmp_path: Pat
     assert ("https", "/search/page", 200) in flows(first)
     assert flows(second) == flows(first)
     windows = [
-        {e.data["screen"]["window_name"] for e in events if e.kind == "screen_observed"}
-        for events in (first, second)
+        {e.data["window_name"] for e in events if e.kind == "screen_observed"} for events in (first, second)
     ]
     assert any("SearchActivity" in str(name) for name in windows[0])
     assert windows[0] <= windows[1]
