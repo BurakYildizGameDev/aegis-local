@@ -29,7 +29,8 @@ Son güncelleme: 14 Aralık 2026 (v0.1.0 ve v0.2.0 etiketlendi; A-Faz 12 tamamla
 | A13.3 | Ağ oracle'ları (`NET-CLEAR`, `NET-DUP`, `NET-5XX`, `NET-REFL`, `PRIV-3P`), UI–ağ korelasyonu, A13 ana kabulü | #22 | birleşti |
 | A13.4 | Release build'in HTTPS'i (`system_store_root`), proxy ayarını yok sayan uygulamalar (`wireguard`) | #23 | birleşti |
 | A14 | Ağ kaosu (`NET-CHAOS-001/002`), kayıttan çevrimdışı oynatma, AegisTarget T12 ve X13 | #24 | birleşti |
-| A15 | Yetkilendirme testi (`AUTHZ-IDOR-001/002`, `AUTHZ-NOAUTH-001`), kapsam korumalı istemci, `aegis authz`, AegisTarget 0.0.10 (T17, T18) | #25 | PR incelemede |
+| A15 | Yetkilendirme testi (`AUTHZ-IDOR-001/002`, `AUTHZ-NOAUTH-001`), kapsam korumalı istemci, `aegis authz`, AegisTarget 0.0.10 (T17, T18) | #25 | birleşti |
+| A16.1 | Fuzz sözlüğü (uygulamanın kodundaki sabitler) ve adı tanınmayan gönder düğmesi; T04 artık bulunuyor | #26 | PR incelemede |
 
 ## Şu an çalışanlar
 
@@ -482,14 +483,29 @@ Kabul turları (GitHub Actions, 300 sn). Ölçüt, iki tohum grubunun her birind
 | 2 (son hâl, `3ef1638`) | %88, %88, %88 | %75, %88, %88 | 6/6 | 6/6 | geçti |
 
 - On iki kabul koşusunda da `GET /notes` (token ister) "korunuyor" çıktı; maskeli dosyalarda ikinci kullanıcının parolası ya da açık Bearer token'ı bulunmadı.
-- T04 (native çökme) iki turun on iki koşusunda da bulunmadı; v0.1 matrisi bu yüzden %88'i geçmiyor. Hedefli cihaz testi onu buluyor. A16'nın T01–T18 ölçütünden önce bakılmalı.
+- T04 (native çökme) iki turun on iki koşusunda da bulunmadı; A16.1'de çözüldü.
+
+### A16.1 — Fuzz sözlüğü ve tanınmayan gönder düğmesi
+- **Sözlük:** uygulamanın DEX karşılaştırmalarındaki ve native kütüphanelerindeki sabitler formlarda deneniyor (ADR 0034).
+- **A7'den kalan kusur:** adı listede olmayan düğmeli formda ("Çalıştır") payload'lar yazılıyor ama gönderilmiyordu. Artık alanın altındaki en yakın düğmeye basılıyor.
+- **A15'ten kalan kusur:** stresten kalan tek bir çökme kaydı ikinci kullanıcının girişini sessizce iptal ediyordu. Giriş bir kez daha deneniyor; yapılamazsa rapor nedenini yazıyor.
+
+Kabul turları (GitHub Actions, 300 sn). Ölçüt, iki tohum grubunun her birinde en az 2/3 koşuda: T04, v0.1 matrisi ≥ %85, T17 + T18; negatif yok:
+
+| Tur | T04 | v0.1 82 / 84 / 85 | v0.1 91 / 92 / 93 | T17 + T18 | T12 | Sonuç |
+|---|---|---|---|---|---|---|
+| 1 | 0/6 | %88, %88, %88 | %88, %88, %75 | 5/6 | 6/6 | **kaldı** (girdi yazıldı, gönderilmedi) |
+| 2 (son hâl, `9f3fd43`) | 6/6 | %100, %88, %88 | %100, %100, %100 | 6/6 | 5/6 | geçti |
+
+- T04 ilk kez kabul koşularında bulundu; v0.1 matrisi dört koşuda %100.
+- T05 2. turda iki koşuda (84, 85), T12 bir koşuda (93) kaçtı; ikisi de 1. turda altı koşuda bulunmuştu. Nedenleri araştırılmadı.
 
 ## Test durumu
 
 | Takım | Sonuç |
 |---|---|
-| Birim + entegrasyon (`pytest -m "not device and not e2e"`) | 1314 geçti, kapsam %93 — A15 |
-| Cihaz (`pytest -m device`) | A15 tam takım, GitHub Actions (API 34), iki turda da: 117 geçti, 2 atlandı (snapshot, ADR 0020; WireGuard).<br>A14 tam takım, GitHub Actions (API 34), 3. kabul turu: 116 geçti, 2 atlandı (snapshot, ADR 0020; WireGuard).<br>A13.4 tam takım, GitHub Actions (API 34): 114 geçti, 2 atlandı (snapshot, ADR 0020; WireGuard). `test_crash_and_password_log_get_real_evidence` iki GitHub turunda düştü: giriş ekranı çizilmeden bakılınca giriş atlanıyordu, düzeltildi.<br>A13.4 tam takım, yerel, soğuk başlatılmış emülatörde: 114 geçti, 1 atlandı (snapshot), 1 düştü. Düşen test performans bütçesi (0,506 sn, sınır 0,5 sn); GitHub'daki iki turda geçti.<br>A13.3 tam takım, soğuk başlatılmış emülatörde: 113 geçti, 1 atlandı (snapshot, ADR 0020) — aegis34 (API 34), AegisTarget 0.0.9.<br>A13.2 tam takım: 111 geçti, 1 atlandı (snapshot, ADR 0020), 1 düştü — aegis34 (API 34), AegisTarget 0.0.8. Düşen test performans bütçesi (0,545 sn, sınır 0,5 sn); emülatör uzun süredir açıktı, soğuk başlatınca geçti.<br>A12.3 sonrası tam takım, soğuk başlatılmış emülatörde: 104 geçti, 1 atlandı (snapshot, ADR 0020) — aegis34 (API 34), AegisTarget 0.0.7.<br>A11 sonrası tam takım, yeni açılmış emülatörde: 45 geçti, 1 atlandı (snapshot, ADR 0020) — aegis34 (API 34), AegisTarget 0.0.5. Uzun süre açık emülatörde koşulan ilk turda iki test düştü:<br>• Performans bütçesi: 0,511 sn, sınır 0,5 sn (bilinen sınır durumu).<br>• T16 geri yükleme testi: son görevlerden dönüşte yeni süreç, am_proc_start satırları sayılarak aranıyordu; dolu events tamponunda sayı değişmiyordu. PID ile tanıyacak şekilde düzeltildi, birim testi eklendi. |
+| Birim + entegrasyon (`pytest -m "not device and not e2e"`) | 1365 geçti, kapsam %93 — A16.1 |
+| Cihaz (`pytest -m device`) | A16.1 tam takım, GitHub Actions (API 34), iki turda da: 117 geçti, 2 atlandı (aynı ikisi).<br>A15 tam takım, GitHub Actions (API 34), iki turda da: 117 geçti, 2 atlandı (snapshot, ADR 0020; WireGuard).<br>A14 tam takım, GitHub Actions (API 34), 3. kabul turu: 116 geçti, 2 atlandı (snapshot, ADR 0020; WireGuard).<br>A13.4 tam takım, GitHub Actions (API 34): 114 geçti, 2 atlandı (snapshot, ADR 0020; WireGuard). `test_crash_and_password_log_get_real_evidence` iki GitHub turunda düştü: giriş ekranı çizilmeden bakılınca giriş atlanıyordu, düzeltildi.<br>A13.4 tam takım, yerel, soğuk başlatılmış emülatörde: 114 geçti, 1 atlandı (snapshot), 1 düştü. Düşen test performans bütçesi (0,506 sn, sınır 0,5 sn); GitHub'daki iki turda geçti.<br>A13.3 tam takım, soğuk başlatılmış emülatörde: 113 geçti, 1 atlandı (snapshot, ADR 0020) — aegis34 (API 34), AegisTarget 0.0.9.<br>A13.2 tam takım: 111 geçti, 1 atlandı (snapshot, ADR 0020), 1 düştü — aegis34 (API 34), AegisTarget 0.0.8. Düşen test performans bütçesi (0,545 sn, sınır 0,5 sn); emülatör uzun süredir açıktı, soğuk başlatınca geçti.<br>A12.3 sonrası tam takım, soğuk başlatılmış emülatörde: 104 geçti, 1 atlandı (snapshot, ADR 0020) — aegis34 (API 34), AegisTarget 0.0.7.<br>A11 sonrası tam takım, yeni açılmış emülatörde: 45 geçti, 1 atlandı (snapshot, ADR 0020) — aegis34 (API 34), AegisTarget 0.0.5. Uzun süre açık emülatörde koşulan ilk turda iki test düştü:<br>• Performans bütçesi: 0,511 sn, sınır 0,5 sn (bilinen sınır durumu).<br>• T16 geri yükleme testi: son görevlerden dönüşte yeni süreç, am_proc_start satırları sayılarak aranıyordu; dolu events tamponunda sayı değişmiyordu. PID ile tanıyacak şekilde düzeltildi, birim testi eklendi. |
 | Sözleşme testleri | fake ve Android sürücüsü aynı testleri geçiyor |
 
 ## Cihazda öğrenilenler
@@ -541,7 +557,7 @@ Kabul turları (GitHub Actions, 300 sn). Ölçüt, iki tohum grubunun her birind
 - Rapid tap cihazda hedef aralığın ~5 katında; daha dar zamanlama gerektiren yarış hataları kaçabilir.
 - Son görevlerden dönüş, görev kartının ekranın ortasında durduğu başlatıcılarda çalışıyor; diğerlerinde başlatıcı yoluyla açılıyor ve bu rapora `launcher_fallback` olarak yazılıyor.
 - Activity sızıntısı (PERF-MEM-002) ancak keşif sızıntılı ekrana aynı süreç ömrü içinde en az iki kez girerse bulunuyor. Çökmesi bol uygulamada süreç sık yeniden başladığı için bu tohuma bağlı (A9 kabulünde 4 koşunun 3'ünde bulundu). Zorunlu GC yalnızca debuggable APK'da; release APK'da sayı gürültülü kalıyor.
-- T04 gibi belirli bir sihirli girdiyle tetiklenen hatalar fuzz ile bulunmuyor; v0.1 tespit matrisinin tavanı bu yüzden %88.
+- Belirli bir girdiyle tetiklenen hata, girdi uygulama paketinde düz metin durmuyorsa (şifreli, parçalı, sunucudan gelen) bulunmuyor (ADR 0034).
 - "Yeni kullanıcı belgelerle 30 dakikada ilk raporu alabiliyor" kriteri henüz bir başkasıyla denenmedi.
 - Replay en iyi çabadır: zamanlamaya bağlı hatalar her denemede çıkmayabilir (`--attempts` oranı gösterir). `clear_data` ile silinmeyen durum (harici depolama, sunucu) özgün koşudan farklı olabilir.
 - `diff`'te "kapanan", yalnızca "yeni koşuda görülmedi" demek; hedefli bir replay'le tam koşu karşılaştırılırsa replay'in denemediği bulgular da kapanan görünür. Activity sızıntısının parmak izi pencere adını içeriyor: aynı sızıntı başka pencerede yakalanırsa "kapanan + yeni" görünür.

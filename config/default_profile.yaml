@@ -36,6 +36,7 @@ fuzz:
   prompt_injection_file: payloads/prompt_injection.yaml   # yalnızca sohbet/asistan alanlarında
   categories: [boundary, encoding, type_mismatch, injection, format_string, canary, prompt_injection]
   max_payloads_per_field: 12
+  max_dictionary_per_field: 4    # uygulamanın kodundaki sabitlerden alan başına denenecek sayı (0 = kapalı)
   submit_after_input: true
   inline_cases_per_screen: 2     # explore.inline_fuzz: keşifte yeni form ekranında hemen çalışan vaka
   valid_values:                  # gönderimde diğer alanlara; {canary} → yeni canary

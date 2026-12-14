@@ -48,6 +48,7 @@ SUBMIT_WORDS = frozenset(
 _NEEDS_FIELD = frozenset({"search", "ara"})
 _WORD = re.compile(r"[a-z0-9]+")
 MAX_GOAL_FAILURES = 2
+DICTIONARY_STEP = 3  # her üçüncü vaka uygulamanın kendi sabitlerinden: ilk vakalar genel payload'lara kalır
 _CANARY_KINDS: frozenset[str] = frozenset(
     {"password", "email", "phone", "number", "free_text", "search", "url"}
 )
@@ -81,6 +82,16 @@ def is_submit(element: UIElement, has_fields: bool = True) -> bool:
         if tokens & words:
             return True
     return False
+
+
+def _button_below(screen: ScreenState, buttons: list[UIElement]) -> UIElement | None:
+    """Adı gönderime benzeyen düğme yoksa son alanın altındaki en yakın düğme. Ölçüldü: "Çalıştır" düğmeli
+    formda altı koşunun altısında da payload'lar yazıldı ama hiç gönderilmedi (ADR 0034)."""
+    bottoms = [e.bounds.y2 for e in screen.elements if e.editable and e.enabled]
+    if not bottoms:
+        return None
+    below = [e for e in buttons if not e.checkable and e.bounds.y1 >= max(bottoms)]
+    return min(below, key=lambda e: (e.bounds.y1, e.bounds.x1), default=None)
 
 
 def form_identity(screen: ScreenState) -> str:
@@ -118,6 +129,7 @@ class Fuzzer:
         self.capabilities = capabilities
         self.policy = policy or ActionPolicy()
         self.plans: dict[str, _ScreenPlan] = {}  # ekran → plan; aynı formun ekranları planı paylaşır
+        self.dictionary: tuple[PayloadSpec, ...] = ()  # (A16) uygulamanın kodundaki sabitler
         self._forms: dict[str, _ScreenPlan] = {}  # form kimliği → plan
         self._queue: list[Action] = []
         self._queue_form: str | None = None
@@ -223,6 +235,8 @@ class Fuzzer:
             chosen = self.library.select(
                 f.field_type, self.config.categories, rng, self.config.max_payloads_per_field
             )
+            for n, spec in enumerate(self._dictionary_for(f.field_type), 1):
+                chosen.insert(min(n * DICTIONARY_STEP - 1, len(chosen)), spec)
             per_field.append([(f.signature, spec) for spec in chosen])
         # Alanlar arasında sırayla (round-robin): her alan erkenden en az bir payload alır.
         pending: list[tuple[str, PayloadSpec]] = []
@@ -231,6 +245,9 @@ class Fuzzer:
         plan = _ScreenPlan(pending=pending, field_types={f.signature: f.field_type for f in fields})
         self.plans[here] = self._forms[form] = plan
         return plan
+
+    def _dictionary_for(self, field_type: FieldType) -> list[PayloadSpec]:
+        return [s for s in self.dictionary if s.accepts(field_type)][: self.config.max_dictionary_per_field]
 
     # ------------------------------------------------------------ vaka
     def _start_case(self, screen: ScreenState, plan: _ScreenPlan) -> Action | None:
@@ -311,7 +328,7 @@ class Fuzzer:
             for e in screen.elements
             if e.enabled and e.clickable and not e.editable and self.policy.classify(e) == "ok"
         ]
-        chosen = next((e for e in buttons if is_submit(e)), None)
+        chosen = next((e for e in buttons if is_submit(e)), None) or _button_below(screen, buttons)
         if chosen is None:
             return None
         return Action(

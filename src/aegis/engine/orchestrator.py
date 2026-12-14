@@ -78,7 +78,7 @@ from aegis.engine.fuzzer import Fuzzer
 from aegis.engine.image_hash import average_hash
 from aegis.engine.net_chaos import ChaosDriver
 from aegis.engine.network_monitor import NetworkMonitor
-from aegis.engine.payloads import PayloadLibrary
+from aegis.engine.payloads import PayloadLibrary, dictionary
 from aegis.engine.recovery import Problem, RecoveryLadder, background_start_refused, crash_key
 from aegis.engine.replay import ReplayMode, ReplayPlan, ReplayStep
 from aegis.engine.screen_abstraction import ScreenAbstraction, content_digest, observed_texts
@@ -631,6 +631,8 @@ class Orchestrator:
         store = self.evidence.store if self.evidence is not None else None
         emit_static(result, self._emit, self.findings, self.ctx.clock, store)
         self.hints = result.hints
+        if self.fuzzer is not None:
+            self.fuzzer.dictionary = tuple(dictionary(result.hints.input_constants))
         self._static_summary = static_summary(result)
 
     # ------------------------------------------------------------ bileşenler (A12)
@@ -825,8 +827,15 @@ class Orchestrator:
             self._scan_storage("final")  # veri silinince A'nın yazdıkları aranamaz
         try:
             self._started_at = self.ctx.clock.now()
-            self.driver.reset_app_state(ResetLevel.CLEAR_DATA)
-            crashed = self._after_start(())
+            # Stresten kalan bir çökme kaydı açılışa denk gelebilir (ölçüldü: T17 bu yüzden kaçtı).
+            crashed: list[str] = []
+            for _ in range(2):
+                self.driver.reset_app_state(ResetLevel.CLEAR_DATA)
+                crashed = self._after_start(())
+                if not crashed:
+                    break
+            if crashed:
+                self._emit("technical", {"name": "authz_login_failed", "error": "uygulama açılışta çöküyor"})
             self._drain(context=None)
             authz.start_user_b()
             outcomes = [] if crashed else self.flows.run([USER_B_TRIGGER])

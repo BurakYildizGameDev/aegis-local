@@ -34,6 +34,14 @@ class ComponentHint(ContractModel):
     extra_keys: tuple[str, ...] = ()  # (full derinlik) getStringExtra("x") gibi sabit anahtarlar
 
 
+class InputConstant(ContractModel):
+    """(A16) Uygulamanın kodunda geçen, kullanıcı girdisi olarak denenmeye değer sabit (ADR 0034)."""
+
+    value: str
+    source: Literal["dex", "native"]  # dex: karşılaştırmada kullanıldığı kesin
+    where: str = ""  # metot ya da kütüphane yolu
+
+
 class DynamicHints(ContractModel):
     exported_components: tuple[ComponentHint, ...] = ()  # Android
     deep_link_patterns: tuple[str, ...] = ()  # "notes://open/{id}", "https://x.com/app/*"
@@ -41,6 +49,7 @@ class DynamicHints(ContractModel):
     network_security: dict[str, Any] = Field(default_factory=dict)  # cleartext domainler, kullanıcı CA güveni
     candidate_hosts: tuple[str, ...] = ()  # koddaki URL'lerden çıkarılan hostlar
     urls_in_code: tuple[str, ...] = ()
+    input_constants: tuple[InputConstant, ...] = ()  # (A16) fuzz sözlüğü; sır kalıbına uyanlar yoktur
 
 
 class StaticLocation(ContractModel):

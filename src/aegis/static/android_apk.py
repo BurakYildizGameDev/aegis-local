@@ -23,9 +23,10 @@ from typing import Any, ClassVar
 from urllib.parse import urlsplit
 
 from aegis.core.errors import ConfigError
-from aegis.core.hints import DynamicHints, StaticFinding
+from aegis.core.hints import DynamicHints, InputConstant, StaticFinding
 from aegis.core.models import AppInfo, Platform
 from aegis.static.android_rules import code as code_rules
+from aegis.static.android_rules import constants
 from aegis.static.android_rules import manifest as manifest_rules
 from aegis.static.android_rules import nsc as nsc_rules
 from aegis.static.android_rules import signature as sig_rules
@@ -139,6 +140,8 @@ class AndroidApkAnalyzer(StaticAnalyzer):
             )
 
         sources = list(resources.secret_sources(files))
+        native_constants = constants.native(files, apk.get_file)
+        compared: dict[str, InputConstant] = {}
         manifest_s = time.monotonic() - started
         stats: dict[str, Any] = {"files": len(files), "unpacked_bytes": unpacked, "dex": 0, "methods": 0}
         urls: set[str] = set()
@@ -154,6 +157,7 @@ class AndroidApkAnalyzer(StaticAnalyzer):
             for cls, keys in code.extras.items():
                 extras.setdefault(cls, set()).update(keys)
             paths = code.paths
+            compared = code.constants
             stats["dex"] = len(code.done)
             stats["methods"] = code.methods
             if not code.complete:
@@ -211,6 +215,9 @@ class AndroidApkAnalyzer(StaticAnalyzer):
             network_security=network,
             candidate_hosts=tuple(_hosts(urls)),
             urls_in_code=tuple(sorted(urls))[:500],
+            input_constants=_dictionary(
+                [*(compared[v] for v in sorted(compared)), *native_constants], scanner
+            ),
         )
         stats.update(
             {
@@ -237,6 +244,14 @@ class AndroidApkAnalyzer(StaticAnalyzer):
             limitations=tuple(limitations),
             stats=stats,
         )
+
+
+def _dictionary(found: list[InputConstant], scanner: SecretScanner) -> tuple[InputConstant, ...]:
+    """Yinelenenler ve sır kalıbına uyanlar çıkarılır: denenen girdiler olay günlüğüne açık yazılır."""
+    unique = {c.value: c for c in reversed(found)}  # aynı değerde ilk kaynak (dex) kalır
+    secrets = {h.value for h in scanner.hits([SecretSource("", "", v) for v in unique])}
+    kept = [unique[v] for v in dict.fromkeys(c.value for c in found) if not any(s in v for s in secrets)]
+    return tuple(kept[: constants.MAX_CONSTANTS])
 
 
 def _sorted(findings: list[StaticFinding]) -> list[StaticFinding]:
@@ -348,6 +363,7 @@ class _CodeResult:
         self.urls: set[str] = set()
         self.extras: dict[str, set[str]] = {}
         self.paths: dict[str, set[str]] = {}
+        self.constants: dict[str, InputConstant] = {}
         self.methods = 0
         self.complete = False
         self.error: str | None = None
@@ -399,6 +415,9 @@ def _merge(result: _CodeResult, name: str, payload: dict[str, Any]) -> None:
         result.extras.setdefault(cls, set()).update(keys)
     for owner, found in payload["paths"].items():
         result.paths.setdefault(owner, set()).update(found)
+    for raw in payload["constants"]:
+        constant = InputConstant.model_validate(raw)
+        result.constants.setdefault(constant.value, constant)
 
 
 def _code_worker(artifact: str, ignore: tuple[str, ...], conn: Connection) -> None:
@@ -430,6 +449,7 @@ def code_payload(methods: list[code_rules.MethodIR]) -> dict[str, Any]:
         "urls": code_rules.urls(methods),
         "extras": {k: sorted(v) for k, v in code_rules.extra_keys(methods).items()},
         "paths": {k: sorted(v) for k, v in code_rules.provider_paths(methods).items()},
+        "constants": [c.model_dump(mode="json") for c in constants.compared(methods)],
     }
 
 
