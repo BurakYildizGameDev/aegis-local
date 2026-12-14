@@ -79,6 +79,7 @@ def static_summary(result: StaticResult) -> dict[str, Any]:
         "deep_link_patterns": list(hints.deep_link_patterns),
         "declared_screens": len(hints.declared_screens),
         "candidate_hosts": list(hints.candidate_hosts),
+        "input_constants": len(hints.input_constants),
         "counts": {k: v for k, v in result.stats.items() if not k.endswith("_s")},
         "hints": hints.model_dump(mode="json"),
     }

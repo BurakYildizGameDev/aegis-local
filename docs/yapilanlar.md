@@ -29,7 +29,8 @@ Son güncelleme: 14 Aralık 2026 (v0.1.0 ve v0.2.0 etiketlendi; A-Faz 12 tamamla
 | A13.3 | Ağ oracle'ları (`NET-CLEAR`, `NET-DUP`, `NET-5XX`, `NET-REFL`, `PRIV-3P`), UI–ağ korelasyonu, A13 ana kabulü | #22 | birleşti |
 | A13.4 | Release build'in HTTPS'i (`system_store_root`), proxy ayarını yok sayan uygulamalar (`wireguard`) | #23 | birleşti |
 | A14 | Ağ kaosu (`NET-CHAOS-001/002`), kayıttan çevrimdışı oynatma, AegisTarget T12 ve X13 | #24 | birleşti |
-| A15 | Yetkilendirme testi (`AUTHZ-IDOR-001/002`, `AUTHZ-NOAUTH-001`), kapsam korumalı istemci, `aegis authz`, AegisTarget 0.0.10 (T17, T18) | #25 | PR incelemede |
+| A15 | Yetkilendirme testi (`AUTHZ-IDOR-001/002`, `AUTHZ-NOAUTH-001`), kapsam korumalı istemci, `aegis authz`, AegisTarget 0.0.10 (T17, T18) | #25 | birleşti |
+| A16.1 | Fuzz sözlüğü: uygulamanın kodundaki sabitler girdi olarak denenir (T04) | — | kabul turu sürüyor |
 
 ## Şu an çalışanlar
 

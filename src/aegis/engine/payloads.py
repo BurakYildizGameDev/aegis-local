@@ -17,6 +17,7 @@ import re
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from importlib import resources
+from itertools import zip_longest
 from pathlib import Path
 from typing import Any, Literal, Self
 
@@ -25,6 +26,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 
 from aegis.core.canary import CanaryKind
 from aegis.core.errors import ConfigError
+from aegis.core.hints import InputConstant
 from aegis.core.seeds import derive_seed
 
 GeneratorName = Literal["repeat", "unicode_mix", "template", "canary"]
@@ -214,6 +216,36 @@ class PayloadLibrary:
         if canaries and not any(p.category == "canary" for p in chosen) and chosen:
             chosen[-1] = canaries[0]
         return chosen
+
+
+def dictionary(constants: Iterable[InputConstant]) -> list[PayloadSpec]:
+    """Uygulamanın kodundaki sabitlerden payload'lar (ADR 0034). Kaynaklar dönüşümlüdür: birinin çok sabiti
+    varsa öteki sıranın sonuna kalmasın."""
+    groups: dict[str, list[InputConstant]] = {}
+    for constant in constants:
+        groups.setdefault(constant.source, []).append(constant)
+    ordered = [c for row in zip_longest(*groups.values()) for c in row if c is not None]
+    return [
+        PayloadSpec(
+            id=f"app.{c.source}_{index:03d}",
+            category="dictionary",
+            value=c.value,
+            targets=_dictionary_targets(c.value),
+            description=c.where,
+        )
+        for index, c in enumerate(ordered, 1)
+    ]
+
+
+def _dictionary_targets(value: str) -> tuple[str, ...]:
+    targets = ["free_text", "password", "search", "chat"]
+    if value.isdecimal():
+        targets += ["number", "phone"]
+    if "@" in value:
+        targets.append("email")
+    if "://" in value:
+        targets.append("url")
+    return tuple(targets)
 
 
 def _read(path: Path) -> PayloadFile:

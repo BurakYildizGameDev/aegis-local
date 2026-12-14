@@ -6,6 +6,9 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 ## [Unreleased]
 
 ### Eklendi
+- **A-Faz 16.1 — Fuzz sözlüğü** (ADR 0034): uygulamanın kodundaki sabitler (metin karşılaştırmaları ve native
+  kütüphanelerdeki metinler) formlarda girdi olarak denenir; yalnızca belirli bir kelimeyle tetiklenen hatalar da
+  bulunabilir. `fuzz.max_dictionary_per_field` (0 = kapalı).
 - **A-Faz 15 — Yetkilendirme testi ve kapsam koruması** (ADR 0008)
   - `authz.enabled: true`: koşunun sonunda yakalanan istekler ikinci bir kullanıcının kimliğiyle ve kimliksiz olarak
     **gerçek sunucuya** yeniden gönderilir. Varsayılan olarak kapalıdır; doldurulmuş `config/scope.yaml` gerektirir.

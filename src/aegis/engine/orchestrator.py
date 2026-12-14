@@ -78,7 +78,7 @@ from aegis.engine.fuzzer import Fuzzer
 from aegis.engine.image_hash import average_hash
 from aegis.engine.net_chaos import ChaosDriver
 from aegis.engine.network_monitor import NetworkMonitor
-from aegis.engine.payloads import PayloadLibrary
+from aegis.engine.payloads import PayloadLibrary, dictionary
 from aegis.engine.recovery import Problem, RecoveryLadder, background_start_refused, crash_key
 from aegis.engine.replay import ReplayMode, ReplayPlan, ReplayStep
 from aegis.engine.screen_abstraction import ScreenAbstraction, content_digest, observed_texts
@@ -631,6 +631,8 @@ class Orchestrator:
         store = self.evidence.store if self.evidence is not None else None
         emit_static(result, self._emit, self.findings, self.ctx.clock, store)
         self.hints = result.hints
+        if self.fuzzer is not None:
+            self.fuzzer.dictionary = tuple(dictionary(result.hints.input_constants))
         self._static_summary = static_summary(result)
 
     # ------------------------------------------------------------ bileşenler (A12)
