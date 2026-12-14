@@ -827,11 +827,18 @@ class Orchestrator:
             self._scan_storage("final")  # veri silinince A'nın yazdıkları aranamaz
         try:
             self._started_at = self.ctx.clock.now()
-            # Stresten kalan bir çökme kaydı açılışa denk gelebilir (ölçüldü: T17 bu yüzden kaçtı).
+            # İkisi de ölçüldü ve T17'yi kaçırttı: stresten kalan çökme kaydı açılışa denk geldi;
+            # `am start -W` 60 sn yanıt vermedi.
             crashed: list[str] = []
-            for _ in range(2):
-                self.driver.reset_app_state(ResetLevel.CLEAR_DATA)
-                crashed = self._after_start(())
+            for last_try in (False, True):
+                try:
+                    self.driver.reset_app_state(ResetLevel.CLEAR_DATA)
+                    crashed = self._after_start(())
+                except DriverError as exc:
+                    if last_try:
+                        raise
+                    self._emit("technical", {"name": "authz_login_retried", "error": str(exc)[:300]})
+                    continue
                 if not crashed:
                     break
             if crashed:

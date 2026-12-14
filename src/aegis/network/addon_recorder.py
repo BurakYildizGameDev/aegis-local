@@ -11,6 +11,7 @@ uygulamanın (ve sistem servislerinin) ağı ise çalışmaya devam eder (ADR 00
 
 from __future__ import annotations
 
+import io
 import logging
 import os
 import time
@@ -42,7 +43,9 @@ TlsKey = tuple[str, int]  # (SNI ya da adres, port)
 
 
 class RawLog:
-    """`flows.mitm`: sınırı aşınca `flows.1.mitm`, `flows.2.mitm`... (1 = en yeni eski parça)."""
+    """`flows.mitm`: sınırı aşacakken `flows.1.mitm`, `flows.2.mitm`... (1 = en yeni eski parça).
+
+    Bir parça sınırı yalnızca tek bir akış sınırdan büyükse aşar; akışlar bölünmez."""
 
     def __init__(self, path: Path, max_bytes: int, keep: int) -> None:
         self.path = path
@@ -50,7 +53,6 @@ class RawLog:
         self.keep = keep
         self.rotations = 0
         self._fh: BinaryIO = self._open()
-        self._writer = FlowWriter(self._fh)
 
     def _open(self) -> BinaryIO:
         # Ham kayıt gerçek parola ve token içerir: yalnızca kullanıcı okuyabilir (POSIX).
@@ -62,10 +64,13 @@ class RawLog:
 
     def add(self, flow: http.HTTPFlow) -> bool:
         """Akışı yazar; döndürme olduysa True."""
-        rotated = self._fh.tell() >= self.max_bytes
+        buffer = io.BytesIO()
+        FlowWriter(buffer).add(flow)
+        size = self._fh.tell()
+        rotated = size > 0 and size + buffer.tell() > self.max_bytes
         if rotated:
             self._rotate()
-        self._writer.add(flow)
+        self._fh.write(buffer.getbuffer())
         self._fh.flush()
         return rotated
 
@@ -76,7 +81,6 @@ class RawLog:
                 os.replace(self.part(number - 1), self.part(number))
         self.rotations += 1
         self._fh = self._open()
-        self._writer = FlowWriter(self._fh)
 
     def close(self) -> None:
         self._fh.close()
