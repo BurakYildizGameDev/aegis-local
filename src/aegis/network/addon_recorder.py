@@ -215,7 +215,8 @@ class RecorderAddon:
         key = self._tls_key(data.conn.sni, data.context.server)
         self._rejections[key] += 1
         trusted = key in self._trusted
-        certain = "does not trust" in (data.conn.error or "")
+        # Kopan bağlantının iletisi de "may indicate that the client does not trust …" diye biter.
+        certain = (data.conn.error or "").startswith("The client does not trust")
         confirmed = certain or (self._rejections[key] >= 2 and not trusted)
         if confirmed and not trusted:
             self._passthrough.add(key)

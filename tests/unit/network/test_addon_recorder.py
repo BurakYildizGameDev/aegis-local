@@ -173,7 +173,10 @@ def test_one_bad_flow_does_not_stop_recording(harness: Harness, monkeypatch: pyt
 
 
 UNTRUSTED = "The client does not trust the proxy's certificate for api.test"
-HUNG_UP = "The client disconnected during the handshake."
+HUNG_UP = (  # mitmproxy'nin iletisinin tamamı: "does not trust" burada da geçer ama ret değildir
+    "The client disconnected during the handshake. If this happens consistently for api.test, "
+    "this may indicate that the client does not trust the proxy's certificate."
+)
 
 
 def tls(conn_id: str, error: str | None = None, sni: str | None = None) -> Any:
