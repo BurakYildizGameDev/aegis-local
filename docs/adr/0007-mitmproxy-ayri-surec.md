@@ -44,7 +44,7 @@ A13 tek PR için büyük olduğundan dörde bölündü (yol haritasında yazıl�
   - `tls_error` yalnızca sunucu tarafındaki TLS hatasıdır. İstemcinin CA'yı reddetmesinde ortada bir istek yoktur;
     o `technical/tls_failed_client` olayıdır.
 - 5 MB'tan büyük gövdeler ve sürekli yanıtlar (SSE, video, ses) istemciye akıtılır, saklanmaz.
-- `flows.mitm` 200 MB'ta döner, iki eski parça tutulur.
+- `flows.mitm` 200 MB'ı aşacakken döner, iki eski parça tutulur.
 
 ### Maskeleme
 - Gövde önce yapısıyla (JSON, form, multipart) maskelenir, **sonra** 4 KB'a kısaltılır. Tersi yapılsaydı sınıra

@@ -271,3 +271,24 @@ def test_raw_log_rotation_is_bounded(tmp_path: Path) -> None:
     assert [stored("flows.mitm"), stored("flows.1.mitm"), stored("flows.2.mitm")] == [[i] for i in ids[:1:-1]]
     assert harness.notices()[-1] == {"name": "flow_log_rotated", "rotations": 4, "keep": 2}
     assert len(harness.lines()) == 5  # özetler kaybolmaz
+
+
+def test_raw_log_part_stays_under_the_limit(tmp_path: Path) -> None:
+    """Ölçülen hata: 5 MB'lık sınırda 11,7 MB'lık yanıt yarı dolu parçaya eklendi, parça 12 MB oldu."""
+
+    def sized(kib: int) -> http.HTTPFlow:
+        flow = tflow.tflow(resp=True)
+        assert flow.response is not None
+        flow.response.content = b"x" * kib * 1024
+        return flow
+
+    limit = 100 * 1024
+    raw_log = RawLog(tmp_path / "flows.mitm", max_bytes=limit, keep=9)
+    rotated = [raw_log.add(sized(kib)) for kib in (40, 40, 40, 300, 40)]
+    raw_log.close()
+    assert rotated == [False, False, True, True, True]
+    sizes = [raw_log.part(number).stat().st_size for number in range(3, -1, -1)]
+    # Sınırdan büyük tek akış bölünmez, ama kendi parçasında tek başınadır.
+    assert [size <= limit for size in sizes] == [True, True, False, True]
+    with raw_log.part(1).open("rb") as fh:
+        assert len(list(FlowReader(fh).stream())) == 1

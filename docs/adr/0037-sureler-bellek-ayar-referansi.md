@@ -24,6 +24,12 @@
 - `network.raw_log_max_mb` eklendi (varsayılan 200, önceki sabit değer).
 - `device.yml`'de elle başlatılan 2 saatlik iş (`only: uzun`) ve kabul betiği `scripts/ci/long_run.py`. Sınırlar, kota
   ve bölme gerçekten devreye girsin diye küçüktür.
+- İlk 2 saatlik koşu (49370073194) bellekte geçti, iki denetimde kaldı:
+  - Ham kayıt parçası 5 MB yerine 11,9 MB oldu. **Ürün hatası:** sınıra, gelen akış hesaba katılmadan bakılıyordu.
+    Artık akış sığmıyorsa önce yeni parçaya geçilir; parça ancak tek bir akış sınırdan büyükse sınırı aşar.
+  - Kota hiç dolmadı. **Test kusuru:** halka tampon (10 görüntü) kanıtı zaten 7,3 MB'ta tuttu. İşte halka 200 yapıldı.
+  - Ham kayıt sınırı işte 15 MB'a çıktı (ağ kaosu tek yanıtta ~12 MB üretiyor), ölçüt ise sıkılaştı: "sınır + 5 MB"
+    yerine "en çok sınır".
 
 ### Ayar referansı
 - `docs/kullanim/ayarlar.md`, `RunConfig`'ten ve alanların yanındaki yorumlardan üretilir. Açıklaması olmayan ayar ya

@@ -128,7 +128,7 @@ Giriş adımları (`setup_flows`) için: [İlk koşu](02-ilk-kosu.md).
 | `network.chaos.reopen_app` | `true` | `true`, `false` | kaos fazında uygulama yeniden açılır: açılış istekleri de denensin |
 | `network.chaos.min_duration_s` | `60.0` | sayı (≥ 0) | Kısa koşuda fazın oranı yetmezse faz buna uzatılır; koşunun en çok beşte biri (run.phases: auto iken) |
 | `network.record_offline_mock` | `true` | `true`, `false` | ham kayıt (network/flows.mitm): sunucusuz yeniden oynatma için |
-| `network.raw_log_max_mb` | `200` | tamsayı (> 0) | Ham kayıt bu boyuta gelince yeni dosyaya geçilir; en çok 2 eski parça saklanır (toplam 3 katı) |
+| `network.raw_log_max_mb` | `200` | tamsayı (> 0) | Ham kayıt bu boyutu aşacakken yeni dosyaya geçilir; en çok 2 eski parça saklanır (toplam 3 katı) |
 | `network.offline_mock.file` | yok | metin | bir koşunun network/flows.mitm dosyası |
 | `network.offline_mock.match` | `template` | `body`, `query`, `path`, `template` | Birebir aynı istek kayıtta yoksa eşleşme en çok bu kadar gevşetilir (template: /notes/{id}) |
 | `network.offline_mock.on_missing` | `502` | `passthrough`, `404`, `502` | kayıtta olmayan istek |
