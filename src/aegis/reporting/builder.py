@@ -13,7 +13,7 @@ from typing import Any
 from aegis.core.events import EventReader, RunEvent
 from aegis.core.findings import EvidenceRef, Finding, Severity
 from aegis.core.models import AppInfo, DeviceInfo, NetworkMode
-from aegis.core.network import CaptureStatus
+from aegis.core.network import CaptureStatus, netloc
 from aegis.core.report import Report, ReportRun, ReportSummary
 from aegis.core.rundir import RunDir
 
@@ -22,8 +22,15 @@ SEVERITY_ORDER = (Severity.CRITICAL, Severity.HIGH, Severity.MEDIUM, Severity.LO
 _CRASH_TYPES = {"crash_managed", "crash_native"}
 
 # budget_exhausted: `aegis run`; static_*: `aegis static` (eksiği kendi sınırlamasında yazar);
-# duration_elapsed / stopped: `aegis net record`.
-NORMAL_REASONS = {"budget_exhausted", "static_complete", "static_partial", "duration_elapsed", "stopped"}
+# duration_elapsed / stopped: `aegis net record`; authz_complete: `aegis authz`.
+NORMAL_REASONS = {
+    "budget_exhausted",
+    "static_complete",
+    "static_partial",
+    "duration_elapsed",
+    "stopped",
+    "authz_complete",
+}
 _MERGE_FIELDS = ("origins", "merged", "severity", "linked")
 LIMITATION_FAKE = (
     "Sahte (fake) platform: bulgular modeldeki enjekte hatalardır, gerçek cihaz davranışı değildir."
@@ -60,6 +67,18 @@ LIMITATION_COMPOSE_COVERAGE = (
 LIMITATION_STATIC_ONLY = (
     "Yalnızca statik analiz (`aegis static`): uygulama çalıştırılmadı; çökme, bellek, gizlilik ve ağ "
     "bulguları aranmadı."
+)
+LIMITATION_AUTHZ_ONLY = (
+    "Yalnızca yetkilendirme testi (`aegis authz`): istekler önceki bir koşunun kaydından gönderildi; "
+    "uygulama çalıştırılmadı, öteki bulgular aranmadı."
+)
+LIMITATION_NO_AUTHZ = (
+    "Yetkilendirme (başka kullanıcının kaydına erişim, eksik kimlik doğrulama) denenmedi: `authz.enabled` "
+    "kapalı. Yalnızca test yetkiniz olan sunucularda açın."
+)
+LIMITATION_AUTHZ_SCOPE = (
+    "Yetkilendirme testi yalnızca uygulamanın bu koşuda gönderdiği istekleri dener; görülmeyen uç noktalar "
+    "ve rol ayrımı (yönetici / kullanıcı) aranmadı."
 )
 LIMITATION_NO_COMPONENTS = (
     "Dışa açık bileşenler doğrudan başlatılıp denenmedi (bileşen fazı kapalı, statik analiz çalışmadı ya da "
@@ -111,7 +130,9 @@ def build_report(run_dir: RunDir) -> Report:
     graph = finished.data.get("graph", {}) if finished else {}
     stress: dict[str, Any] = (finished.data.get("stress") or {}) if finished else {}
     static = _static(events)
-    network: dict[str, Any] = (finished.data.get("network") or {}) if finished else {}
+    network: dict[str, Any] = dict((finished.data.get("network") or {}) if finished else {})
+    if network.get("authz"):
+        network["authz"] = {**network["authz"], "checks": _authz_checks(events)}
 
     return Report(
         run=ReportRun(
@@ -223,6 +244,9 @@ def _limitations(events: list[RunEvent], started: RunEvent | None, finished: Run
         notes.append(LIMITATION_STATIC_ONLY)
     elif started and started.data.get("mode") == "net_record":
         notes.append(LIMITATION_NET_RECORD)
+    elif started and started.data.get("mode") == "authz":
+        notes.append(LIMITATION_AUTHZ_ONLY)
+        notes += _authz_limitations(finished)
     else:
         notes += _network_limitations(events, started, finished)
         notes += _component_limitations(started, finished)
@@ -355,12 +379,63 @@ def _network_limitations(
             "Ağ kaosu fazında hiçbir yanıt bozulamadı: uygulama bu sürede istek göndermedi ya da istekleri "
             "görülemedi. Daha uzun `--duration` deneyin."
         )
+    if summary.get("authz"):
+        notes += _authz_limitations(finished)
+    elif "authz_failed" in technical:
+        notes.append(f"Yetkilendirme testi tamamlanamadı ({technical['authz_failed'].get('error')}).")
+    elif finished is not None and not (started and started.data.get("replay_of")):
+        notes.append(LIMITATION_NO_AUTHZ)
     servers = ", ".join(summary.get("server_tls_errors") or ())
     if servers:
         notes.append(
             f"Sunucu sertifikası doğrulanamadı ({servers}): uygulama gerçek yanıt yerine proxy hatası (502) "
             "aldı. Kendi imzalı geliştirme sunucusu için `network.upstream_insecure: true`."
         )
+    return notes
+
+
+def _authz_checks(events: list[RunEvent]) -> list[dict[str, Any]]:
+    """Rapor tablosu: uç nokta, kim ne yanıt aldı, karar. Yanıt kesitleri bulguların kanıtındadır."""
+    return [
+        {
+            "endpoint": f"{e.data['method']} {e.data['scheme']}://{netloc(e.data['host'], e.data['port'])}"
+            f"{e.data['path_template']}",
+            "statuses": {who: answer.get("status") for who, answer in e.data["answers"].items()},
+            "verdict": e.data["verdict"],
+            "reason": e.data["reason"],
+        }
+        for e in events
+        if e.kind == "authz_check"
+    ]
+
+
+def _authz_limitations(finished: RunEvent | None) -> list[str]:
+    summary: dict[str, Any] = ((finished.data.get("network") or {}) if finished else {}).get("authz") or {}
+    if not summary:
+        return []
+    notes = [LIMITATION_AUTHZ_SCOPE]
+    if not summary.get("user_b"):
+        notes.append(
+            "İkinci kullanıcının kimliği yoktu: başka kullanıcının kaydına erişim (AUTHZ-IDOR) denenmedi, "
+            "yalnızca kimliksiz erişim denendi."
+        )
+    if not summary.get("planned"):
+        notes.append(
+            "Yetkilendirme testinde denenecek istek bulunamadı: kapsam dosyasındaki adreslere kimlik "
+            "bilgisiyle giden başarılı istek görülmedi."
+        )
+    missing = int(summary.get("planned", 0)) - int(summary.get("tested", 0))
+    if missing > 0:
+        notes.append(
+            f"Yetkilendirme testi erken durdu ({summary.get('stopped')}): {missing} uç nokta denenmedi."
+        )
+    if summary.get("inconclusive"):
+        notes.append(
+            f"Yetkilendirme testinde {summary['inconclusive']} uç nokta için karar verilemedi; nedenleri "
+            "tabloda."
+        )
+    if scoped := (summary.get("skipped") or {}).get("out_of_scope"):
+        notes.append(f"Kapsam dosyasında olmayan adreslerdeki {scoped} uç noktaya istek gönderilmedi.")
     return notes
 
 

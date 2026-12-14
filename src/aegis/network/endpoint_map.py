@@ -20,6 +20,7 @@ from pydantic import Field
 
 from aegis.core.canary import CANARY_RE
 from aegis.core.models import ContractModel
+from aegis.core.network import netloc
 
 if TYPE_CHECKING:
     from aegis.network.flow_model import FlowRecord
@@ -201,7 +202,3 @@ def _endpoint(key: tuple[str, str, int, str, str], records: list[FlowRecord]) ->
         first_flow_id=min(r.flow_id for r in records),
         examples=tuple(dict.fromkeys(r.path for r in records))[:MAX_EXAMPLES],
     )
-
-
-def netloc(host: str, port: int) -> str:
-    return f"[{host}]:{port}" if ":" in host else f"{host}:{port}"

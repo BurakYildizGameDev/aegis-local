@@ -38,6 +38,7 @@ EVENT_KINDS: frozenset[str] = frozenset(
         "finding_minimized",
         "recovery",
         "evidence",  # (A9) bulguya bağlanan kanıt: data.finding_id, data.ref (EvidenceRef)
+        "authz_check",  # (A15) bir uç noktanın yetkilendirme sonucu: data = AuthzCheck (ADR 0008)
         "storage_scan",  # (A7) uygulama depolaması taraması: data.trigger, data.scan (StorageScan)
         "technical",  # aracın kendi durumu; data.name: log_stream_restarted, ui_dump_failed, proxy_died, ...
         "llm_call",

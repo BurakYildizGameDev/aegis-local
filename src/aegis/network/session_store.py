@@ -153,14 +153,21 @@ class SessionStore:
         )
         return known is None
 
-    def latest(self, host: str, port: int) -> dict[str, Credential]:
-        """Hosta en son gönderilen kimlik başlıkları ve çerezleri (ad → değer)."""
+    def latest(self, host: str, port: int, after: str = "") -> dict[str, Credential]:
+        """Hosta en son gönderilen kimlik başlıkları ve çerezleri (ad → değer). `after`: yalnızca bu akıştan
+        sonra görülenler."""
         sent = [
             (last, c)
             for c, _, last in self._items.values()
-            if c.source != "response_body" and (c.host, c.port) == (host.lower(), port)
+            if c.source != "response_body" and (c.host, c.port) == (host.lower(), port) and last > after
         ]
         return {c.name: c for _, c in sorted(sent, key=lambda item: item[0])}
+
+    def hosts(self) -> tuple[tuple[str, int], ...]:
+        return tuple(dict.fromkeys((c.host, c.port) for c, _, _ in self._items.values()))
+
+    def last_flow_id(self) -> str:
+        return max((last for _, _, last in self._items.values()), default="")
 
     def secret_values(self) -> tuple[str, ...]:
         """Maskeleyiciye verilecek değerler."""

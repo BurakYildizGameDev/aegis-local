@@ -82,6 +82,9 @@ def test_network_oracles_only_with_capture() -> None:
         "NET-5XX-002",
         "NET-REFL-001",
         "PRIV-3P-001",
+        "AUTHZ-IDOR-001",
+        "AUTHZ-IDOR-002",
+        "AUTHZ-NOAUTH-001",
     }
 
 

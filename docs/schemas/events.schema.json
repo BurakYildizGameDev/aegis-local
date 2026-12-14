@@ -11,6 +11,7 @@
       "enum": [
         "action_performed",
         "action_planned",
+        "authz_check",
         "device_event",
         "evidence",
         "finding",

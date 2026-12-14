@@ -23,9 +23,8 @@ from typing import Any, Literal
 from aegis.core.config import OfflineMockConfig
 from aegis.core.errors import ProxyError
 from aegis.core.models import NetworkMode, NetworkSpec
-from aegis.core.network import ChaosPin, FlowSummary
+from aegis.core.network import ChaosPin, FlowSummary, netloc
 from aegis.network.chaos import ChaosRules
-from aegis.network.endpoint_map import netloc
 from aegis.network.outputs import write_network_outputs
 from aegis.network.proxy_process import HEALTH_HOST, ProxySpec, proxy_main
 from aegis.network.session_store import SessionStore
@@ -49,7 +48,7 @@ def default_ca_dir() -> Path:
 
 
 def network_available() -> bool:
-    return all(importlib.util.find_spec(name) is not None for name in ("mitmproxy", "genson"))
+    return all(importlib.util.find_spec(name) is not None for name in ("mitmproxy", "genson", "httpx"))
 
 
 class ProxyManager:

@@ -15,6 +15,8 @@ build/
 # AegisLocal çıktıları
 reports/
 .aegis/
+# Kendi kapsam dosyanız (ad ve adresler içerir); örnek: config/scope.example.yaml
+config/scope.yaml
 
 # Android / Gradle (test-targets)
 .gradle/
