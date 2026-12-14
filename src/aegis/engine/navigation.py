@@ -3,6 +3,10 @@
 Ekran kimliği görünen öğelere bağlıdır: liste henüz çizilmemişken okunan ana ekran, bilinenden farklı bir
 kimlik alır ve grafikte hiçbir kenarı yoktur. Böyle bir ekranda aynı pencerenin bilinen hâllerine bakılır:
 onlardan hedefe giden yolun ilk adımındaki öğe şu an da görünüyorsa yol buradan da geçerlidir.
+
+Bu ekrandan bilinen yol varsa da daha kısası aranır. Ölçüldü: "Kaydet"ten sonra listesi değişen ana ekranda
+düzenleyicinin düğmesi görünürken dolambaçlı yol (başka ekran → geri → düğme) seçiliyor, geri dönüş yine aynı
+hâle getirdiği için düzenleyiciye hiç varılmıyordu.
 """
 
 from __future__ import annotations
@@ -12,14 +16,14 @@ from aegis.engine.strategies.base import ScreenGraphView
 
 
 def find_path(graph: ScreenGraphView, screen: ScreenState, goal: str) -> list[Action] | None:
-    path = graph.path_to(goal, screen.screen_hash)
-    if path:
-        return path
+    best = graph.path_to(goal, screen.screen_hash)
     for sibling in graph.siblings(screen.screen_hash):
+        if best is not None and len(best) <= 1:
+            break
         path = graph.path_to(goal, sibling)
-        if path and is_visible(screen, path[0].target):
-            return path
-    return None
+        if path and is_visible(screen, path[0].target) and (best is None or len(path) < len(best)):
+            best = path
+    return best
 
 
 def is_visible(screen: ScreenState, target: Locator | None) -> bool:

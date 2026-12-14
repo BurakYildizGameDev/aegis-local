@@ -13,6 +13,7 @@ from pydantic import ValidationError
 from aegis.core.config import RunConfig, StressSection
 from aegis.core.models import Action, ActionType, Capability, ScreenState
 from aegis.drivers.fake.app_model import FakeAppModel
+from aegis.engine.navigation import find_path
 from aegis.engine.screen_graph import ScreenGraph
 from aegis.engine.stress import StressEngine
 from aegis.reporting.builder import (
@@ -207,6 +208,23 @@ def test_target_is_reached_from_a_screen_never_seen_before() -> None:
     assert step is not None
     assert step.target is not None
     assert (step.type, step.target.resource_id) == (ActionType.TAP, "p:id/new")
+
+    # Kaydettikten sonra: dolambaçlı yol (başka ekran → geri → düğme) bilinse de görünen düğme seçilir.
+    graph.observe("saved", window_name=".Main", foreground_app="p")
+    graph.observe("leaky", window_name=".Leaky", foreground_app="p")
+    detour = to_editor.model_copy(
+        update={"target": at("saved", "leaky").elements[0].locator, "screen_hash_before": "saved"}
+    )
+    back = Action(action_id="A3", type=ActionType.BACK, origin="explorer", screen_hash_before="leaky")
+    graph.record("saved", detour, "leaky")
+    graph.record("leaky", back, "home")
+    direct = find_path(graph, at("saved", "leaky", "new"), "editor")
+    assert direct is not None
+    assert [a.target.resource_id for a in direct if a.target] == ["p:id/new"]
+    around = find_path(graph, at("saved", "leaky"), "editor")
+    assert around is not None
+    assert len(around) == 3  # düğme görünmüyorsa bilinen yol
+
     arrived = engine.next_action(at("editor", "save"), graph)
     assert arrived is not None
     assert arrived.type is ActionType.RAPID_TAP
@@ -307,6 +325,9 @@ def test_first_pass_scenario_interrupted_on_the_way_stays_in_first_pass() -> Non
     class Graph:
         def path_to(self, target: str, start: str) -> list[Action]:
             return [Action(action_id="", type=ActionType.BACK, origin="explorer")]
+
+        def siblings(self, screen_hash: str) -> list[str]:
+            return []
 
     graph: Any = Graph()
     nav = engine.next_action(here, graph)
