@@ -117,9 +117,9 @@ def test_report_command_regenerates_and_rejects_bad_format(tmp_path: Path) -> No
     only_json = runner.invoke(app, ["report", str(tmp_path), "--format", "json"])
     assert only_json.exit_code == 0
     bad = runner.invoke(app, ["report", str(tmp_path), "--format", "pdf"])
-    assert bad.exit_code == 2
+    assert bad.exit_code == 3
     missing = runner.invoke(app, ["report", str(tmp_path / "yok")])
-    assert missing.exit_code == 2
+    assert missing.exit_code == 3
 
 
 def test_automatic_limitations(tmp_path: Path) -> None:

@@ -6,6 +6,12 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 ## [Unreleased]
 
 ### Eklendi
+- **A-Faz 16.2 — CI çıktıları** (ADR 0035)
+  - `--format junit`: eşik üstündeki her bulgu başarısız bir test; denenmeyen alanlar "geçti" değil "atlandı" görünür.
+    `--format` artık `aegis run` ve `aegis authz`'de de var.
+  - `--suppressions suppressions.yaml`: bilinen bulgular gerekçesiyle (ve istenirse son tarihiyle) bastırılır. Raporda ayrı
+    bölümde kalır, çıkış kodunu etkilemez; `aegis diff` onları "kapanan" saymaz.
+- **Değişti:** beklenmeyen araç hatası 1 yerine 2 ile çıkar (1, "bulgu var" demek). Geçersiz `--format` 2 yerine 3 döner.
 - **A-Faz 16.1 — Fuzz sözlüğü** (ADR 0034): uygulamanın kodundaki sabitler (metin karşılaştırmaları ve native
   kütüphanelerdeki metinler) formlarda girdi olarak denenir; yalnızca belirli bir kelimeyle tetiklenen hatalar da
   bulunabilir. `fuzz.max_dictionary_per_field` (0 = kapalı).

@@ -537,8 +537,8 @@ Bitirirken: kabul kriterlerinin her birini nasıl doğruladığını göster; bi
 ### A-Faz 16 — CI, Paketleme, Sertleştirme → **v1.0**
 
 **Görevler:**
-- [ ] `reporting/sarif.py` (statik konumlu + dinamik konumsuz bulgular, `properties` içinde kanıt yolları), `reporting/junit.py`, `--fail-on <severity>`, çıkış kodları (TDD-1 §18.3).
-- [ ] `suppressions.yaml` (parmak izi/kural, zorunlu `reason`, opsiyonel `expires`); bastırılan bulgular raporda ayrı bölümde.
+- [x] `reporting/sarif.py` (statik konumlu + dinamik konumsuz bulgular, `properties` içinde kanıt yolları), `reporting/junit.py`, `--fail-on <severity>`, çıkış kodları (TDD-1 §18.3).
+- [x] `suppressions.yaml` (parmak izi/kural, zorunlu `reason`, opsiyonel `expires`); bastırılan bulgular raporda ayrı bölümde.
 - [ ] Docker imajı: Python 3.12 + SDK cmdline-tools + emulator + `android-34;google_apis;x86_64` + aegis; giriş betiği: emülatörü headless başlat → boot bekle → `aegis run ...`; `--device /dev/kvm` gereksinimi belgelenir.
 - [ ] Örnek GitHub Actions iş akışı (KVM etkinleştirme, emülatör, `--mode quick --fail-on high`, artifact + SARIF yükleme).
 - [ ] Uzun koşu testi (2 saat): RSS sabit, kanıt kotası, `flows.mitm` döndürme, log döndürme.

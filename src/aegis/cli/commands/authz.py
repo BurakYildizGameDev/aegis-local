@@ -16,6 +16,15 @@ import typer
 
 from aegis.cli.authz import NO_USER_B, build_tester, checked_scope
 from aegis.cli.commands.run import FailOn, over_threshold, write_run_manifest
+from aegis.cli.output import (
+    FORMAT_HELP,
+    SUPPRESSIONS_HELP,
+    parse_formats,
+    print_suppressed,
+    read_suppressions,
+    save_suppressions,
+    write_reports,
+)
 from aegis.core.authz import AuthzIdentity
 from aegis.core.clock import SystemClock
 from aegis.core.config import default_config_dir, load_config
@@ -30,8 +39,6 @@ from aegis.evidence.store import EvidenceStore
 from aegis.network.authz.planner import SKIP_REASONS, AuthzPlan
 from aegis.network.proxy_manager import INSTALL_HINT, network_available
 from aegis.reporting.builder import build_report
-from aegis.reporting.html_report import write_html_report
-from aegis.reporting.json_report import write_json_report
 
 
 def authz(
@@ -51,10 +58,13 @@ def authz(
     fail_on: Annotated[
         FailOn, typer.Option("--fail-on", help="Bu şiddet ve üstü bulguda çıkış 1.")
     ] = FailOn.HIGH,
+    fmt: Annotated[str, typer.Option("--format", "-f", help=FORMAT_HELP)] = "json,html",
+    suppressions: Annotated[Path | None, typer.Option("--suppressions", help=SUPPRESSIONS_HELP)] = None,
 ) -> None:
     """Başka kullanıcının kaydına erişilebiliyor mu? Yakalanan istekleri sunucuya yeniden gönderir."""
     try:
-        code = _authz(RunDir(run_dir), scope_file, dry_run, config_file, out, fail_on)
+        formats = parse_formats(fmt)
+        code = _authz(RunDir(run_dir), scope_file, dry_run, config_file, out, fail_on, formats, suppressions)
     except AegisError as exc:
         typer.echo(f"hata: {exc}", err=True)
         raise typer.Exit(exit_code_for(exc)) from exc
@@ -68,6 +78,8 @@ def _authz(
     config_file: Path | None,
     out: Path | None,
     fail_on: FailOn,
+    formats: tuple[str, ...],
+    suppressions: Path | None,
 ) -> int:
     scope = checked_scope(scope_file)
     flows_path = source.network_dir / "flows.jsonl"
@@ -78,6 +90,7 @@ def _authz(
     config = load_config(
         {"run.output_dir": str(out) if out else None, "authz.scope_file": str(scope_file)}, config_file
     )
+    rules = read_suppressions(suppressions, config.report.suppressions_file)
     recorded = build_report(source) if source.events_path.is_file() else None
     app = recorded.run.app if recorded is not None else None
     device = recorded.run.device if recorded is not None else None
@@ -110,6 +123,7 @@ def _authz(
         0,
         {"mode": "authz", "artifact": None, "source": str(source.root)},
     )
+    save_suppressions(run_dir, rules)
     store = (
         EvidenceStore(run_dir.root, config.evidence.max_mb * 1024 * 1024, 0)
         if config.evidence.enabled
@@ -117,7 +131,7 @@ def _authz(
     )
     severity = load_severity_rules(default_config_dir() / "severity_rules.yaml")
     with EventWriter(run_dir.events_path, clock) as writer:
-        outcome, findings = run_authz_only(
+        outcome, _ = run_authz_only(
             tester(run_dir.network_dir),
             writer,
             config,
@@ -128,8 +142,7 @@ def _authz(
             {"source_run": source.run_id},
         )
     report = build_report(run_dir)
-    write_json_report(report, run_dir)
-    write_html_report(report, run_dir)
+    write_reports(report, run_dir, ("json", *formats), fail_on.severity)
     for check in outcome.checks:
         statuses = ", ".join(
             f"{_WHO[who]} {answer.status or 'hata'}" for who, answer in check.answers.items()
@@ -137,10 +150,11 @@ def _authz(
         typer.echo(f"  {check.method} {check.path_template}: {statuses} - {check.reason}")
     for line in authz_lines(outcome.summary):
         typer.echo(line)
-    for finding in findings:
+    for finding in report.findings:
         typer.echo(f"  [{finding.severity.value}] {finding.finding_id} {finding.rule_id}: {finding.title}")
+    print_suppressed(report)
     typer.echo(f"rapor: {run_dir.report_json_path}")
-    return int(ExitCode.FINDINGS) if over_threshold(findings, fail_on) else int(ExitCode.OK)
+    return int(ExitCode.FINDINGS) if over_threshold(report.findings, fail_on) else int(ExitCode.OK)
 
 
 _WHO = {AuthzIdentity.USER_A: "A", AuthzIdentity.USER_B: "B", AuthzIdentity.ANONYMOUS: "kimliksiz"}

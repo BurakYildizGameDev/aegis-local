@@ -510,6 +510,10 @@ class PlatformSection(ConfigModel):
 
 
 # ---------------------------------------------------------------- kök
+class ReportSection(ConfigModel):
+    suppressions_file: str = ""  # (A16) bilinen bulgular; boş → yok (ADR 0035)
+
+
 class RunConfig(ConfigModel):
     schema_version: Literal[1] = 1  # = CONFIG_SCHEMA_VERSION
     run: RunSection = Field(default_factory=RunSection)
@@ -524,6 +528,7 @@ class RunConfig(ConfigModel):
     llm: LlmSection = Field(default_factory=LlmSection)
     redaction: RedactionSection = Field(default_factory=RedactionSection)
     static: StaticSection = Field(default_factory=StaticSection)
+    report: ReportSection = Field(default_factory=ReportSection)
     platform: PlatformSection = Field(default_factory=PlatformSection)
     setup_flows: dict[str, SetupFlow] = Field(default_factory=dict)
 
