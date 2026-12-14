@@ -505,7 +505,7 @@ Bitirirken: kabul kriterlerinin her birini nasıl doğruladığını göster; bi
 - [x] `oracles/network/chaos_resilience.py`: NET-CHAOS-001 (pencere içinde çökme), NET-CHAOS-002 (sonsuz yükleme = ui_stuck + spinner sınıfı); kanıt: orijinal ve mutasyonlu yanıt, uygulanan kural, istisna eşleşmesi (serileştirme istisnası adları listesi: `JsonDataException`, `JsonSyntaxException`, `SerializationException`, `MissingFieldException`, `SocketTimeoutException`, `EOFException`).
 - [x] `network/addon_replay.py`: kayıttan yanıt; anahtar stratejisi yapılandırılabilir; `passthrough|404|502`.
 - [x] CLI: `--enable-proxy-chaos`, `--chaos-rules <file>`, `--offline-mock <flows.mitm>`.
-- [ ] **AegisTarget:** T12 (`items` alanı eksik → `JSONException`; ek bağımlılık gerekmesin diye Moshi yerine `org.json`), X13 (kapanmayan yüklenme göstergesi). *(Kod yazıldı; derleme ve cihaz doğrulaması bekliyor.)*
+- [x] **AegisTarget:** T12 (`items` alanı eksik → `JSONException`; ek bağımlılık gerekmesin diye Moshi yerine `org.json`), X13 (kapanmayan yüklenme göstergesi).
 
 **Kabul kriterleri:**
 - T12 bulunuyor; kanıtta silinen alan ve istisna adı görünüyor.
