@@ -15,7 +15,8 @@ bulguyu kanıt + tekrar üretme komutuyla raporlar.
 > son görevden geri yüklemeyi dener. Her bulgu kanıtlarıyla (ekran görüntüsü, stack trace, maskelenmiş
 > log penceresi) tek dosya, çevrimdışı açılan `report.html`'e yazılır. Koşu sırasında HTTP(S)
 > trafiği yakalanır: uç nokta haritası, OpenAPI ve ağ bulguları (şifresiz parola, çift istek, sunucu hatası).
-> İstenirse sunucu yanıtları bilerek bozulur (ağ kaosu). Sırada yetkilendirme testleri (A15) var.
+> İstenirse sunucu yanıtları bilerek bozulur (ağ kaosu) ve yakalanan istekler ikinci bir kullanıcıyla
+> yeniden gönderilerek yetki denetimi sınanır. Sırada CI, paketleme ve v1.0 (A16) var.
 > **Kullanım:** [docs/kullanim/](docs/kullanim/README.md) (kurulum → ilk rapor).
 > Ayrıntı: [docs/yapilanlar.md](docs/yapilanlar.md).
 
@@ -29,6 +30,7 @@ uv run aegis doctor --check-clean reports/<koşu_dizini>  # cihaz ayarları koş
 uv run aegis run --platform fake --artifact tests/fixtures/fake_apps/notes.yaml --duration 60  # cihazsız deneme
 uv run aegis run --platform android --artifact app-debug.apk --enable-proxy   # ağ yakalamalı koşu
 uv run aegis net wireguard --app app-debug.apk           # proxy ayarını yok sayan uygulamalar için tünel
+uv run aegis authz --run reports/<koşu_dizini> --dry-run  # yetkilendirme testinin planı (istek göndermez)
 uv run aegis net record                                  # yalnızca ağ kaydı + OpenAPI (--extra network gerekir)
 ```
 

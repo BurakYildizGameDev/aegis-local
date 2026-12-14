@@ -87,6 +87,7 @@ def test_t17_and_t18_from_captured_sessions(
         drain(6)
         tester.freeze_user_a()
         assert not tester.user_b_ready()
+        tester.start_user_b()
         del http.headers["Authorization"]
         token_b = login(http, **SECOND)
         http.headers["Authorization"] = f"Bearer {token_b}"

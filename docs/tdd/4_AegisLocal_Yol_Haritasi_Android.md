@@ -517,15 +517,15 @@ Bitirirken: kabul kriterlerinin her birini nasıl doğruladığını göster; bi
 ### A-Faz 15 — Yetkilendirme (IDOR) ve Kapsam Koruması
 
 **Görevler:**
-- [ ] `network/scope_guard.py`: `GuardedHttpClient` (`httpx.Client` sarmalayıcı; her istekte `ScopeGuard.check`); kod tabanında başka `httpx`/`requests` kullanımı `import-linter` veya basit grep testiyle yasak (yalnızca `network/` içinde izinli).
-- [ ] `network/authz/sessions.py`: A/B oturumları — kaynaklar: (1) setup flow `login_user_a/b` sırasında yakalanan kimlik materyali, (2) `scope.yaml`'da `${env:}` ile verilen token'lar. A ile oluşturulan kaynaklara canary yerleştirme (setup flow'da not başlığı = canary).
-- [ ] `network/authz/planner.py`: kaynak taşıyan istekler; yöntem filtresi; tekrar eden şablonları tekilleştirme; plan modeli + `--dry-run` çıktısı (tablo).
-- [ ] `network/authz/executor.py`: A / B / kimliksiz varyantlar; hız sınırı (token bucket); `max_requests`; zaman aşımı; tüm istek/yanıtlar `authz_flows.jsonl` (maskeli).
-- [ ] `network/authz/comparator.py`: canary kesin karar; JSON normalize benzerlik (anahtar kümesi + değerlerin Jaccard'ı; zaman damgası/ID alanları hariç); eşikler yapılandırılabilir.
-- [ ] `aegis authz --run <dir> --scope <file> [--dry-run]`; tam koşuda `authz.enabled: true` ise ağ fazından sonra otomatik.
-- [ ] Rapor: AUTHZ bulguları + "test edilen uç noktalar" tablosu (A/B/kimliksiz durum kodları).
-- [ ] **Negatif güvenlik testleri (CI'da zorunlu):** scope dışı host → `ScopeViolation` ve koşu durur; yetki beyanı boş → başlamıyor; `allow_mutating_methods: false` → PUT/PATCH/DELETE planda yok; `--dry-run` → yerel sayaç sunucusuna 0 istek.
-- [ ] **AegisTarget backend:** T17, T18.
+- [x] `network/scope_guard.py`: `GuardedHttpClient` (`httpx.Client` sarmalayıcı; her istekte `ScopeGuard.check`); kod tabanında başka `httpx`/`requests` kullanımı `import-linter` veya basit grep testiyle yasak (yalnızca `network/` içinde izinli).
+- [x] `network/authz/sessions.py`: A/B oturumları — kaynaklar: (1) setup flow `login_user_a/b` sırasında yakalanan kimlik materyali, (2) `scope.yaml`'da `${env:}` ile verilen token'lar. A ile oluşturulan kaynaklara canary yerleştirme (setup flow'da not başlığı = canary).
+- [x] `network/authz/planner.py`: kaynak taşıyan istekler; yöntem filtresi; tekrar eden şablonları tekilleştirme; plan modeli + `--dry-run` çıktısı (tablo).
+- [x] `network/authz/tester.py` (TDD'de `executor.py`): A / B / kimliksiz varyantlar; hız sınırı (istekler arası en az `1/rps` sn, patlamasız: ADR 0008); `max_requests`; zaman aşımı; tüm istek/yanıtlar `authz_flows.jsonl` (maskeli).
+- [x] `network/authz/comparator.py`: canary kesin karar; JSON normalize benzerlik (anahtar kümesi + değerlerin Jaccard'ı; zaman damgası/ID alanları hariç); eşikler yapılandırılabilir.
+- [x] `aegis authz --run <dir> --scope <file> [--dry-run]`; tam koşuda `authz.enabled: true` ise ağ fazından sonra otomatik.
+- [x] Rapor: AUTHZ bulguları + "test edilen uç noktalar" tablosu (A/B/kimliksiz durum kodları).
+- [x] **Negatif güvenlik testleri (CI'da zorunlu):** scope dışı host → `ScopeViolation` ve koşu durur; yetki beyanı boş → başlamıyor; `allow_mutating_methods: false` → PUT/PATCH/DELETE planda yok; `--dry-run` → yerel sayaç sunucusuna 0 istek.
+- [x] **AegisTarget backend:** T17, T18.
 
 **Kabul kriterleri:**
 - T17 CONFIRMED (canary), T18 bulunuyor.

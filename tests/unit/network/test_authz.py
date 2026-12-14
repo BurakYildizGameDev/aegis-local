@@ -177,15 +177,38 @@ def test_sessions_split_at_the_second_login() -> None:
     assert sessions.user_a("api.test", 80) == a
     assert sessions.user_b("api.test", 80) == {}
     assert not sessions.user_b_ready()
-    store.add(credential(f"Bearer {TOKEN_A}", "N000003"))  # geç gelen A isteği B sayılmaz
-    store.add(credential("c1", "N000003", name="sid", source="request_cookie"))
+    store.add(credential("Bearer yenilenen-a", "N000003"))  # A'nın token'ı arada yenilendi: B sayılmaz
     assert not sessions.user_b_ready()
-    store.add(credential(f"Bearer {TOKEN_B}", "N000004"))
+    sessions.start_user_b()
+    assert not sessions.user_b_ready()
+    store.add(
+        credential("c2", "N000004", name="sid", source="request_cookie")
+    )  # girişten önceki oturum çerezi
+    assert not sessions.user_b_ready()
+    store.add(credential(f"Bearer {TOKEN_B}", "N000005"))
     assert sessions.user_b_ready()
     assert sessions.user_b("api.test", 80)["authorization"] == f"Bearer {TOKEN_B}"
     assert sessions.user_a("api.test", 80) == a
     assert sessions.user_b("baska.test", 80) == {}  # token yalnızca görüldüğü adrese gider
     assert identity_headers(store, "api.test", 80, "N000009") == {}
+    sessions.drop_user_b()  # giriş tamamlanmadı
+    assert not sessions.user_b_ready()
+
+
+def test_shared_api_key_is_not_a_second_user() -> None:
+    store = SessionStore()
+    store.add(credential("ortak-anahtar", "N000001", name="x-api-key"))
+    store.add(credential(f"Bearer {TOKEN_A}", "N000001"))
+    sessions = UserSessions(scope(), store)
+    sessions.freeze_user_a()
+    sessions.start_user_b()
+    store.add(credential("ortak-anahtar", "N000002", name="x-api-key"))
+    assert not sessions.user_b_ready()
+    store.add(credential(f"Bearer {TOKEN_B}", "N000003"))
+    assert sessions.user_b("api.test", 80) == {
+        "x-api-key": "ortak-anahtar",
+        "authorization": f"Bearer {TOKEN_B}",
+    }
 
 
 def test_scope_sessions_come_from_the_environment() -> None:

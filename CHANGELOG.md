@@ -6,6 +6,16 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 ## [Unreleased]
 
 ### Eklendi
+- **A-Faz 15 — Yetkilendirme testi ve kapsam koruması** (ADR 0008)
+  - `authz.enabled: true`: koşunun sonunda yakalanan istekler ikinci bir kullanıcının kimliğiyle ve kimliksiz olarak
+    **gerçek sunucuya** yeniden gönderilir. Varsayılan olarak kapalıdır; doldurulmuş `config/scope.yaml` gerektirir.
+  - `AUTHZ-IDOR-001/002`: başka kullanıcının kaydına erişiliyor (kesin / olası). `AUTHZ-NOAUTH-001`: aynı veri kimlik
+    bilgisi olmadan alınıyor. Raporda denenen uç noktaların tablosu var.
+  - `aegis authz --run <koşu> [--dry-run]`: bitmiş bir koşunun kaydından, cihazsız.
+  - İkinci kullanıcı `when: [authz_user_b]` akışıyla uygulamadan giriş yapar ya da kapsam dosyasındaki `sessions`
+    bölümünde verilir.
+  - Kapsam dışındaki adrese, izinsiz yöntemle ya da ayarlanan hızın üstünde istek gitmez; POST hiç yinelenmez.
+  - AegisTarget 0.0.10: ikinci hesap, T17 ve T18.
 - **A-Faz 14 — Ağ kaosu ve çevrimdışı oynatma** (ADR 0033)
   - `--enable-proxy-chaos`: koşunun son bölümünde sunucu yanıtları bilerek bozulur. Kurallar
     `payloads/chaos_rules.yaml` içinde; kendi dosyanız `--chaos-rules` ile verilir.
