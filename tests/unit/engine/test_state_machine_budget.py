@@ -79,6 +79,20 @@ def test_plan_with_network_and_explicit_phases() -> None:
     assert [(s.phase, s.duration_s) for s in none_left] == [(RunState.EXPLORE, 100.0)]
 
 
+@pytest.mark.parametrize(
+    ("duration", "chaos", "expected"),
+    [(300, {}, 60), (120, {}, 24), (1200, {}, 120), (300, {"min_duration_s": 0}, 30)],
+)
+def test_short_runs_get_a_useful_chaos_phase(duration: int, chaos: dict[str, float], expected: float) -> None:
+    config = RunConfig.model_validate(
+        {"run": {"duration_s": duration}, "network": {"enabled": True, "chaos": {"enabled": True, **chaos}}}
+    )
+    slots = {slot.phase: slot.duration_s for slot in build_phase_plan(config)}
+    assert slots[RunState.NET_CHAOS] == pytest.approx(expected)
+    assert sum(slots.values()) == pytest.approx(duration)
+    assert slots[RunState.EXPLORE] / slots[RunState.FUZZ] == pytest.approx(0.40 / 0.35)  # oranlar korunur
+
+
 # ---------------------------------------------------------------- bütçe
 def test_budget_phases_advance_with_clock() -> None:
     clock = FakeClock()

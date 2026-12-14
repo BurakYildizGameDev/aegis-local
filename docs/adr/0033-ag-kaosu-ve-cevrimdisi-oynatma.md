@@ -47,8 +47,13 @@ fazı) ve bunun yol açtığı çökmeyi nedeniyle birlikte raporlar. Cevaplanma
 - Kaos yalnızca `NET_CHAOS` durumunda açıktır; kurtarma sırasında da kapanır. Bozulma için isteğin kaos açıkken
   başlamış olması gerekir.
 - İstek kaynakları: uygulamanın yeniden açılması (`RESET restart`, yalnızca açılışta istek gönderdiği görüldüyse;
-  `network.chaos.reopen_app`) ve koşuda istek tetiklediği görülen dokunuşlar. Uç nokta başına en az denenmiş
-  kaynak seçilir, her birinin ardından bir keşif aksiyonu yapılır. Bu aksiyonların kaynağı `origin: chaos`'tur.
+  `network.chaos.reopen_app`) ve koşuda istek tetiklediği görülen dokunuşlar. Setup flow'un (giriş) başlattığı
+  istekler açılışın sayılır. Her iki denemeden biri yeniden açmadır: açılış istekleri her kullanıcıda, her açılışta
+  gider. Dokunuşlarda uç nokta başına en az denenmiş kaynak seçilir. Her denemenin ardından bir keşif aksiyonu
+  yapılır. Bu aksiyonların kaynağı `origin: chaos`'tur.
+- **Faz en az 60 saniyedir** (`network.chaos.min_duration_s`; koşunun en çok beşte biri). Beş dakikalık koşularda
+  %10'luk pay ~25 sn bıraktı: uygulama bir kez yeniden açıldı, kalan sürenin yarısı bir yüklenme göstergesini
+  beklemekle geçti ve T12 üç koşunun hiçbirinde bulunmadı. 10 dakikadan uzun koşularda pay değişmez.
 - Bellek örneği alınmaz: şişirilmiş yanıtlar ve üst üste açılışlar sızıntı gibi görünürdü.
 
 ### Çökmenin bağlanması
@@ -63,7 +68,7 @@ fazı) ve bunun yol açtığı çökmeyi nedeniyle birlikte raporlar. Cevaplanma
 
 ### Bitmeyen yüklenme (NET-CHAOS-002)
 - Bozuk yanıttan sonra yüklenme göstergesi `loading_timeout_s` (15 sn) kaybolmazsa bulgudur; bu sürede ekrana
-  dokunulmaz. 15 sn en uzun kural gecikmesinden (5 sn) ve yaygın 10 sn'lik istemci zaman aşımından uzundur.
+  dokunulmaz. Fazın kalan süresi yetmiyorsa bekleme hiç başlatılmaz. 15 sn en uzun kural gecikmesinden (5 sn) ve yaygın 10 sn'lik istemci zaman aşımından uzundur.
 - UI ağacında artık `ProgressBar` sınıfları tutulur (`attributes.progress`); kimliksiz oldukları için eleniyorlardı.
 - Kaos yokken de göstergesi duran pencereler sayılmaz.
 
@@ -90,6 +95,6 @@ fazı) ve bunun yol açtığı çökmeyi nedeniyle birlikte raporlar. Cevaplanma
 ## Sonuçlar
 
 - `FlowSummary`: `chaos_rule_id` yerine `chaos` nesnesi; yeni `mocked`. `ActionOrigin`: `chaos`. Yapılandırma:
-  `network.chaos.loading_timeout_s`, `network.chaos.reopen_app`, `network.offline_mock`.
+  `network.chaos.loading_timeout_s`, `network.chaos.reopen_app`, `network.chaos.min_duration_s`, `network.offline_mock`.
 - Uç nokta haritası sunucunun gerçek durum kodlarını gösterir; aracın ürettiği 404/502 haritaya girmez.
 - Ham kayıt (`flows.mitm`) gerçek token içerir; çevrimdışı oynatma için paylaşılacaksa bu unutulmamalı.

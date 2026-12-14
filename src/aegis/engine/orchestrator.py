@@ -943,7 +943,12 @@ class Orchestrator:
             return
         self._was_target = True
         self._foreign_actions = 0
-        wait, stuck = self.chaos.watch(screen, self.ctx.clock.now(), self.sm.state is RunState.NET_CHAOS)
+        wait, stuck = self.chaos.watch(
+            screen,
+            self.ctx.clock.now(),
+            self.sm.state is RunState.NET_CHAOS,
+            self.budget.phase_remaining(),
+        )
         if stuck is not None:
             self._emit("technical", {"name": CHAOS_LOADING, **stuck})
         if wait is not None:

@@ -54,6 +54,7 @@ class ChaosDriver:
         self._sources: dict[str, _Source] = {}
         self._flows: deque[_Disrupted] = deque(maxlen=MAX_FLOWS)
         self._goal: str | None = None
+        self._last_goal: str | None = None
         self._steps = 0
         self._explore = False  # sıradaki aksiyon keşfin
         self._last_spinner: str | None = None  # önceki gözlemde göstergesi olan pencere
@@ -99,9 +100,11 @@ class ChaosDriver:
                 live = [(k, s) for k, s in live if k != REOPEN]
             if not live:
                 return None
-            self._goal = min(
-                live, key=lambda item: (item[1].used / len(item[1].endpoints), item[0] != REOPEN)
-            )[0]
+            # Açılış istekleri her kullanıcıda, her açılışta gider: sıranın yarısı onlarındır.
+            others = [(k, s) for k, s in live if k != REOPEN]
+            reopen = len(others) < len(live) and (not others or self._last_goal != REOPEN)
+            least = min(others, key=lambda item: item[1].used / len(item[1].endpoints))[0] if others else ""
+            self._goal = self._last_goal = REOPEN if reopen else least
             self._steps = 0
         source = self._sources[self._goal]
         template = source.action
@@ -150,7 +153,7 @@ class ChaosDriver:
 
     # ------------------------------------------------------------ yüklenme
     def watch(
-        self, screen: ScreenState, now: float, active: bool
+        self, screen: ScreenState, now: float, active: bool, left_s: float = float("inf")
     ) -> tuple[Action | None, dict[str, Any] | None]:
         """(beklenecekse WAIT aksiyonu, bitmeyen yüklenme bulunduysa olay verisi)."""
         window = screen.window_name or screen.screen_hash
@@ -168,6 +171,8 @@ class ChaosDriver:
         if self._loading_since is None:
             if not any(0 <= now - f.at <= self.config.window_s for f in self._flows):
                 return None, None
+            if left_s < self.config.loading_timeout_s:
+                return None, None  # faz önce biter: sonuçsuz beklemek yerine öteki yanıtlar denenir
             self._loading_since = now
         waited = now - self._loading_since
         if waited < self.config.loading_timeout_s:

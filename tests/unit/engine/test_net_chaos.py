@@ -432,6 +432,26 @@ def test_requests_of_the_login_flow_count_as_launch() -> None:
     assert (reopen.type, reopen.params["level"]) == (ActionType.RESET, "restart")
 
 
+def test_app_is_reopened_every_other_turn() -> None:
+    """Cihazda görüldü: çok uç noktalı arama düğmesi sırayı tutunca uygulama fazda bir kez açıldı (T12)."""
+    driver = ChaosDriver(ChaosConfig())
+    driver.on_flow(flow(), 1.0, 1, None, launched=True)
+    for path in ("/search", "/search/page", "/notes"):
+        driver.on_flow(flow(path=path), 1.0, 1, tap("search"), launched=False)
+    turns = [driver.next_action(screen("search"), ScreenGraph()) for _ in range(12)]
+    kinds = [action.type for action in turns if action is not None]
+    assert kinds == [ActionType.RESET, ActionType.TAP] * 3
+
+
+def test_loading_is_not_awaited_when_the_phase_ends_first() -> None:
+    driver = ChaosDriver(ChaosConfig(loading_timeout_s=15))
+    driver.on_flow(flow(chaos=True), 10.0, 1, None, launched=False)
+    feed = screen("feed", progress=True)
+    assert driver.watch(feed, 10.0, True, left_s=12.0) == (None, None)
+    assert driver.watch(feed, 10.0, True, left_s=20.0)[0] is not None
+    assert driver.watch(feed, 16.0, True, left_s=14.0)[0] is not None  # başlayan bekleme sürer
+
+
 def test_endless_loading_is_reported_once() -> None:
     driver = ChaosDriver(ChaosConfig(loading_timeout_s=3))
     driver.on_flow(flow(chaos=True), 10.0, 7, None, launched=False)

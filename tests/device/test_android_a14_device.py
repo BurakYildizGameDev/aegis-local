@@ -84,7 +84,7 @@ def test_t12_and_x13_are_found_only_with_chaos(adb: AdbClient, tmp_path: Path) -
             AEGIS_APK,
             150,
             strategy=Scripted(list(SEARCH)),
-            oracles=[CrashOracle(), *network_oracles()],
+            oracles=[*network_oracles(), CrashOracle()],  # `aegis run` ile aynı sıra
             network={"chaos": {"enabled": True, "rules_file": str(rules)}},
             run={"phases": ["explore", "net_chaos"], "phase_ratios": {"explore": 0.3, "net_chaos": 0.7}},
         )

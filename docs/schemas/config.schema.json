@@ -305,6 +305,12 @@
           "title": "Loading Timeout S",
           "type": "number"
         },
+        "min_duration_s": {
+          "default": 60.0,
+          "minimum": 0,
+          "title": "Min Duration S",
+          "type": "number"
+        },
         "reopen_app": {
           "default": true,
           "title": "Reopen App",

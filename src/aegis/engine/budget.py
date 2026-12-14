@@ -26,6 +26,9 @@ class PhaseSlot:
     duration_s: float
 
 
+MAX_CHAOS_FLOOR = 0.2  # alt sınır kaos fazını koşunun en çok bu kadarına çıkarır
+
+
 def build_phase_plan(config: RunConfig) -> tuple[PhaseSlot, ...]:
     run = config.run
     if run.phases == "auto":
@@ -39,9 +42,20 @@ def build_phase_plan(config: RunConfig) -> tuple[PhaseSlot, ...]:
     total = sum(ratios.values())
     if total <= 0:
         return (PhaseSlot(RunState.EXPLORE, float(run.duration_s)),)
-    return tuple(
-        PhaseSlot(phase, run.duration_s * ratios[phase] / total) for phase in PHASE_ORDER if phase in ratios
-    )
+    shares = {phase: ratio / total for phase, ratio in ratios.items()}
+    if run.phases == "auto" and RunState.NET_CHAOS in shares:
+        shares = _with_chaos_floor(shares, config.network.chaos.min_duration_s / run.duration_s)
+    return tuple(PhaseSlot(phase, run.duration_s * shares[phase]) for phase in PHASE_ORDER if phase in shares)
+
+
+def _with_chaos_floor(shares: dict[RunState, float], wanted: float) -> dict[RunState, float]:
+    """Kaos fazının alt sınırı; öteki fazlar oranlarını koruyarak kısalır (ADR 0033)."""
+    current = shares[RunState.NET_CHAOS]
+    share = max(current, min(wanted, MAX_CHAOS_FLOOR))
+    rest = 1 - current
+    if share == current or rest <= 0:
+        return shares
+    return {p: share if p is RunState.NET_CHAOS else s * (1 - share) / rest for p, s in shares.items()}
 
 
 class Budget:
