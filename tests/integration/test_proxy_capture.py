@@ -37,7 +37,7 @@ from aegis.cli.network import network_oracles
 from aegis.core.config import RunConfig
 from aegis.core.errors import ProxyError
 from aegis.core.events import RunEvent
-from aegis.core.models import Action, ActionType
+from aegis.core.models import Action, ActionType, NetworkMode
 from aegis.core.network import FlowSummary
 from aegis.core.redaction import redaction_token
 from aegis.engine.canary import CanaryFactory, CanaryRegistry
@@ -111,6 +111,31 @@ def start(tmp_path: Path, ca_dir: Path) -> Iterator[Callable[..., ProxyManager]]
     yield make
     for manager in started:
         manager.stop()
+
+
+def test_wireguard_server_runs_next_to_the_proxy(start: Callable[..., ProxyManager], backend: str) -> None:
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = int(probe.getsockname()[1])
+        with pytest.raises(ProxyError, match=f"UDP {port}"):  # tünelde yazılı port değiştirilemez
+            start(wireguard_port=port)
+    manager = start(wireguard_port=port)
+    assert manager.spec is not None
+    assert manager.spec.mode is NetworkMode.WIREGUARD
+    assert not proxy_manager.udp_port_is_free(port)
+    with client(manager, backend) as http:  # HTTP proxy de açık (sağlık denetimi bunu kullanır)
+        assert http.get("/health").status_code == 200
+    assert manager.stop() == "graceful"
+    assert "PrivateKey" not in manager.log_path.read_text(encoding="utf-8")
+
+
+def test_emulator_host_reaches_this_computer(start: Callable[..., ProxyManager], backend: str) -> None:
+    """Uygulama `10.0.2.2` kullanır; proxy bilgisayarda çalıştığı için o adrese bağlanamazdı."""
+    manager = start(emulator=True)
+    with client(manager, backend.replace("127.0.0.1", "10.0.2.2")) as http:
+        assert http.get("/health").status_code == 200
+    manager.stop()
+    assert [f.host for f in manager.drain()[0]] == ["10.0.2.2"]
 
 
 def client(manager: ProxyManager, base_url: str, **kw: Any) -> httpx.Client:

@@ -3,6 +3,7 @@
 Proxy sürecinde çalışır. Her tamamlanan akış için `network/flows.jsonl`'a bir satır yazar, ham akışı
 `network/flows.mitm`'e ekler (boyut sınırında döndürülür) ve özeti ana sürece gönderir. İstek ve
 yanıtı DEĞİŞTİRMEZ; tek istisna ana sürecin sağlık isteğidir (`HEALTH_HOST`), o da kaydedilmez.
+Emülatörün `10.0.2.2` adresi bağlanırken bu bilgisayara çevrilir, kayıtta olduğu gibi kalır.
 
 Proxy CA'sını reddeden bir adresin sonraki bağlantıları çözülmeden geçirilir: içerik zaten görülemiyor,
 uygulamanın (ve sistem servislerinin) ağı ise çalışmaya devam eder (ADR 0029).
@@ -17,8 +18,9 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import IO, Any, BinaryIO
 
-from mitmproxy import http, tls
+from mitmproxy import connection, http, tls
 from mitmproxy.io import FlowWriter
+from mitmproxy.proxy import server_hooks
 
 from aegis.network.flow_model import FlowRecord, RawFlow, RawMessage, build_record
 from aegis.network.masking import FlowMasker
@@ -32,6 +34,7 @@ _FLOW_ID = "aegis_flow_id"
 _STREAMED_TYPES = ("text/event-stream", "video/", "audio/", "multipart/x-mixed-replace")
 
 Send = Callable[[str, Any], None]
+EMULATOR_HOST = "10.0.2.2"  # Android emülatöründe geliştirme bilgisayarının adresi
 TlsKey = tuple[str, int]  # (SNI ya da adres, port)
 
 
@@ -86,7 +89,9 @@ class RecorderAddon:
         epoch: float,
         health_token: str,
         raw_log: RawLog | None = None,
+        emulator: bool = False,
     ) -> None:
+        self.emulator = emulator
         self.masker = masker
         self.send = send
         self.epoch = epoch
@@ -94,11 +99,25 @@ class RecorderAddon:
         self.raw_log = raw_log
         self.count = 0
         self._active: dict[str, http.HTTPFlow] = {}
+        self._aliased: set[str] = set()  # adresi bilgisayara çevrilen sunucu bağlantıları
         self._tls_errors: dict[str, str] = {}  # sunucu bağlantısı → TLS hatası
         self._trusted: set[TlsKey] = set()  # en az bir istemcinin CA'yı kabul ettiği adresler
         self._rejections: Counter[TlsKey] = Counter()
         self._passthrough: set[TlsKey] = set()
         self._fh: IO[str] = flows_path.open("a", encoding="utf-8", newline="\n")
+
+    # ---- bağlantı
+    def server_connect(self, data: server_hooks.ServerConnectionHookData) -> None:
+        """Emülatörde `10.0.2.2` bilgisayarın kendisidir; bağlantıyı kuran proxy ise zaten bilgisayardadır."""
+        address = data.server.address
+        if self.emulator and address and address[0] == EMULATOR_HOST:
+            data.server.address = ("127.0.0.1", address[1])
+            self._aliased.add(data.server.id)
+
+    def _tls_key(self, sni: str | None, server: connection.Server) -> TlsKey:
+        """Uygulamanın kullandığı adres (çevrilmiş olan değil)."""
+        host, port = (str(server.address[0]), int(server.address[1])) if server.address else ("", 0)
+        return (sni or (EMULATOR_HOST if server.id in self._aliased else host), port)
 
     # ---- HTTP
     def requestheaders(self, flow: http.HTTPFlow) -> None:
@@ -172,18 +191,18 @@ class RecorderAddon:
 
     # ---- TLS
     def tls_clienthello(self, data: tls.ClientHelloData) -> None:
-        if _tls_key(data.client_hello.sni, data.context.server.address) in self._passthrough:
+        if self._tls_key(data.client_hello.sni, data.context.server) in self._passthrough:
             data.ignore_connection = True
 
     def tls_established_client(self, data: tls.TlsData) -> None:
-        self._trusted.add(_tls_key(data.conn.sni, data.context.server.address))
+        self._trusted.add(self._tls_key(data.conn.sni, data.context.server))
 
     def tls_failed_client(self, data: tls.TlsData) -> None:
         """İstemci proxy sertifikasını reddetti (CA'ya güvenmiyor ya da sertifika sabitleme).
 
         Sertifika uyarısı kesin kanıttır. El sıkışırken kopan bağlantı (ör. o anda durdurulan uygulama) ise
         ancak yinelenirse ve adres hiç kabul edilmediyse ret sayılır (`confirmed`)."""
-        key = _tls_key(data.conn.sni, data.context.server.address)
+        key = self._tls_key(data.conn.sni, data.context.server)
         self._rejections[key] += 1
         trusted = key in self._trusted
         certain = "does not trust" in (data.conn.error or "")
@@ -198,7 +217,7 @@ class RecorderAddon:
         self._tls_notice("tls_failed_server", data)
 
     def _tls_notice(self, name: str, data: tls.TlsData, **extra: Any) -> None:
-        host, port = _tls_key(data.conn.sni, data.context.server.address)
+        host, port = self._tls_key(data.conn.sni, data.context.server)
         self.notice(name, host=host, port=port, error=data.conn.error or "", **extra)
 
     def notice(self, name: str, **data: Any) -> None:
@@ -211,10 +230,6 @@ class RecorderAddon:
         self._fh.close()
         if self.raw_log is not None:
             self.raw_log.close()
-
-
-def _tls_key(sni: str | None, address: tuple[Any, ...] | None) -> TlsKey:
-    return (sni or (str(address[0]) if address else ""), int(address[1]) if address else 0)
 
 
 def _message(message: http.Request | http.Response) -> RawMessage:

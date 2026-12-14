@@ -25,6 +25,7 @@ android {
         // A10 `aegis diff` kabulü: -PaegisFixT01=true → T01 düzeltilmiş sürüm (uzun başlık kesilir).
         val fixT01 = providers.gradleProperty("aegisFixT01").map { it.toBoolean() }.getOrElse(false)
         buildConfigField("boolean", "FIX_T01", fixT01.toString())
+        buildConfigField("boolean", "DIRECT_BACKEND", "false")
         if (fixT01) {
             versionNameSuffix = "-fixT01"
         }
@@ -55,12 +56,20 @@ android {
             // Yalnızca emülatörde kurulabilsin diye: A13 kabulü release build'i de dener.
             signingConfig = signingConfigs.getByName("debug")
         }
+        // A13.4 WireGuard kabulü: debug ile aynı, ama sistem proxy ayarını yok sayar ve backend'e 10.0.2.2 ile gider.
+        create("direct") {
+            initWith(getByName("debug"))
+            matchingFallbacks += "debug"
+            versionNameSuffix = "-direct"
+            buildConfigField("boolean", "DIRECT_BACKEND", "true")
+        }
     }
 
     // Proxy CA'sı makineye özeldir (`aegis cert export`, A13). Varsa debug build'e gömülür; yoksa proje yine
     // derlenir, yalnızca HTTPS yakalanamaz.
     if (file("src/debugCa/res/raw/aegis_debug_ca.pem").exists()) {
         sourceSets.getByName("debug").res.directories.add("src/debugCa/res")
+        sourceSets.getByName("direct").res.directories.add("src/debugCa/res")
     }
 
     compileOptions {

@@ -5,7 +5,7 @@ emülatöründe kurar; statik analiz, ekran keşfi, girdi fuzzing'i, stres, ağ 
 yetkilendirme (IDOR) testlerini **tek bir olay zaman çizelgesinde** birleştirir ve her
 bulguyu kanıt + tekrar üretme komutuyla raporlar.
 
-> **Durum:** v0.2 — A-Faz 0–12 tamam (replay/minimizasyon/diff, APK statik analizi, bileşen ve deep link fuzzing dahil). Android emülatöründe
+> **Durum:** v0.2 — A-Faz 0–13 tamam (replay/minimizasyon/diff, APK statik analizi, bileşen ve deep link fuzzing, ağ yakalama dahil). Android emülatöründe
 > koşu yapılabiliyor: APK kurulur, setup flow ile giriş yapılır, ekranlar ziyaret edilmemiş aksiyonlara
 > öncelik veren stratejiyle keşfedilir; takılınca ya da uygulamadan çıkılınca kurtarma merdiveni devreye
 > girer. Formlar tip farkındalıklı payload'larla fuzz'lanıp gönderilir; girilen canary'ler sistem
@@ -13,8 +13,9 @@ bulguyu kanıt + tekrar üretme komutuyla raporlar.
 > Activity sızıntısı, takılan ekran, hata diyaloğu, loga/diske düşen parola ve girdi bulunup JSON rapora
 > (kapsam bölümüyle) yazılır. Stres fazı hızlı dokunma, işlem sırasında döndürme ve süreç ölümünden sonra
 > son görevden geri yüklemeyi dener. Her bulgu kanıtlarıyla (ekran görüntüsü, stack trace, maskelenmiş
-> log penceresi) tek dosya, çevrimdışı açılan `report.html`'e yazılır. Ağ katmanı (A13) yapılıyor: koşu
-> sırasında HTTP(S) yakalama, uç nokta haritası ve OpenAPI hazır, ağ bulguları sırada.
+> log penceresi) tek dosya, çevrimdışı açılan `report.html`'e yazılır. Koşu sırasında HTTP(S)
+> trafiği yakalanır: uç nokta haritası, OpenAPI ve ağ bulguları (şifresiz parola, çift istek, sunucu hatası).
+> Sırada ağ kaosu (A14) ve yetkilendirme testleri (A15) var.
 > **Kullanım:** [docs/kullanim/](docs/kullanim/README.md) (kurulum → ilk rapor).
 > Ayrıntı: [docs/yapilanlar.md](docs/yapilanlar.md).
 
@@ -27,6 +28,7 @@ uv run aegis run --platform android --artifact app.apk --duration 600 --config a
 uv run aegis doctor --check-clean reports/<koşu_dizini>  # cihaz ayarları koşu öncesiyle aynı mı?
 uv run aegis run --platform fake --artifact tests/fixtures/fake_apps/notes.yaml --duration 60  # cihazsız deneme
 uv run aegis run --platform android --artifact app-debug.apk --enable-proxy   # ağ yakalamalı koşu
+uv run aegis net wireguard --app app-debug.apk           # proxy ayarını yok sayan uygulamalar için tünel
 uv run aegis net record                                  # yalnızca ağ kaydı + OpenAPI (--extra network gerekir)
 ```
 
@@ -67,6 +69,7 @@ uv run pre-commit install               # commit öncesi kontroller
 | [docs/tdd/1_AegisLocal_TDD_Tam_Proje.md](docs/tdd/1_AegisLocal_TDD_Tam_Proje.md) | Tam proje (Android + Windows + iOS) tasarımı |
 | [docs/tdd/3_AegisLocal_Yol_Haritasi_Tam_Proje.md](docs/tdd/3_AegisLocal_Yol_Haritasi_Tam_Proje.md) | Tam proje yol haritası |
 | [docs/yapilanlar.md](docs/yapilanlar.md) | Tamamlanan fazların özeti, cihazda öğrenilenler, sınırlamalar |
+| [docs/sonraki-platformlar.md](docs/sonraki-platformlar.md) | Android'den sonra: Windows ve iOS kararları, GitHub Actions maliyeti |
 | [CHANGELOG.md](CHANGELOG.md) | Ayrıntılı değişiklik günlüğü |
 | [docs/adr/](docs/adr/) | Mimari karar kayıtları |
 

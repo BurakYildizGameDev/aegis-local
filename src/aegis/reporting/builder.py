@@ -12,7 +12,7 @@ from typing import Any
 
 from aegis.core.events import EventReader, RunEvent
 from aegis.core.findings import EvidenceRef, Finding, Severity
-from aegis.core.models import AppInfo, DeviceInfo
+from aegis.core.models import AppInfo, DeviceInfo, NetworkMode
 from aegis.core.network import CaptureStatus
 from aegis.core.report import Report, ReportRun, ReportSummary
 from aegis.core.rundir import RunDir
@@ -33,12 +33,21 @@ LIMITATION_NETWORK_SCOPE = (
     "Ağ yakalama cihazın proxy ayarını kullanır: bu ayarı yok sayan kütüphanelerin (ör. Flutter) trafiği ve "
     "WebSocket iletilerinin içeriği görülmez. Google servislerinin trafiği uygulamanın sayılmaz."
 )
+LIMITATION_WIREGUARD_SCOPE = (
+    "Ağ yakalama WireGuard tüneliyle yapıldı: cihazın kendisine (127.0.0.1) giden istekler, HTTP dışı "
+    "protokoller ve WebSocket iletilerinin içeriği görülmez."
+)
 LIMITATION_NO_SCOPE = (
     "Kapsam dosyası (config/scope.yaml) yok: kullanıcı girdisinin üçüncü tarafa gitmesi (PRIV-3P-001) "
     "yalnızca bilinen analitik, reklam ve hata izleme adreslerinde arandı."
 )
 LIMITATION_NO_TRAFFIC = (
-    "Uygulamadan hiç ağ akışı görülmedi: uygulama ağ kullanmıyor ya da cihazın proxy ayarını yok sayıyor."
+    "Uygulamadan hiç ağ akışı görülmedi: uygulama ağ kullanmıyor ya da cihazın proxy ayarını yok sayıyor. "
+    "İkincisi için `network.mode: wireguard` deneyin (kurulum: `aegis net wireguard`)."
+)
+LIMITATION_NO_TRAFFIC_WIREGUARD = (
+    "Uygulamadan hiç ağ akışı görülmedi: uygulama ağ kullanmıyor ya da yalnızca 127.0.0.1'e bağlanıyor "
+    "(o istekler tünelden geçmez; emülatörde bilgisayara `10.0.2.2` ile ulaşılır)."
 )
 LIMITATION_NET_RECORD = (
     "Yalnızca ağ kaydı (`aegis net record`): uygulamayı araç kullanmadı; çökme, bellek ve "
@@ -307,7 +316,8 @@ def _network_limitations(
     summary: dict[str, Any] = (finished.data.get("network") if finished else None) or technical.get(
         "capture_check", {}
     )
-    notes = [LIMITATION_NETWORK_SCOPE]
+    wireguard = technical["proxy_started"].get("mode") == NetworkMode.WIREGUARD.value
+    notes = [LIMITATION_WIREGUARD_SCOPE if wireguard else LIMITATION_NETWORK_SCOPE]
     if started and started.data.get("first_party_hosts") == []:
         notes.append(LIMITATION_NO_SCOPE)
     rejected = ", ".join(summary.get("rejected_hosts") or ())
@@ -315,10 +325,18 @@ def _network_limitations(
         notes.append(
             f"HTTPS içeriği görülemedi ({rejected}): uygulama proxy CA'sına güvenmiyor ya da sertifika "
             "sabitleme kullanıyor (NET-TLS-001). Çözüm: debug build + debug-overrides "
-            "(`aegis cert export --format android-res`); release build debug-overrides'ı yok sayar."
+            "(`aegis cert export --format android-res`); release build debug-overrides'ı yok sayar. "
+            "Root'lu emülatörde release build için: `network.ca_strategy: system_store_root`."
         )
     elif summary.get("status") == CaptureStatus.NO_TRAFFIC.value:
-        notes.append(LIMITATION_NO_TRAFFIC)
+        notes.append(LIMITATION_NO_TRAFFIC_WIREGUARD if wireguard else LIMITATION_NO_TRAFFIC)
+    if failed := technical.get("tunnel_failed"):
+        notes.append(f"WireGuard tüneli yeniden açılamadı ({failed.get('error')}); sonraki trafik görülmedi.")
+    if failed := technical.get("ca_injection_failed"):
+        notes.append(
+            f"Proxy CA'sı uygulamanın bazı süreçlerine eklenemedi ({failed.get('error')}); o süreçlerin "
+            "HTTPS içeriği görülmemiş olabilir."
+        )
     unknown = ", ".join(summary.get("unattributed_hosts") or ())
     if unknown:
         notes.append(

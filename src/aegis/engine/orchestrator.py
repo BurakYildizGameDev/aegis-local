@@ -53,6 +53,7 @@ from aegis.core.models import (
     DeviceEventType,
     DeviceInfo,
     ElementType,
+    NetworkMode,
     NetworkSpec,
     ResetLevel,
     ScreenState,
@@ -453,17 +454,17 @@ class Orchestrator:
         """Proxy'yi cihaz hazırlığından önce başlatır. Başlamazsa koşu ağsız sürer (sınırlama yazılır)."""
         if self.capture is None:
             return
-        self.net_monitor = NetworkMonitor(self.hints.candidate_hosts if self.hints is not None else ())
+        hosts = self.hints.candidate_hosts if self.hints is not None else ()
         try:
             self.network = self.capture.start()
         except AegisError as exc:
             self.capture = None
             self._emit("technical", {"name": "proxy_start_failed", "error": str(exc)[:500]})
             return
-        self._emit(
-            "technical",
-            {"name": "proxy_started", "host": self.network.proxy_host, "port": self.network.proxy_port},
-        )
+        mode = self.network.mode
+        self.net_monitor = NetworkMonitor(hosts, exclusive=mode is NetworkMode.WIREGUARD)
+        address = {"host": self.network.proxy_host, "port": self.network.proxy_port}
+        self._emit("technical", {"name": "proxy_started", "mode": mode.value, **address})
 
     def _drain_network(self) -> None:
         if self.capture is None or self.network is None:
