@@ -46,7 +46,7 @@ Değerler şu sırayla birleşir, sonraki öncekini ezer: varsayılanlar → `co
 - `quick` ve `aggressive` modları bazı varsayılanları değiştirir. Koşuda geçerli olan değerler
   `run.json`'dadır.
 
-Giriş adımları (`setup_flows`) için: [Giriş gerektiren uygulamalar](04-giris-gerektiren-uygulamalar.md).
+Giriş adımları (`setup_flows`) için: [İlk koşu](02-ilk-kosu.md).
 """
 
 
