@@ -92,7 +92,6 @@ from aegis.drivers.base import BaseDriver
 
 MAX_DIALOG_ROUNDS = 3
 DIALOG_SETTLE_S = 0.5
-SUPPORTED_LOCALES = ("en", "tr")
 BASE_CAPABILITIES = frozenset(
     {
         Capability.UI_TREE,
@@ -225,20 +224,6 @@ class AndroidDriver(BaseDriver):
             info = self.device_info()
             if self.apk_meta is not None:
                 checks += check_compat(self.apk_meta, info)
-            locale = (
-                self.adb.getprop("persist.sys.locale") or self.adb.getprop("ro.product.locale") or "?"
-            ).lower()
-            checks.append(
-                PreflightCheck(
-                    name="locale",
-                    ok=locale.startswith(SUPPORTED_LOCALES),
-                    severity="warning",
-                    detail=f"cihaz dili {locale}",
-                    fix_hint=None
-                    if locale.startswith(SUPPORTED_LOCALES)
-                    else "Emülatör dilini İngilizce yapın",
-                )
-            )
             checks.append(self._check_u2())
         return PreflightReport(checks=tuple(checks))
 

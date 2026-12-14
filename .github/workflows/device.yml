@@ -9,7 +9,7 @@ on:
         description: "Kabul koşusunun süresi (sn)"
         default: "300"
       only:
-        description: "Yalnızca bu iş (docker); boş: hepsi"
+        description: "Yalnızca bu iş (docker, uzun); boş: hepsi (uzun hariç)"
         default: ""
   pull_request:
     types: [labeled, synchronize, reopened]
@@ -65,7 +65,7 @@ jobs:
   suite:
     name: cihaz testleri
     needs: build
-    if: inputs.only != 'docker'
+    if: ${{ !inputs.only }}
     runs-on: ubuntu-latest
     timeout-minutes: 75
     steps:
@@ -84,7 +84,7 @@ jobs:
   run:
     name: ${{ matrix.chaos && 'ağ kaosu' || 'kabul' }} · tohum ${{ matrix.seed }}
     needs: build
-    if: inputs.only != 'docker'
+    if: ${{ !inputs.only }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     strategy:
@@ -125,6 +125,7 @@ jobs:
   docker:
     name: Docker imajı
     needs: build
+    if: ${{ !inputs.only || inputs.only == 'docker' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -142,6 +143,36 @@ jobs:
         with:
           name: docker
           path: docker-deneme/*/reports
+          retention-days: 14
+
+  # 2 saat: bellek sabit mi, kanıt kotası ve ham kayıt bölme tutuyor mu. Yalnızca elle (only: uzun).
+  long:
+    name: uzun koşu
+    needs: build
+    if: ${{ inputs.only == 'uzun' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: ./.github/actions/cihaz
+      - name: koşu
+        env:
+          # Sınırlar bu uygulamada 2 saatte birkaç kez aşılacak kadar küçük.
+          AEGIS_EVIDENCE__MAX_MB: "10"
+          AEGIS_NETWORK__RAW_LOG_MAX_MB: "5"
+          AEGIS_RUN__MAX_RECOVERIES: "50"
+        run: |
+          (uv run python test-targets/backend/serve.py > "$RUNNER_TEMP/backend.log" 2>&1 &)
+          timeout 30 bash -c 'until curl -sf http://127.0.0.1:8000/health; do sleep 1; done'
+          uv run aegis run -p android -a test-targets/android/AegisTarget/app/build/outputs/apk/debug/app-debug.apk \
+            -c scripts/ci/kabul.yaml -d "$DURATION" --enable-proxy-chaos --seed 1 --fail-on none --out kosu
+      - if: always()
+        run: uv run python scripts/ci/long_run.py kosu "$DURATION"
+      - if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: uzun
+          path: kosu
           retention-days: 14
 
   matrix:

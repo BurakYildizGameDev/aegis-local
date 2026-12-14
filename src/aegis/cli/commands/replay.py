@@ -23,6 +23,7 @@ from typing import Annotated, Any
 
 import typer
 
+from aegis.cli.metrics import slower
 from aegis.cli.network import build_capture, capture_wanted, first_party_hosts
 from aegis.core.clock import Clock, FakeClock, SystemClock
 from aegis.core.config import RunConfig, config_sha256, default_config_dir, load_config
@@ -432,6 +433,10 @@ def diff(
                 typer.echo(
                     f"  [{row['severity']}] {row['rule_id']} {row['fingerprint']}  {_console(row['title'])}"
                 )
+        if lines := slower(RunDir(run_a).manifest_path, RunDir(run_b).manifest_path):
+            typer.echo("YAVAŞLAYAN (donanım farklıysa beklenir)")
+            for line in lines:
+                typer.echo(f"  {line}")
         if json_out is not None:
             json_out.write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
             typer.echo(f"yazıldı: {json_out}")

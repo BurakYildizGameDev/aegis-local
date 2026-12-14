@@ -196,7 +196,7 @@ def test_env_values_typed_by_model() -> None:
     cfg = _load(
         env={
             "AEGIS_RUN__DURATION_S": "600",
-            "AEGIS_RUN__ADAPTIVE_SETTLE": "false",
+            "AEGIS_NETWORK__RECORD_OFFLINE_MOCK": "false",
             "AEGIS_RUN__MASTER_SEED": "null",
             "AEGIS_EXPLORE__ABSTRACTION_LEVEL": "2",
             "AEGIS_RUN__PHASES": "[explore, fuzz]",
@@ -204,7 +204,7 @@ def test_env_values_typed_by_model() -> None:
         }
     )
     assert cfg.run.duration_s == 600
-    assert cfg.run.adaptive_settle is False
+    assert cfg.network.record_offline_mock is False
     assert cfg.run.master_seed is None
     assert cfg.explore.abstraction_level == 2
     assert cfg.run.phases == ["explore", "fuzz"]
