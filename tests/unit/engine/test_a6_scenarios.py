@@ -14,7 +14,7 @@ import pytest
 from aegis.core.config import RunConfig
 from aegis.core.events import RunEvent
 from aegis.core.findings import Severity
-from aegis.core.models import ActionType, Capability
+from aegis.core.models import ActionType, Capability, ScreenState
 from aegis.core.severity import SeverityRules
 from aegis.drivers.fake.app_model import load_app_model
 from aegis.drivers.fake.driver import FakeDriver
@@ -109,6 +109,27 @@ def test_only_if_skips_flow_when_session_exists_and_failure_is_reported(tmp_path
     [failed] = tech(events, "setup_flow_failed")
     assert failed["step"] == 0
     assert "öğe bulunamadı" in failed["error"]
+
+
+@pytest.mark.parametrize(("blank_reads", "outcome"), [(3, "setup_flow_done"), (10**6, "setup_flow_skipped")])
+def test_login_is_not_skipped_while_the_screen_is_still_blank(
+    tmp_path: Path, blank_reads: int, outcome: str
+) -> None:
+    """GitHub'ın emülatöründe görüldü: giriş ekranı henüz çizilmemişken bakılınca giriş atlanıyordu."""
+
+    class SlowDrawing(FakeDriver):
+        reads = 0
+
+        def get_screen(self) -> ScreenState:
+            screen = super().get_screen()
+            self.reads += 1
+            return screen if self.reads > blank_reads else screen.model_copy(update={"elements": ()})
+
+    driver = SlowDrawing(GATE, helpers.FakeClock())
+    _, events, _ = run_fake(
+        tmp_path, GATE, driver=driver, strategy=UnvisitedFirst(CAPS), cfg=cfg(10, LOGIN_FLOW)
+    )
+    assert tech(events, outcome)  # hiç çizilmeyen ekran koşuyu durdurmaz
 
 
 def test_dangerous_logout_reruns_login_flow(tmp_path: Path) -> None:

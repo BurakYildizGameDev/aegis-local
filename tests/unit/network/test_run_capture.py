@@ -10,12 +10,17 @@ from typer.testing import CliRunner
 
 from aegis.cli import network
 from aegis.cli.app import app
+from aegis.cli.commands import run
 from aegis.cli.commands.replay import _source
 from aegis.cli.commands.run import default_oracles, network_lines
+from aegis.core.clock import FakeClock
 from aegis.core.config import RunConfig
 from aegis.core.errors import ConfigError, ProxyError
-from aegis.core.models import Platform
+from aegis.core.models import DeviceInfo, Platform
 from aegis.core.rundir import RunDir
+from aegis.core.seeds import RunContext
+from aegis.drivers.fake.app_model import load_app_model
+from aegis.drivers.fake.driver import FakeDriver
 
 NOTES = Path(__file__).resolve().parents[2] / "fixtures/fake_apps/notes.yaml"
 
@@ -35,8 +40,7 @@ def test_wanted_only_when_enabled(monkeypatch: pytest.MonkeyPatch) -> None:
     ("values", "platform", "text"),
     [
         ({}, Platform.FAKE, "--platform android"),
-        ({"mode": "wireguard"}, Platform.ANDROID, "wireguard"),
-        ({"ca_strategy": "apex_inject"}, Platform.ANDROID, "apex_inject"),
+        ({"mode": "local_capture"}, Platform.ANDROID, "local_capture"),
     ],
 )
 def test_unsupported_choices_fail_early(values: dict[str, object], platform: Platform, text: str) -> None:
@@ -109,3 +113,32 @@ def test_replay_keeps_capture_given_on_the_command_line(tmp_path: Path) -> None:
     config = _source(run_dir, extra, None, tmp_path).config
     assert config.network.enabled
     assert config.network.upstream_insecure
+
+
+def test_device_is_queried_before_the_event_log_opens(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Akışların zaman sıfırı `build_capture` anıdır; günlük açıldıktan sonra yapılan cihaz sorgusu onu
+    kaydırır ve istekler bir önceki aksiyona bağlanırdı."""
+    run_dir = RunDir(tmp_path)
+    opened: list[bool] = []
+
+    class Device(FakeDriver):
+        def device_info(self) -> DeviceInfo:
+            opened.append(run_dir.events_path.exists())
+            return super().device_info()
+
+    class Stop(Exception): ...
+
+    def capture(_config: RunConfig, _run_dir: RunDir, _title: str, emulator: bool) -> None:
+        assert emulator
+        raise Stop
+
+    monkeypatch.setattr(run, "build_capture", capture)
+    ctx = RunContext(1, FakeClock())
+    driver = Device(load_app_model(NOTES), ctx.clock)
+    with pytest.raises(Stop):
+        run._orchestrate(
+            driver, cfg(), ctx, run_dir, NOTES, Platform.ANDROID, "com.t", "random", run.FailOn.NONE, True
+        )
+    assert opened == [False]

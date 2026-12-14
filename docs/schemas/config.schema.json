@@ -813,7 +813,6 @@
             "auto",
             "debug_overrides",
             "system_store_root",
-            "apex_inject",
             "none"
           ],
           "title": "Ca Strategy",
@@ -853,6 +852,13 @@
           "exclusiveMinimum": 0,
           "title": "Verify Window S",
           "type": "number"
+        },
+        "wireguard_port": {
+          "default": 51820,
+          "maximum": 65535,
+          "minimum": 1,
+          "title": "Wireguard Port",
+          "type": "integer"
         }
       },
       "title": "NetworkSection",

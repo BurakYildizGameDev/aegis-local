@@ -282,8 +282,11 @@ def _orchestrate(
     hosts = first_party_hosts(config) if wants_capture else ()
     if wants_capture:
         run_info["first_party_hosts"] = list(hosts)
+    emulator = (
+        wants_capture and driver.device_info().is_emulator
+    )  # günlük açılmadan önce: cihaz sorgusu sürer
     with EventWriter(run_dir.events_path, ctx.clock) as writer:
-        capture = build_capture(config, run_dir, app_id) if wants_capture else None
+        capture = build_capture(config, run_dir, app_id, emulator) if wants_capture else None
         orchestrator = Orchestrator(
             driver=driver,
             oracles=default_oracles(wants_capture, hosts),

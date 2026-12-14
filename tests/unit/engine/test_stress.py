@@ -164,6 +164,54 @@ def test_unreachable_target_falls_through_to_the_next_one() -> None:
     assert engine.nav_failures["editor"] == 0
 
 
+def test_target_is_reached_from_a_screen_never_seen_before() -> None:
+    """Ölçüldü (A13.4, tohum 85): stres, listesi henüz çizilmemiş ana ekranda başladı. Kenarı olmayan bu
+    ekrandan yol bulunamayınca düzenleyici elendi ve fazın tamamı arama ekranında geçti (T03, T16 kaçtı)."""
+
+    def at(h: str, *names: str) -> ScreenState:
+        buttons = tuple(
+            _button().model_copy(
+                update={"locator": _button().locator.model_copy(update={"resource_id": f"p:id/{n}"})}
+            )
+            for n in names
+        )
+        return ScreenState(
+            screen_hash=h,
+            abstraction_level=1,
+            foreground_app="p",
+            window_name=".Main",
+            is_target_app=True,
+            elements=buttons,
+            captured_at=0.0,
+        )
+
+    graph = ScreenGraph()
+    for h in ("home", "editor", "loading", "empty"):
+        graph.observe(h, window_name=".Main", foreground_app="p")
+    to_editor = Action(
+        action_id="A1",
+        type=ActionType.TAP,
+        target=at("home", "new").elements[0].locator,
+        origin="explorer",
+        screen_hash_before="home",
+    )
+    graph.record("home", to_editor, "editor")
+    engine = StressEngine(StressSection(), 1, ALL)
+    engine._first_pass = ["rapid_tap"]
+    engine.form_screens["editor"] = True
+
+    for _ in range(3):  # düğme görünmüyor: buradan yol yok, ama hedef elenmez
+        assert engine._navigate(at("empty", "other"), "editor", graph) is None
+    assert engine.nav_failures["editor"] == 0
+    step = engine.next_action(at("loading", "new", "other"), graph)
+    assert step is not None
+    assert step.target is not None
+    assert (step.type, step.target.resource_id) == (ActionType.TAP, "p:id/new")
+    arrived = engine.next_action(at("editor", "save"), graph)
+    assert arrived is not None
+    assert arrived.type is ActionType.RAPID_TAP
+
+
 def test_arriving_at_the_same_form_with_other_content_counts() -> None:
     """Hedef, arama ekranının eski sonuçlu hâliydi: aynı form açılınca varılmış sayılır, geri dönülmez."""
     field = _button().model_copy(

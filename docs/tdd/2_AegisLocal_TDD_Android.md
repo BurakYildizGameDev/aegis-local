@@ -1262,6 +1262,9 @@ Bu bölüm, orijinal tasarımın en çok eksik kalan noktasıdır. "Proxy ayarla
 
 ### 7.3 Güven Stratejisi (Uygulama proxy sertifikasına nasıl güvenir?)
 
+> **Güncelleme (ADR 0031):** aşağıdaki `system_store_root` ve `apex_inject` satırları tek stratejide birleşti
+> (`system_store_root`, API 30+): CA yalnızca hedef uygulamanın süreçlerine bağlanır, sistem bölümüne yazılmaz.
+
 | Strateji | Ön koşul | Nasıl | Önerilen |
 |---|---|---|---|
 | **`debug_overrides`** | Kendi uygulamanın debug build'i | Projeye `network_security_config` eklenir (aşağıda). İki varyant: (a) `src="@raw/aegis_debug_ca"` — CA'yı uygulamaya gömmek, cihazda kurulum gerekmez; (b) `src="user"` — CA kullanıcı deposuna kurulur. `debug-overrides` yalnızca `android:debuggable=true` iken etkindir; release build'i etkilemez. | **Evet, birincil** |
@@ -1574,7 +1577,7 @@ platform:
       process_death_restore: true    # am kill senaryosu
 network:
   mode: system_proxy                 # system_proxy | wireguard | none
-  ca_strategy: debug_overrides       # debug_overrides | system_store_root | apex_inject | none
+  ca_strategy: debug_overrides       # auto | debug_overrides | system_store_root | none (ADR 0031)
   verify_window_s: 30
 static:
   depth: manifest                    # manifest | full

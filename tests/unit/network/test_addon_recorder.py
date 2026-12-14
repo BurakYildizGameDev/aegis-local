@@ -179,10 +179,27 @@ HUNG_UP = "The client disconnected during the handshake."
 def tls(conn_id: str, error: str | None = None, sni: str | None = None) -> Any:
     return SimpleNamespace(
         conn=SimpleNamespace(id=conn_id, sni=sni, error=error),
-        context=SimpleNamespace(server=SimpleNamespace(address=("10.0.0.1", 443))),
+        context=SimpleNamespace(server=SimpleNamespace(id=f"s-{conn_id}", address=("10.0.0.1", 443))),
         client_hello=SimpleNamespace(sni=sni),
         ignore_connection=False,
     )
+
+
+def test_emulator_alias_connects_to_this_computer(harness: Harness) -> None:
+    def connect(host: str) -> Any:
+        data = tls("c", UNTRUSTED)
+        server = data.context.server
+        server.address = (host, 8443)
+        harness.addon.server_connect(SimpleNamespace(server=server))
+        return data
+
+    assert connect("10.0.2.2").context.server.address == ("10.0.2.2", 8443)  # gerçek cihaz: LAN adresi
+    harness.addon.emulator = True
+    assert connect("10.0.0.7").context.server.address == ("10.0.0.7", 8443)
+    data = connect("10.0.2.2")
+    assert data.context.server.address == ("127.0.0.1", 8443)
+    harness.addon.tls_failed_client(data)
+    assert [(n["host"], n["port"]) for n in harness.notices()] == [("10.0.2.2", 8443)]
 
 
 def passed_through(harness: Harness, sni: str) -> bool:

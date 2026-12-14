@@ -17,6 +17,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Protocol
+from xml.sax.saxutils import quoteattr
 
 from aegis.core.clock import Clock
 from aegis.core.config import AndroidInputConfig
@@ -29,6 +30,7 @@ from aegis.drivers.android.device_state import DeviceStateGuard
 from aegis.drivers.base import UNSUPPORTED
 
 ELEMENT_NOT_FOUND = "ELEMENT_NOT_FOUND"
+GONE_TIMEOUT_S = 3.0  # az önce görülen metin alanının yeniden belirmesi (ör. döndürme) için bekleme
 ACTION_FAILED = "ACTION_FAILED"
 TARGET_IN_FOREGROUND = "TARGET_IN_FOREGROUND"  # kill_background: hedef önde → öldürülmez
 RECENTS_SETTLE_S = 1.0
@@ -172,6 +174,9 @@ class U2Input(Protocol):
     def set_orientation(self, value: str) -> Any: ...
     def send_keys(self, text: str, clear: bool = ...) -> Any: ...
     def clear_text(self) -> Any: ...
+    def dump_hierarchy(
+        self, compressed: bool = ..., pretty: bool = ..., max_depth: int | None = ...
+    ) -> str: ...
     def __call__(self, **kwargs: Any) -> Any: ...
 
 
@@ -345,11 +350,27 @@ class InputPerformer:
             # Yatayda tam ekran IME ("extract" modu) alanı ağaçtan gizler: klavyeyi kapatıp yeniden dene.
             if selector.exists or (self.hide_keyboard() and selector.exists):
                 return selector
+            self._require_present(found)
         x, y = found.bounds.center
         self.d.click(x, y)
         self.clock.sleep(0.15)
         focused = self.d(focused=True, packageName=self.app.package)
         return focused if focused.exists else None  # yoksa beklemeden IME yedeğine
+
+    def _require_present(self, found: Resolution) -> None:
+        """Alan ekrandan gittiyse yedek yollar denenmez: yeni ekranın başka bir yerine dokunup yazarlardı.
+
+        Seçici var olan alanı da bulamayabilir (WebView), bu yüzden güncel ağaca bakılır. Ölçüldü: "Kaydet"
+        düzenleyiciyi 1,5 sn sonra kapatıyor; araya giren giriş 25 sn sürüyor, "başarılı" görünüyordu."""
+        rid = found.element.locator.resource_id if found.element is not None else None
+        if not rid:
+            return
+        try:
+            tree = self.d.dump_hierarchy(compressed=False, pretty=False)
+        except Exception:
+            return  # bilinmiyor: yedek yol denenir
+        if f"resource-id={quoteattr(rid)}" not in tree:
+            raise _NotFound(f"metin alanı ekrandan kalktı: {rid}")
 
     def _input_text(self, action: Action, screen: ScreenState) -> dict[str, Any]:
         payload = action.payload or ""
@@ -359,8 +380,10 @@ class InputPerformer:
         try:
             if target is None:
                 raise LookupError("odaklı metin alanı yok")
-            target.set_text(payload, timeout=15)
+            target.set_text(payload, timeout=GONE_TIMEOUT_S)
         except Exception:
+            if target is not None:  # None: ağaca az önce bakıldı
+                self._require_present(found)
             method = "send_keys"
             if self.on_ime_needed:
                 self.on_ime_needed()  # IME değişikliği önce guard'a yazılır
@@ -373,7 +396,7 @@ class InputPerformer:
         text_after: str | None = None
         if target is not None:
             try:
-                text_after = str(target.get_text(timeout=5) or "")
+                text_after = str(target.get_text(timeout=1) or "")  # ekran kapandıysa beklenmez
             except Exception:
                 text_after = None
         if self.cfg.hide_keyboard_after_input:
@@ -393,8 +416,11 @@ class InputPerformer:
             target = self._text_target(found, screen)
             if target is None:
                 raise LookupError("odaklı metin alanı yok")
-            target.clear_text(timeout=5)
+            target.clear_text(timeout=GONE_TIMEOUT_S)
+        except _NotFound:
+            raise
         except Exception:
+            self._require_present(found)
             x, y = found.bounds.center
             self.d.click(x, y)
             self.adb.shell("input", "keyevent", "KEYCODE_MOVE_END")

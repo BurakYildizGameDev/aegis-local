@@ -16,7 +16,8 @@ Login gerektiren uygulamalarda keşif giriş ekranında takılır. Yapılandırm
 
 - Adım öğeyi `timeout_s` boyunca bekler (ekran yeniden okunarak); bulunamazsa akış başarısızdır.
 - `secret: true` değerler olaylara maskelenerek yazılır (sürücüye gerçek değer gider).
-- `only_if` verilirse akış yalnızca koşul o an doğruysa çalışır (ör. oturum zaten açıksa giriş atlanır).
+- `only_if` verilirse akış yalnızca koşul doğruysa çalışır (ör. oturum zaten açıksa giriş atlanır). Uygulama
+  henüz çizilmediyse (ağaçta hiç öğe yok) koşula bakmadan önce kısa süre beklenir.
 - Başarısız akış koşuyu durdurmaz: `technical` olayı yazılır, keşif bulunduğu ekrandan sürer.
 
 Zaman yalnızca `Clock` ile ölçülür (K3).
@@ -33,6 +34,7 @@ from aegis.core.config import FlowCondition, FlowLocator, FlowStep, SetupFlow
 from aegis.core.models import Action, ActionResult, ActionType, ScreenState, UIElement
 
 POLL_S = 0.5
+DRAW_WAIT_S = 5.0  # açılan uygulamanın ilk öğelerini çizmesi için
 _ACTION_TYPES = {
     "tap": ActionType.TAP,
     "long_press": ActionType.LONG_PRESS,
@@ -108,7 +110,7 @@ class SetupFlowRunner:
         return outcomes
 
     def _run_one(self, name: str, flow: SetupFlow, triggers: list[str]) -> FlowOutcome:
-        if flow.only_if is not None and not condition_holds(self.host.flow_screen(), flow.only_if):
+        if flow.only_if is not None and not condition_holds(self._drawn_screen(), flow.only_if):
             self.host.flow_event("setup_flow_skipped", flow=name, triggers=triggers)
             return FlowOutcome(name, "skipped")
         for index, step in enumerate(flow.steps):
@@ -121,6 +123,17 @@ class SetupFlowRunner:
                 return FlowOutcome(name, "failed", index, str(exc))
         self.host.flow_event("setup_flow_done", flow=name, triggers=triggers, steps=len(flow.steps))
         return FlowOutcome(name, "ok")
+
+    def _drawn_screen(self) -> ScreenState:
+        """Ölçüldü: yavaş emülatörde açılıştan 0,4 sn sonra giriş ekranının ağacı boştu; "giriş düğmesi yok"
+        sanılıp giriş atlandı ve koşu girişsiz sürdü."""
+        deadline = self.host.clock.now() + DRAW_WAIT_S
+        while True:
+            screen = self.host.flow_screen()
+            drawn = bool(screen.elements) or not screen.tree_available
+            if drawn or self.host.clock.now() >= deadline:
+                return screen
+            self.host.clock.sleep(POLL_S)
 
     # ------------------------------------------------------------ adımlar
     def _step(self, step: FlowStep) -> None:

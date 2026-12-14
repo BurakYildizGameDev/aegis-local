@@ -32,6 +32,7 @@ from aegis.core.config import StressSection
 from aegis.core.models import Action, ActionResult, ActionType, Capability, Locator, ScreenState, UIElement
 from aegis.core.seeds import derive_seed
 from aegis.engine.fuzzer import form_identity, is_submit
+from aegis.engine.navigation import find_path
 from aegis.engine.strategies.base import ScreenGraphView
 from aegis.engine.strategies.candidates import ActionPolicy
 
@@ -209,7 +210,7 @@ class StressEngine:
             if target == screen.screen_hash or self._form_of.get(target) == form_identity(screen):
                 break  # varıldı; aynı formun başka içerikli hâli de olur
             # Yol yoksa (ör. oturum açıkken giriş ekranı) senaryo burada harcanmaz, sıradaki hedef denenir.
-            nav = self._navigate(screen.screen_hash, target, graph)
+            nav = self._navigate(screen, target, graph)
             if nav is not None:
                 self._want = scenario
                 return nav
@@ -258,7 +259,8 @@ class StressEngine:
 
         return sorted(pool, key=order)
 
-    def _navigate(self, here: str, goal: str, graph: ScreenGraphView) -> Action | None:
+    def _navigate(self, screen: ScreenState, goal: str, graph: ScreenGraphView) -> Action | None:
+        here = screen.screen_hash
         if self._nav and self._goal == goal:
             template = self._nav.pop(0)
             if template.screen_hash_before in (None, here):
@@ -271,10 +273,9 @@ class StressEngine:
         self._nav, self._goal = [], None
         if self.nav_failures[goal] >= MAX_NAV_FAILURES:
             return None
-        path = graph.path_to(goal, here)
+        path = find_path(graph, screen, goal)
         if not path:
-            self.nav_failures[goal] += 1
-            return None
+            return None  # buradan yol yok; başka bir ekrandan olabilir, hedef elenmez
         self._goal = goal
         self._nav = list(path[1:])
         return self._fresh(path[0])

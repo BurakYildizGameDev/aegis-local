@@ -1,0 +1,129 @@
+name: Cihaz
+
+# Gerçek emülatörde cihaz testleri ve AegisTarget kabulü. Uzun sürdüğü için her push'ta değil:
+# elle (Actions → Cihaz) ya da PR'a `cihaz` etiketi konunca çalışır.
+on:
+  workflow_dispatch:
+    inputs:
+      duration:
+        description: "Kabul koşusunun süresi (sn)"
+        default: "300"
+  pull_request:
+    types: [labeled, synchronize, reopened]
+  push:
+    branches: ["ci/**"]
+
+concurrency:
+  group: cihaz-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  PYTHONUTF8: "1"
+  DURATION: ${{ inputs.duration || '300' }}
+  # AegisTarget'ın demo hesabı; test-targets/backend içinde de açık yazılı, gerçek bir hesap değil.
+  AEGIS_TARGET_EMAIL: demo@aegis.test
+  AEGIS_TARGET_PASSWORD: Aegis-2026
+
+jobs:
+  build:
+    name: AegisTarget derlemesi
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'cihaz')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - uses: actions/setup-java@v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v6.5.0
+      - run: uv sync --locked --extra dev --extra android --extra network
+      # CA her çalışmada yeniden üretilir ve yalnızca bu çalışmanın işlerine gider.
+      - run: uv run aegis cert export -o test-targets/android/AegisTarget/app/src/debugCa/res/raw/aegis_debug_ca.pem
+      - run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+      - run: ./gradlew --no-daemon assembleDebug assembleRelease assembleDirect
+        working-directory: test-targets/android/AegisTarget
+      - uses: actions/cache/save@v6.1.0
+        with:
+          path: |
+            ~/.aegis/mitm-ca
+            test-targets/android/AegisTarget/app/build/outputs/apk
+          key: apk-${{ github.run_id }}
+
+  suite:
+    name: cihaz testleri
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: ./.github/actions/cihaz
+      - run: uv run pytest -m device -q -rs --basetemp="$RUNNER_TEMP/pytest"
+      - if: always()
+        run: bash scripts/ci/speed.sh
+      - if: failure()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: cihaz-testi-kayitlari
+          path: ${{ runner.temp }}/pytest
+          retention-days: 14
+
+  run:
+    name: kabul · tohum ${{ matrix.seed }}
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        seed: [82, 84, 85, 91, 92, 93]
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: ./.github/actions/cihaz
+      - name: koşu
+        run: |
+          (uv run python test-targets/backend/serve.py > "$RUNNER_TEMP/backend.log" 2>&1 &)
+          timeout 30 bash -c 'until curl -sf http://127.0.0.1:8000/health; do sleep 1; done'
+          uv run aegis run -p android -a test-targets/android/AegisTarget/app/build/outputs/apk/debug/app-debug.apk \
+            -c scripts/ci/kabul.yaml -d "$DURATION" --enable-proxy --seed ${{ matrix.seed }} --fail-on none \
+            --out "kosu/${{ matrix.seed }}"
+      - if: always()
+        run: |
+          bash scripts/ci/speed.sh
+          find kosu -name events.jsonl -exec grep -c action_planned {} + || true
+      - if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: kosu-${{ matrix.seed }}
+          path: kosu
+          retention-days: 14
+
+  matrix:
+    name: tespit matrisi
+    needs: run
+    if: always() && needs.run.result != 'skipped'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - run: uv sync --locked
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          pattern: kosu-*
+          path: indirilen
+      # Ölçüt koşulardan önce sabit: iki grupta da en az 2/3 koşu ≥ %85 ve hiç negatif yok.
+      - name: 82 / 84 / 85
+        run: uv run python scripts/detection_matrix.py indirilen/kosu-82 indirilen/kosu-84 indirilen/kosu-85
+      - name: 91 / 92 / 93
+        if: always()
+        run: uv run python scripts/detection_matrix.py indirilen/kosu-91 indirilen/kosu-92 indirilen/kosu-93

@@ -1,0 +1,24 @@
+name: Cihaz hazırlığı
+description: Python ortamı, bu çalışmada derlenen APK'lar ve açık bir aegis34 emülatörü
+runs:
+  using: composite
+  steps:
+    - uses: astral-sh/setup-uv@v10.4.2
+      with:
+        python-version: "3.12"
+        enable-cache: true
+    - run: uv sync --locked --extra dev --extra android --extra network
+      shell: bash
+    - uses: actions/cache/restore@v6.1.0
+      with:
+        path: |
+          ~/.aegis/mitm-ca
+          test-targets/android/AegisTarget/app/build/outputs/apk
+        key: apk-${{ github.run_id }}
+        fail-on-cache-miss: true
+    - run: |
+        bash scripts/ci/emulator.sh
+        echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+      shell: bash
+    - run: bash scripts/ci/speed.sh
+      shell: bash

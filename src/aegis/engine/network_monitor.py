@@ -22,7 +22,8 @@ from aegis.core.network import (
 
 
 class NetworkMonitor:
-    def __init__(self, declared_hosts: Iterable[str] = ()) -> None:
+    def __init__(self, declared_hosts: Iterable[str] = (), exclusive: bool = False) -> None:
+        self._exclusive = exclusive  # WireGuard tüneli: yalnızca hedef uygulamanın trafiği gelir (ADR 0032)
         self._declared = {h.lower() for h in declared_hosts}  # statik analizin APK'da bulduğu adresler
         self.flows = 0
         self.decrypted: set[str] = set()
@@ -44,7 +45,7 @@ class NetworkMonitor:
         return TrafficOwner.FOREIGN if foreign else TrafficOwner.APP
 
     def _certain(self, host: str) -> bool:
-        return host.lower() in self._declared or is_local_host(host)
+        return self._exclusive or host.lower() in self._declared or is_local_host(host)
 
     def certain(self, flow: FlowSummary) -> bool:
         """Akış kesinlikle hedef uygulamanın mı (çözülen HTTPS, APK'da geçen ya da yerel adres)?"""
