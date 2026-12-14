@@ -89,6 +89,9 @@ jobs:
           - {seed: 82, chaos: true}
           - {seed: 84, chaos: true}
           - {seed: 85, chaos: true}
+          - {seed: 91, chaos: true}
+          - {seed: 92, chaos: true}
+          - {seed: 93, chaos: true}
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: ./.github/actions/cihaz
@@ -135,6 +138,9 @@ jobs:
       - name: ağ kaosu (T12 en az 2/3 koşuda)
         if: always()
         run: uv run python scripts/detection_matrix.py indirilen/kaos-82 indirilen/kaos-84 indirilen/kaos-85 --ids T12
+      - name: ağ kaosu, ikinci grup
+        if: always()
+        run: uv run python scripts/detection_matrix.py indirilen/kaos-91 indirilen/kaos-92 indirilen/kaos-93 --ids T12
       - name: ağ kaosu, bilgi için (X13)
         if: always()
-        run: uv run python scripts/detection_matrix.py indirilen/kaos-82 indirilen/kaos-84 indirilen/kaos-85 --ids T12,X13 || true
+        run: uv run python scripts/detection_matrix.py indirilen/kaos-* --ids T12,X13 || true

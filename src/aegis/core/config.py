@@ -321,6 +321,8 @@ class ChaosConfig(ConfigModel):
     window_s: float = Field(default=8.0, gt=0)  # bozuk yanıttan sonra bu sürede olan çökme ona bağlanır
     loading_timeout_s: float = Field(default=15.0, gt=0)  # yüklenme göstergesi bu kadar durursa bulgu
     reopen_app: bool = True  # kaos fazında uygulama yeniden açılır: açılış istekleri de denensin
+    # Kısa koşuda fazın oranı yetmezse faz buna uzatılır; koşunun en çok beşte biri (run.phases: auto iken)
+    min_duration_s: float = Field(default=60.0, ge=0)
 
 
 MockMatch = Literal["body", "query", "path", "template"]

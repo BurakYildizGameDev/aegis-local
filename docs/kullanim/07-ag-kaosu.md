@@ -9,7 +9,7 @@ görülebilmesine dayanır.
 aegis run app-debug.apk --platform android --mode standard --enable-proxy-chaos
 ```
 
-Araç, koşunun son bölümünde (standart modda sürenin %10'u) sunucunuzun yanıtlarını bilerek bozar: alan siler, tip
+Araç, koşunun son bölümünde (standart modda sürenin %10'u, kısa koşularda en az 60 saniye) sunucunuzun yanıtlarını bilerek bozar: alan siler, tip
 değiştirir, gövdeyi keser, 500/429 döndürür, yanıtı geciktirir, bağlantıyı koparır. Sunucunuza giden istekler
 değişmez. Bozulma yalnızca bu bölümde yapılır; öteki bölümlerde trafik olduğu gibi geçer.
 
