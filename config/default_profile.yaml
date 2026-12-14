@@ -99,6 +99,10 @@ network:
 authz:
   enabled: false                 # scope.yaml olmadan açılamaz
   scope_file: config/scope.yaml
+  similarity_threshold: 0.9      # B'nin yanıtı A'nınkine bu kadar benziyorsa AUTHZ-IDOR-002
+  max_examples: 3                # uç nokta başına denenen kayıt
+  timeout_s: 10
+  login_wait_s: 10               # ikinci kullanıcı girişinden sonra token'ının görülmesi için
 llm:
   enabled: false
   base_url: http://127.0.0.1:11434   # yalnızca loopback kabul edilir

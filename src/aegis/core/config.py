@@ -133,7 +133,9 @@ class ExploreSection(ConfigModel):
 
 
 # ---------------------------------------------------------------- setup flow'lar (TDD-1 §11.2)
-FlowTrigger = Literal["after_launch", "after_clear_data", "after_reinstall", "after_snapshot"]
+# authz_user_b (A15): yalnızca yetkilendirme testinde, uygulama verisi silindikten sonra ikinci kullanıcının
+# girişi
+FlowTrigger = Literal["after_launch", "after_clear_data", "after_reinstall", "after_snapshot", "authz_user_b"]
 DEFAULT_FLOW_TRIGGERS: tuple[FlowTrigger, ...] = ("after_launch",)
 FlowActionName = Literal["tap", "long_press", "input_text", "clear_text", "back", "wait"]
 
@@ -355,8 +357,14 @@ class NetworkSection(ConfigModel):
 
 
 class AuthzSection(ConfigModel):
+    """(A15) İki kullanıcı arasında yetki testi; gerçek sunucuya istek gönderir (ADR 0008)."""
+
     enabled: bool = False  # scope.yaml olmadan açılamaz
     scope_file: str = "config/scope.yaml"
+    similarity_threshold: float = Field(default=0.9, gt=0, le=1)  # A'nın yanıtına benzerlik
+    max_examples: int = Field(default=3, ge=1)  # bir uç noktada denenen en çok kayıt
+    timeout_s: float = Field(default=10.0, gt=0)  # istek başına
+    login_wait_s: float = Field(default=10.0, ge=0)  # B girişinden sonra kimliğinin görülmesi için
 
 
 class LlmSection(ConfigModel):
@@ -692,6 +700,11 @@ def _deep_merge(*layers: Mapping[str, Any], path: tuple[str, ...] = ()) -> dict[
             else:
                 result[key] = value
     return result
+
+
+def resolve_env_refs(node: Any, env: Mapping[str, str], path: tuple[str, ...]) -> tuple[Any, list[str]]:
+    """`${env:VAR}` başvurularını çözer; (çözülmüş değer, çözülen sırlar)."""
+    return _resolve_env_refs(node, env, path)
 
 
 def _resolve_env_refs(node: Any, env: Mapping[str, str], path: tuple[str, ...]) -> tuple[Any, list[str]]:

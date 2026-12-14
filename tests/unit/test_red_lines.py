@@ -26,6 +26,9 @@ _SETTINGS_PUT = re.compile(r"settings[\"',\s]+put\b")
 _SHELL_TRUE = re.compile(r"\bshell\s*=\s*True\b")
 _SUBPROCESS = re.compile(r"^\s*(import subprocess|from subprocess import)", re.MULTILINE)
 _ADB_LITERAL = re.compile(r"[\"']adb[\"']")
+_HTTP_CLIENT = re.compile(
+    r"^\s*(?:import|from) (?:httpx|requests|aiohttp|urllib3|urllib\.request)\b", re.MULTILINE
+)
 _SEVERITY = re.compile(r"\bSeverity\b")
 
 
@@ -53,6 +56,8 @@ class Rule:
                 return bool(_SEVERITY.search(text))
             case "K7":
                 return bool(_SHELL_TRUE.search(text))
+            case "K8":
+                return bool(_HTTP_CLIENT.search(text))
             case "ADB":
                 return bool(_SUBPROCESS.search(text) and _ADB_LITERAL.search(text))
         raise AssertionError(self.rule_id)
@@ -77,6 +82,12 @@ RULES: tuple[Rule, ...] = (
     ),
     Rule("K6", "oracle veya statik kural şiddet (Severity) belirliyor (ADR 0006)", ("oracles", "static")),
     Rule("K7", "shell=True yasak", ()),
+    Rule(
+        "K8",
+        "HTTP istemcisi yalnızca ScopeGuard'lı kapıda (network/scope_guard.py) ve yerel LLM'de",
+        (),
+        ("network/scope_guard.py", "llm/ollama.py"),
+    ),
     Rule(
         "ADB",
         "subprocess ile adb çağrısı yalnızca drivers/android/adb.py'de",
@@ -111,12 +122,14 @@ _VIOLATIONS = {
     "K5": ("drivers/android/input.py", 'adb.shell("settings", "put", "system", "user_rotation", "1")\n'),
     "K6": ("oracles/crash.py", "from aegis.core.findings import Severity\n"),
     "K7": ("drivers/android/emulator.py", "subprocess.run(cmd, shell=True)\n"),
+    "K8": ("network/authz/tester.py", "def f() -> None:\n    import httpx\n"),
     "ADB": ("drivers/android/logcat.py", 'import subprocess\nsubprocess.run(["adb", "logcat"])\n'),
 }
 
 _ALLOWED = {
     "K5": ("drivers/android/device_state.py", 'adb.shell("settings", "put", "global", "x", "0")\n'),
     "ADB": ("drivers/android/adb.py", 'import subprocess\nsubprocess.run(["adb", "devices"])\n'),
+    "K8": ("network/scope_guard.py", "import httpx\n"),
     "K1": ("drivers/android/logcat.py", "# logcat okuyucu — sürücüde serbest\n"),
     "K3": ("core/clock.py", "import time\nnow = time.monotonic()\n"),
 }

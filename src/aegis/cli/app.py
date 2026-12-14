@@ -8,6 +8,7 @@ import typer
 
 from aegis import __version__
 from aegis.cli.commands import cert, net, payloads, schema
+from aegis.cli.commands.authz import authz
 from aegis.cli.commands.devices import devices
 from aegis.cli.commands.doctor import doctor
 from aegis.cli.commands.replay import diff, minimize, replay
@@ -33,6 +34,7 @@ app.command("replay")(replay)
 app.command("minimize")(minimize)
 app.command("diff")(diff)
 app.command("static")(static)
+app.command("authz")(authz)
 
 
 def _version_callback(value: bool) -> None:

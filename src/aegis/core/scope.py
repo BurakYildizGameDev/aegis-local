@@ -18,12 +18,15 @@ from __future__ import annotations
 
 import datetime as dt
 import ipaddress
+import os
+from collections.abc import Mapping
 from pathlib import Path
 from urllib.parse import urlsplit
 
 import yaml
 from pydantic import Field, ValidationError, field_validator
 
+from aegis.core.config import resolve_env_refs
 from aegis.core.errors import ConfigError, ScopeViolation
 from aegis.core.models import ContractModel
 
@@ -64,11 +67,34 @@ class ScopeNetwork(ContractModel):
         return v
 
 
+class ScopeSession(ContractModel):
+    """Bir kullanıcının istek başlıkları: `{Authorization: "Bearer ${env:AEGIS_TOKEN_A}"}`. Değerler
+    yalnızca `allowed_hosts`'a gider."""
+
+    headers: dict[str, str] = Field(default_factory=dict, repr=False)
+
+
+class ScopeSessions(ContractModel):
+    user_a: ScopeSession | None = None
+    user_b: ScopeSession | None = None
+
+
 class ScopeConfig(ContractModel):
     schema_version: int = 1
     authorization: Authorization = Field(default_factory=Authorization)
     targets: ScopeTargets = Field(default_factory=ScopeTargets)
     network: ScopeNetwork = Field(default_factory=ScopeNetwork)
+    sessions: ScopeSessions = Field(default_factory=ScopeSessions)
+
+    def session_headers(self, user: str, env: Mapping[str, str] | None = None) -> dict[str, str]:
+        """Kullanıcının başlıkları, `${env:}` çözülmüş. Dosya okunurken değil kullanılırken çözülür: kapsam
+        dosyası yetkilendirme testi olmayan koşularda da okunur."""
+        session: ScopeSession | None = getattr(self.sessions, user)
+        if session is None:
+            return {}
+        values = os.environ if env is None else env
+        resolved, _ = resolve_env_refs(dict(session.headers), values, ("sessions", user, "headers"))
+        return dict(resolved)
 
 
 def load_scope(path: Path) -> ScopeConfig:

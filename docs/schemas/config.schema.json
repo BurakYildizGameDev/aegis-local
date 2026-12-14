@@ -276,16 +276,42 @@
     },
     "AuthzSection": {
       "additionalProperties": false,
+      "description": "(A15) İki kullanıcı arasında yetki testi; gerçek sunucuya istek gönderir (ADR 0008).",
       "properties": {
         "enabled": {
           "default": false,
           "title": "Enabled",
           "type": "boolean"
         },
+        "login_wait_s": {
+          "default": 10.0,
+          "minimum": 0,
+          "title": "Login Wait S",
+          "type": "number"
+        },
+        "max_examples": {
+          "default": 3,
+          "minimum": 1,
+          "title": "Max Examples",
+          "type": "integer"
+        },
         "scope_file": {
           "default": "config/scope.yaml",
           "title": "Scope File",
           "type": "string"
+        },
+        "similarity_threshold": {
+          "default": 0.9,
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "title": "Similarity Threshold",
+          "type": "number"
+        },
+        "timeout_s": {
+          "default": 10.0,
+          "exclusiveMinimum": 0,
+          "title": "Timeout S",
+          "type": "number"
         }
       },
       "title": "AuthzSection",
@@ -1167,7 +1193,8 @@
               "after_launch",
               "after_clear_data",
               "after_reinstall",
-              "after_snapshot"
+              "after_snapshot",
+              "authz_user_b"
             ],
             "type": "string"
           },

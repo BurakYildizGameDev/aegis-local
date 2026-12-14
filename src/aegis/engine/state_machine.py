@@ -1,7 +1,7 @@
 """Koşu durum makinesi — TDD-1 §6.1, TDD-2 §10 faz sırası.
 
     INIT → PREFLIGHT → STATIC? → SETUP → LAUNCH → SETUP_FLOWS? → COMPONENTS?
-         → EXPLORE ⇄ FUZZ → STRESS → NET_CHAOS → TEARDOWN → REPORT → DONE
+         → EXPLORE ⇄ FUZZ → STRESS → NET_CHAOS → AUTHZ? → TEARDOWN → REPORT → DONE
     Her test fazından RECOVER'a girilir ve geri dönülür; blocker → ABORTED.
 
 Soru işaretli durumlar atlanabilir (statik analiz kapalı, setup flow yok, bileşen yeteneği yok).
@@ -26,6 +26,7 @@ class RunState(StrEnum):
     STRESS = "stress"
     NET_CHAOS = "net_chaos"
     REPLAY = "replay"  # (A10) kayıtlı aksiyonların yeniden oynatılması (ADR 0024)
+    AUTHZ = "authz"  # (A15) ikinci kullanıcıyla giriş + sunucuya doğrudan istekler (ADR 0008)
     RECOVER = "recover"
     TEARDOWN = "teardown"
     REPORT = "report"
@@ -43,23 +44,29 @@ TEST_PHASES: frozenset[RunState] = frozenset(
         RunState.REPLAY,
     }
 )
-_AFTER_LAUNCH = {RunState.SETUP_FLOWS, *TEST_PHASES, RunState.TEARDOWN}
+_AFTER_LAUNCH = {RunState.SETUP_FLOWS, *TEST_PHASES, RunState.AUTHZ, RunState.TEARDOWN}
 
 _TRANSITIONS: dict[RunState, frozenset[RunState]] = {
     RunState.INIT: frozenset({RunState.PREFLIGHT, RunState.TEARDOWN}),
-    RunState.PREFLIGHT: frozenset({RunState.STATIC, RunState.SETUP, RunState.ABORTED, RunState.TEARDOWN}),
+    RunState.PREFLIGHT: frozenset(
+        # AUTHZ: cihazsız `aegis authz`
+        {RunState.STATIC, RunState.SETUP, RunState.AUTHZ, RunState.ABORTED, RunState.TEARDOWN}
+    ),
     RunState.STATIC: frozenset({RunState.SETUP, RunState.TEARDOWN}),
     RunState.SETUP: frozenset({RunState.LAUNCH, RunState.TEARDOWN}),
     RunState.LAUNCH: frozenset(_AFTER_LAUNCH),
-    RunState.SETUP_FLOWS: frozenset({*TEST_PHASES, RunState.TEARDOWN}),
-    RunState.RECOVER: frozenset({*TEST_PHASES, RunState.SETUP_FLOWS, RunState.TEARDOWN}),
+    RunState.SETUP_FLOWS: frozenset({*TEST_PHASES, RunState.AUTHZ, RunState.TEARDOWN}),
+    RunState.RECOVER: frozenset({*TEST_PHASES, RunState.SETUP_FLOWS, RunState.AUTHZ, RunState.TEARDOWN}),
+    RunState.AUTHZ: frozenset({RunState.TEARDOWN}),
     RunState.TEARDOWN: frozenset({RunState.REPORT, RunState.DONE}),
     RunState.REPORT: frozenset({RunState.DONE}),
     RunState.ABORTED: frozenset({RunState.TEARDOWN, RunState.DONE}),
     RunState.DONE: frozenset(),
 }
 for _phase in TEST_PHASES:
-    _TRANSITIONS[_phase] = frozenset({*TEST_PHASES, RunState.RECOVER, RunState.TEARDOWN} - {_phase})
+    _TRANSITIONS[_phase] = frozenset(
+        {*TEST_PHASES, RunState.RECOVER, RunState.AUTHZ, RunState.TEARDOWN} - {_phase}
+    )
 
 
 class IllegalTransition(RuntimeError):
