@@ -9,7 +9,7 @@ on:
         description: "Kabul koşusunun süresi (sn)"
         default: "300"
       only:
-        description: "Yalnızca bu iş (docker, uzun, surum); boş: uzun ve surum dışında hepsi"
+        description: "Yalnızca bu iş (docker, uzun, surum, apk); boş: cihaz testleri, kabul, docker"
         default: ""
   pull_request:
     types: [labeled, synchronize, reopened]
@@ -35,7 +35,7 @@ env:
 jobs:
   build:
     name: AegisTarget derlemesi
-    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'cihaz')
+    if: inputs.only != 'apk' && (github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'cihaz'))
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -61,6 +61,29 @@ jobs:
             ~/.aegis/mitm-ca
             test-targets/android/AegisTarget/app/build/outputs/apk
           key: apk-${{ github.run_id }}
+
+  # Sürüm sayfasına konan demo APK'sı (docs/kullanim/demo.md). Çalışmaya özel proxy CA'sı gömülmez.
+  demo-apk:
+    name: demo APK'sı
+    if: ${{ inputs.only == 'apk' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-java@v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v6.5.0
+      - run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+      - run: |
+          ./gradlew --no-daemon assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/aegis-target-debug.apk"
+        working-directory: test-targets/android/AegisTarget
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: aegis-target-debug
+          path: ${{ runner.temp }}/aegis-target-debug.apk
 
   suite:
     name: cihaz testleri
