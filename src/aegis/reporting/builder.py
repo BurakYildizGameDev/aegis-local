@@ -381,6 +381,10 @@ def _network_limitations(
         )
     if summary.get("authz"):
         notes += _authz_limitations(finished)
+        if "authz_login_failed" in technical:
+            notes.append(
+                f"İkinci kullanıcının girişi yapılamadı ({technical['authz_login_failed'].get('error')})."
+            )
     elif "authz_failed" in technical:
         notes.append(f"Yetkilendirme testi tamamlanamadı ({technical['authz_failed'].get('error')}).")
     elif finished is not None and not (started and started.data.get("replay_of")):

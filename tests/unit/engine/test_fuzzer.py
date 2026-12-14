@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from aegis.core.config import FuzzSection
+from aegis.core.config import ExploreSection, FuzzSection
 from aegis.core.hints import InputConstant
 from aegis.core.models import (
     Action,
@@ -20,6 +20,7 @@ from aegis.engine.canary import CanaryFactory, CanaryRegistry
 from aegis.engine.fuzzer import Fuzzer, form_identity, is_submit
 from aegis.engine.payloads import dictionary, load_library
 from aegis.engine.screen_graph import ScreenGraph
+from aegis.engine.strategies.candidates import ActionPolicy
 
 REPO = Path(__file__).resolve().parents[3]
 LIBRARY = load_library(REPO / "payloads" / "fuzz_payloads.yaml")
@@ -274,3 +275,24 @@ def test_dictionary_respects_field_types_and_can_be_disabled() -> None:
     fuzzer = _fuzzer(max_dictionary_per_field=0)
     fuzzer.dictionary = specs
     assert not any(i.startswith("app.") for i, _ in _values(fuzzer, NOTE))
+
+
+def _submitted(screen: ScreenState) -> str | None:
+    fuzzer = _fuzzer()
+    fuzzer.policy = ActionPolicy.from_config(ExploreSection())  # gerçek koşudaki tehlikeli düğme desenleri
+    last = _drain_case(fuzzer, screen)[-1]
+    return last.target.resource_id if last.type is ActionType.TAP and last.target else None
+
+
+def test_unknown_button_below_the_fields_is_the_submit() -> None:
+    """Ölçülen hata: "Çalıştır" düğmeli formda payload'lar yazıldı ama hiç gönderilmedi (T04)."""
+    field = _el("native_input", editable=True, y=100)
+    menu, run, help_ = (
+        _el("menu", text="Menü", y=0),
+        _el("native_run", text="Çalıştır", y=200),
+        _el("h", y=400),
+    )
+    assert _submitted(_screen("s:a", menu, field, help_, run)) == "p:id/native_run"
+    assert _submitted(_screen("s:b", menu, field, run, _el("save", text="Kaydet", y=600))) == "p:id/save"
+    assert _submitted(_screen("s:c", menu, field)) is None  # alanın üstündeki düğme gönderim değildir
+    assert _submitted(_screen("s:d", field, _el("logout", text="Hesabı sil", y=200))) is None  # tehlikeli

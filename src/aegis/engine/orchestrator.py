@@ -827,8 +827,15 @@ class Orchestrator:
             self._scan_storage("final")  # veri silinince A'nın yazdıkları aranamaz
         try:
             self._started_at = self.ctx.clock.now()
-            self.driver.reset_app_state(ResetLevel.CLEAR_DATA)
-            crashed = self._after_start(())
+            # Stresten kalan bir çökme kaydı açılışa denk gelebilir (ölçüldü: T17 bu yüzden kaçtı).
+            crashed: list[str] = []
+            for _ in range(2):
+                self.driver.reset_app_state(ResetLevel.CLEAR_DATA)
+                crashed = self._after_start(())
+                if not crashed:
+                    break
+            if crashed:
+                self._emit("technical", {"name": "authz_login_failed", "error": "uygulama açılışta çöküyor"})
             self._drain(context=None)
             authz.start_user_b()
             outcomes = [] if crashed else self.flows.run([USER_B_TRIGGER])
