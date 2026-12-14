@@ -22,7 +22,7 @@ expected:
   - {id: T09, rule_id: NET-CLEAR-002, hint: "POST http://127.0.0.1:8000/login (cleartext)", match: "POST /login", via: setup_flow, requires: [network], status: verified, inject: A13, verify: [A13]}
   - {id: T10, rule_id: CMP-CRASH-001, hint: "ExportedDebugActivity without user_id extra → NPE", match: "ExportedDebugActivity", via: components, status: verified, inject: A11, verify: [A12]}
   - {id: T11, rule_id: CMP-CRASH-001, hint: "notes://open/abc → NumberFormatException", match: "DeepLinkActivity", via: components, status: verified, inject: A11, verify: [A12]}
-  - {id: T12, rule_id: NET-CHAOS-001, hint: "GET /notes without 'items' → JSONException: No value for items", match: "GET /notes", via: net_chaos, requires: [network], status: injected, inject: A14, verify: [A14]}
+  - {id: T12, rule_id: NET-CHAOS-001, hint: "GET /notes without 'items' → JSONException: No value for items", match: "GET /notes", via: net_chaos, requires: [network], status: verified, inject: A14, verify: [A14]}
   - {id: T13, rule_id: STATIC-AND-002, hint: "allowBackup=true", via: static, status: verified, inject: A11, verify: [A11]}
   - {id: T14, rule_id: STATIC-AND-004-SENSITIVE, hint: "ExportedDebugActivity", match: "ExportedDebugActivity", via: static, status: verified, inject: A11, verify: [A11]}
   - {id: T15, rule_id: STATIC-SECRET-AWS, hint: "fake AWS key in strings.xml: AKIA + 16 chars", via: static, status: verified, inject: A11, verify: [A11]}
@@ -42,7 +42,7 @@ extra:      # TDD-2 §15.2 listesinde olmayan, faz kabulü için eklenmiş hatal
   - {id: X10, rule_id: STATIC-AND-NSC-003, hint: "main NSC: 127.0.0.1'e düz HTTP izni (T09'un koşulu)", via: static, status: verified, inject: A13, verify: [A13]}
   - {id: X11, rule_id: NET-5XX-002, hint: "GET /search?q=': SQL hatası 500 gövdesinde", match: "GET /search", via: fuzz, requires: [network], status: verified, inject: A13, verify: [A13]}
   - {id: X12, rule_id: NET-REFL-001, hint: "GET /search/page?q=<…>: girdi HTML'e kodlanmadan yazılıyor", match: "/search/page", via: fuzz, requires: [network], status: verified, inject: A13, verify: [A13]}
-  - {id: X13, rule_id: NET-CHAOS-002, hint: "Arama isteği başarısız olunca yüklenme göstergesi kapanmıyor", match: "SearchActivity", via: net_chaos, requires: [network], status: injected, inject: A14, verify: [A14]}
+  - {id: X13, rule_id: NET-CHAOS-002, hint: "Arama isteği başarısız olunca yüklenme göstergesi kapanmıyor", match: "SearchActivity", via: net_chaos, requires: [network], status: verified, inject: A14, verify: [A14]}
 negative:   # BULUNMAMASI gerekenler (yanlış pozitif kontrolü)
   - {rule_id: NET-TLS-001, reason: "debug-overrides ile CA güvenilir olmalı", status: verified}
   - {rule_id: PRIV-STORE-001, match: "secure_prefs", location: "EncryptedSharedPreferences 'secure_prefs'", status: verified}
