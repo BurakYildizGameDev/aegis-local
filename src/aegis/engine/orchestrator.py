@@ -826,8 +826,14 @@ class Orchestrator:
         try:
             self._started_at = self.ctx.clock.now()
             self.driver.reset_app_state(ResetLevel.CLEAR_DATA)
-            if not self._after_start(()):
-                self.flows.run([USER_B_TRIGGER])
+            crashed = self._after_start(())
+            self._drain(context=None)
+            authz.start_user_b()
+            outcomes = [] if crashed else self.flows.run([USER_B_TRIGGER])
+            statuses = {o.status for o in outcomes}
+            if "ok" not in statuses or "failed" in statuses:
+                authz.drop_user_b()  # ör. uygulama A'nın oturumunu kendisi geri açtı, giriş ekranı gelmedi
+                return
             deadline = self.ctx.clock.now() + self.config.authz.login_wait_s
             while not authz.user_b_ready() and self.ctx.clock.now() < deadline and not self._stop_requests:
                 self.ctx.clock.sleep(0.5)

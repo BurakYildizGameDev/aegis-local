@@ -89,6 +89,12 @@ class FakeAuthz:
     def freeze_user_a(self) -> None:
         self.calls.append("freeze")
 
+    def start_user_b(self) -> None:
+        self.calls.append("start_b")
+
+    def drop_user_b(self) -> None:
+        self.calls.append("drop_b")
+
     def user_b_ready(self) -> bool:
         self.polls += 1
         return self.polls > self.ready_after
@@ -162,7 +168,12 @@ def test_second_user_logs_in_on_clean_data(tmp_path: Path) -> None:
     authz = FakeAuthz(checked(AuthzVerdict.IDOR_CONFIRMED), checked(AuthzVerdict.PROTECTED, "/a/{id}"))
     result, events = run(tmp_path, authz)
     assert result.reason == "budget_exhausted", result.error
-    assert authz.calls[-3:] == ["freeze", "reset:clear_data", "run"]  # A'nın kimliği girişten önce sabitlenir
+    assert authz.calls[-4:] == [
+        "freeze",
+        "reset:clear_data",
+        "start_b",
+        "run",
+    ]  # A, veri silinmeden sabitlenir
     assert typed(events)[-1] == "burak@x.test"
     assert "ayse@x.test" in typed(events)[:-1]
     phases = [e.data["to"] for e in events if e.kind == "phase_changed"]
@@ -195,6 +206,14 @@ def test_app_data_is_kept_when_login_is_not_needed(
     authz = FakeAuthz(ready_after=ready_after)
     run(tmp_path, authz, flows=flows)
     assert authz.calls == ["freeze", "run"]
+
+
+def test_skipped_login_is_not_a_second_user(tmp_path: Path) -> None:
+    """Uygulama A'nın oturumunu kendisi geri açarsa (giriş ekranı gelmez) yeni token B'nin sayılmaz."""
+    unreachable = {**FLOWS["login_user_b"], "only_if": {"element": {"resource_id": "yok"}}}
+    authz = FakeAuthz()
+    run(tmp_path, authz, flows={**FLOWS, "login_user_b": unreachable})
+    assert authz.calls[-4:] == ["reset:clear_data", "start_b", "drop_b", "run"]
 
 
 def test_missing_second_session_does_not_block(tmp_path: Path) -> None:

@@ -71,6 +71,12 @@ class AuthzTester:
     def freeze_user_a(self) -> None:
         self.sessions.freeze_user_a()
 
+    def start_user_b(self) -> None:
+        self.sessions.start_user_b()
+
+    def drop_user_b(self) -> None:
+        self.sessions.drop_user_b()
+
     def user_b_ready(self) -> bool:
         return self.sessions.user_b_ready()
 

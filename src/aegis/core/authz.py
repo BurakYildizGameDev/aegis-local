@@ -68,7 +68,15 @@ class AuthzRunner(Protocol):
     """Motorun yetkilendirme testine bakışı: `network.authz.AuthzTester` yapısal olarak karşılar (K9)."""
 
     def freeze_user_a(self) -> None:
-        """A'nın oturumunu ve isteklerini sabitler; bundan sonra yakalanan kimlik B'nindir."""
+        """A'nın oturumunu ve isteklerini sabitler."""
+        ...
+
+    def start_user_b(self) -> None:
+        """Uygulama verisi silindi, B giriş yapmak üzere: bundan sonra yakalanan kimlik B'nindir."""
+        ...
+
+    def drop_user_b(self) -> None:
+        """Giriş tamamlanmadı: yakalanan kimliğin B'nin olduğu bilinmiyor, kullanılmaz."""
         ...
 
     def user_b_ready(self) -> bool:

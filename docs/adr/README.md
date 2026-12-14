@@ -13,7 +13,7 @@ hiçbir ADR değişmezse CI başarısız olur (`scripts/check_schema_adr.py`).
 | [0005](0005-yetenek-bayraklari.md) | Yetenek bayrakları; platform dalı yasak | Kabul edildi | A0 |
 | [0006](0006-oracle-siddet-belirlemez.md) | Oracle şiddet belirlemez; şiddet tablosu yapılandırmada | Kabul edildi | A1 |
 | [0007](0007-mitmproxy-ayri-surec.md) | mitmproxy ayrı süreçte (`spawn` + boru); akış kaydı, maskeleme, uç nokta haritası, OpenAPI; kaos eklentisi de aynı süreçte (ADR 0033) | Kabul edildi | A13 |
-| 0008 | IDOR yalnızca gerçek backend + kapsam dosyası | Planlandı | A15 |
+| [0008](0008-idor-gercek-backend-kapsam-dosyasi.md) | Yetkilendirme testi yalnızca gerçek backend'e ve kapsam dosyasıyla: tek HTTP kapısı, ikinci kullanıcı, canary ve benzerlik kararı | Kabul edildi | A15 |
 | 0009 | Ekran soyutlama seviyeleri ve uyarlamalı inceltme | ADR 0020 ile karşılandı | A6 |
 | [0010](0010-canary-gizlilik-oracle.md) | Canary tabanlı gizlilik oracle'ları, fuzzer ve depolama taraması | Kabul edildi | A7 |
 | 0011 | Windows izolasyonu için ajan mimarisi | Kapsam dışı (tam proje Faz 15) | — |

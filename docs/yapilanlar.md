@@ -28,7 +28,8 @@ Son güncelleme: 14 Aralık 2026 (v0.1.0 ve v0.2.0 etiketlendi; A-Faz 12 tamamla
 | A13.2 | Cihazın proxy'ye bağlanması, `aegis run --enable-proxy`, `aegis cert export`, `NET-TLS-001` | #21 | birleşti |
 | A13.3 | Ağ oracle'ları (`NET-CLEAR`, `NET-DUP`, `NET-5XX`, `NET-REFL`, `PRIV-3P`), UI–ağ korelasyonu, A13 ana kabulü | #22 | birleşti |
 | A13.4 | Release build'in HTTPS'i (`system_store_root`), proxy ayarını yok sayan uygulamalar (`wireguard`) | #23 | birleşti |
-| A14 | Ağ kaosu (`NET-CHAOS-001/002`), kayıttan çevrimdışı oynatma, AegisTarget T12 ve X13 | — | PR incelemede |
+| A14 | Ağ kaosu (`NET-CHAOS-001/002`), kayıttan çevrimdışı oynatma, AegisTarget T12 ve X13 | #24 | birleşti |
+| A15 | Yetkilendirme testi (`AUTHZ-IDOR-001/002`, `AUTHZ-NOAUTH-001`), kapsam korumalı istemci, `aegis authz`, AegisTarget 0.0.10 (T17, T18) | — | PR incelemede |
 
 ## Şu an çalışanlar
 
@@ -54,6 +55,7 @@ aegis net record --duration 60            # ağ trafiği kaydı, uç nokta harit
 aegis net wireguard --app app.apk        # proxy ayarını yok sayan uygulamalar için tünel (A13.4)
 aegis run --platform android --artifact app.apk --enable-proxy-chaos   # sunucu yanıtlarını bozarak dene (A14)
 aegis run --platform android --artifact app.apk --offline-mock <koşu>/network/flows.mitm   # sunucusuz (A14)
+aegis authz --run <koşu_dizini> --dry-run   # yetkilendirme testinin planı; --dry-run olmadan gerçek istek gönderir (A15)
 ```
 
 Bir koşu `reports/<paket>_<zaman>/` altına `run.json`, `events.jsonl`, `report.json`, `findings.json`
@@ -460,10 +462,11 @@ Kabul turları (GitHub Actions, 300 sn). Ölçüt, iki tohum grubunun her birind
 | 1 | %88, %88, %75 | %88, %88, %75 | 0/3 | **kaldı** (kaos bölümü çok kısa) |
 | 2 | %62, %88, %75 | %88, %88, %88 | 6/6 | **kaldı** (gezinme kusuru; bir koşuda yanlış `NET-TLS-001`) |
 | 3 | %62, %88, %88 | %88, %88, %88 | 6/6 | geçti |
+| 4 | %88, %88, %75 | %88, %88, %88 | 6/6 | geçti (son hâl) |
 
-- 1. turda T12 yalnızca ilk grupta denendi. X13 2. turda 3/6, 3. turda 2/6 koşuda bulundu; cihaz testinde her seferinde bulunuyor.
-- Kaos bölümü dışında bozulan yanıt yok (3. tur, 12 koşu).
-- Stresteki "geri" düzeltmesi 3. turdan sonra eklendi.
+- 1. turda T12 yalnızca ilk grupta denendi. X13 2. turda 3/6, 3. turda 2/6, 4. turda 1/6 koşuda bulundu; cihaz testinde her seferinde bulunuyor.
+- Kaos bölümü dışında bozulan yanıt yok (3. ve 4. tur, 12'şer koşu).
+- Stresteki "geri" düzeltmesi 3. turdan sonra eklendi; 4. tur onu da içeriyor.
 
 ## Test durumu
 
