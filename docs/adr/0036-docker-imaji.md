@@ -32,3 +32,10 @@
 
 - İmaj her CI çalışmasında yeniden derlenir (sistem imajı indirilir).
 - Yalnızca x86_64 Linux + KVM.
+
+## Ölçüm (GitHub Actions, 2026-12-14)
+
+- İmaj 229 sn'de derlendi, 2,2 GB. Temiz makineden ilk rapora **406 sn** (hedef 30 dk); `--mode quick` 60 aksiyon, 17 bulgu.
+- `docker stop` sonrası rapor yazıldı, çıkış kodu 130.
+- SARIF, GitHub kod taramasına API ile yüklendi: 17 sonucun hepsi hatasız kabul edildi, yüksek/orta/düşük doğru eşlendi.
+  Deneme analizi sonra silindi. `upload-sarif` adımının kendisi bu depoda çalıştırılmadı.
