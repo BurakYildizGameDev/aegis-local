@@ -22,6 +22,10 @@ A12: `components` verilirse ve STATIC ipuçlarında denenecek dışa açık bile
 Çökme, olay zamanından önceki son aksiyon bir bileşen başlatmasıysa ona bağlanır (`context: component`).
 Faz sonunda uygulama yeniden başlatılır: keşif temiz durumdan başlar.
 
+A15: `authz` verilirse test fazları bitince `AUTHZ` fazı çalışır (ADR 0008): uygulama verisi silinip ikinci
+kullanıcıyla giriş yapılır, sonra yakalanan istekler onun kimliğiyle ve kimliksiz sunucuya gönderilir. Süresi
+koşu bütçesine dahil değildir.
+
 Duvar saati ve koşu kimliği olaylara yazılmaz (run.json'dadır): aynı tohum + aynı sürücü → bayt bayt
 aynı `events.jsonl`.
 """
@@ -35,9 +39,10 @@ from pathlib import Path
 from typing import Any
 
 from aegis import __version__
+from aegis.core.authz import USER_B_TRIGGER, AuthzRunner
 from aegis.core.clock import Clock
 from aegis.core.config import RunConfig, config_sha256
-from aegis.core.errors import AegisError, DriverError
+from aegis.core.errors import AegisError, DriverError, ScopeViolation
 from aegis.core.events import EventWriter, RunEvent
 from aegis.core.findings import Finding
 from aegis.core.fingerprint import FINGERPRINT_VERSION
@@ -99,6 +104,7 @@ _ORACLE_KINDS = frozenset(
         "network_flow",
         "recovery",
         "storage_scan",
+        "authz_check",
     }
 )
 _TLS_FAILURES = frozenset({"tls_failed_client", "tls_failed_server"})
@@ -202,8 +208,11 @@ class Orchestrator:
         replay: ReplayPlan | None = None,
         static: StaticRunner | None = None,
         components: ComponentSetup | None = None,
+        authz: AuthzRunner | None = None,
     ) -> None:
         self.driver = driver
+        self.authz = authz
+        self._authz_summary: dict[str, Any] | None = None
         self.replay = replay
         self.static = static
         self.hints: DynamicHints | None = None  # (A11) STATIC fazının ipuçları; COMPONENTS fazı (A12) tüketir
@@ -348,6 +357,8 @@ class Orchestrator:
             reason = self._preflight_setup_launch() or (
                 self._replay_phase() if self.replay is not None else self._test_phases()
             )
+            if reason == "budget_exhausted":
+                self._authz_phase()
         except KeyboardInterrupt:
             reason = "interrupted"
         except Exception as exc:
@@ -605,6 +616,8 @@ class Orchestrator:
                 "technical", {"name": "network_summary_failed", "error": f"{type(exc).__name__}: {exc}"[:300]}
             )
             self._net_summary = self.net_monitor.summary()
+        if self._authz_summary is not None:
+            self._net_summary["authz"] = self._authz_summary
 
     def _static_phase(self) -> None:
         """(A11) STATIC: cihazdan bağımsız APK analizi. Başarısız olursa dinamik koşu sürer (sınırlama)."""
@@ -780,6 +793,47 @@ class Orchestrator:
             if self.sm.state is not phase:
                 self._go(phase)
             self._tick()
+
+    # ------------------------------------------------------------ yetkilendirme (A15)
+    def _authz_phase(self) -> None:
+        """A'nın istekleri B'nin kimliğiyle ve kimliksiz yeniden gönderilir (ADR 0008). Kapsam ihlali koşuyu
+        durdurur; başka bir hata yalnızca bu testi bitirir."""
+        if self.authz is None or self.capture is None or self.network is None:
+            return
+        self._go(RunState.AUTHZ)
+        try:
+            self._drain(context=None)
+            self.authz.freeze_user_a()
+            if not self.authz.user_b_ready():
+                self._login_user_b(self.authz)
+            outcome = self.authz.run(lambda: self._stop_requests > 0)
+        except ScopeViolation:
+            raise
+        except Exception as exc:
+            self._emit("technical", {"name": "authz_failed", "error": f"{type(exc).__name__}: {exc}"[:300]})
+            return
+        self._authz_summary = outcome.summary
+        for check in outcome.checks:
+            self._emit("authz_check", check.model_dump(mode="json"))
+
+    def _login_user_b(self, authz: AuthzRunner) -> None:
+        """Uygulama verisini siler ve yalnızca `authz_user_b` akışlarını çalıştırır: öteki giriş akışları A'yı
+        yeniden açardı."""
+        if not self.flows.has([USER_B_TRIGGER]):
+            return
+        if self._can_scan:
+            self._scan_storage("final")  # veri silinince A'nın yazdıkları aranamaz
+        try:
+            self._started_at = self.ctx.clock.now()
+            self.driver.reset_app_state(ResetLevel.CLEAR_DATA)
+            if not self._after_start(()):
+                self.flows.run([USER_B_TRIGGER])
+            deadline = self.ctx.clock.now() + self.config.authz.login_wait_s
+            while not authz.user_b_ready() and self.ctx.clock.now() < deadline and not self._stop_requests:
+                self.ctx.clock.sleep(0.5)
+                self._drain(context=None)
+        except DriverError as exc:
+            self._emit("technical", {"name": "authz_login_failed", "error": str(exc)[:300]})
 
     # ------------------------------------------------------------ replay (A10)
     def _replay_phase(self) -> str:
@@ -1130,7 +1184,7 @@ class Orchestrator:
         # COMPONENTS ve NET_CHAOS'ta bellek örneği alınmaz: üst üste açılan örnekler ve aracın şişirdiği
         # yanıtlar sızıntı gibi görünür.
         sampled = self.budget.actions_done % self.config.telemetry.sample_every_n_actions == 0
-        if sampled and self.sm.state not in {RunState.COMPONENTS, RunState.NET_CHAOS}:
+        if sampled and self.sm.state not in {RunState.COMPONENTS, RunState.NET_CHAOS, RunState.AUTHZ}:
             snapshot = self.driver.collect_telemetry()
             self._emit("telemetry", {"snapshot": snapshot.model_dump(mode="json")})
         return result
@@ -1332,10 +1386,15 @@ class Orchestrator:
                 window = self.config.run.correlation_window_s + self._lookback(event)
                 anchor = self._anchor(event)
                 related = [a.action_id for t, a in self.action_log if anchor - window <= t <= anchor]
+                direct = event.kind == "authz_check"  # isteği araç gönderdi: aksiyon zinciri yok
                 # Bileşen/deep link bulgusu tek başına tekrarlanır: zincir yalnızca o başlatmadır.
                 component = event.data.get("component")
                 chain = [component["action_id"]] if component else list(self._since_reset)
-                finding = self.findings.submit(candidate, event.seq, related, chain)
+                finding = (
+                    self.findings.submit(candidate, event.seq, static=True)
+                    if direct
+                    else self.findings.submit(candidate, event.seq, related, chain)
+                )
                 if finding is not None:
                     self.budget.record_finding()
                     if self.evidence is not None:

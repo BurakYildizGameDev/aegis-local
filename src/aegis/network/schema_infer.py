@@ -13,8 +13,8 @@ from collections import defaultdict
 from collections.abc import Iterable, Sequence
 from typing import TYPE_CHECKING, Any
 
-from aegis.core.network import media_type
-from aegis.network.endpoint_map import netloc, resolve_templates
+from aegis.core.network import media_type, netloc
+from aegis.network.endpoint_map import resolve_templates
 from aegis.network.masking import parse_form, parse_json
 
 if TYPE_CHECKING:

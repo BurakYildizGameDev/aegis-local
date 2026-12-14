@@ -1,1 +1,1 @@
-"""Yetkilendirme (IDOR) testi: oturumlar, planlayıcı, yürütücü, karşılaştırıcı."""
+"""Yetkilendirme (IDOR) testi: oturumlar, planlayıcı, karşılaştırıcı, yürütücü — ADR 0008."""

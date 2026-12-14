@@ -27,6 +27,7 @@ from aegis.core.events import RunEvent
 from aegis.core.findings import EvidenceKind, EvidenceRef, Finding
 from aegis.core.models import AppLogLine, Capability, ScreenState
 from aegis.drivers.base import BaseDriver
+from aegis.engine.authz_phase import put_check
 from aegis.evidence.log_window import LogBuffer, parse_window
 from aegis.evidence.screenshots import SECURE_NOTE, ScreenshotPolicy, looks_black
 from aegis.evidence.store import EvidenceStore
@@ -145,6 +146,8 @@ class EvidenceCollector:
                         pinned=True,
                     )
                 )
+        if event.kind == "authz_check":
+            refs.append(put_check(self.store, event.data, now))
         for related in (*flows, *((event,) if event.kind == "network_flow" else ())):
             flow = related.data["flow"]  # proxy sürecinde maskelendi
             note = f" — {flow['chaos']['detail']}" if flow.get("chaos") else ""
