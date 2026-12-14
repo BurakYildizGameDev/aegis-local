@@ -299,6 +299,23 @@
           "title": "Enabled",
           "type": "boolean"
         },
+        "loading_timeout_s": {
+          "default": 15.0,
+          "exclusiveMinimum": 0,
+          "title": "Loading Timeout S",
+          "type": "number"
+        },
+        "min_duration_s": {
+          "default": 60.0,
+          "minimum": 0,
+          "title": "Min Duration S",
+          "type": "number"
+        },
+        "reopen_app": {
+          "default": true,
+          "title": "Reopen App",
+          "type": "boolean"
+        },
         "rules_file": {
           "default": "payloads/chaos_rules.yaml",
           "title": "Rules File",
@@ -830,6 +847,9 @@
           "$ref": "#/$defs/NetworkMode",
           "default": "system_proxy"
         },
+        "offline_mock": {
+          "$ref": "#/$defs/OfflineMockConfig"
+        },
         "port": {
           "default": 8080,
           "maximum": 65535,
@@ -862,6 +882,47 @@
         }
       },
       "title": "NetworkSection",
+      "type": "object"
+    },
+    "OfflineMockConfig": {
+      "additionalProperties": false,
+      "description": "(A14) Yanıtları önceki bir koşunun kaydından verir; sunucu gerekmez (ADR 0033).",
+      "properties": {
+        "file": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "File"
+        },
+        "match": {
+          "default": "template",
+          "enum": [
+            "body",
+            "query",
+            "path",
+            "template"
+          ],
+          "title": "Match",
+          "type": "string"
+        },
+        "on_missing": {
+          "default": "502",
+          "enum": [
+            "passthrough",
+            "404",
+            "502"
+          ],
+          "title": "On Missing",
+          "type": "string"
+        }
+      },
+      "title": "OfflineMockConfig",
       "type": "object"
     },
     "PermissionDialogPolicy": {

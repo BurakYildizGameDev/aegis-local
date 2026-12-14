@@ -3,8 +3,8 @@
 Bir koşunun `events.jsonl`'ından yeniden oynatılabilir bir betik çıkarır. Orkestratör betiği `REPLAY`
 fazında, uygulamayı aynı başlangıç durumuna getirdikten (sıfırlama + setup flow'lar) sonra çalıştırır.
 
-- Alınan aksiyonlar: `origin ∈ {explorer, fuzzer, stress, static, llm}`. Setup flow aksiyonları alınmaz:
-  flow'lar sıfırlama/başlatma tetikleriyle kendiliğinden yeniden çalışır (sırlar olaylarda maskelidir).
+- Alınan aksiyonlar: `origin ∈ {explorer, fuzzer, stress, chaos, static, llm}`. Setup flow aksiyonları
+  alınmaz: flow'lar sıfırlama/başlatma tetikleriyle kendiliğinden yeniden çalışır (sırlar maskelidir).
   Kurtarma aksiyonları da alınmaz; replay sırasında gerekirse kurtarma yeniden tetiklenir.
 - Zincir: `--until F-xxxx` verilirse bulgunun İLK görüldüğü andaki repro zinciri (son başlatmadan beri);
   `full=True` ile koşu başından bulgu anına kadar her şey. `--until` yoksa koşunun tamamı.
@@ -27,10 +27,11 @@ from aegis.core.canary import CanaryKind, CanaryOrigin
 from aegis.core.errors import ConfigError
 from aegis.core.events import EventReader
 from aegis.core.models import Action, ResetLevel
+from aegis.core.network import ChaosPin
 from aegis.core.redaction import TOKEN_RE
 from aegis.engine.payloads import PayloadLibrary, generate
 
-REPLAY_ORIGINS = frozenset({"explorer", "fuzzer", "stress", "static", "llm"})
+REPLAY_ORIGINS = frozenset({"explorer", "fuzzer", "stress", "chaos", "static", "llm"})
 _CANARY_KINDS = frozenset({"password", "email", "phone", "number", "free_text", "search", "url", "other"})
 _COMPACT_KEYS = ("payload_len", "payload_truncated")
 
@@ -74,6 +75,7 @@ class ReplayScript:
     canaries: tuple[AdoptedCanary, ...] = ()
     skipped: tuple[str, ...] = ()  # geri üretilemeyen (ör. maskeli) aksiyonların özgün kimlikleri
     app: dict[str, Any] = field(default_factory=dict)  # özgün koşunun `launch` fazındaki uygulama bilgisi
+    chaos: ChaosPin | None = None  # bulguya bozuk bir yanıt yol açtıysa: aynı yanıt yine öyle bozulur
 
     @property
     def action_ids(self) -> tuple[str, ...]:
@@ -90,6 +92,7 @@ class ReplayScript:
             canaries=self.canaries,
             skipped=self.skipped,
             app=self.app,
+            chaos=self.chaos,
         )
 
 
@@ -123,8 +126,12 @@ def load_script(
     target: ReplayTarget | None = None
     chain: tuple[str, ...] | None = None
     last_screen: str | None = None
+    disrupted: dict[int, dict[str, Any]] = {}  # olay sırası → o olaya yol açan bozuk yanıt
+    pin: ChaosPin | None = None
     for event in EventReader(events_path).iter():
         data = event.data
+        if data.get("chaos"):
+            disrupted[event.seq] = data["chaos"][0]
         if event.kind == "run_started":
             master_seed = int(data["master_seed"])
         elif (
@@ -147,6 +154,9 @@ def load_script(
                     rule_id=str(finding["rule_id"]),
                     title=str(finding.get("title", "")),
                 )
+                cause = disrupted.get(int(finding.get("first_seen_seq") or 0))
+                if cause is not None:
+                    pin = ChaosPin(**{name: cause[name] for name in ChaosPin.model_fields})
                 repro = finding.get("repro") or {}
                 recorded = tuple(repro.get("action_ids") or ())
                 done = tuple(a.action_id for a, _ in actions)
@@ -184,6 +194,7 @@ def load_script(
         canaries=tuple(canaries.values()),
         skipped=tuple(skipped),
         app=app,
+        chaos=pin,
     )
 
 

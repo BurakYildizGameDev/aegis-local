@@ -44,9 +44,11 @@ from aegis.drivers.android.sdk import find_sdk_tools
 from aegis.drivers.base import BaseDriver
 from aegis.drivers.fake.app_model import load_app_model
 from aegis.drivers.fake.driver import FakeDriver
+from aegis.engine.budget import build_phase_plan
 from aegis.engine.component_fuzzer import ComponentSetup, load_extra_dictionary
 from aegis.engine.orchestrator import Orchestrator, RunResult
 from aegis.engine.payloads import PayloadLibrary, load_library, resolve_payload_path
+from aegis.engine.state_machine import RunState
 from aegis.engine.strategies.registry import STRATEGIES
 from aegis.oracles.anr import AnrOracle
 from aegis.oracles.base import Oracle
@@ -149,6 +151,25 @@ def run(
             help="Android: uygulamanın HTTP(S) trafiğini yakala.",
         ),
     ] = None,
+    enable_proxy_chaos: Annotated[
+        bool | None,
+        typer.Option(
+            "--enable-proxy-chaos/--no-proxy-chaos",
+            help="Sunucu yanıtlarını ayrı bir fazda bilerek boz; --enable-proxy'yi de açar.",
+        ),
+    ] = None,
+    chaos_rules: Annotated[
+        Path | None,
+        typer.Option("--chaos-rules", help="Kaos kuralları dosyası (varsayılan: payloads/chaos_rules.yaml)."),
+    ] = None,
+    offline_mock: Annotated[
+        Path | None,
+        typer.Option(
+            "--offline-mock",
+            help="Sunucu yerine önceki bir koşunun kaydından yanıt ver (network/flows.mitm); "
+            "--enable-proxy'yi de açar.",
+        ),
+    ] = None,
 ) -> None:
     """Uygulamayı keşfeder, hataları arar ve rapor üretir."""
     try:
@@ -166,6 +187,9 @@ def run(
             avd,
             static,
             enable_proxy,
+            enable_proxy_chaos,
+            chaos_rules,
+            offline_mock,
         )
     except AegisError as exc:
         typer.echo(f"hata: {exc}", err=True)
@@ -187,6 +211,9 @@ def _run(
     avd: str | None = None,
     static: bool | None = None,
     enable_proxy: bool | None = None,
+    enable_proxy_chaos: bool | None = None,
+    chaos_rules: Path | None = None,
+    offline_mock: Path | None = None,
 ) -> int:
     if platform not in {Platform.FAKE, Platform.ANDROID}:
         raise ConfigError(f"--platform {platform.value} desteklenmiyor (yalnızca android ve fake)")
@@ -199,12 +226,19 @@ def _run(
             "platform.android.device_serial": device,
             "platform.android.avd_name": avd,
             "static.enabled": static,
-            "network.enabled": enable_proxy,
+            "network.enabled": True
+            if enable_proxy is None and (enable_proxy_chaos or offline_mock)
+            else enable_proxy,
+            "network.offline_mock.file": str(offline_mock.resolve()) if offline_mock else None,
+            "network.chaos.enabled": enable_proxy_chaos,
+            "network.chaos.rules_file": str(chaos_rules.resolve()) if chaos_rules else None,
         },
         config_file,
         mode,
     )
     wants_capture = capture_wanted(config, platform)
+    if config.network.chaos.enabled and RunState.NET_CHAOS not in {s.phase for s in build_phase_plan(config)}:
+        typer.echo("uyarı: bu faz planında ağ kaosu yok (quick modu ya da --no-proxy)", err=True)
     master_seed = config.run.master_seed if config.run.master_seed is not None else new_master_seed()
     base = Path(config.run.output_dir)
     unfinished = find_unfinished_runs(base)
@@ -286,7 +320,7 @@ def _orchestrate(
         wants_capture and driver.device_info().is_emulator
     )  # günlük açılmadan önce: cihaz sorgusu sürer
     with EventWriter(run_dir.events_path, ctx.clock) as writer:
-        capture = build_capture(config, run_dir, app_id, emulator) if wants_capture else None
+        capture = build_capture(config, run_dir, app_id, emulator, ctx.master_seed) if wants_capture else None
         orchestrator = Orchestrator(
             driver=driver,
             oracles=default_oracles(wants_capture, hosts),

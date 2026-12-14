@@ -318,7 +318,24 @@ class EvidenceSection(ConfigModel):
 class ChaosConfig(ConfigModel):
     enabled: bool = False
     rules_file: str = "payloads/chaos_rules.yaml"
-    window_s: float = Field(default=8.0, gt=0)
+    window_s: float = Field(default=8.0, gt=0)  # bozuk yanıttan sonra bu sürede olan çökme ona bağlanır
+    loading_timeout_s: float = Field(default=15.0, gt=0)  # yüklenme göstergesi bu kadar durursa bulgu
+    reopen_app: bool = True  # kaos fazında uygulama yeniden açılır: açılış istekleri de denensin
+    # Kısa koşuda fazın oranı yetmezse faz buna uzatılır; koşunun en çok beşte biri (run.phases: auto iken)
+    min_duration_s: float = Field(default=60.0, ge=0)
+
+
+MockMatch = Literal["body", "query", "path", "template"]
+MockMissing = Literal["passthrough", "404", "502"]
+
+
+class OfflineMockConfig(ConfigModel):
+    """(A14) Yanıtları önceki bir koşunun kaydından verir; sunucu gerekmez (ADR 0033)."""
+
+    file: str | None = None  # bir koşunun network/flows.mitm dosyası
+    # Birebir aynı istek kayıtta yoksa eşleşme en çok bu kadar gevşetilir (template: /notes/{id})
+    match: MockMatch = "template"
+    on_missing: MockMissing = "502"  # kayıtta olmayan istek
 
 
 class NetworkSection(ConfigModel):
@@ -334,6 +351,7 @@ class NetworkSection(ConfigModel):
     upstream_insecure: bool = False
     chaos: ChaosConfig = Field(default_factory=ChaosConfig)
     record_offline_mock: bool = True
+    offline_mock: OfflineMockConfig = Field(default_factory=OfflineMockConfig)
 
 
 class AuthzSection(ConfigModel):

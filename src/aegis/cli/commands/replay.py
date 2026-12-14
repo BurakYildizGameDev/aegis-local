@@ -92,11 +92,16 @@ def _source(run_dir: Path, config_file: Path | None, artifact: Path | None, out:
     seed = int(manifest["master_seed"])
     recorded = dict(manifest.get("config") or {})
     mode = (recorded.get("run") or {}).get("mode")
+    network = recorded.get("network") or {}
+    chaos = network.get("chaos") or {}
     overrides = {
         "run.master_seed": seed,
         "run.output_dir": str(out) if out else (recorded.get("run") or {}).get("output_dir"),
-        # `--enable-proxy` komut satırından verilmiş olabilir; --config dosyasında görünmez.
-        "network.enabled": (recorded.get("network") or {}).get("enabled"),
+        # Proxy ve kaos seçenekleri komut satırından verilmiş olabilir; --config dosyasında görünmez.
+        "network.enabled": network.get("enabled"),
+        "network.chaos.enabled": chaos.get("enabled"),
+        "network.chaos.rules_file": chaos.get("rules_file"),
+        "network.offline_mock.file": (network.get("offline_mock") or {}).get("file"),
     }
     if config_file is not None:
         config = load_config(overrides, config_file, mode)
@@ -187,7 +192,9 @@ class _Session:
         with EventWriter(run_dir.events_path, clock) as writer:
             capture = None
             if self.wants_capture:
-                capture = build_capture(self.config, run_dir, self.app_id, emulator)
+                capture = build_capture(
+                    self.config, run_dir, self.app_id, emulator, self.src.master_seed, plan.script.chaos
+                )
             orchestrator = Orchestrator(
                 driver=driver,
                 oracles=default_oracles(self.wants_capture, self.first_party),

@@ -3,7 +3,7 @@
 AegisLocal'ın Android sürümünde bugüne kadar tamamlanan işler. Plan: [Doküman 4 — Android yol haritası](tdd/4_AegisLocal_Yol_Haritasi_Android.md).
 Her faz tek bir PR olarak `main`'e birleşiyor. Ayrıntılı değişiklik listesi için [CHANGELOG](../CHANGELOG.md).
 
-Son güncelleme: 14 Aralık 2026 (v0.1.0 ve v0.2.0 etiketlendi; A-Faz 12 tamamlandı; A-Faz 13 dört PR'a bölündü: A13.1–A13.3 birleşti, A13.4'ün kabulü geçti).
+Son güncelleme: 14 Aralık 2026 (v0.1.0 ve v0.2.0 etiketlendi; A-Faz 12 tamamlandı; A-Faz 13 tamamlandı; A-Faz 14 PR'da).
 
 ## Durum özeti
 
@@ -27,7 +27,8 @@ Son güncelleme: 14 Aralık 2026 (v0.1.0 ve v0.2.0 etiketlendi; A-Faz 12 tamamla
 | A13.1 | Ağ yakalama çekirdeği (cihazsız), `aegis net record`, OpenAPI çıkarımı, test backend'i | #20 | birleşti |
 | A13.2 | Cihazın proxy'ye bağlanması, `aegis run --enable-proxy`, `aegis cert export`, `NET-TLS-001` | #21 | birleşti |
 | A13.3 | Ağ oracle'ları (`NET-CLEAR`, `NET-DUP`, `NET-5XX`, `NET-REFL`, `PRIV-3P`), UI–ağ korelasyonu, A13 ana kabulü | #22 | birleşti |
-| A13.4 | Release build'in HTTPS'i (`system_store_root`), proxy ayarını yok sayan uygulamalar (`wireguard`) | — | PR incelemede |
+| A13.4 | Release build'in HTTPS'i (`system_store_root`), proxy ayarını yok sayan uygulamalar (`wireguard`) | #23 | birleşti |
+| A14 | Ağ kaosu (`NET-CHAOS-001/002`), kayıttan çevrimdışı oynatma, AegisTarget T12 ve X13 | — | PR incelemede |
 
 ## Şu an çalışanlar
 
@@ -51,6 +52,8 @@ aegis run --platform android --artifact app.apk --enable-proxy   # ağ yakalamal
 aegis cert export --format android-res --out app/src/debug/res   # HTTPS için CA'yı debug build'e ekle (A13.2)
 aegis net record --duration 60            # ağ trafiği kaydı, uç nokta haritası, OpenAPI (A13.1)
 aegis net wireguard --app app.apk        # proxy ayarını yok sayan uygulamalar için tünel (A13.4)
+aegis run --platform android --artifact app.apk --enable-proxy-chaos   # sunucu yanıtlarını bozarak dene (A14)
+aegis run --platform android --artifact app.apk --offline-mock <koşu>/network/flows.mitm   # sunucusuz (A14)
 ```
 
 Bir koşu `reports/<paket>_<zaman>/` altına `run.json`, `events.jsonl`, `report.json`, `findings.json`
@@ -441,12 +444,33 @@ Kabul turları (v0.1 matrisi, 300 sn; ölçüt: grupta en az 2 koşu ≥ %85, ne
 - Her tohum kendi makinesinde, yeni açılmış emülatörde koşar. Koşudan önce ve sonra emülatörün hızı ölçülüp günlüğe yazılır.
 - WireGuard testi orada atlanıyor: VPN izni cihazda elle veriliyor. Yerelde geçti.
 
+### A14 — Ağ kaosu ve çevrimdışı oynatma
+- **Ağ kaosu:** koşunun son bölümünde sunucu yanıtları bilerek bozuluyor (alan silme, tip değiştirme, 500/429, kesik gövde, gecikme, kopan bağlantı). Çökme, ona yol açan yanıta ve alana bağlanıyor (ADR 0033).
+- **Çevrimdışı oynatma:** `--offline-mock` ile istekler önceki koşunun kaydından yanıtlanıyor. Cihaz testinde sunucu kapalıyken aynı ekranlara ve aynı yanıtlara ulaşıldı.
+- Yolda bulunup düzeltilenler:
+  - Kısa koşuda kaos bölümü ~25 sn sürüyor, uygulama bir kez yeniden açılıyordu. Bölüm artık en az 60 sn (koşunun en çok beşte biri); iki denemeden biri yeniden açma.
+  - Girişten sonra giden istekler açılışın sayılmıyordu; uygulama hiç yeniden açılmıyordu.
+  - **A13'ten kalan kusur:** yarıda kopan TLS bağlantısı sertifika reddi sanılıyor, yanlış `NET-TLS-001` çıkabiliyordu.
+  - **A8'den kalan kusur:** stres, düzenleyicinin düğmesi ekrandayken bilinen dolambaçlı yola sapıyordu. Pencerenin yeni bir hâlinde "geri" yolunu da bilmiyordu; aynı ekranda dönüyordu.
+
+Kabul turları (GitHub Actions, 300 sn). Ölçüt, iki tohum grubunun her birinde: v0.1 matrisi ≥ %85 ve T12, en az 2/3 koşuda; negatif yok:
+
+| Tur | v0.1 82 / 84 / 85 | v0.1 91 / 92 / 93 | T12 | Sonuç |
+|---|---|---|---|---|
+| 1 | %88, %88, %75 | %88, %88, %75 | 0/3 | **kaldı** (kaos bölümü çok kısa) |
+| 2 | %62, %88, %75 | %88, %88, %88 | 6/6 | **kaldı** (gezinme kusuru; bir koşuda yanlış `NET-TLS-001`) |
+| 3 | %62, %88, %88 | %88, %88, %88 | 6/6 | geçti |
+
+- 1. turda T12 yalnızca ilk grupta denendi. X13 2. turda 3/6, 3. turda 2/6 koşuda bulundu; cihaz testinde her seferinde bulunuyor.
+- Kaos bölümü dışında bozulan yanıt yok (3. tur, 12 koşu).
+- Stresteki "geri" düzeltmesi 3. turdan sonra eklendi.
+
 ## Test durumu
 
 | Takım | Sonuç |
 |---|---|
-| Birim + entegrasyon (`pytest -m "not device and not e2e"`) | 1174 geçti, kapsam %94 — A13.4. Ağ paketleri olmadan 1060 geçti, 8 atlandı |
-| Cihaz (`pytest -m device`) | A13.4 tam takım, GitHub Actions (API 34): 114 geçti, 2 atlandı (snapshot, ADR 0020; WireGuard). `test_crash_and_password_log_get_real_evidence` iki GitHub turunda düştü: giriş ekranı çizilmeden bakılınca giriş atlanıyordu, düzeltildi.<br>A13.4 tam takım, yerel, soğuk başlatılmış emülatörde: 114 geçti, 1 atlandı (snapshot), 1 düştü. Düşen test performans bütçesi (0,506 sn, sınır 0,5 sn); GitHub'daki iki turda geçti.<br>A13.3 tam takım, soğuk başlatılmış emülatörde: 113 geçti, 1 atlandı (snapshot, ADR 0020) — aegis34 (API 34), AegisTarget 0.0.9.<br>A13.2 tam takım: 111 geçti, 1 atlandı (snapshot, ADR 0020), 1 düştü — aegis34 (API 34), AegisTarget 0.0.8. Düşen test performans bütçesi (0,545 sn, sınır 0,5 sn); emülatör uzun süredir açıktı, soğuk başlatınca geçti.<br>A12.3 sonrası tam takım, soğuk başlatılmış emülatörde: 104 geçti, 1 atlandı (snapshot, ADR 0020) — aegis34 (API 34), AegisTarget 0.0.7.<br>A11 sonrası tam takım, yeni açılmış emülatörde: 45 geçti, 1 atlandı (snapshot, ADR 0020) — aegis34 (API 34), AegisTarget 0.0.5. Uzun süre açık emülatörde koşulan ilk turda iki test düştü:<br>• Performans bütçesi: 0,511 sn, sınır 0,5 sn (bilinen sınır durumu).<br>• T16 geri yükleme testi: son görevlerden dönüşte yeni süreç, am_proc_start satırları sayılarak aranıyordu; dolu events tamponunda sayı değişmiyordu. PID ile tanıyacak şekilde düzeltildi, birim testi eklendi. |
+| Birim + entegrasyon (`pytest -m "not device and not e2e"`) | 1237 geçti, kapsam %93 — A14. Ağ paketleri olmadan 1116 geçti, 9 atlandı |
+| Cihaz (`pytest -m device`) | A14 tam takım, GitHub Actions (API 34), 3. kabul turu: 116 geçti, 2 atlandı (snapshot, ADR 0020; WireGuard).<br>A13.4 tam takım, GitHub Actions (API 34): 114 geçti, 2 atlandı (snapshot, ADR 0020; WireGuard). `test_crash_and_password_log_get_real_evidence` iki GitHub turunda düştü: giriş ekranı çizilmeden bakılınca giriş atlanıyordu, düzeltildi.<br>A13.4 tam takım, yerel, soğuk başlatılmış emülatörde: 114 geçti, 1 atlandı (snapshot), 1 düştü. Düşen test performans bütçesi (0,506 sn, sınır 0,5 sn); GitHub'daki iki turda geçti.<br>A13.3 tam takım, soğuk başlatılmış emülatörde: 113 geçti, 1 atlandı (snapshot, ADR 0020) — aegis34 (API 34), AegisTarget 0.0.9.<br>A13.2 tam takım: 111 geçti, 1 atlandı (snapshot, ADR 0020), 1 düştü — aegis34 (API 34), AegisTarget 0.0.8. Düşen test performans bütçesi (0,545 sn, sınır 0,5 sn); emülatör uzun süredir açıktı, soğuk başlatınca geçti.<br>A12.3 sonrası tam takım, soğuk başlatılmış emülatörde: 104 geçti, 1 atlandı (snapshot, ADR 0020) — aegis34 (API 34), AegisTarget 0.0.7.<br>A11 sonrası tam takım, yeni açılmış emülatörde: 45 geçti, 1 atlandı (snapshot, ADR 0020) — aegis34 (API 34), AegisTarget 0.0.5. Uzun süre açık emülatörde koşulan ilk turda iki test düştü:<br>• Performans bütçesi: 0,511 sn, sınır 0,5 sn (bilinen sınır durumu).<br>• T16 geri yükleme testi: son görevlerden dönüşte yeni süreç, am_proc_start satırları sayılarak aranıyordu; dolu events tamponunda sayı değişmiyordu. PID ile tanıyacak şekilde düzeltildi, birim testi eklendi. |
 | Sözleşme testleri | fake ve Android sürücüsü aynı testleri geçiyor |
 
 ## Cihazda öğrenilenler

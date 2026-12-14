@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import logging
 import os
+import time
 from collections import Counter
 from collections.abc import Callable
 from pathlib import Path
@@ -22,7 +23,9 @@ from mitmproxy import connection, http, tls
 from mitmproxy.io import FlowWriter
 from mitmproxy.proxy import server_hooks
 
-from aegis.network.flow_model import FlowRecord, RawFlow, RawMessage, build_record
+from aegis.network.addon_replay import MOCK_KEY
+from aegis.network.chaos import CHAOS_KEY
+from aegis.network.flow_model import FlowRecord, RawChaos, RawFlow, RawMessage, build_record
 from aegis.network.masking import FlowMasker
 from aegis.network.proxy_process import HEALTH_HOST
 from aegis.network.session_store import Credential, extract_credentials
@@ -165,13 +168,18 @@ class RecorderAddon:
 
     def _record(self, flow: http.HTTPFlow, error: str | None) -> tuple[FlowRecord, list[Credential]]:
         raw = self._raw(flow, error)
-        credentials = extract_credentials(raw)
+        credentials = extract_credentials(raw.served)
         self.masker.learn(c.secret for c in credentials if c.worth_learning)
         return build_record(raw, self.masker), credentials
 
     def _raw(self, flow: http.HTTPFlow, error: str | None) -> RawFlow:
         request, response = flow.request, flow.response
         ended = (response.timestamp_end or response.timestamp_start) if response else None
+        chaos = _chaos(flow)
+        if chaos is not None:
+            ended = time.time()  # yanıtın uygulamaya gittiği an: gecikme dahil
+            if chaos.effect == "kill_connection":
+                response, ended = None, None
         return RawFlow(
             flow_id=flow.metadata[_FLOW_ID],
             raw_id=flow.id,
@@ -187,6 +195,8 @@ class RecorderAddon:
             response=_message(response) if response else RawMessage(),
             error=error or (flow.error.msg if flow.error else None),
             tls_error=self._tls_errors.get(flow.server_conn.id),
+            chaos=chaos,
+            mocked=flow.metadata.get(MOCK_KEY),
         )
 
     # ---- TLS
@@ -205,7 +215,8 @@ class RecorderAddon:
         key = self._tls_key(data.conn.sni, data.context.server)
         self._rejections[key] += 1
         trusted = key in self._trusted
-        certain = "does not trust" in (data.conn.error or "")
+        # Kopan bağlantının iletisi de "may indicate that the client does not trust …" diye biter.
+        certain = (data.conn.error or "").startswith("The client does not trust")
         confirmed = certain or (self._rejections[key] >= 2 and not trusted)
         if confirmed and not trusted:
             self._passthrough.add(key)
@@ -230,6 +241,20 @@ class RecorderAddon:
         self._fh.close()
         if self.raw_log is not None:
             self.raw_log.close()
+
+
+def _chaos(flow: http.HTTPFlow) -> RawChaos | None:
+    note = flow.metadata.get(CHAOS_KEY)
+    if note is None:
+        return None
+    return RawChaos(
+        rule_id=note["rule_id"],
+        effect=note["effect"],
+        detail=note["detail"],
+        status=note["status"],
+        field=note["field"],
+        response=RawMessage(tuple((name, value) for name, value in note["headers"]), note["body"]),
+    )
 
 
 def _message(message: http.Request | http.Response) -> RawMessage:

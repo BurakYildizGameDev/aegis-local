@@ -11,7 +11,7 @@ from typing import Any
 import pytest
 
 from aegis.core.clock import FakeClock
-from aegis.core.config import EvidenceSection
+from aegis.core.config import ChaosConfig, EvidenceSection, NetworkSection
 from aegis.core.errors import DriverError, ProxyError
 from aegis.core.events import EventWriter, RunEvent
 from aegis.core.findings import Confidence, Finding, FindingCategory, Severity
@@ -81,6 +81,9 @@ class FakeCapture:
     def drain(self) -> tuple[list[FlowSummary], list[dict[str, Any]]]:
         return self.batches.pop(0) if self.batches else ([], [])
 
+    def set_chaos(self, active: bool) -> None:
+        self.chaos = active
+
     def stop(self) -> str:
         self.calls.append("stop")
         return "graceful"
@@ -121,7 +124,7 @@ def run(
     result, events, _ = run_fake(
         tmp_path,
         MODEL,
-        cfg=config(duration_s=60),
+        cfg=kwargs.pop("cfg", None) or config(duration_s=60),
         driver=driver,
         oracles=[TlsFailureOracle()],
         severity=SeverityRules({"NET-TLS-001": Severity.INFO}),
@@ -380,6 +383,23 @@ def test_network_finding_keeps_the_request_as_evidence(tmp_path: Path) -> None:
     assert "GET https://api.test/x" in page
     assert "500 ×3" in page
     assert "sqlite3.OperationalError: &lt;x&gt;" in page
+
+
+def test_mocked_and_undisturbed_runs_say_so(tmp_path: Path) -> None:
+    """A14: kayıttan yanıtlanan koşu ve hiçbir yanıtı bozamayan kaos fazı raporda sınırlama olarak yazılır."""
+    answered = flow().model_copy(update={"mocked": "recording"})
+    missing = flow().model_copy(update={"flow_id": "N000002", "mocked": "missing"})
+    result, _, _, notes = run(tmp_path, FakeCapture(([answered, missing], [])))
+    assert result.network["offline_mock"] == {"missing": 1, "recording": 1}
+    assert any("önceki bir kayıttan verildi (1 istek); kayıtta olmayan 1 istek" in n for n in notes)
+    assert not any("Ağ kaosu" in n for n in notes)
+
+    (tmp_path / "chaos").mkdir()
+    cfg = config(duration_s=60).model_copy(
+        update={"network": NetworkSection(enabled=True, chaos=ChaosConfig(enabled=True))}
+    )
+    _, _, _, notes = run(tmp_path / "chaos", FakeCapture(([flow()], [])), cfg=cfg)
+    assert any("Ağ kaosu fazında hiçbir yanıt bozulamadı" in n for n in notes)
 
 
 def test_no_traffic_and_server_certificate_notes(tmp_path: Path) -> None:

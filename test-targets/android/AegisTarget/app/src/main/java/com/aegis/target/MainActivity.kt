@@ -21,6 +21,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
@@ -38,6 +41,8 @@ import androidx.lifecycle.ViewModelProvider
  * Not düzenleyici View tabanlı `EditorFragment`'tır (iki UI teknolojisi aynı ekranda).
  */
 class MainActivity : FragmentActivity() {
+    private var syncStatus by mutableStateOf("Yerel notlar") // sabit uzunlukta satır: liste yerinden oynamasın
+
     private val notificationPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
@@ -87,6 +92,7 @@ class MainActivity : FragmentActivity() {
                                 modifier = Modifier.testTag("open_link"),
                             ) { Text("Örnek") }
                         }
+                        Text(syncStatus, Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall)
                         LazyColumn(Modifier.fillMaxSize().testTag("notes_list")) {
                             items(NotesRepo.notes, key = { it.id }) { note ->
                                 Text(
@@ -111,7 +117,7 @@ class MainActivity : FragmentActivity() {
         }
         composeRoot.isVisible = supportFragmentManager.backStackEntryCount == 0
         askNotificationPermission()
-        if (savedInstanceState == null) Backend.sync(this)
+        if (savedInstanceState == null) Backend.sync(this) { syncStatus = "Eşitlendi" }
     }
 
     private fun askNotificationPermission() {

@@ -344,6 +344,17 @@ def _network_limitations(
             "başka bir uygulama ya da bu adreslerde sertifika sabitleme. Adresler uygulamanızınsa içerikleri "
             "görülmedi."
         )
+    if mock := summary.get("offline_mock"):
+        notes.append(
+            f"Yanıtlar sunucudan değil önceki bir kayıttan verildi ({mock.get('recording', 0)} istek); "
+            f"kayıtta olmayan {mock.get('missing', 0)} istek hata yanıtı aldı. Sunucu hataları aranmadı."
+        )
+    planned = {s["phase"] for s in (started.data.get("phase_plan") or ())} if started else set()
+    if "net_chaos" in planned and not (summary.get("chaos") or {}).get("disrupted"):
+        notes.append(
+            "Ağ kaosu fazında hiçbir yanıt bozulamadı: uygulama bu sürede istek göndermedi ya da istekleri "
+            "görülemedi. Daha uzun `--duration` deneyin."
+        )
     servers = ", ".join(summary.get("server_tls_errors") or ())
     if servers:
         notes.append(

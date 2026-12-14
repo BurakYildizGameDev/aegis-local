@@ -138,7 +138,7 @@ body{background:#fff;color:#000}.finding,.stat{break-inside:avoid}pre{max-height
     <h3>{{ f.finding_id }} · {{ f.title }}</h3>
   </header>
   <div class="meta mono">{{ f.rule_id }} · {{ f.category.value }}{% if f.occurrences > 1 %} · ×{{ f.occurrences }}{% endif %}{% if f.cwe %} · {{ f.cwe }}{% endif %}{% if f.masvs %} · {{ f.masvs }}{% endif %}{% for m in f.merged %} · +{{ m.rule_id }}{% endfor %}</div>
-  {% if f.origins %}<div class="meta">Görüldüğü yol: {% for o in f.origins %}{{ {"ui": "arayüz", "launch": "başlatma", "component": "dışa açık bileşen", "deep_link": "deep link"}.get(o, o) }}{% if not loop.last %}, {% endif %}{% endfor %}</div>{% endif %}
+  {% if f.origins %}<div class="meta">Görüldüğü yol: {% for o in f.origins %}{{ {"ui": "arayüz", "launch": "başlatma", "component": "dışa açık bileşen", "deep_link": "deep link", "network": "bozuk sunucu yanıtı"}.get(o, o) }}{% if not loop.last %}, {% endif %}{% endfor %}</div>{% endif %}
   {% if f.linked %}<div class="meta">Aynı bileşen: {% for other in f.linked %}<a href="#{{ other }}">{{ other }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</div>{% endif %}
   <p>{{ f.description }}</p>
   {% set shots = card.evidence | selectattr("kind", "equalto", "screenshot") | list %}
@@ -165,6 +165,8 @@ body{background:#fff;color:#000}.finding,.stat{break-inside:avoid}pre{max-height
 {% if report.network.get("endpoint_table") %}
 <h2>Ağ</h2>
 <p class="muted">{{ report.summary.network_flows }} akış, {{ report.summary.endpoints }} uç nokta. Ayrıntılar: <span class="mono">network/endpoint_map.json</span>, <span class="mono">network/openapi.json</span>.</p>
+{% set chaos = report.network.get("chaos") or {} %}
+{% if chaos %}<p class="muted">Ağ kaosu: {{ chaos.get("disrupted", 0) }} yanıt bilerek bozuldu{% if chaos.get("rules") %} ({% for rule, n in chaos.get("rules").items() %}<span class="mono">{{ rule }}</span> {{ n }}{% if not loop.last %}, {% endif %}{% endfor %}){% endif %}; uygulama {{ chaos.get("reopened", 0) }} kez yeniden açıldı.</p>{% endif %}
 <table>
   <tr><th>Uç nokta</th><th>Çağrı</th><th>Yanıtlar</th><th>Ortalama süre</th></tr>
   {% for e in report.network.endpoint_table %}<tr><td class="mono">{{ e.endpoint }}</td><td>{{ e.calls }}</td><td>{% for k, v in e.statuses.items() %}{{ k }} ×{{ v }}{% if not loop.last %}, {% endif %}{% endfor %}</td><td>{% if e.mean_ms is not none %}{{ e.mean_ms }} ms{% endif %}</td></tr>

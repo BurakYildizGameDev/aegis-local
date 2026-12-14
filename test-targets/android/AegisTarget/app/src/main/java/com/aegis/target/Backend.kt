@@ -59,13 +59,25 @@ object Backend {
         }
     }
 
-    /** Sunucudaki notları okur; ekrana yazılması A-Faz 14'te (T12). */
-    fun sync(context: Context) {
+    /** Açılışta sunucudaki notların sayısını okur; `onSynced` ana thread'de çağrılır. */
+    fun sync(context: Context, onSynced: (Int) -> Unit) {
         val app = context.applicationContext
+        val main = Handler(context.mainLooper)
         io.execute {
             request("GET", "$HTTPS/health")
-            Session.token(app)?.let { request("GET", "$HTTPS/notes", token = it) }
+            val token = Session.token(app) ?: return@execute
+            val answer = request("GET", "$HTTPS/notes", token = token) ?: return@execute
+            main.post { onSynced(countNotes(answer) ?: return@post) }
         }
+    }
+
+    /**
+     * **T12 (bilerek eklenmiş hata, A-Faz 14):** bozuk JSON yakalanıyor ama `items` alanının her zaman geleceği
+     * varsayılıyor: alan eksik, null ya da başka tipteyse ana thread'de `JSONException` → NET-CHAOS-001.
+     */
+    private fun countNotes(answer: String): Int? {
+        val page = runCatching { JSONObject(answer) }.getOrNull() ?: return null
+        return page.getJSONArray("items").length() // T12
     }
 
     /** Başarılı yanıtın gövdesi; hata durumunda null. */

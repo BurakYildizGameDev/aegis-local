@@ -20,6 +20,13 @@
         android:layout_height="wrap_content"
         android:text="@string/search_button" />
 
+    <ProgressBar
+        android:id="@+id/search_progress"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center_horizontal"
+        android:visibility="invisible" />
+
     <TextView
         android:id="@+id/search_result"
         android:layout_width="match_parent"
