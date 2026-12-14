@@ -139,6 +139,12 @@ jobs:
       - name: 91 / 92 / 93
         if: always()
         run: uv run python scripts/detection_matrix.py indirilen/kosu-91 indirilen/kosu-92 indirilen/kosu-93
+      - name: fuzz sözlüğü (T04 en az 2/3 koşuda)
+        if: always()
+        run: uv run python scripts/detection_matrix.py indirilen/kosu-82 indirilen/kosu-84 indirilen/kosu-85 --ids T04
+      - name: fuzz sözlüğü, ikinci grup
+        if: always()
+        run: uv run python scripts/detection_matrix.py indirilen/kosu-91 indirilen/kosu-92 indirilen/kosu-93 --ids T04
       - name: yetkilendirme (T17 ve T18 birlikte, en az 2/3 koşuda)
         if: always()
         run: uv run python scripts/detection_matrix.py indirilen/kosu-82 indirilen/kosu-84 indirilen/kosu-85 --ids T17,T18

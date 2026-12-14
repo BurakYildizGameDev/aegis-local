@@ -216,6 +216,8 @@ class FuzzSection(ConfigModel):
         ]
     )
     max_payloads_per_field: int = Field(default=12, gt=0)
+    # (A16) Uygulamanın kodundan çıkarılan sabitlerden alan başına denenecek sayı; 0 → kapalı (ADR 0034)
+    max_dictionary_per_field: int = Field(default=4, ge=0)
     submit_after_input: bool = True
     # explore.inline_fuzz: keşif yeni bir form ekranı görünce o ekranda hemen çalıştırılan vaka sayısı
     inline_cases_per_screen: int = Field(default=2, ge=0)

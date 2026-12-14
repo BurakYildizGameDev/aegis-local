@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from aegis.core.config import FuzzSection
+from aegis.core.config import ExploreSection, FuzzSection
+from aegis.core.hints import InputConstant
 from aegis.core.models import (
     Action,
     ActionType,
@@ -17,8 +18,9 @@ from aegis.core.models import (
 )
 from aegis.engine.canary import CanaryFactory, CanaryRegistry
 from aegis.engine.fuzzer import Fuzzer, form_identity, is_submit
-from aegis.engine.payloads import load_library
+from aegis.engine.payloads import dictionary, load_library
 from aegis.engine.screen_graph import ScreenGraph
+from aegis.engine.strategies.candidates import ActionPolicy
 
 REPO = Path(__file__).resolve().parents[3]
 LIBRARY = load_library(REPO / "payloads" / "fuzz_payloads.yaml")
@@ -235,3 +237,62 @@ def test_disabled_without_input_capability() -> None:
     )
     assert not f.enabled
     assert f.next_action(LOGIN, ScreenGraph()) is None
+
+
+# ---------------------------------------------------------------- uygulama sözlüğü (A16, ADR 0034)
+NOTE = _screen("s:note", _el("body", editable=True, hint="Not", y=100), _el("save", text="Kaydet", y=200))
+
+
+def _values(fuzzer: Fuzzer, screen: ScreenState) -> list[tuple[str, str | None]]:
+    out = []
+    while fuzzer.has_work(screen):
+        first = _drain_case(fuzzer, screen)[0]
+        out.append((str(first.payload_id), first.payload))
+    return out
+
+
+def test_dictionary_is_interleaved_and_keeps_the_general_plan() -> None:
+    plain = _values(_fuzzer(max_payloads_per_field=6), NOTE)
+    fuzzer = _fuzzer(max_payloads_per_field=6, max_dictionary_per_field=3)
+    words = [InputConstant(value=v, source="native") for v in ("n1", "n2", "n3")]
+    fuzzer.dictionary = tuple(dictionary([*words, InputConstant(value="d1", source="dex")]))
+    mixed = _values(fuzzer, NOTE)
+    assert [p for p in mixed if p[0].startswith("app.")] == [
+        ("app.native_001", "n1"),
+        ("app.dex_002", "d1"),  # kaynaklar dönüşümlü
+        ("app.native_003", "n2"),
+    ]
+    assert [p[0].startswith("app.") for p in mixed[:6]] == [False, False, True] * 2
+    assert [p[0] for p in mixed if not p[0].startswith("app.")] == [p[0] for p in plain]
+
+
+def test_dictionary_respects_field_types_and_can_be_disabled() -> None:
+    words = ("boom", "4821", "a@x.test")
+    specs = tuple(dictionary(InputConstant(value=v, source="dex") for v in words))
+    assert [s.value for s in specs if s.accepts("number")] == ["4821"]
+    assert [s.value for s in specs if s.accepts("email")] == ["a@x.test"]
+    assert [s.value for s in specs if s.accepts("free_text")] == list(words)
+    fuzzer = _fuzzer(max_dictionary_per_field=0)
+    fuzzer.dictionary = specs
+    assert not any(i.startswith("app.") for i, _ in _values(fuzzer, NOTE))
+
+
+def _submitted(screen: ScreenState) -> str | None:
+    fuzzer = _fuzzer()
+    fuzzer.policy = ActionPolicy.from_config(ExploreSection())  # gerçek koşudaki tehlikeli düğme desenleri
+    last = _drain_case(fuzzer, screen)[-1]
+    return last.target.resource_id if last.type is ActionType.TAP and last.target else None
+
+
+def test_unknown_button_below_the_fields_is_the_submit() -> None:
+    """Ölçülen hata: "Çalıştır" düğmeli formda payload'lar yazıldı ama hiç gönderilmedi (T04)."""
+    field = _el("native_input", editable=True, y=100)
+    menu, run, help_ = (
+        _el("menu", text="Menü", y=0),
+        _el("native_run", text="Çalıştır", y=200),
+        _el("h", y=400),
+    )
+    assert _submitted(_screen("s:a", menu, field, help_, run)) == "p:id/native_run"
+    assert _submitted(_screen("s:b", menu, field, run, _el("save", text="Kaydet", y=600))) == "p:id/save"
+    assert _submitted(_screen("s:c", menu, field)) is None  # alanın üstündeki düğme gönderim değildir
+    assert _submitted(_screen("s:d", field, _el("logout", text="Hesabı sil", y=200))) is None  # tehlikeli

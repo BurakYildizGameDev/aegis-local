@@ -42,6 +42,8 @@ cevaplanır. Araç ilk kez kendi adına istek gönderiyor. Cevaplanması gereken
 - Sıra: depolama taranır, A'nın kimliği ve istekleri sabitlenir, uygulama verisi silinir, `when: [authz_user_b]` akışı
   B ile giriş yapar, istekler gönderilir. B'nin kimliği kapsam dosyasındaysa ya da böyle bir akış yoksa uygulama
   verisine dokunulmaz.
+- Açılışta çökme görülürse girişten bir kez daha denendikten sonra vazgeçilir: stresten kalan bir çökme kaydı girişe denk
+  gelebiliyor.
 - Veri silindikten sonra `after_clear_data` akışları çalıştırılmaz; A'yı yeniden açarlardı.
 
 ### Kimlikler (`network/authz/sessions.py`)
