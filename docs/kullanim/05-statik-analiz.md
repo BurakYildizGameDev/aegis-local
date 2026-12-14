@@ -80,4 +80,4 @@ rapora girer.
 `--suggest-scope`, uygulamanın kodunda ve kaynaklarında görülen hostlardan `scope.suggested.yaml`
 yazar.
 - Bu yalnızca bir **taslaktır**: kendi sistemleriniz olmayan hostları silin.
-- Yetki beyanı boş bırakılır; aktif ağ testleri (v1.0) beyan doldurulmadan başlamaz.
+- Yetki beyanı boş bırakılır; aktif ağ testleri ([yetkilendirme](08-yetkilendirme.md)) beyan doldurulmadan başlamaz.

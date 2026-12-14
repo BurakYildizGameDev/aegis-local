@@ -2,6 +2,7 @@
 
 Bu belgeler bir Android uygulamasını AegisLocal ile ilk kez test etmek isteyenler içindir. Sırayla okuyun:
 
+0. [5 dakikada demo](demo.md) — hazır bir deneme uygulamasıyla ilk rapor.
 1. [Kurulum](01-kurulum.md) — Python, Android SDK, emülatör, `aegis doctor`.
 2. [İlk koşu](02-ilk-kosu.md) — APK ile ilk rapor, giriş gerektiren uygulamalar, modlar.
 3. [Raporu okumak](03-raporu-okumak.md) — `report.html`, kanıtlar, sınırlamalar, tekrar üretme.
