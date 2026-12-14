@@ -41,3 +41,4 @@ hiçbir ADR değişmezse CI başarısız olur (`scripts/check_schema_adr.py`).
 | [0033](0033-ag-kaosu-ve-cevrimdisi-oynatma.md) | Ağ kaosu: uç nokta başına tohumlu kural sırası, çökmenin bozuk yanıta bağlanması, bozulmanın replay'de sabitlenmesi; kayıttan çevrimdışı oynatma | Kabul edildi | A14 |
 | [0034](0034-fuzz-sozlugu.md) | Fuzz sözlüğü: uygulamanın DEX karşılaştırmalarındaki ve native kütüphanelerindeki sabitler girdi olarak denenir; adı tanınmayan gönder düğmesi | Kabul edildi | A16 |
 | [0035](0035-junit-bastirma-cikis-kodlari.md) | CI çıktıları: JUnit (denenmeyen alan geçmiş sayılmaz), gerekçeli ve süreli bastırma, çıkış kodları | Kabul edildi | A16 |
+| [0036](0036-docker-imaji.md) | Docker imajı kaynaktan derlenir, emülatörü araç yönetir; örnek GitHub Actions iş akışı | Kabul edildi | A16 |

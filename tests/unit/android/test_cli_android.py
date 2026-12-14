@@ -129,6 +129,8 @@ def _select(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, devices: str, **and
             from aegis.core.errors import DriverTimeout
 
             raise DriverTimeout("açılmadı")
+        if android.get("avd_name") == "ctrl_c":
+            raise KeyboardInterrupt
 
     monkeypatch.setattr(run_cmd, "start_avd", start)
     monkeypatch.setattr(run_cmd, "wait_boot", boot)
@@ -157,6 +159,18 @@ def test_run_device_selection(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -
 
     with pytest.raises(DriverTimeout):
         _select(monkeypatch, tmp_path, "", avd_name="broken")
+
+
+def test_interrupt_during_boot_stops_the_emulator(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    with pytest.raises(KeyboardInterrupt):
+        _select(monkeypatch, tmp_path, "", avd_name="ctrl_c")
+    killed: list[str] = []
+    monkeypatch.setattr(run_cmd, "kill", lambda adb, handle: killed.append(handle.serial))
+    with pytest.raises(KeyboardInterrupt):
+        run_cmd._android_device(
+            RunConfig.model_validate({"platform": {"android": {"avd_name": "ctrl_c"}}}), RunDir(tmp_path)
+        )
+    assert killed == ["emulator-5558"]
 
 
 def test_run_android_requires_tools(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
