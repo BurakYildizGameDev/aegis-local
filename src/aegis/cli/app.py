@@ -2,6 +2,7 @@
 
 import io
 import sys
+import traceback
 from typing import Annotated
 
 import typer
@@ -15,6 +16,7 @@ from aegis.cli.commands.replay import diff, minimize, replay
 from aegis.cli.commands.report import report
 from aegis.cli.commands.run import run
 from aegis.cli.commands.static import static
+from aegis.core.errors import ExitCode
 
 app = typer.Typer(
     name="aegis",
@@ -66,4 +68,9 @@ def main() -> None:
     for stream in (sys.stdout, sys.stderr):
         if isinstance(stream, io.TextIOWrapper):
             stream.reconfigure(errors="replace")
-    app()
+    try:
+        app()
+    except Exception:
+        # Python'un varsayılan çıkış kodu 1'dir; o kod "eşik üstü bulgu var" demek (TDD-1 §18.3).
+        traceback.print_exc()
+        sys.exit(int(ExitCode.TOOL_ERROR))

@@ -30,7 +30,8 @@ Son güncelleme: 14 Aralık 2026 (v0.1.0 ve v0.2.0 etiketlendi; A-Faz 12 tamamla
 | A13.4 | Release build'in HTTPS'i (`system_store_root`), proxy ayarını yok sayan uygulamalar (`wireguard`) | #23 | birleşti |
 | A14 | Ağ kaosu (`NET-CHAOS-001/002`), kayıttan çevrimdışı oynatma, AegisTarget T12 ve X13 | #24 | birleşti |
 | A15 | Yetkilendirme testi (`AUTHZ-IDOR-001/002`, `AUTHZ-NOAUTH-001`), kapsam korumalı istemci, `aegis authz`, AegisTarget 0.0.10 (T17, T18) | #25 | birleşti |
-| A16.1 | Fuzz sözlüğü (uygulamanın kodundaki sabitler) ve adı tanınmayan gönder düğmesi; T04 artık bulunuyor | #26 | PR incelemede |
+| A16.1 | Fuzz sözlüğü (uygulamanın kodundaki sabitler) ve adı tanınmayan gönder düğmesi; T04 artık bulunuyor | #26 | birleşti |
+| A16.2 | CI çıktıları: JUnit, gerekçeli bastırma, çıkış kodları | — | PR incelemede |
 
 ## Şu an çalışanlar
 
@@ -46,6 +47,7 @@ aegis doctor --check-clean <koşu_dizini>  # cihaz ayarları koşu öncesiyle ay
 aegis doctor --restore <koşu_dizini>      # yarım kalan koşunun cihaz ayarlarını geri al
 aegis schema export --check              # report/events/config şemaları güncel mi?
 aegis report <koşu_dizini>                # raporu olaylardan yeniden üret
+aegis run ... --format json,html,junit,sarif --suppressions suppressions.yaml   # CI çıktıları (A16.2)
 aegis replay <koşu_dizini> --until F-0003 --attempts 5   # bulguyu yeniden oynat (A10)
 aegis minimize <koşu_dizini> --finding F-0003            # repro zincirini küçült (A10)
 aegis diff <koşu_a> <koşu_b>              # yeni / kapanan / süren bulgular (A10)
@@ -504,7 +506,7 @@ Kabul turları (GitHub Actions, 300 sn). Ölçüt, iki tohum grubunun her birind
 
 | Takım | Sonuç |
 |---|---|
-| Birim + entegrasyon (`pytest -m "not device and not e2e"`) | 1365 geçti, kapsam %93 — A16.1 |
+| Birim + entegrasyon (`pytest -m "not device and not e2e"`) | 1389 geçti, kapsam %93 — A16.2 |
 | Cihaz (`pytest -m device`) | A16.1 tam takım, GitHub Actions (API 34), iki turda da: 117 geçti, 2 atlandı (aynı ikisi).<br>A15 tam takım, GitHub Actions (API 34), iki turda da: 117 geçti, 2 atlandı (snapshot, ADR 0020; WireGuard).<br>A14 tam takım, GitHub Actions (API 34), 3. kabul turu: 116 geçti, 2 atlandı (snapshot, ADR 0020; WireGuard).<br>A13.4 tam takım, GitHub Actions (API 34): 114 geçti, 2 atlandı (snapshot, ADR 0020; WireGuard). `test_crash_and_password_log_get_real_evidence` iki GitHub turunda düştü: giriş ekranı çizilmeden bakılınca giriş atlanıyordu, düzeltildi.<br>A13.4 tam takım, yerel, soğuk başlatılmış emülatörde: 114 geçti, 1 atlandı (snapshot), 1 düştü. Düşen test performans bütçesi (0,506 sn, sınır 0,5 sn); GitHub'daki iki turda geçti.<br>A13.3 tam takım, soğuk başlatılmış emülatörde: 113 geçti, 1 atlandı (snapshot, ADR 0020) — aegis34 (API 34), AegisTarget 0.0.9.<br>A13.2 tam takım: 111 geçti, 1 atlandı (snapshot, ADR 0020), 1 düştü — aegis34 (API 34), AegisTarget 0.0.8. Düşen test performans bütçesi (0,545 sn, sınır 0,5 sn); emülatör uzun süredir açıktı, soğuk başlatınca geçti.<br>A12.3 sonrası tam takım, soğuk başlatılmış emülatörde: 104 geçti, 1 atlandı (snapshot, ADR 0020) — aegis34 (API 34), AegisTarget 0.0.7.<br>A11 sonrası tam takım, yeni açılmış emülatörde: 45 geçti, 1 atlandı (snapshot, ADR 0020) — aegis34 (API 34), AegisTarget 0.0.5. Uzun süre açık emülatörde koşulan ilk turda iki test düştü:<br>• Performans bütçesi: 0,511 sn, sınır 0,5 sn (bilinen sınır durumu).<br>• T16 geri yükleme testi: son görevlerden dönüşte yeni süreç, am_proc_start satırları sayılarak aranıyordu; dolu events tamponunda sayı değişmiyordu. PID ile tanıyacak şekilde düzeltildi, birim testi eklendi. |
 | Sözleşme testleri | fake ve Android sürücüsü aynı testleri geçiyor |
 

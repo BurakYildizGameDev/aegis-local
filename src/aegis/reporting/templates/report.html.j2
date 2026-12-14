@@ -162,6 +162,16 @@ body{background:#fff;color:#000}.finding,.stat{break-inside:avoid}pre{max-height
 </div>
 {% else %}<p class="muted">Bulgu yok.</p>{% endif %}
 
+{% if report.suppressed %}
+<h2>Bastırılan bulgular</h2>
+<p class="muted">Bilinen bulgular (<span class="mono">suppressions.yaml</span>). Şiddet dağılımına ve çıkış koduna katılmaz.</p>
+<table>
+  <tr><th>Bulgu</th><th>Şiddet</th><th>Gerekçe</th><th>Geçerlilik</th></tr>
+  {% for s in report.suppressed %}<tr><td>{{ s.finding.finding_id }} · {{ s.finding.title }}<br><span class="mono muted">{{ s.finding.rule_id }} · {{ s.finding.fingerprint }}</span></td><td>{{ s.finding.severity.value }}</td><td>{{ s.reason }}</td><td>{{ s.expires or "süresiz" }}</td></tr>
+  {% endfor %}
+</table>
+{% endif %}
+
 {% if report.network.get("endpoint_table") %}
 <h2>Ağ</h2>
 <p class="muted">{{ report.summary.network_flows }} akış, {{ report.summary.endpoints }} uç nokta. Ayrıntılar: <span class="mono">network/endpoint_map.json</span>, <span class="mono">network/openapi.json</span>.</p>

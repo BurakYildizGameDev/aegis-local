@@ -10,6 +10,7 @@ Bu belgeler bir Android uygulamasını AegisLocal ile ilk kez test etmek isteyen
 6. [Ağ trafiği](06-ag-kaydi.md) — `--enable-proxy`, HTTPS için CA, release build, WireGuard, `aegis net record`, OpenAPI.
 7. [Ağ kaosu ve çevrimdışı oynatma](07-ag-kaosu.md) — `--enable-proxy-chaos`, kendi kurallarınız, `--offline-mock`.
 8. [Yetkilendirme testi](08-yetkilendirme.md) — kapsam dosyası, ikinci kullanıcı, `aegis authz`.
+9. [CI'da kullanmak](09-ci.md) — çıkış kodları, JUnit, SARIF, bilinen bulguları bastırmak.
 
 Hedef: kurulum bittikten sonra 30 dakika içinde ilk raporu almak.
 

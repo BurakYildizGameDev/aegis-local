@@ -2,7 +2,7 @@
 
     reports/<app_id>_<YYYYMMDDTHHMMSS>/
         run.json  events.jsonl  findings.json  device_state_guard.json  aegis.log  screen_graph.json
-        evidence/  static/  network/  report.json  report.html  report.sarif  junit.xml
+        evidence/  static/  network/  report.json  report.html  report.sarif  junit.xml  suppressions.json
 
 Duvar saati (`now`) yalnızca dizin adı için, çağıran tarafından (CLI) verilir; motor saatine
 (ADR 0004) karışmaz.
@@ -84,6 +84,11 @@ class RunDir:
     @property
     def report_sarif_path(self) -> Path:
         return self.root / "report.sarif"
+
+    @property
+    def suppressions_path(self) -> Path:
+        """Koşuda geçerli olan bastırma kuralları (ADR 0035)."""
+        return self.root / "suppressions.json"
 
     @property
     def junit_path(self) -> Path:
