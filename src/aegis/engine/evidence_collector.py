@@ -16,7 +16,7 @@ Kanıt deposu (`evidence/`) ile sürücü ve olay günlüğü arasındaki köpr�
 from __future__ import annotations
 
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -108,8 +108,14 @@ class EvidenceCollector:
 
     # ------------------------------------------------------------ bulgu
     def on_finding(
-        self, finding: Finding, requests: tuple[str, ...], event: RunEvent, screen: ScreenState | None
+        self,
+        finding: Finding,
+        requests: tuple[str, ...],
+        event: RunEvent,
+        screen: ScreenState | None,
+        flows: Sequence[RunEvent] = (),
     ) -> None:
+        """`flows`: bulguyla ilgili daha önceki ağ olayları (kaos: özgün ve bozulmuş yanıt birlikte)."""
         now = self.clock.now()
         refs: list[EvidenceRef] = []
         device_event: dict[str, Any] = (event.data.get("event") or {}) if event.kind == "device_event" else {}
@@ -139,8 +145,9 @@ class EvidenceCollector:
                         pinned=True,
                     )
                 )
-        if event.kind == "network_flow":
-            flow = event.data["flow"]  # proxy sürecinde maskelendi
+        for related in (*flows, *((event,) if event.kind == "network_flow" else ())):
+            flow = related.data["flow"]  # proxy sürecinde maskelendi
+            note = f" — {flow['chaos']['detail']}" if flow.get("chaos") else ""
             refs.append(
                 self.store.put(
                     json.dumps(
@@ -151,7 +158,7 @@ class EvidenceCollector:
                     EvidenceKind.NETWORK_FLOW,
                     ext="json",
                     captured_at=now,
-                    caption=f"ağ isteği {flow['flow_id']}: {flow['method']} {flow['path']}",
+                    caption=f"ağ isteği {flow['flow_id']}: {flow['method']} {flow['path']}{note}",
                     pinned=True,
                 )
             )

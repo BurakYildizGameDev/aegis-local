@@ -21,6 +21,7 @@ import threading
 import time
 import zipfile
 from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, ClassVar
@@ -102,8 +103,8 @@ def _up() -> bool:
         return False
 
 
-@pytest.fixture(scope="module")
-def backend() -> Iterator[None]:
+@contextmanager
+def running_backend() -> Iterator[None]:
     if _up():  # kullanıcının açık backend'ine dokunulmaz
         yield
         return
@@ -120,6 +121,12 @@ def backend() -> Iterator[None]:
     finally:
         process.terminate()
         process.wait(10)
+
+
+@pytest.fixture(scope="module")
+def backend() -> Iterator[None]:
+    with running_backend():
+        yield
 
 
 def network_state(adb: AdbClient) -> tuple[str, str, str]:
@@ -143,10 +150,11 @@ def capture_run(
     strategy: ExplorationStrategy | None = None,
     oracles: Sequence[Oracle] = (),
     network: dict[str, Any] | None = None,
+    run: dict[str, Any] | None = None,
 ) -> tuple[Report, list[RunEvent]]:
     config = RunConfig.model_validate(
         {
-            "run": {"duration_s": duration, **({"phases": ["explore"]} if strategy else {})},
+            "run": {"duration_s": duration, **({"phases": ["explore"]} if strategy else {}), **(run or {})},
             "explore": {"inline_fuzz": strategy is None, "stuck_after_actions": 50},
             "setup_flows": LOGIN_FLOW,
             "network": {

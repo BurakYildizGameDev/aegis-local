@@ -43,6 +43,29 @@ class FlowReflection(ContractModel):
     value: str  # maskeli, kısaltılmış
 
 
+class FlowChaos(ContractModel):
+    """Araç bu yanıtı bilerek bozdu (ADR 0033). Akışın `status` ve `resp_*` alanları uygulamanın gördüğüdür;
+    sunucunun özgün yanıtı buradadır."""
+
+    rule_id: str
+    effect: str
+    field: str | None = None  # bozulan JSON alanı: "items[].id"
+    detail: str  # "`items` alanı silindi"
+    original_status: int
+    original_body_size: int = 0
+    original_body_excerpt: str | None = None  # en fazla 4 KB, maskeli
+
+
+class ChaosPin(ContractModel):
+    """Yeniden oynatmada: yalnızca bu uç noktanın yanıtı, hep aynı biçimde bozulur (ADR 0033)."""
+
+    method: str
+    host: str
+    path_template: str
+    rule_id: str
+    field: str | None = None
+
+
 class FlowSummary(ContractModel):
     flow_id: str  # N000001 — istek sırasıyla
     ts_request: float  # koşu başından saniye (events.jsonl ile aynı eksen)
@@ -67,7 +90,9 @@ class FlowSummary(ContractModel):
     resp_body_excerpt: str | None = None
     error: str | None = None  # bağlantı koptu, sunucuya ulaşılamadı, yanıt tamamlanmadı...
     tls_error: str | None = None  # sunucuyla TLS kurulamadı (istemcinin reddi: technical/tls_failed_client)
-    chaos_rule_id: str | None = None  # (A14) bu akışa uygulanan kaos kuralı
+    chaos: FlowChaos | None = None  # (A14) bu yanıtı araç bozdu
+    # (A14) yanıt sunucudan değil: kayıttan geldi ya da kayıtta yoktu (araç 404/502 verdi)
+    mocked: Literal["recording", "missing"] | None = None
     canaries: tuple[FlowCanary, ...] = ()
     credentials: tuple[FlowCredential, ...] = ()
     reflections: tuple[FlowReflection, ...] = ()
@@ -87,6 +112,10 @@ class NetworkCapture(Protocol):
 
     def drain(self) -> tuple[list[FlowSummary], list[dict[str, Any]]]:
         """Son çağrıdan beri biten akışlar ve teknik bildirimler. BLOKLAMAZ."""
+        ...
+
+    def set_chaos(self, active: bool) -> None:
+        """Yanıtları bozmayı açar ya da kapatır; kaos kuralları verilmediyse etkisizdir."""
         ...
 
     def stop(self) -> str: ...

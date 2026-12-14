@@ -175,7 +175,9 @@ SYSTEM_COMMANDS: dict[str, str] = {
 }
 
 
-ActionOrigin = Literal["explorer", "fuzzer", "stress", "static", "llm", "replay", "recovery", "setup_flow"]
+ActionOrigin = Literal[
+    "explorer", "fuzzer", "stress", "chaos", "static", "llm", "replay", "recovery", "setup_flow"
+]
 
 
 class Action(ContractModel):

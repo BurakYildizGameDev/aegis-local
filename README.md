@@ -5,7 +5,7 @@ emülatöründe kurar; statik analiz, ekran keşfi, girdi fuzzing'i, stres, ağ 
 yetkilendirme (IDOR) testlerini **tek bir olay zaman çizelgesinde** birleştirir ve her
 bulguyu kanıt + tekrar üretme komutuyla raporlar.
 
-> **Durum:** v0.2 — A-Faz 0–13 tamam (replay/minimizasyon/diff, APK statik analizi, bileşen ve deep link fuzzing, ağ yakalama dahil). Android emülatöründe
+> **Durum:** v0.2 — A-Faz 0–14 tamam (replay/minimizasyon/diff, APK statik analizi, bileşen ve deep link fuzzing, ağ yakalama ve ağ kaosu dahil). Android emülatöründe
 > koşu yapılabiliyor: APK kurulur, setup flow ile giriş yapılır, ekranlar ziyaret edilmemiş aksiyonlara
 > öncelik veren stratejiyle keşfedilir; takılınca ya da uygulamadan çıkılınca kurtarma merdiveni devreye
 > girer. Formlar tip farkındalıklı payload'larla fuzz'lanıp gönderilir; girilen canary'ler sistem
@@ -15,7 +15,7 @@ bulguyu kanıt + tekrar üretme komutuyla raporlar.
 > son görevden geri yüklemeyi dener. Her bulgu kanıtlarıyla (ekran görüntüsü, stack trace, maskelenmiş
 > log penceresi) tek dosya, çevrimdışı açılan `report.html`'e yazılır. Koşu sırasında HTTP(S)
 > trafiği yakalanır: uç nokta haritası, OpenAPI ve ağ bulguları (şifresiz parola, çift istek, sunucu hatası).
-> Sırada ağ kaosu (A14) ve yetkilendirme testleri (A15) var.
+> İstenirse sunucu yanıtları bilerek bozulur (ağ kaosu). Sırada yetkilendirme testleri (A15) var.
 > **Kullanım:** [docs/kullanim/](docs/kullanim/README.md) (kurulum → ilk rapor).
 > Ayrıntı: [docs/yapilanlar.md](docs/yapilanlar.md).
 

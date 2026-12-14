@@ -76,7 +76,7 @@ jobs:
           retention-days: 14
 
   run:
-    name: kabul · tohum ${{ matrix.seed }}
+    name: ${{ matrix.chaos && 'ağ kaosu' || 'kabul' }} · tohum ${{ matrix.seed }}
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -84,6 +84,14 @@ jobs:
       fail-fast: false
       matrix:
         seed: [82, 84, 85, 91, 92, 93]
+        chaos: [false]
+        include:
+          - {seed: 82, chaos: true}
+          - {seed: 84, chaos: true}
+          - {seed: 85, chaos: true}
+          - {seed: 91, chaos: true}
+          - {seed: 92, chaos: true}
+          - {seed: 93, chaos: true}
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: ./.github/actions/cihaz
@@ -92,7 +100,7 @@ jobs:
           (uv run python test-targets/backend/serve.py > "$RUNNER_TEMP/backend.log" 2>&1 &)
           timeout 30 bash -c 'until curl -sf http://127.0.0.1:8000/health; do sleep 1; done'
           uv run aegis run -p android -a test-targets/android/AegisTarget/app/build/outputs/apk/debug/app-debug.apk \
-            -c scripts/ci/kabul.yaml -d "$DURATION" --enable-proxy --seed ${{ matrix.seed }} --fail-on none \
+            -c scripts/ci/kabul.yaml -d "$DURATION" ${{ matrix.chaos && '--enable-proxy-chaos' || '--enable-proxy' }} --seed ${{ matrix.seed }} --fail-on none \
             --out "kosu/${{ matrix.seed }}"
       - if: always()
         run: |
@@ -101,7 +109,7 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: kosu-${{ matrix.seed }}
+          name: ${{ matrix.chaos && 'kaos' || 'kosu' }}-${{ matrix.seed }}
           path: kosu
           retention-days: 14
 
@@ -119,7 +127,7 @@ jobs:
       - run: uv sync --locked
       - uses: actions/download-artifact@v8.0.2
         with:
-          pattern: kosu-*
+          pattern: "k*-*"
           path: indirilen
       # Ölçüt koşulardan önce sabit: iki grupta da en az 2/3 koşu ≥ %85 ve hiç negatif yok.
       - name: 82 / 84 / 85
@@ -127,3 +135,12 @@ jobs:
       - name: 91 / 92 / 93
         if: always()
         run: uv run python scripts/detection_matrix.py indirilen/kosu-91 indirilen/kosu-92 indirilen/kosu-93
+      - name: ağ kaosu (T12 en az 2/3 koşuda)
+        if: always()
+        run: uv run python scripts/detection_matrix.py indirilen/kaos-82 indirilen/kaos-84 indirilen/kaos-85 --ids T12
+      - name: ağ kaosu, ikinci grup
+        if: always()
+        run: uv run python scripts/detection_matrix.py indirilen/kaos-91 indirilen/kaos-92 indirilen/kaos-93 --ids T12
+      - name: ağ kaosu, bilgi için (X13)
+        if: always()
+        run: uv run python scripts/detection_matrix.py indirilen/kaos-* --ids T12,X13 || true

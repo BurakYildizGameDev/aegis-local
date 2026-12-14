@@ -80,6 +80,18 @@ def test_flutter_without_tree() -> None:
     assert "com.android.systemui" in screen.packages
 
 
+def test_anonymous_progress_bar_is_kept() -> None:
+    """A14: kimliği ve metni olmayan yüklenme göstergesi NET-CHAOS-002 için gerekli."""
+
+    def node(cls: str) -> str:
+        return f'<node class="{cls}" package="com.t" bounds="[10,10][90,90]" />'
+
+    xml = f"<hierarchy>{node('android.widget.ProgressBar')}{node('android.view.View')}</hierarchy>"
+    (spinner,) = parse_screen(xml, "com.t").elements
+    assert spinner.attributes["progress"] is True
+    assert not spinner.clickable
+
+
 def test_webview_filters_offscreen_and_zero_area() -> None:
     screen = parse("ui_webview.xml", "com.example.web")
     texts = [e.text for e in screen.elements]

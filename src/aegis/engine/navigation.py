@@ -2,27 +2,36 @@
 
 Ekran kimliği görünen öğelere bağlıdır: liste henüz çizilmemişken okunan ana ekran, bilinenden farklı bir
 kimlik alır ve grafikte hiçbir kenarı yoktur. Böyle bir ekranda aynı pencerenin bilinen hâllerine bakılır:
-onlardan hedefe giden yolun ilk adımındaki öğe şu an da görünüyorsa yol buradan da geçerlidir.
+onlardan hedefe giden yolun ilk adımındaki öğe şu an da görünüyorsa (ya da ilk adım BACK ise) yol buradan da
+geçerlidir.
+
+Bu ekrandan bilinen yol varsa da daha kısası aranır. Ölçüldü: "Kaydet"ten sonra listesi değişen ana ekranda
+düzenleyicinin düğmesi görünürken dolambaçlı yol (başka ekran → geri → düğme) seçiliyor, geri dönüş yine aynı
+hâle getirdiği için düzenleyiciye hiç varılmıyordu.
 """
 
 from __future__ import annotations
 
-from aegis.core.models import Action, Locator, ScreenState
+from aegis.core.models import Action, ActionType, Locator, ScreenState
 from aegis.engine.strategies.base import ScreenGraphView
 
 
 def find_path(graph: ScreenGraphView, screen: ScreenState, goal: str) -> list[Action] | None:
-    path = graph.path_to(goal, screen.screen_hash)
-    if path:
-        return path
+    best = graph.path_to(goal, screen.screen_hash)
     for sibling in graph.siblings(screen.screen_hash):
+        if best is not None and len(best) <= 1:
+            break
         path = graph.path_to(goal, sibling)
-        if path and path[0].target is not None and _visible(screen, path[0].target):
-            return path
-    return None
+        if not path or (best is not None and len(path) >= len(best)):
+            continue
+        if path[0].type is ActionType.BACK or is_visible(screen, path[0].target):
+            best = path
+    return best
 
 
-def _visible(screen: ScreenState, target: Locator) -> bool:
+def is_visible(screen: ScreenState, target: Locator | None) -> bool:
+    if target is None:
+        return False
     for element in screen.elements:
         locator = element.locator
         if not element.enabled:

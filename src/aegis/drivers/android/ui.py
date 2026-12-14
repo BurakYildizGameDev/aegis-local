@@ -203,6 +203,7 @@ def _element(node: ElementTree.Element, bounds: Bounds, path: str) -> UIElement 
         text = ""  # boş alan ipucunu metin olarak raporlar (showingHintText)
     desc = node.get("content-desc", "")
     resource_id = node.get("resource-id") or None
+    progress = class_name.endswith("ProgressBar")  # Compose göstergeleri de bu sınıfla görünür
     interesting = (
         any(flags[f] for f in ("clickable", "long_clickable", "scrollable", "checkable"))
         or editable
@@ -210,6 +211,7 @@ def _element(node: ElementTree.Element, bounds: Bounds, path: str) -> UIElement 
         or desc
         or resource_id
         or element_type in {ElementType.LIST, ElementType.WEBVIEW, ElementType.IMAGE}
+        or progress
     )
     if not interesting:
         return None  # anonim kap: gürültü
@@ -230,6 +232,8 @@ def _element(node: ElementTree.Element, bounds: Bounds, path: str) -> UIElement 
     attributes: dict[str, Any] = {"package": node.get("package", "")}
     if node.get("focusable") == "true":
         attributes["focusable"] = True
+    if progress:
+        attributes["progress"] = True
     if node.get("selected") == "true":
         attributes["selected"] = True
     return UIElement(
