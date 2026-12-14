@@ -3,7 +3,7 @@
 AegisLocal'ın Android sürümünde bugüne kadar tamamlanan işler. Plan: [Doküman 4 — Android yol haritası](tdd/4_AegisLocal_Yol_Haritasi_Android.md).
 Her faz tek bir PR olarak `main`'e birleşiyor. Ayrıntılı değişiklik listesi için [CHANGELOG](../CHANGELOG.md).
 
-Son güncelleme: 13 Aralık 2026 (v0.1.0 ve v0.2.0 etiketlendi; A-Faz 12 tamamlandı; A-Faz 13 dört PR'a bölündü: A13.1–A13.3 birleşti, A13.4'ün kabulü yinelenecek).
+Son güncelleme: 14 Aralık 2026 (v0.1.0 ve v0.2.0 etiketlendi; A-Faz 12 tamamlandı; A-Faz 13 dört PR'a bölündü: A13.1–A13.3 birleşti, A13.4'ün kabulü geçti).
 
 ## Durum özeti
 
@@ -27,7 +27,7 @@ Son güncelleme: 13 Aralık 2026 (v0.1.0 ve v0.2.0 etiketlendi; A-Faz 12 tamamla
 | A13.1 | Ağ yakalama çekirdeği (cihazsız), `aegis net record`, OpenAPI çıkarımı, test backend'i | #20 | birleşti |
 | A13.2 | Cihazın proxy'ye bağlanması, `aegis run --enable-proxy`, `aegis cert export`, `NET-TLS-001` | #21 | birleşti |
 | A13.3 | Ağ oracle'ları (`NET-CLEAR`, `NET-DUP`, `NET-5XX`, `NET-REFL`, `PRIV-3P`), UI–ağ korelasyonu, A13 ana kabulü | #22 | birleşti |
-| A13.4 | Release build'in HTTPS'i (`system_store_root`), proxy ayarını yok sayan uygulamalar (`wireguard`) | — | kabul yinelenecek |
+| A13.4 | Release build'in HTTPS'i (`system_store_root`), proxy ayarını yok sayan uygulamalar (`wireguard`) | — | PR incelemede |
 
 ## Şu an çalışanlar
 
@@ -419,14 +419,33 @@ Bir koşu `reports/<paket>_<zaman>/` altına `run.json`, `events.jsonl`, `report
   - **A13.2'den kalan kusur:** proxy açıkken `10.0.2.2` kullanan uygulamanın istekleri zaman aşımına düşüyordu. AegisTarget `127.0.0.1` kullandığı için testler görmemişti.
   - Bu düzeltmenin ilk hâli akışların zamanını kaydırdı; istekler bir önceki aksiyona bağlandı. Cihaz testi yakaladı, cihazsız bir test de eklendi.
   - CA izleyicisi, süreç numarası hedefin uid'sine eşit olan başka bir uygulamayı da seçebiliyordu.
-- Kabul (aegis34, tohum 82, 84, 85): **ilk tur kaldı**, v0.1 matrisi %50, %62, %62. Aynı tohumlar A13.3'te %75, %88, %88 vermişti. Koşular yavaştı (aynı sürede %11–21 daha az aksiyon). Nedeni eski ve yeni kodun dönüşümlü koşusuyla ölçülecek, kabul yinelenecek. Negatif kontrol temiz.
+  - Stres, listesi henüz çizilmemiş ana ekranda başlarsa düzenleyiciye giden yolu bulamayıp onu eliyordu (T03 ve T16 kaçıyordu).
+  - "Kaydet"in kapattığı düzenleyiciye yazmaya çalışan giriş 25 sn'ye kadar sürüyor, metni yeni ekranda başka bir yere yazıyor ve başarılı görünüyordu.
+- Yavaşlama sorusu: eski (A13.3) ve yeni kod dönüşümlü koşuldu (tohum 82, 84, 85). Aksiyon sayısı eski 194, 239, 231; yeni 239, 235, 236. A13.4 koşuyu yavaşlatmıyor.
+
+Kabul turları (v0.1 matrisi, 300 sn; ölçüt: grupta en az 2 koşu ≥ %85, negatif yok):
+
+| Tur | Ortam | 82 / 84 / 85 | 91 / 92 / 93 | Sonuç |
+|---|---|---|---|---|
+| 1 | yerel, uzun süredir açık emülatör | %50, %62, %62 | — | **kaldı** |
+| 2 | yerel, dönüşümlü ölçümün yeni kodu | %88, %75, %62 | — | **kaldı** (stres gezinme kusuru) |
+| 3 | yerel, tam cihaz takımından hemen sonra | yarıda kesildi | — | emülatör 1,6–3,3 kat yavaştı |
+| 4 | GitHub Actions | %88, %88, %75 | %88, %62, %75 | **kaldı** (kapanan alana yazma kusuru) |
+| 5 | GitHub Actions, iki düzeltmeyle | %62, %88, %88 | %62, %88, %88 | **geçti** |
+
+5. turda T06 5/6, T09 6/6 koşuda bulundu; negatif kontrol bütün turlarda temiz.
+
+### Cihaz testleri GitHub Actions'ta
+- `.github/workflows/device.yml`: AegisTarget'ı derler, tam cihaz takımını ve altı kabul tohumunu koşar. Elle ya da PR'a `cihaz` etiketi konunca çalışır; ~25 dk sürer.
+- Her tohum kendi makinesinde, yeni açılmış emülatörde koşar. Koşudan önce ve sonra emülatörün hızı ölçülüp günlüğe yazılır.
+- WireGuard testi orada atlanıyor: VPN izni cihazda elle veriliyor. Yerelde geçti.
 
 ## Test durumu
 
 | Takım | Sonuç |
 |---|---|
-| Birim + entegrasyon (`pytest -m "not device and not e2e"`) | 1162 geçti — A13.4, son iki düzeltmeden önce |
-| Cihaz (`pytest -m device`) | A13.4 tam takım, soğuk başlatılmış emülatörde: 114 geçti, 1 atlandı (snapshot, ADR 0020), 1 düştü — aegis34 (API 34). Düşen test performans bütçesi (0,515 sn, sınır 0,5 sn); nedeni kabulle birlikte ölçülecek.<br>A13.3 tam takım, soğuk başlatılmış emülatörde: 113 geçti, 1 atlandı (snapshot, ADR 0020) — aegis34 (API 34), AegisTarget 0.0.9.<br>A13.2 tam takım: 111 geçti, 1 atlandı (snapshot, ADR 0020), 1 düştü — aegis34 (API 34), AegisTarget 0.0.8. Düşen test performans bütçesi (0,545 sn, sınır 0,5 sn); emülatör uzun süredir açıktı, soğuk başlatınca geçti.<br>A12.3 sonrası tam takım, soğuk başlatılmış emülatörde: 104 geçti, 1 atlandı (snapshot, ADR 0020) — aegis34 (API 34), AegisTarget 0.0.7.<br>A11 sonrası tam takım, yeni açılmış emülatörde: 45 geçti, 1 atlandı (snapshot, ADR 0020) — aegis34 (API 34), AegisTarget 0.0.5. Uzun süre açık emülatörde koşulan ilk turda iki test düştü:<br>• Performans bütçesi: 0,511 sn, sınır 0,5 sn (bilinen sınır durumu).<br>• T16 geri yükleme testi: son görevlerden dönüşte yeni süreç, am_proc_start satırları sayılarak aranıyordu; dolu events tamponunda sayı değişmiyordu. PID ile tanıyacak şekilde düzeltildi, birim testi eklendi. |
+| Birim + entegrasyon (`pytest -m "not device and not e2e"`) | 1172 geçti, kapsam %94 — A13.4. Ağ paketleri olmadan 1058 geçti, 8 atlandı |
+| Cihaz (`pytest -m device`) | A13.4 tam takım, GitHub Actions (API 34): 114 geçti, 2 atlandı (snapshot, ADR 0020; WireGuard). Bir önceki turda `test_crash_and_password_log_get_real_evidence` girişten sonra ana ekranı görmeyip düştü; nedeni bilinmiyor, o tur emülatörün açılış yükü dinmeden başlamıştı.<br>A13.4 tam takım, yerel, soğuk başlatılmış emülatörde: 114 geçti, 1 atlandı (snapshot), 1 düştü. Düşen test performans bütçesi (0,506 sn, sınır 0,5 sn); GitHub'daki iki turda geçti.<br>A13.3 tam takım, soğuk başlatılmış emülatörde: 113 geçti, 1 atlandı (snapshot, ADR 0020) — aegis34 (API 34), AegisTarget 0.0.9.<br>A13.2 tam takım: 111 geçti, 1 atlandı (snapshot, ADR 0020), 1 düştü — aegis34 (API 34), AegisTarget 0.0.8. Düşen test performans bütçesi (0,545 sn, sınır 0,5 sn); emülatör uzun süredir açıktı, soğuk başlatınca geçti.<br>A12.3 sonrası tam takım, soğuk başlatılmış emülatörde: 104 geçti, 1 atlandı (snapshot, ADR 0020) — aegis34 (API 34), AegisTarget 0.0.7.<br>A11 sonrası tam takım, yeni açılmış emülatörde: 45 geçti, 1 atlandı (snapshot, ADR 0020) — aegis34 (API 34), AegisTarget 0.0.5. Uzun süre açık emülatörde koşulan ilk turda iki test düştü:<br>• Performans bütçesi: 0,511 sn, sınır 0,5 sn (bilinen sınır durumu).<br>• T16 geri yükleme testi: son görevlerden dönüşte yeni süreç, am_proc_start satırları sayılarak aranıyordu; dolu events tamponunda sayı değişmiyordu. PID ile tanıyacak şekilde düzeltildi, birim testi eklendi. |
 | Sözleşme testleri | fake ve Android sürücüsü aynı testleri geçiyor |
 
 ## Cihazda öğrenilenler
@@ -444,7 +463,7 @@ Bir koşu `reports/<paket>_<zaman>/` altına `run.json`, `events.jsonl`, `report
 - Cihazda başlatılan kabuk betiği, onu başlatan adb bağlantısı kapanınca ölmüyor; süreç kimliğiyle kapatılıyor.
 - Yeniden kurulan uygulamanın uid'si değişiyor, açık VPN eski uid'yi kapsamayı sürdürüyor.
 - WireGuard istemcisi açıkken durdurulduysa sonraki açılışta tüneli kendisi açıyor. VPN izin penceresi geri tuşunu yok sayıyor ve istemci durdurulunca kapanmıyor.
-- Uzun süre açık kalan emülatör yavaşlıyor (dokunma + bekleme 0,55 sn'ye çıktı); temiz açılışta bütçe içinde.
+- Uzun süre açık kalan emülatör yavaşlıyor (dokunma + bekleme 0,55 sn'ye çıktı); temiz açılışta bütçe içinde. Geliştirme bilgisayarında (Windows, WHPX) tam cihaz takımından sonra 1,6–3,3 kat yavaşlama ölçüldü; GitHub'ın Linux makinelerinde (KVM) aynı takımdan sonra görülmedi. Nedeni bulunamadı.
 - uiautomator2'nin kendi süreci her metin girişinde `UiObject2: Setting text to '<değer>'` logluyor. Bu aracın kendi logu; sızıntı sayılmıyor (aksi halde her girdi PRIV-LOG-003 olurdu).
 - Son görevler ekranı başlatıcının (launcher) içinde, bu yüzden ön plandaki pencereye bakarak geri dönüşün olup olmadığı anlaşılamıyor. Geri yüklenen süreç de ~1,4 sn içinde çökebiliyor. Bu nedenle dönüşün başarısı `am_proc_start` kaydıyla doğrulanıyor.
 - u2 ile bir dokunuş emülatörde ~150–170 ms sürüyor. Rapid tap'te 30 ms hedef tutturulamıyor; gerçekleşen ortalama ~165 ms. Rapor bunu sınırlama olarak gösteriyor.

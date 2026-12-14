@@ -15,6 +15,11 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
   - AegisTarget'a `direct` çeşidi eklendi: proxy ayarını yok sayar, backend'e `10.0.2.2` ile gider.
 - **Düzeltme:** proxy açıkken emülatörde `10.0.2.2` adresine giden istekler zaman aşımına düşüyordu. Adres artık
   bilgisayara çevriliyor.
+- **Düzeltme:** kapanmakta olan ekranın metin alanına yazılmaya çalışılınca 25 sn'ye kadar kaybediliyor, metin yeni
+  ekranda başka bir yere yazılıyordu. Alan ekranda yoksa aksiyon artık hemen `ELEMENT_NOT_FOUND` döner.
+- **Düzeltme:** stres testi, daha önce görülmemiş bir ekranda başladığında hedef formu eliyordu; aynı pencerenin bilinen
+  hâllerinden giden yol da kullanılıyor.
+- Cihaz testleri ve AegisTarget kabulü GitHub Actions'ta da koşuyor (`cihaz` etiketi ya da elle).
 - **Kaldırıldı:** `network.ca_strategy: apex_inject`. Hiç çalışmamıştı ("henüz yok" hatası veriyordu); yerini
   `system_store_root` aldı.
 - **A-Faz 13.3 — Ağ oracle'ları** (ADR 0030)
