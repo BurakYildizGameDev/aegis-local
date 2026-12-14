@@ -1,0 +1,12 @@
+# Yalnızca paketin gerektirdikleri gönderilir.
+*
+!pyproject.toml
+!uv.lock
+!README.md
+!LICENSE
+!src
+!config
+!payloads
+!docker
+config/scope.yaml
+**/__pycache__
