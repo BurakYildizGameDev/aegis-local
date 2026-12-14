@@ -19,6 +19,7 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
   ekranda başka bir yere yazılıyordu. Alan ekranda yoksa aksiyon artık hemen `ELEMENT_NOT_FOUND` döner.
 - **Düzeltme:** stres testi, daha önce görülmemiş bir ekranda başladığında hedef formu eliyordu; aynı pencerenin bilinen
   hâllerinden giden yol da kullanılıyor.
+- **Düzeltme:** yavaş cihazda giriş ekranı henüz çizilmemişken bakılınca giriş akışı (`only_if`) atlanıyordu.
 - Cihaz testleri ve AegisTarget kabulü GitHub Actions'ta da koşuyor (`cihaz` etiketi ya da elle).
 - **Kaldırıldı:** `network.ca_strategy: apex_inject`. Hiç çalışmamıştı ("henüz yok" hatası veriyordu); yerini
   `system_store_root` aldı.
