@@ -224,6 +224,12 @@ def test_target_is_reached_from_a_screen_never_seen_before() -> None:
     around = find_path(graph, at("saved", "leaky"), "editor")
     assert around is not None
     assert len(around) == 3  # düğme görünmüyorsa bilinen yol
+    # Aynı pencerenin yeni hâlinde BACK denenmemiş olsa da bilinen hâllerindeki gibi çalışır.
+    graph.observe("leaky2", window_name=".Leaky", foreground_app="p")
+    here = at("leaky2", "again").model_copy(update={"window_name": ".Leaky"})
+    out = find_path(graph, here, "editor")
+    assert out is not None
+    assert [a.type for a in out] == [ActionType.BACK, ActionType.TAP]
 
     arrived = engine.next_action(at("editor", "save"), graph)
     assert arrived is not None
