@@ -5,20 +5,20 @@ emülatöründe kurar; statik analiz, ekran keşfi, girdi fuzzing'i, stres, ağ 
 yetkilendirme (IDOR) testlerini **tek bir olay zaman çizelgesinde** birleştirir ve her
 bulguyu kanıt + tekrar üretme komutuyla raporlar.
 
-> **Durum:** v0.2 — A-Faz 0–14 tamam (replay/minimizasyon/diff, APK statik analizi, bileşen ve deep link fuzzing, ağ yakalama ve ağ kaosu dahil). Android emülatöründe
-> koşu yapılabiliyor: APK kurulur, setup flow ile giriş yapılır, ekranlar ziyaret edilmemiş aksiyonlara
-> öncelik veren stratejiyle keşfedilir; takılınca ya da uygulamadan çıkılınca kurtarma merdiveni devreye
-> girer. Formlar tip farkındalıklı payload'larla fuzz'lanıp gönderilir; girilen canary'ler sistem
-> logunda ve uygulama depolamasında aranır. Çökme, native çökme, ANR, süreç ölümü, bellek trendi,
-> Activity sızıntısı, takılan ekran, hata diyaloğu, loga/diske düşen parola ve girdi bulunup JSON rapora
-> (kapsam bölümüyle) yazılır. Stres fazı hızlı dokunma, işlem sırasında döndürme ve süreç ölümünden sonra
-> son görevden geri yüklemeyi dener. Her bulgu kanıtlarıyla (ekran görüntüsü, stack trace, maskelenmiş
-> log penceresi) tek dosya, çevrimdışı açılan `report.html`'e yazılır. Koşu sırasında HTTP(S)
-> trafiği yakalanır: uç nokta haritası, OpenAPI ve ağ bulguları (şifresiz parola, çift istek, sunucu hatası).
-> İstenirse sunucu yanıtları bilerek bozulur (ağ kaosu) ve yakalanan istekler ikinci bir kullanıcıyla
-> yeniden gönderilerek yetki denetimi sınanır. Sırada CI, paketleme ve v1.0 (A16) var.
-> **Kullanım:** [docs/kullanim/](docs/kullanim/README.md) (kurulum → ilk rapor).
-> Ayrıntı: [docs/yapilanlar.md](docs/yapilanlar.md).
+**Ne bulur?**
+
+- **Kararlılık:** çökme, native çökme, ANR, süreç ölümü, bellek artışı, Activity sızıntısı, takılan ekran.
+- **Gizlilik:** loga ya da diske düz yazılan parola ve kullanıcı girdisi.
+- **APK:** manifest ve ağ güvenliği hataları, gömülü sırlar, riskli kod kalıpları.
+- **Dışa açık bileşenler:** bozuk intent, deep link ve provider sorgularıyla çökme, veri sızıntısı, açık yönlendirme.
+- **Ağ:** şifresiz giden parola, çift istek, sunucu hataları; istenirse bozuk sunucu yanıtlarına dayanıklılık.
+- **Yetkilendirme:** başka kullanıcının kaydını okuyabilme, kimliksiz erişim.
+
+Her bulgunun kanıtı (ekran görüntüsü, stack trace, maskelenmiş log) ve tekrar üretme komutu vardır. Rapor neyin
+**denenemediğini** de yazar. Android 11+ (API 30+) emülatörlerinde çalışır; API 34 önerilir.
+
+Başlamak için: [5 dakikada demo](docs/kullanim/demo.md) · [Kullanım belgeleri](docs/kullanim/README.md) ·
+[Bilinen sınırlamalar](docs/yapilanlar.md#bilinen-sınırlamalar)
 
 ## Hızlı başlangıç
 
