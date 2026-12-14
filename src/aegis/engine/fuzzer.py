@@ -84,6 +84,16 @@ def is_submit(element: UIElement, has_fields: bool = True) -> bool:
     return False
 
 
+def _button_below(screen: ScreenState, buttons: list[UIElement]) -> UIElement | None:
+    """Adı gönderime benzeyen düğme yoksa son alanın altındaki en yakın düğme. Ölçüldü: "Çalıştır" düğmeli
+    formda altı koşunun altısında da payload'lar yazıldı ama hiç gönderilmedi (ADR 0034)."""
+    bottoms = [e.bounds.y2 for e in screen.elements if e.editable and e.enabled]
+    if not bottoms:
+        return None
+    below = [e for e in buttons if not e.checkable and e.bounds.y1 >= max(bottoms)]
+    return min(below, key=lambda e: (e.bounds.y1, e.bounds.x1), default=None)
+
+
 def form_identity(screen: ScreenState) -> str:
     """Formun kimliği: pencere + alanlar + gönder düğmesi. Ekran kimliği içerikle değişir (arama sonucu, hata
     metni); form aynı kalır. Alanların kararlı kimliği (resource-id, açıklama) yoksa ekran kimliği döner:
@@ -318,7 +328,7 @@ class Fuzzer:
             for e in screen.elements
             if e.enabled and e.clickable and not e.editable and self.policy.classify(e) == "ok"
         ]
-        chosen = next((e for e in buttons if is_submit(e)), None)
+        chosen = next((e for e in buttons if is_submit(e)), None) or _button_below(screen, buttons)
         if chosen is None:
             return None
         return Action(

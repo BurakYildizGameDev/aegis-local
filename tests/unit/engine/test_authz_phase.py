@@ -15,7 +15,7 @@ from aegis.core.config import RunConfig
 from aegis.core.errors import ScopeViolation
 from aegis.core.events import RunEvent
 from aegis.core.findings import Severity
-from aegis.core.models import ResetLevel
+from aegis.core.models import DeviceEvent, DeviceEventType, ResetLevel
 from aegis.core.rundir import RunDir
 from aegis.core.severity import SeverityRules
 from aegis.drivers.fake.app_model import FakeAppModel
@@ -121,16 +121,34 @@ class Driver(FakeDriver):
     def __init__(self, log: list[str]) -> None:
         super().__init__(FakeAppModel.model_validate(MODEL), FakeClock())
         self.log = log
+        self.late_crashes = 0  # veri silindikten sonra ulaşan çökme kaydı sayısı
 
     def reset_app_state(self, level: ResetLevel) -> None:
         self.log.append(f"reset:{level.value}")
         super().reset_app_state(level)
+        if level is ResetLevel.CLEAR_DATA and self.late_crashes:
+            self.late_crashes -= 1
+            self._events.append(
+                DeviceEvent(
+                    type=DeviceEventType.CRASH_MANAGED,
+                    timestamp=self.clock.now(),
+                    summary="kotlin.UninitializedPropertyAccessException: draft",
+                    raw="FATAL EXCEPTION: main",
+                    metadata={"exception": "kotlin.UninitializedPropertyAccessException"},
+                )
+            )
 
 
 def run(
-    tmp_path: Path, authz: FakeAuthz, *, flows: dict[str, Any] | None = None, stop: bool = False
+    tmp_path: Path,
+    authz: FakeAuthz,
+    *,
+    flows: dict[str, Any] | None = None,
+    stop: bool = False,
+    late_crashes: int = 0,
 ) -> tuple[RunResult, list[RunEvent]]:
     driver = Driver(authz.calls)
+    driver.late_crashes = late_crashes
     cfg = RunConfig.model_validate(
         {
             "run": {"duration_s": 20, "settle_ms": 100},
@@ -214,6 +232,22 @@ def test_skipped_login_is_not_a_second_user(tmp_path: Path) -> None:
     authz = FakeAuthz()
     run(tmp_path, authz, flows={**FLOWS, "login_user_b": unreachable})
     assert authz.calls[-4:] == ["reset:clear_data", "start_b", "drop_b", "run"]
+
+
+def test_one_late_crash_does_not_cancel_the_login(tmp_path: Path) -> None:
+    """Ölçülen hata: stresten kalan çökme kaydı girişe denk geldi, T17 denenmeden geçildi."""
+    authz = FakeAuthz(checked(AuthzVerdict.IDOR_CONFIRMED))
+    result, events = run(tmp_path, authz, late_crashes=1)
+    assert authz.calls[-5:] == ["freeze", "reset:clear_data", "reset:clear_data", "start_b", "run"]
+    assert typed(events)[-1] == "burak@x.test"
+    assert [f.rule_id for f in result.findings if f.rule_id.startswith("AUTHZ")] == ["AUTHZ-IDOR-001"]
+
+
+def test_crashing_app_is_reported_as_missing_login(tmp_path: Path) -> None:
+    authz = FakeAuthz(checked(AuthzVerdict.PROTECTED))
+    run(tmp_path, authz, late_crashes=2)
+    assert authz.calls[-2:] == ["drop_b", "run"]
+    assert any("girişi yapılamadı" in note for note in build_report(RunDir(tmp_path)).limitations)
 
 
 def test_missing_second_session_does_not_block(tmp_path: Path) -> None:
