@@ -12,6 +12,7 @@ dependencies = [
   "pyyaml>=6",
   "jinja2>=3.1",
   "rich>=13",
+  "psutil>=6",  # aracın ve proxy sürecinin bellek kullanımı (run.json)
 ]
 
 [project.optional-dependencies]
@@ -29,6 +30,7 @@ dev = [
   "pip-audit>=2.7",
   "pre-commit>=4",
   "types-PyYAML>=6",
+  "types-psutil>=6",
   # tests/integration: AegisTarget backend'i (test-targets/backend) süreç içinde çalıştırılır.
   "fastapi>=0.115",
   "uvicorn>=0.30",

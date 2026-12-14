@@ -100,6 +100,14 @@ class RunDir:
         tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False, default=str) + "\n", encoding="utf-8")
         os.replace(tmp, self.manifest_path)
 
+    def update_manifest(self, data: Mapping[str, Any]) -> None:
+        """`run.json`'a alan ekler; dosya yoksa ya da bozuksa dokunmaz (sonuç bundan etkilenmesin)."""
+        try:
+            current = json.loads(self.manifest_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return
+        self.write_manifest({**current, **data})
+
     def is_finished(self) -> bool:
         """`events.jsonl`'ın son tam satırı `run_finished` ise ve guard geri yüklenmişse True."""
         if self.guard_path.is_file():

@@ -2,20 +2,23 @@
 
 from __future__ import annotations
 
+import shutil
 from pathlib import Path
 from typing import Annotated
 
 import typer
 
-from aegis.core.errors import ExitCode
-from aegis.core.models import Platform, PreflightCheck
+from aegis.core.config import RunConfig, load_config
+from aegis.core.errors import ConfigError, ExitCode
+from aegis.core.models import NetworkMode, Platform, PreflightCheck
 from aegis.core.rundir import RunDir, find_unfinished_runs
 from aegis.drivers.android.adb import AdbClient
 from aegis.drivers.android.device_state import DeviceStateGuard, unrestored_guard
 from aegis.drivers.android.diagnostics import collect, diagnose
 from aegis.drivers.android.sdk import find_sdk_tools
-from aegis.network.proxy_manager import network_available
+from aegis.network.proxy_manager import network_available, port_is_free, udp_port_is_free
 
+MIN_FREE_GB = 5
 _MARK = {True: "  ok ", False: "HATA "}
 
 
@@ -35,6 +38,7 @@ def doctor(
         Path, typer.Option("--reports", help="Yarım kalmış koşuların aranacağı dizin.")
     ] = Path("reports"),
     no_accel: Annotated[bool, typer.Option("--no-accel", help="Hızlandırma kontrolünü atla.")] = False,
+    config_file: Annotated[Path | None, typer.Option("--config", "-c", help="Yapılandırma dosyası.")] = None,
 ) -> None:
     """Ortamı denetler; blocker varsa çıkış kodu 4."""
     if restore is not None:
@@ -46,7 +50,16 @@ def doctor(
         raise typer.Exit(0)
     unrestored = [r.root for r in find_unfinished_runs(reports) if unrestored_guard(r.guard_path)]
     checks = diagnose(collect(serial=device, check_accel=not no_accel, unrestored_runs=unrestored))
-    raise typer.Exit(print_checks([*checks, network_check()]))
+    try:
+        config = load_config(config_file=config_file)
+    except ConfigError as exc:
+        typer.echo(f"hata: {exc}", err=True)
+        raise typer.Exit(int(ExitCode.CONFIG_ERROR)) from exc
+    raise typer.Exit(
+        print_checks(
+            [*checks, network_check(), *port_checks(config), disk_check(reports), *llm_check(config)]
+        )
+    )
 
 
 def network_check() -> PreflightCheck:
@@ -58,6 +71,60 @@ def network_check() -> PreflightCheck:
         detail="ağ yakalama paketleri (mitmproxy) kurulu" if ok else "ağ yakalama paketleri kurulu değil",
         fix_hint=None if ok else "uv sync --extra network (yalnızca ağ yakalama için gerekir)",
     )
+
+
+def port_checks(config: RunConfig) -> list[PreflightCheck]:
+    port = config.network.port
+    free = port_is_free(port)
+    checks = [
+        PreflightCheck(
+            name="proxy_port",
+            ok=free,
+            severity="info",
+            detail=f"{port} boş" if free else f"{port} başka bir programda",
+            fix_hint=None if free else "Koşu kendisi boş bir port seçer; sabit port için network.port",
+        )
+    ]
+    if config.network.mode is NetworkMode.WIREGUARD and not udp_port_is_free(config.network.wireguard_port):
+        checks.append(
+            PreflightCheck(
+                name="wireguard_port",
+                ok=False,
+                severity="blocker",
+                detail=f"UDP {config.network.wireguard_port} dolu",
+                fix_hint="Portu kullanan programı kapatın ya da network.wireguard_port'u değiştirip "
+                "`aegis net wireguard` ile cihaz yapılandırmasını yenileyin",
+            )
+        )
+    return checks
+
+
+def disk_check(reports: Path) -> PreflightCheck:
+    existing = next(p for p in (reports.resolve(), *reports.resolve().parents) if p.exists())
+    free_gb = shutil.disk_usage(existing).free / 1024**3
+    return PreflightCheck(
+        name="disk",
+        ok=free_gb >= MIN_FREE_GB,
+        severity="warning",
+        detail=f"{free_gb:.0f} GB boş ({existing})",
+        fix_hint=None
+        if free_gb >= MIN_FREE_GB
+        else "Eski koşuları silin ya da evidence.max_mb ve network.raw_log_max_mb değerlerini düşürün",
+    )
+
+
+def llm_check(config: RunConfig) -> list[PreflightCheck]:
+    if not config.llm.enabled:
+        return []
+    return [
+        PreflightCheck(
+            name="llm",
+            ok=False,
+            severity="info",
+            detail="llm.enabled açık ama bu sürümde LLM kullanan bir özellik yok",
+            fix_hint="llm.enabled: false yapın; Ollama kurmanız gerekmez",
+        )
+    ]
 
 
 def print_checks(checks: list[PreflightCheck]) -> int:

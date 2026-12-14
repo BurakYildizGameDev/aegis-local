@@ -134,11 +134,6 @@
         "permission_dialog_policy": {
           "$ref": "#/$defs/PermissionDialogPolicy"
         },
-        "snapshot_name": {
-          "default": "auto",
-          "title": "Snapshot Name",
-          "type": "string"
-        },
         "storage": {
           "$ref": "#/$defs/AndroidStorageConfig"
         },
@@ -237,12 +232,6 @@
           "default": 100,
           "minimum": 0,
           "title": "Gc Settle Ms",
-          "type": "integer"
-        },
-        "meminfo_every_n_actions": {
-          "default": 5,
-          "exclusiveMinimum": 0,
-          "title": "Meminfo Every N Actions",
           "type": "integer"
         }
       },
@@ -889,6 +878,12 @@
           "title": "Port",
           "type": "integer"
         },
+        "raw_log_max_mb": {
+          "default": 200,
+          "exclusiveMinimum": 0,
+          "title": "Raw Log Max Mb",
+          "type": "integer"
+        },
         "record_offline_mock": {
           "default": true,
           "title": "Record Offline Mock",
@@ -1086,11 +1081,6 @@
     "RunSection": {
       "additionalProperties": false,
       "properties": {
-        "adaptive_settle": {
-          "default": true,
-          "title": "Adaptive Settle",
-          "type": "boolean"
-        },
         "correlation_window_s": {
           "default": 5.0,
           "exclusiveMinimum": 0,

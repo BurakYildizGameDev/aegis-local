@@ -65,16 +65,22 @@ class ConfigModel(BaseModel):
 
 # ---------------------------------------------------------------- bölümler
 class RunSection(ConfigModel):
+    # Testin süresi (sn); kurulum, yetkilendirme testi ve rapor buna eklenir
     duration_s: int = Field(default=300, gt=0)
-    mode: Mode = Mode.STANDARD
-    master_seed: int | None = None  # None → rastgele, run.json'a yazılır
-    phases: Literal["auto"] | list[Phase] = "auto"
+    mode: Mode = Mode.STANDARD  # süre ve faz payları için hazır profil
+    master_seed: int | None = None  # verilmezse rastgele, run.json'a yazılır
+    phases: Literal["auto"] | list[Phase] = "auto"  # auto: hepsi; liste verilirse yalnızca onlar
+    # Fazların süredeki payı; toplamı 1 olmalı. Kapalı fazın payı ötekilere oranlarıyla dağıtılır
     phase_ratios: dict[Phase, float] = Field(default_factory=lambda: dict(DEFAULT_PHASE_RATIOS))
+    # Bu sayıdan sonra yeni bulgu kaydedilmez
     max_findings: int = Field(default=200, gt=0)
+    # Art arda bu kadar kurtarma denemesi sonuç vermezse koşu biter
     max_recoveries: int = Field(default=15, ge=0)
+    # Her aksiyondan sonra beklenen süre
     settle_ms: int = Field(default=300, ge=0)
-    adaptive_settle: bool = True
+    # Ağ isteği, ondan en çok bu kadar önce biten aksiyona bağlanır
     correlation_window_s: float = Field(default=5.0, gt=0)
+    # Koşu dizinlerinin yazıldığı yer
     output_dir: str = "reports"
 
     @field_validator("phase_ratios")
@@ -88,15 +94,21 @@ class RunSection(ConfigModel):
 
 
 class GridConfig(ConfigModel):
+    # Öğe ağacı vermeyen ekranlarda (oyun, canvas) dokunma ızgarasının satırları
     rows: int = Field(default=8, ge=1, le=40)
+    # Aynı ızgaranın sütunları
     cols: int = Field(default=4, ge=1, le=40)
 
 
 class ExploreSection(ConfigModel):
+    # Keşif stratejisi: unvisited_first, weighted_novelty, random_walk ya da coordinate_grid
     strategy: str = "unvisited_first"
+    # İki ekran neye göre aynı sayılır. 0: pencere adı, 1: + etkileşimli öğeler, 2: + sabit metinler,
+    # 3: + işaretli ve etkin durumları, auto: 1 ile başlar, gereken ekranda 2'ye geçer
     abstraction_level: Literal["auto"] | Annotated[int, Field(ge=0, le=3)] = "auto"
-    # auto: bir L1 ekranının altında bu sayıdan FAZLA farklı L2 görülürse o ekran L2'ye inceltilir.
+    # auto iken: bir ekranın bu sayıdan fazla farklı metinli hali görülürse metinler de ayırt edici olur.
     refine_threshold: int = Field(default=4, ge=1)
+    # Bir ekranda en çok bu kadar aksiyon denenir
     max_actions_per_screen: int = Field(default=40, gt=0)
     # Ekran içeriği bu kadar ardışık aksiyonda hiç değişmezse "donuk": BACK, sonra RESTART.
     stuck_after_actions: int = Field(default=8, ge=2)
@@ -105,13 +117,16 @@ class ExploreSection(ConfigModel):
     dangerous_probability: float = Field(default=0.05, ge=0, le=1)  # tehlikeli öğeye dokunma olasılığı
     foreign_app_max_actions: int = Field(default=3, ge=0)  # izinli dış uygulamada en fazla aksiyon
     grid: GridConfig = Field(default_factory=GridConfig)  # coordinate_grid (ağaçsız ekranlar)
+    # Metni eşleşen öğelere (çıkış, hesap silme) nadiren dokunulur
     dangerous_patterns: list[str] = Field(
         default_factory=lambda: [
             "(?i)log ?out|sign ?out|çıkış|oturumu kapat",
             "(?i)delete account|hesabı sil",
         ]
     )
+    # Metni eşleşen öğelere hiç dokunulmaz
     avoid_patterns: list[str] = Field(default_factory=list)
+    # Öne geçtiğinde kısa süre gezilebilen dış uygulamalar (izin penceresi, dosya seçici)
     allowed_foreign_apps: list[str] = Field(
         default_factory=lambda: [
             "com.google.android.permissioncontroller",
@@ -119,6 +134,7 @@ class ExploreSection(ConfigModel):
             "com.android.documentsui",
         ]
     )
+    # Keşif yeni bir form görünce hemen birkaç fuzz vakası çalıştırır
     inline_fuzz: bool = True
 
     @field_validator("dangerous_patterns", "avoid_patterns")
@@ -201,9 +217,11 @@ class SetupFlow(ConfigModel):
 
 
 class FuzzSection(ConfigModel):
+    # Fuzz payload dosyası
     payload_file: str = "payloads/fuzz_payloads.yaml"
     # Yalnızca alan "sohbet/asistan" gibi göründüğünde seçilir (hedef tipi `chat`); "" → kapalı.
     prompt_injection_file: str = "payloads/prompt_injection.yaml"
+    # Kullanılan payload kategorileri
     categories: list[str] = Field(
         default_factory=lambda: [
             "boundary",
@@ -215,9 +233,11 @@ class FuzzSection(ConfigModel):
             "prompt_injection",
         ]
     )
+    # Alan başına denenecek payload sayısı
     max_payloads_per_field: int = Field(default=12, gt=0)
     # (A16) Uygulamanın kodundan çıkarılan sabitlerden alan başına denenecek sayı; 0 → kapalı (ADR 0034)
     max_dictionary_per_field: int = Field(default=4, ge=0)
+    # Payload yazıldıktan sonra form gönderilir
     submit_after_input: bool = True
     # explore.inline_fuzz: keşif yeni bir form ekranı görünce o ekranda hemen çalıştırılan vaka sayısı
     inline_cases_per_screen: int = Field(default=2, ge=0)
@@ -249,12 +269,16 @@ class PrivacySection(ConfigModel):
 
 
 class RapidTapConfig(ConfigModel):
+    # Art arda dokunma sayısı
     count: int = Field(default=20, gt=0)
+    # Dokunuşlar arasındaki süre
     interval_ms: int = Field(default=50, gt=0)
 
 
 class RapidBackConfig(ConfigModel):
+    # Art arda geri tuşu sayısı
     count: int = Field(default=5, gt=0)
+    # Basışlar arasındaki süre
     interval_ms: int = Field(default=100, gt=0)
 
 
@@ -265,13 +289,19 @@ class StressSection(ConfigModel):
     rapid_tap: RapidTapConfig = Field(default_factory=RapidTapConfig)
     rotate_probability: float = Field(default=0.15, ge=0, le=1)  # işlem sırasında döndürme
     rotate_after_tap_ms: tuple[int, int] = (100, 500)  # gönderim dokunuşundan sonra döndürme gecikmesi
+    # Uygulamayı arka plana alıp geri getirme
     background_probability: float = Field(default=0.10, ge=0, le=1)
+    # Arka planda kalma süresi
     background_duration_ms: tuple[int, int] = (200, 5000)
     rapid_back: RapidBackConfig = Field(default_factory=RapidBackConfig)
+    # Art arda geri tuşu
     rapid_back_probability: float = Field(default=0.05, ge=0, le=1)
+    # Bellek baskısı bildirimi gönderme
     memory_pressure_probability: float = Field(default=0.05, ge=0, le=1)
+    # Gönderilen bellek baskısı seviyeleri
     trim_memory_levels: tuple[str, ...] = ("RUNNING_CRITICAL", "RUNNING_LOW")
     process_death_probability: float = Field(default=0.10, ge=0, le=1)  # HOME → kill → son görev
+    # Süreç öldürülmeden önce arka planda geçen süre
     process_death_background_ms: int = Field(default=1000, ge=0)
 
     @field_validator("background_duration_ms", "rotate_after_tap_ms")
@@ -296,12 +326,16 @@ class StressSection(ConfigModel):
 
 
 class MemoryTrendConfig(ConfigModel):
+    # Bellek artışı için en az ölçüm sayısı
     min_samples: int = Field(default=12, ge=2)
+    # Bundan hızlı artış (KB/dk) bulgu olur
     slope_kb_per_min: float = Field(default=2048, gt=0)
+    # Artışın doğrusallığı en az bu kadar olmalı
     r2: float = Field(default=0.8, ge=0, le=1)
 
 
 class TelemetrySection(ConfigModel):
+    # Kaç aksiyonda bir bellek ve işlemci ölçülür
     sample_every_n_actions: int = Field(default=5, gt=0)
     memory_trend: MemoryTrendConfig = Field(default_factory=MemoryTrendConfig)
 
@@ -309,18 +343,24 @@ class TelemetrySection(ConfigModel):
 class EvidenceSection(ConfigModel):
     """Kanıt deposu (TDD-1 §16.1, ADR 0022)."""
 
+    # Bulgulara kanıt (ekran görüntüsü, log, stack trace) eklenir
     enabled: bool = True
+    # İlk kez görülen ekranın görüntüsü alınır
     screenshot_on_new_screen: bool = True
     screenshot_every_n_actions: int = Field(default=10, ge=0)  # halka tampon için; 0 = kapalı
     ring_size: int = Field(default=10, ge=0)  # kalıcı olmayan son ekran görüntüleri
     pin_preceding: int = Field(default=3, ge=0)  # bulguda kalıcılaştırılan önceki ekran görüntüleri
+    # Kanıt dizininin sınırı; aşılınca en eski kalıcı olmayan dosyalar silinir
     max_mb: int = Field(default=500, gt=0)
     log_buffer_s: int = Field(default=300, gt=0)  # log penceresi için tutulan geçmiş
+    # Bulguya eklenen log satırı sınırı
     max_log_window_lines: int = Field(default=2000, gt=0)
 
 
 class ChaosConfig(ConfigModel):
+    # Sunucu yanıtları bilerek bozulur (`--enable-proxy-chaos`)
     enabled: bool = False
+    # Bozma kuralları
     rules_file: str = "payloads/chaos_rules.yaml"
     window_s: float = Field(default=8.0, gt=0)  # bozuk yanıttan sonra bu sürede olan çökme ona bağlanır
     loading_timeout_s: float = Field(default=15.0, gt=0)  # yüklenme göstergesi bu kadar durursa bulgu
@@ -343,18 +383,24 @@ class OfflineMockConfig(ConfigModel):
 
 
 class NetworkSection(ConfigModel):
+    # HTTP(S) trafiği yakalanır (`--enable-proxy`)
     enabled: bool = False
+    # system_proxy: cihazın proxy ayarı; wireguard: onu yok sayan uygulamalar için tünel
+    # (`aegis net wireguard`); local_capture Android'de yok
     mode: NetworkMode = NetworkMode.SYSTEM_PROXY
     port: int = Field(default=8080, ge=1, le=65535)  # doluysa otomatik boş port
     # `mode: wireguard` (UDP). Cihazdaki tünel yapılandırmasında yazılıdır; doluysa başka porta geçilmez.
     wireguard_port: int = Field(default=51820, ge=1, le=65535)
     # system_store_root: root'lu emülatörde CA yalnızca hedef uygulamaya sistem CA'sı gibi görünür (ADR 0031)
     ca_strategy: Literal["auto", "debug_overrides", "system_store_root", "none"] = "auto"
+    # HTTPS'in yakalanabildiğine karar vermek için beklenen süre
     verify_window_s: float = Field(default=30.0, gt=0)
     # Sunucu sertifikasını doğrulama: yalnızca kendi imzalı geliştirme sunucuları için.
     upstream_insecure: bool = False
     chaos: ChaosConfig = Field(default_factory=ChaosConfig)
-    record_offline_mock: bool = True
+    record_offline_mock: bool = True  # ham kayıt (network/flows.mitm): sunucusuz yeniden oynatma için
+    # (A16) Ham kayıt bu boyuta gelince yeni dosyaya geçilir; en çok 2 eski parça saklanır (toplam 3 katı)
+    raw_log_max_mb: int = Field(default=200, gt=0)
     offline_mock: OfflineMockConfig = Field(default_factory=OfflineMockConfig)
 
 
@@ -362,6 +408,7 @@ class AuthzSection(ConfigModel):
     """(A15) İki kullanıcı arasında yetki testi; gerçek sunucuya istek gönderir (ADR 0008)."""
 
     enabled: bool = False  # scope.yaml olmadan açılamaz
+    # İzin verilen hostlar ve yetki beyanı
     scope_file: str = "config/scope.yaml"
     similarity_threshold: float = Field(default=0.9, gt=0, le=1)  # A'nın yanıtına benzerlik
     max_examples: int = Field(default=3, ge=1)  # bir uç noktada denenen en çok kayıt
@@ -370,9 +417,13 @@ class AuthzSection(ConfigModel):
 
 
 class LlmSection(ConfigModel):
+    # Bu sürümde LLM kullanan bir özellik yok; bölüm ileriki sürümler için ayrılmıştır
     enabled: bool = False
+    # Yalnızca bu bilgisayardaki sunucu kabul edilir
     base_url: str = "http://127.0.0.1:11434"
+    # Model adı
     model: str = ""
+    # İstek zaman aşımı
     timeout_s: float = Field(default=30.0, gt=0)
 
     @field_validator("base_url")
@@ -409,8 +460,10 @@ class RedactionSection(ConfigModel):
 class StaticSection(ConfigModel):
     enabled: bool = True  # (A11) Android koşularında STATIC fazı (`aegis run --no-static` kapatır)
     depth: Literal["manifest", "full"] = "manifest"
+    # `depth: full` analizinin süre sınırı
     timeout_s: float = Field(default=300.0, gt=0)
     required_target_sdk: int = Field(default=36, gt=0)  # STATIC-AND-011 (Play zorunlu seviyesi, 2026-12)
+    # Kod kurallarında atlanan kitaplık paketleri
     ignore_packages: list[str] = Field(
         default_factory=lambda: [
             "androidx.",
@@ -428,7 +481,9 @@ class StaticSection(ConfigModel):
 
 # ---------------------------------------------------------------- platform.android (TDD-2 §14.1)
 class PermissionDialogPolicy(ConfigModel):
+    # İzin penceresinde izin verme olasılığı
     allow: float = Field(default=0.8, ge=0, le=1)
+    # Reddetme olasılığı; `allow` ile toplamı 1 olmalı
     deny: float = Field(default=0.2, ge=0, le=1)
 
     @model_validator(mode="after")
@@ -439,8 +494,11 @@ class PermissionDialogPolicy(ConfigModel):
 
 
 class AndroidUiConfig(ConfigModel):
+    # Ekran okumanın zaman aşımı
     dump_timeout_s: float = Field(default=10.0, gt=0)
+    # uiautomator2 yanıt vermezse `uiautomator dump` denenir
     fallback_uiautomator_cli: bool = True
+    # Öğeleri okunabilen dış uygulamalar
     allowed_foreign_apps: list[str] = Field(
         default_factory=lambda: [
             "com.google.android.permissioncontroller",
@@ -451,16 +509,18 @@ class AndroidUiConfig(ConfigModel):
 
 
 class AndroidInputConfig(ConfigModel):
+    # Uzun metin bu boyda parçalarla yazılır
     long_text_chunk: int = Field(default=1000, gt=0)
+    # Metin yazıldıktan sonra klavye kapatılır
     hide_keyboard_after_input: bool = True
 
 
 class AndroidTelemetryConfig(ConfigModel):
-    meminfo_every_n_actions: int = Field(default=5, gt=0)
     fd_metrics: bool | Literal["auto"] = "auto"  # auto → debuggable ise açık
     # meminfo'dan önce `run-as <paket> kill -10 <pid>` (ART: SIGUSR1 → GC); ADR 0023. Toplanmamış
     # Activity'ler "Activities" sayısını oynatır; GC sonrası sayı yalnızca tutulanları gösterir.
     gc_before_meminfo: bool | Literal["auto"] = "auto"  # auto → debuggable ise açık
+    # Çöp toplamadan sonra ölçüme kadar beklenen süre
     gc_settle_ms: int = Field(default=100, ge=0)
 
 
@@ -471,9 +531,13 @@ class AndroidStorageConfig(ConfigModel):
 
 
 class AndroidComponentsConfig(ConfigModel):
+    # Dışa açık bileşenler ve deep link'ler bozuk girdilerle denenir
     enabled: bool = True
     budget_ratio: float = Field(default=0.10, ge=0, le=1)
-    include: list[ComponentKind] = Field(default_factory=lambda: list(ALL_COMPONENT_KINDS))
+    include: list[ComponentKind] = Field(  # denenecek bileşen türleri
+        default_factory=lambda: list(ALL_COMPONENT_KINDS)
+    )
+    # Deep link'ler de denenir
     deep_links: bool = True
     extras_file: str = "payloads/intent_extras.yaml"  # genel anahtarlar + tip mutasyonları (ADR 0026)
     settle_ms: int = Field(default=1500, ge=0)  # her başlatmadan sonra bekleme (TDD-2 §9.1)
@@ -481,20 +545,23 @@ class AndroidComponentsConfig(ConfigModel):
 
 
 class AndroidStressConfig(ConfigModel):
-    process_death_restore: bool = True  # am kill senaryosu
+    process_death_restore: bool = True  # arka planda süreci öldürüp son görevden geri yükleme
 
 
 class AndroidSection(ConfigModel):
     device_serial: str | None = None  # birden çok cihaz varsa zorunlu
     avd_name: str | None = None  # verilirse ve cihaz yoksa emülatör başlatılır (ör. aegis34)
+    # Aracın başlattığı emülatör penceresiz açılır
     headless: bool = False
+    # Emülatörün açılması için en uzun bekleme
     boot_timeout_s: float = Field(default=180.0, gt=0)
-    # A6 (ADR 0020): varsayılan kapalı. WHPX + emulator 35.5'te snapshot yükleme emülatörü çökertti / Android
-    # sistemini bozdu; ayrıca her snapshot RAM boyutunda (~4 GB) disk kullanır.
+    # Kurtarmada emülatör anlık görüntüsüne dönülür. Her biri ~4 GB disk kullanır; Windows'ta (WHPX) yükleme
+    # emülatörü çökertebildiği için kapalıdır (ADR 0020)
     use_snapshot: bool = False
-    snapshot_name: str = "auto"  # auto → aegis_<pkg>_<port>_<apkhash8>
+    # Koşu süresince sistem animasyonları kapatılır; sonunda geri açılır
     disable_animations: bool = True
-    grant_runtime_permissions: bool = True  # install -g
+    grant_runtime_permissions: bool = True  # çalışma zamanı izinleri kurulumda verilir
+    # İmzası farklı kurulu uygulama kaldırılabilir; verisi silinir
     allow_uninstall_existing: bool = False
     permission_dialog_policy: PermissionDialogPolicy = Field(default_factory=PermissionDialogPolicy)
     ui: AndroidUiConfig = Field(default_factory=AndroidUiConfig)
