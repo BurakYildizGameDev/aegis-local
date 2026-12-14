@@ -721,6 +721,12 @@
           "title": "Inline Cases Per Screen",
           "type": "integer"
         },
+        "max_dictionary_per_field": {
+          "default": 4,
+          "minimum": 0,
+          "title": "Max Dictionary Per Field",
+          "type": "integer"
+        },
         "max_payloads_per_field": {
           "default": 12,
           "exclusiveMinimum": 0,

@@ -48,6 +48,7 @@ SUBMIT_WORDS = frozenset(
 _NEEDS_FIELD = frozenset({"search", "ara"})
 _WORD = re.compile(r"[a-z0-9]+")
 MAX_GOAL_FAILURES = 2
+DICTIONARY_STEP = 3  # her üçüncü vaka uygulamanın kendi sabitlerinden: ilk vakalar genel payload'lara kalır
 _CANARY_KINDS: frozenset[str] = frozenset(
     {"password", "email", "phone", "number", "free_text", "search", "url"}
 )
@@ -118,6 +119,7 @@ class Fuzzer:
         self.capabilities = capabilities
         self.policy = policy or ActionPolicy()
         self.plans: dict[str, _ScreenPlan] = {}  # ekran → plan; aynı formun ekranları planı paylaşır
+        self.dictionary: tuple[PayloadSpec, ...] = ()  # (A16) uygulamanın kodundaki sabitler
         self._forms: dict[str, _ScreenPlan] = {}  # form kimliği → plan
         self._queue: list[Action] = []
         self._queue_form: str | None = None
@@ -223,6 +225,8 @@ class Fuzzer:
             chosen = self.library.select(
                 f.field_type, self.config.categories, rng, self.config.max_payloads_per_field
             )
+            for n, spec in enumerate(self._dictionary_for(f.field_type), 1):
+                chosen.insert(min(n * DICTIONARY_STEP - 1, len(chosen)), spec)
             per_field.append([(f.signature, spec) for spec in chosen])
         # Alanlar arasında sırayla (round-robin): her alan erkenden en az bir payload alır.
         pending: list[tuple[str, PayloadSpec]] = []
@@ -231,6 +235,9 @@ class Fuzzer:
         plan = _ScreenPlan(pending=pending, field_types={f.signature: f.field_type for f in fields})
         self.plans[here] = self._forms[form] = plan
         return plan
+
+    def _dictionary_for(self, field_type: FieldType) -> list[PayloadSpec]:
+        return [s for s in self.dictionary if s.accepts(field_type)][: self.config.max_dictionary_per_field]
 
     # ------------------------------------------------------------ vaka
     def _start_case(self, screen: ScreenState, plan: _ScreenPlan) -> Action | None:

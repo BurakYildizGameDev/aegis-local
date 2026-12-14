@@ -38,6 +38,16 @@ def test_manifest_depth_finds_t13_t14_t15() -> None:
     assert "com.aegis.target.ExportedDebugActivity" in hints.declared_screens
     names = {c.name for c in hints.exported_components}
     assert {"com.aegis.target.ExportedDebugActivity", "com.aegis.target.NotesProvider"} <= names
+    assert [c.value for c in hints.input_constants] == ["boom", "boom: aborting"]  # T04, libaegisnative.so
+
+
+@pytest.mark.timeout(300)
+def test_full_depth_adds_compared_constants() -> None:
+    result = AndroidApkAnalyzer().analyze(APK, StaticContext(StaticSection(depth="full")))
+    found = {c.value: c.source for c in result.hints.input_constants}
+    assert found["boom"] == "native"
+    assert found["demo@aegis.test"] == "dex"
+    assert len(found) < 20  # kütüphane kodu sözlüğe girmez
 
 
 def test_full_depth_timeout_gives_partial_result() -> None:
