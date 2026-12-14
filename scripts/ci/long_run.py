@@ -44,7 +44,7 @@ def main() -> int:
         (f"kanıt ≤ {quota} MB", evidence <= quota * MB, f"{evidence / MB:.1f} MB"),
         ("kota devreye girdi", used, str(used)),
         ("ham kayıt bölündü, en çok 3 parça", 2 <= len(raw) <= 3, f"{len(raw)} parça"),
-        (f"parça ≈ {raw_limit} MB", biggest < (raw_limit + 5) * MB, f"en büyük {biggest / MB:.1f} MB"),
+        (f"parça ≤ {raw_limit} MB", biggest <= raw_limit * MB, f"en büyük {biggest / MB:.1f} MB"),
         ("günlükler < 20 MB", sum(p.stat().st_size for p in logs) < 20 * MB, ", ".join(p.name for p in logs)),
     ]
     for name, ok, detail in checks:

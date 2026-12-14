@@ -158,8 +158,11 @@ jobs:
       - name: koşu
         env:
           # Sınırlar bu uygulamada 2 saatte birkaç kez aşılacak kadar küçük.
+          # Varsayılan halka (10 görüntü) kanıtı zaten küçük tutar, kota hiç dolmaz: büyütülür.
           AEGIS_EVIDENCE__MAX_MB: "10"
-          AEGIS_NETWORK__RAW_LOG_MAX_MB: "5"
+          AEGIS_EVIDENCE__RING_SIZE: "200"
+          # chaos.huge tek yanıtta ~12 MB üretir; sınır bunun üstünde olmalı ki kesin denetlenebilsin.
+          AEGIS_NETWORK__RAW_LOG_MAX_MB: "15"
           AEGIS_RUN__MAX_RECOVERIES: "50"
         run: |
           (uv run python test-targets/backend/serve.py > "$RUNNER_TEMP/backend.log" 2>&1 &)

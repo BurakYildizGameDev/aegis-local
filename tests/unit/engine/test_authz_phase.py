@@ -12,7 +12,7 @@ import pytest
 from aegis.core.authz import AuthzAnswer, AuthzCheck, AuthzIdentity, AuthzOutcome, AuthzVerdict
 from aegis.core.clock import FakeClock
 from aegis.core.config import RunConfig
-from aegis.core.errors import ScopeViolation
+from aegis.core.errors import DriverTimeout, ScopeViolation
 from aegis.core.events import RunEvent
 from aegis.core.findings import Severity
 from aegis.core.models import DeviceEvent, DeviceEventType, ResetLevel
@@ -122,10 +122,14 @@ class Driver(FakeDriver):
         super().__init__(FakeAppModel.model_validate(MODEL), FakeClock())
         self.log = log
         self.late_crashes = 0  # veri silindikten sonra ulaşan çökme kaydı sayısı
+        self.timeouts = 0  # veri silinirken yanıt vermeyen cihaz komutu sayısı
 
     def reset_app_state(self, level: ResetLevel) -> None:
         self.log.append(f"reset:{level.value}")
         super().reset_app_state(level)
+        if level is ResetLevel.CLEAR_DATA and self.timeouts:
+            self.timeouts -= 1
+            raise DriverTimeout("am start -W 60 sn yanıt vermedi")
         if level is ResetLevel.CLEAR_DATA and self.late_crashes:
             self.late_crashes -= 1
             self._events.append(
@@ -146,9 +150,11 @@ def run(
     flows: dict[str, Any] | None = None,
     stop: bool = False,
     late_crashes: int = 0,
+    timeouts: int = 0,
 ) -> tuple[RunResult, list[RunEvent]]:
     driver = Driver(authz.calls)
     driver.late_crashes = late_crashes
+    driver.timeouts = timeouts
     cfg = RunConfig.model_validate(
         {
             "run": {"duration_s": 20, "settle_ms": 100},
@@ -241,6 +247,22 @@ def test_one_late_crash_does_not_cancel_the_login(tmp_path: Path) -> None:
     assert authz.calls[-5:] == ["freeze", "reset:clear_data", "reset:clear_data", "start_b", "run"]
     assert typed(events)[-1] == "burak@x.test"
     assert [f.rule_id for f in result.findings if f.rule_id.startswith("AUTHZ")] == ["AUTHZ-IDOR-001"]
+
+
+def test_one_device_timeout_does_not_cancel_the_login(tmp_path: Path) -> None:
+    """Ölçülen hata: `am start -W` 60 sn yanıt vermedi, T17 denenmeden geçildi."""
+    authz = FakeAuthz(checked(AuthzVerdict.IDOR_CONFIRMED))
+    result, events = run(tmp_path, authz, timeouts=1)
+    assert authz.calls[-5:] == ["freeze", "reset:clear_data", "reset:clear_data", "start_b", "run"]
+    assert typed(events)[-1] == "burak@x.test"
+    assert [f.rule_id for f in result.findings if f.rule_id.startswith("AUTHZ")] == ["AUTHZ-IDOR-001"]
+
+
+def test_unresponsive_device_is_reported_as_missing_login(tmp_path: Path) -> None:
+    authz = FakeAuthz(checked(AuthzVerdict.PROTECTED))
+    run(tmp_path, authz, timeouts=2)
+    assert authz.calls[-3:] == ["reset:clear_data", "reset:clear_data", "run"]
+    assert any("60 sn yanıt vermedi" in note for note in build_report(RunDir(tmp_path)).limitations)
 
 
 def test_crashing_app_is_reported_as_missing_login(tmp_path: Path) -> None:
