@@ -174,6 +174,19 @@ body{background:#fff;color:#000}.finding,.stat{break-inside:avoid}pre{max-height
 </table>
 {% endif %}
 
+{% set authz = report.network.get("authz") or {} %}
+{% if authz %}
+<h2>Yetkilendirme</h2>
+<p class="muted">{{ authz.tested }}/{{ authz.planned }} uç nokta denendi, {{ authz.failed }} açık, {{ authz.inconclusive }} sonuçsuz ({{ authz.requests }} istek, en çok {{ authz.rate_limit_rps }} istek/sn). A: kaydın sahibi, B: başka bir kullanıcı. Bütün istekler: <span class="mono">network/authz_flows.jsonl</span>.</p>
+{% if authz.checks %}
+<table>
+  <tr><th>Uç nokta</th><th>A</th><th>B</th><th>Kimliksiz</th><th>Karar</th></tr>
+  {% for c in authz.checks %}<tr><td class="mono">{{ c.endpoint }}</td>{% for who in ["user_a", "user_b", "anonymous"] %}<td>{% if who in c.statuses %}{{ c.statuses[who] or "hata" }}{% else %}–{% endif %}</td>{% endfor %}<td>{{ {"idor_confirmed": "AÇIK (kesin)", "idor_likely": "AÇIK (olası)", "no_auth": "AÇIK (kimliksiz)", "protected": "korunuyor", "inconclusive": "sonuçsuz"}.get(c.verdict, c.verdict) }}: {{ c.reason }}</td></tr>
+  {% endfor %}
+</table>
+{% endif %}
+{% endif %}
+
 {% if stress %}
 <h2>Stres</h2>
 <table>

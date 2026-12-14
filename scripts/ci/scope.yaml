@@ -1,0 +1,11 @@
+# AegisTarget kabulünün kapsam dosyası: yalnızca bu makinede çalışan test-targets/backend.
+schema_version: 1
+authorization:
+  statement: "Hedef, bu depodaki bilerek hatalı test sunucusudur ve koşuyla aynı makinede çalışır."
+  owner: "AegisLocal CI"
+  date: 2026-12-14
+targets:
+  apps: ["com.aegis.target"]
+network:
+  allowed_hosts: ["127.0.0.1:8000", "127.0.0.1:8443"]
+  active_tests: {authz: true, allow_mutating_methods: false, max_requests: 300, rate_limit_rps: 2}

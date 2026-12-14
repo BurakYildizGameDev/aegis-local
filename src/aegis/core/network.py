@@ -194,3 +194,7 @@ def is_tool_host(host: str) -> bool:
 def media_type(content_type: str) -> str:
     """`application/json; charset=utf-8` → `application/json`."""
     return content_type.split(";", 1)[0].strip().lower()
+
+
+def netloc(host: str, port: int) -> str:
+    return f"[{host}]:{port}" if ":" in host else f"{host}:{port}"

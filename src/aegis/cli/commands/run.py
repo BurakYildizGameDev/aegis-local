@@ -23,6 +23,7 @@ from typing import Annotated, Any
 import typer
 
 from aegis import __version__
+from aegis.cli.authz import NO_USER_B, authz_scope, build_tester, has_user_b
 from aegis.cli.network import build_capture, capture_wanted, first_party_hosts, network_oracles
 from aegis.core.clock import Clock, FakeClock, SystemClock
 from aegis.core.config import RunConfig, config_sha256, default_config_dir, load_config
@@ -33,6 +34,7 @@ from aegis.core.hints import DynamicHints, StaticResult
 from aegis.core.models import Platform, TargetSpec
 from aegis.core.redaction import Redactor
 from aegis.core.rundir import RunDir, create_run_dir, find_unfinished_runs
+from aegis.core.scope import ScopeConfig
 from aegis.core.seeds import RunContext, new_master_seed
 from aegis.core.severity import load_severity_rules
 from aegis.drivers.android.adb import AdbClient
@@ -237,6 +239,9 @@ def _run(
         mode,
     )
     wants_capture = capture_wanted(config, platform)
+    scope = authz_scope(config)
+    if scope is not None and not has_user_b(config, scope):
+        typer.echo(f"uyarı: {NO_USER_B}", err=True)
     if config.network.chaos.enabled and RunState.NET_CHAOS not in {s.phase for s in build_phase_plan(config)}:
         typer.echo("uyarı: bu faz planında ağ kaosu yok (quick modu ya da --no-proxy)", err=True)
     master_seed = config.run.master_seed if config.run.master_seed is not None else new_master_seed()
@@ -271,7 +276,17 @@ def _run(
     write_run_manifest(run_dir, config, artifact, platform, master_seed, manifest_extra)
     try:
         return _orchestrate(
-            driver, config, ctx, run_dir, artifact, platform, app_id, strategy_name, fail_on, wants_capture
+            driver,
+            config,
+            ctx,
+            run_dir,
+            artifact,
+            platform,
+            app_id,
+            strategy_name,
+            fail_on,
+            wants_capture,
+            scope,
         )
     finally:
         if emulator is not None and emulator.owned:
@@ -290,6 +305,7 @@ def _orchestrate(
     strategy_name: str | None,
     fail_on: FailOn,
     wants_capture: bool = False,
+    scope: ScopeConfig | None = None,
 ) -> int:
     run_info: dict[str, Any] = {"artifact": artifact.as_posix()}
     requested = config.explore.strategy
@@ -321,6 +337,20 @@ def _orchestrate(
     )  # günlük açılmadan önce: cihaz sorgusu sürer
     with EventWriter(run_dir.events_path, ctx.clock) as writer:
         capture = build_capture(config, run_dir, app_id, emulator, ctx.master_seed) if wants_capture else None
+        tester = (
+            build_tester(
+                config,
+                scope,
+                ctx.clock,
+                capture.flows_path,
+                run_dir.network_dir,
+                sessions=capture.sessions,
+                emulator=emulator,
+                skip_host=lambda host: orchestrator.net_monitor.outside_app(host),
+            )
+            if capture is not None and scope is not None
+            else None
+        )
         orchestrator = Orchestrator(
             driver=driver,
             oracles=default_oracles(wants_capture, hosts),
@@ -338,6 +368,7 @@ def _orchestrate(
             static=static_runner,
             components=components,
             capture=capture,
+            authz=tester,
         )
         with _sigint(orchestrator):
             result = orchestrator.run()

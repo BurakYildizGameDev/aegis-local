@@ -26,6 +26,8 @@ env:
   # AegisTarget'ın demo hesabı; test-targets/backend içinde de açık yazılı, gerçek bir hesap değil.
   AEGIS_TARGET_EMAIL: demo@aegis.test
   AEGIS_TARGET_PASSWORD: Aegis-2026
+  AEGIS_TARGET_EMAIL_B: demo2@aegis.test
+  AEGIS_TARGET_PASSWORD_B: Aegis-2027
 
 jobs:
   build:
@@ -96,6 +98,8 @@ jobs:
       - uses: actions/checkout@v7.0.1
       - uses: ./.github/actions/cihaz
       - name: koşu
+        env:
+          AEGIS_AUTHZ__ENABLED: ${{ !matrix.chaos }}
         run: |
           (uv run python test-targets/backend/serve.py > "$RUNNER_TEMP/backend.log" 2>&1 &)
           timeout 30 bash -c 'until curl -sf http://127.0.0.1:8000/health; do sleep 1; done'
@@ -135,6 +139,12 @@ jobs:
       - name: 91 / 92 / 93
         if: always()
         run: uv run python scripts/detection_matrix.py indirilen/kosu-91 indirilen/kosu-92 indirilen/kosu-93
+      - name: yetkilendirme (T17 ve T18 birlikte, en az 2/3 koşuda)
+        if: always()
+        run: uv run python scripts/detection_matrix.py indirilen/kosu-82 indirilen/kosu-84 indirilen/kosu-85 --ids T17,T18
+      - name: yetkilendirme, ikinci grup
+        if: always()
+        run: uv run python scripts/detection_matrix.py indirilen/kosu-91 indirilen/kosu-92 indirilen/kosu-93 --ids T17,T18
       - name: ağ kaosu (T12 en az 2/3 koşuda)
         if: always()
         run: uv run python scripts/detection_matrix.py indirilen/kaos-82 indirilen/kaos-84 indirilen/kaos-85 --ids T12

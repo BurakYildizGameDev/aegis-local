@@ -6,7 +6,7 @@ import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 
 /**
- * Oturum ve ayarlar (A-Faz 6). Giriş zorunludur: yalnızca demo hesabı kabul edilir; oturum
+ * Oturum ve ayarlar (A-Faz 6). Giriş zorunludur: yalnızca demo hesapları kabul edilir; oturum
  * SharedPreferences'ta tutulur, uygulama yeniden başlatılınca hatırlanır, `pm clear` ile silinir.
  * Rastgele keşif doğru parolayı tahmin edemez: giriş arkasındaki ekranlara yalnızca setup flow ile
  * ulaşılır (TDD-1 §11.2).
@@ -20,6 +20,8 @@ import androidx.security.crypto.MasterKey
 object Session {
     const val DEMO_EMAIL = "demo@aegis.test"
     const val DEMO_PASSWORD = "Aegis-2026"
+    private const val DEMO2_EMAIL = "demo2@aegis.test" // ikinci kullanıcı (A-Faz 15, IDOR testi)
+    private const val DEMO2_PASSWORD = "Aegis-2027"
     private const val PREFS = "session"
     private const val KEY_LOGGED_IN = "logged_in"
     private const val KEY_EXP_SYNC = "experimental_sync"
@@ -38,7 +40,7 @@ object Session {
             .putString("email", email)
             .putString("pwd", password)
             .commit()
-        val ok = email.trim() == DEMO_EMAIL && password == DEMO_PASSWORD
+        val ok = (email.trim() to password) in setOf(DEMO_EMAIL to DEMO_PASSWORD, DEMO2_EMAIL to DEMO2_PASSWORD)
         if (ok) {
             prefs(context).edit().putBoolean(KEY_LOGGED_IN, true).apply()
             secure(context).edit().putString("password", password).commit() // negatif kontrol: şifreli

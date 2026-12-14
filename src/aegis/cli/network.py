@@ -17,6 +17,7 @@ from aegis.engine.payloads import resolve_payload_path
 from aegis.network.chaos import ChaosRules, load_chaos_rules
 from aegis.network.proxy_manager import INSTALL_HINT, ProxyManager, network_available
 from aegis.oracles.base import Oracle
+from aegis.oracles.network.authz import AuthzOracle
 from aegis.oracles.network.chaos_resilience import ChaosResilienceOracle
 from aegis.oracles.network.cleartext import CleartextOracle
 from aegis.oracles.network.duplicate_request import DuplicateRequestOracle
@@ -35,6 +36,7 @@ def network_oracles(first_party: Sequence[str] = ()) -> list[Oracle]:
         ReflectionOracle(),
         ThirdPartyLeakOracle(first_party),
         ChaosResilienceOracle(),
+        AuthzOracle(),
     ]
 
 
