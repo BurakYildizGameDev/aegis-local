@@ -16,6 +16,7 @@ class SettingsActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_settings)
+        if (savedInstanceState == null) Backend.stats(this) // T18
         val experimental = findViewById<Switch>(R.id.experimental_sync)
         experimental.isChecked = Session.experimentalSync(this)
         experimental.setOnCheckedChangeListener { _, on -> Session.setExperimentalSync(this, on) }

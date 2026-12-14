@@ -16,6 +16,21 @@ setup_flows:
         secret: true
       - {action: tap, locator: {resource_id: "com.aegis.target:id/login_button"}}
       - {expect: {element: {resource_id: "new_note"}, timeout_s: 15}}
+  # A15: yalnızca yetkilendirme testinde, uygulama verisi silindikten sonra.
+  login_user_b:
+    when: [authz_user_b]
+    only_if: {element: {resource_id: "com.aegis.target:id/login_button"}}
+    steps:
+      - {action: input_text, locator: {resource_id: "com.aegis.target:id/email"}, value: "${env:AEGIS_TARGET_EMAIL_B}"}
+      - action: input_text
+        locator: {resource_id: "com.aegis.target:id/password"}
+        value: "${env:AEGIS_TARGET_PASSWORD_B}"
+        secret: true
+      - {action: tap, locator: {resource_id: "com.aegis.target:id/login_button"}}
+      - {expect: {element: {resource_id: "new_note"}, timeout_s: 15}}
 
 network:
   upstream_insecure: true
+authz:
+  enabled: false                 # iş akışı AEGIS_AUTHZ__ENABLED ile açar
+  scope_file: scripts/ci/scope.yaml

@@ -4,8 +4,9 @@
 uygulamadaki belirli bir hatayı bulabildiğiyle kanıtlanır (TDD-2 §15). Mağazaya gitmez;
 yalnızca emülatörde test hedefidir.
 
-> **Durum (A-Faz 13, v9 — 0.0.9):** `LoginActivity` (View, giriş noktası; **giriş zorunlu**: yalnızca
-> `demo@aegis.test` / `Aegis-2026`; oturum hatırlanır, `pm clear` ile silinir; yanlış girişte hata metni)
+> **Durum (A-Faz 15, v10 — 0.0.10):** `LoginActivity` (View, giriş noktası; **giriş zorunlu**: yalnızca
+> `demo@aegis.test` / `Aegis-2026` ve ikinci kullanıcı `demo2@aegis.test` / `Aegis-2027`;
+> oturum hatırlanır, `pm clear` ile silinir; yanlış girişte hata metni)
 > → `MainActivity` (Compose not listesi, "+" ile yeni not, "Ara", "Ayarlar", "Ağır" / "Native" / "Galeri";
 > API 33+ bildirim izni ister) → `EditorFragment` (View; açıkken alttaki liste gizlenir),
 > `SettingsActivity` ("Deneysel senkron" anahtarı, "Şimdi senkronize et", "Hesabı sil" onaylı, "Çıkış"
@@ -29,6 +30,8 @@ yalnızca emülatörde test hedefidir.
 > - **X09** `NotesProvider` → bütün notlar izinsiz okunur
 > - **T06** Kaydet'e her dokunuş `POST /notes` gönderir; hızlı dokununca aynı not yinelenir (`EditorFragment.kt`)
 > - **T09** her giriş denemesi parolayla birlikte düz HTTP'den de gider (`Backend.kt`)
+> - **T17** kaydedilen not `GET /notes/{id}` ile geri okunur; sunucu onu başka kullanıcıya da verir
+> - **T18** "Ayarlar" açılınca `GET /admin/stats`; sunucu kimliği denetlemez
 > - **X11** "Ara" ekranı: sunucu tırnaklı girdide SQL hatasını 500 gövdesinde döndürür
 > - **X12** "Ara" ekranı: sunucu girdiyi HTML yanıtına kodlamadan yazar
 > - **X10** ağ güvenlik yapılandırması `127.0.0.1`'e düz HTTP'ye izin verir

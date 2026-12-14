@@ -44,8 +44,17 @@ object Backend {
         io.execute {
             val token = Session.token(app) ?: return@execute
             val note = JSONObject().put("title", title).put("body", body).toString()
-            request("POST", "$HTTPS/notes", note, token)
+            val created = request("POST", "$HTTPS/notes", note, token) ?: return@execute
+            // Sunucudaki kayıt geri okunur (T17: sunucu bu notu başka kullanıcıya da verir).
+            val id = runCatching { JSONObject(created).getInt("id") }.getOrNull() ?: return@execute
+            request("GET", "$HTTPS/notes/$id", token = token)
         }
+    }
+
+    /** Ayarlar açılınca sunucu özeti okunur. T18: sunucu bu istekte kimliği hiç denetlemez. */
+    fun stats(context: Context) {
+        val app = context.applicationContext
+        io.execute { Session.token(app)?.let { request("GET", "$HTTPS/admin/stats", token = it) } }
     }
 
     /** X11, X12: sunucudaki hatalı arama. `onPage` ana thread'de çağrılır; hata durumunda null. */
