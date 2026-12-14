@@ -15,7 +15,12 @@ sudo udevadm control --reload-rules
 sudo udevadm trigger --name-match=kvm
 
 yes 2>/dev/null | "$TOOLS/sdkmanager" --licenses >/dev/null || true
-"$TOOLS/sdkmanager" --install platform-tools emulator "$IMAGE" >/dev/null
+# İndirme arada bir yarıda kesiliyor ("Premature EOF"); koşu hiç başlamadan iş düşüyordu.
+for attempt in 1 2 3; do
+  "$TOOLS/sdkmanager" --install platform-tools emulator "$IMAGE" >/dev/null && break
+  [ "$attempt" -lt 3 ] || { echo "SDK paketleri indirilemedi" >&2; exit 1; }
+  sleep 15
+done
 echo no | "$TOOLS/avdmanager" create avd --force --name "$AVD" --package "$IMAGE" --device pixel_6
 cat >> "$ANDROID_AVD_HOME/$AVD.avd/config.ini" <<INI
 hw.ramSize=4096
