@@ -105,12 +105,18 @@ class _Adb:
         return child
 
 
-def _select(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, devices: str, **android: object):  # type: ignore[no-untyped-def]
+def _select(  # type: ignore[no-untyped-def]
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    devices: str,
+    events: list[str] | None = None,
+    **android: object,
+):
     from aegis.cli.commands import run as run_cmd
     from aegis.core.config import RunConfig
     from aegis.core.rundir import RunDir
 
-    events: list[str] = []
+    events = [] if events is None else events
     monkeypatch.setattr(run_cmd, "find_sdk_tools", lambda: SdkTools(None, Path("adb"), Path("emu"), ()))
     monkeypatch.setattr(run_cmd, "AdbClient", lambda *_a, **_k: _Adb(devices))
     monkeypatch.setattr(
@@ -162,15 +168,10 @@ def test_run_device_selection(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -
 
 
 def test_interrupt_during_boot_stops_the_emulator(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    events: list[str] = []
     with pytest.raises(KeyboardInterrupt):
-        _select(monkeypatch, tmp_path, "", avd_name="ctrl_c")
-    killed: list[str] = []
-    monkeypatch.setattr(run_cmd, "kill", lambda adb, handle: killed.append(handle.serial))
-    with pytest.raises(KeyboardInterrupt):
-        run_cmd._android_device(
-            RunConfig.model_validate({"platform": {"android": {"avd_name": "ctrl_c"}}}), RunDir(tmp_path)
-        )
-    assert killed == ["emulator-5558"]
+        _select(monkeypatch, tmp_path, "", events, avd_name="ctrl_c")
+    assert events[-1] == "kill"
 
 
 def test_run_android_requires_tools(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
