@@ -3,7 +3,7 @@
 AegisLocal'ın Android sürümünde bugüne kadar tamamlanan işler. Plan: [Doküman 4 — Android yol haritası](tdd/4_AegisLocal_Yol_Haritasi_Android.md).
 Her faz tek bir PR olarak `main`'e birleşiyor. Ayrıntılı değişiklik listesi için [CHANGELOG](../CHANGELOG.md).
 
-Son güncelleme: 14 Aralık 2026 (v0.1.0 ve v0.2.0 etiketlendi; A-Faz 12 tamamlandı; A-Faz 13 tamamlandı; A-Faz 14 PR'da).
+Son güncelleme: 14 Aralık 2026 (v0.1.0 ve v0.2.0 etiketlendi; A-Faz 0–15 ve A16.1 birleşti, A16.2–A16.5 PR'da).
 
 ## Durum özeti
 
@@ -33,6 +33,8 @@ Son güncelleme: 14 Aralık 2026 (v0.1.0 ve v0.2.0 etiketlendi; A-Faz 12 tamamla
 | A16.1 | Fuzz sözlüğü (uygulamanın kodundaki sabitler) ve adı tanınmayan gönder düğmesi; T04 artık bulunuyor | #26 | birleşti |
 | A16.2 | CI çıktıları: JUnit, gerekçeli bastırma, çıkış kodları | #27 | PR incelemede |
 | A16.3 | Docker imajı, örnek GitHub Actions iş akışı | #28 | PR incelemede |
+| A16.4 | Süre ve bellek ölçümü, uzun koşu, `doctor` ipuçları, üretilen ayar referansı | #29 | PR incelemede |
+| A16.5 | v1.0 belgeleri, sürüm matrisi (T01–T18) | #30 | PR incelemede |
 
 ## Şu an çalışanlar
 
@@ -503,12 +505,30 @@ Kabul turları (GitHub Actions, 300 sn). Ölçüt, iki tohum grubunun her birind
 - T04 ilk kez kabul koşularında bulundu; v0.1 matrisi dört koşuda %100.
 - T05 2. turda iki koşuda (84, 85), T12 bir koşuda (93) kaçtı; ikisi de 1. turda altı koşuda bulunmuştu. Nedenleri araştırılmadı.
 
+### A16.3 — Docker
+- Temiz GitHub makinesinden ilk rapora 406 sn (hedef 30 dk). `docker stop` sonrası rapor yazılıyor, çıkış kodu 130.
+- Tam cihaz turu (49367109365): cihaz testleri 117 geçti, 2 atlandı; v0.1 matrisi %88, %88, %100 ve %100, %100, %100; T04, T12 ve T17 + T18 6/6; negatif yok.
+- T05 iki koşuda (82, 84) kaçtı: 5 dakikada sızıntılı ekrana 1–3 kez gidildi, artış görülemedi. 15 dakikalık sürüm turunda üç koşuda da bulundu.
+
+### A16.5 — Sürüm kabulü
+Ölçüt (koşudan önce): T01–T18'in en az %85'i, 3 koşunun 2'sinde; negatif yok. 15 dk standard mod, ağ kaosu ve yetkilendirme birlikte (GitHub Actions, 49370629484):
+
+| Tohum | T01–T18 | Aksiyon | Keşif hızı | En yüksek bellek (araç + proxy) |
+|---|---|---|---|---|
+| 1 | %100 | 676 | 0,79/sn | 227 MB |
+| 2 | %100 | 666 | 0,82/sn | 227 MB |
+| 3 | %94 (T17 yok) | 529 | 0,61/sn | 237 MB |
+
+- **Sonuç: geçti.** Negatif yok.
+- Tohum 3'te T17 şu yüzden kaçtı: ikinci kullanıcının girişinde `am start -W` 60 sn yanıt vermedi ve giriş bir kez daha denenmedi. Rapor nedeni yazıyor. Çökmede yapılan ikinci deneme, adb zaman aşımında yapılmıyor.
+- TDD-2 §17 bütçesinde tek aşım keşif hızı: hedef ≥ 1 aksiyon/sn, ölçülen 0,61–0,82. Ekran okuma, dokunma, ekran görüntüsü ve telemetri hedefin içinde.
+
 ## Test durumu
 
 | Takım | Sonuç |
 |---|---|
-| Birim + entegrasyon (`pytest -m "not device and not e2e"`) | 1389 geçti, kapsam %93 — A16.2 |
-| Cihaz (`pytest -m device`) | A16.1 tam takım, GitHub Actions (API 34), iki turda da: 117 geçti, 2 atlandı (aynı ikisi).<br>A15 tam takım, GitHub Actions (API 34), iki turda da: 117 geçti, 2 atlandı (snapshot, ADR 0020; WireGuard).<br>A14 tam takım, GitHub Actions (API 34), 3. kabul turu: 116 geçti, 2 atlandı (snapshot, ADR 0020; WireGuard).<br>A13.4 tam takım, GitHub Actions (API 34): 114 geçti, 2 atlandı (snapshot, ADR 0020; WireGuard). `test_crash_and_password_log_get_real_evidence` iki GitHub turunda düştü: giriş ekranı çizilmeden bakılınca giriş atlanıyordu, düzeltildi.<br>A13.4 tam takım, yerel, soğuk başlatılmış emülatörde: 114 geçti, 1 atlandı (snapshot), 1 düştü. Düşen test performans bütçesi (0,506 sn, sınır 0,5 sn); GitHub'daki iki turda geçti.<br>A13.3 tam takım, soğuk başlatılmış emülatörde: 113 geçti, 1 atlandı (snapshot, ADR 0020) — aegis34 (API 34), AegisTarget 0.0.9.<br>A13.2 tam takım: 111 geçti, 1 atlandı (snapshot, ADR 0020), 1 düştü — aegis34 (API 34), AegisTarget 0.0.8. Düşen test performans bütçesi (0,545 sn, sınır 0,5 sn); emülatör uzun süredir açıktı, soğuk başlatınca geçti.<br>A12.3 sonrası tam takım, soğuk başlatılmış emülatörde: 104 geçti, 1 atlandı (snapshot, ADR 0020) — aegis34 (API 34), AegisTarget 0.0.7.<br>A11 sonrası tam takım, yeni açılmış emülatörde: 45 geçti, 1 atlandı (snapshot, ADR 0020) — aegis34 (API 34), AegisTarget 0.0.5. Uzun süre açık emülatörde koşulan ilk turda iki test düştü:<br>• Performans bütçesi: 0,511 sn, sınır 0,5 sn (bilinen sınır durumu).<br>• T16 geri yükleme testi: son görevlerden dönüşte yeni süreç, am_proc_start satırları sayılarak aranıyordu; dolu events tamponunda sayı değişmiyordu. PID ile tanıyacak şekilde düzeltildi, birim testi eklendi. |
+| Birim + entegrasyon (`pytest -m "not device and not e2e"`) | 1409 geçti — A16.4 (kapsam son olarak A16.2'de ölçüldü: %94) |
+| Cihaz (`pytest -m device`) | A16.3 tam takım, GitHub Actions (API 34): 117 geçti, 2 atlandı (aynı ikisi).<br>A16.1 tam takım, GitHub Actions (API 34), iki turda da: 117 geçti, 2 atlandı (aynı ikisi).<br>A15 tam takım, GitHub Actions (API 34), iki turda da: 117 geçti, 2 atlandı (snapshot, ADR 0020; WireGuard).<br>A14 tam takım, GitHub Actions (API 34), 3. kabul turu: 116 geçti, 2 atlandı (snapshot, ADR 0020; WireGuard).<br>A13.4 tam takım, GitHub Actions (API 34): 114 geçti, 2 atlandı (snapshot, ADR 0020; WireGuard). `test_crash_and_password_log_get_real_evidence` iki GitHub turunda düştü: giriş ekranı çizilmeden bakılınca giriş atlanıyordu, düzeltildi.<br>A13.4 tam takım, yerel, soğuk başlatılmış emülatörde: 114 geçti, 1 atlandı (snapshot), 1 düştü. Düşen test performans bütçesi (0,506 sn, sınır 0,5 sn); GitHub'daki iki turda geçti.<br>A13.3 tam takım, soğuk başlatılmış emülatörde: 113 geçti, 1 atlandı (snapshot, ADR 0020) — aegis34 (API 34), AegisTarget 0.0.9.<br>A13.2 tam takım: 111 geçti, 1 atlandı (snapshot, ADR 0020), 1 düştü — aegis34 (API 34), AegisTarget 0.0.8. Düşen test performans bütçesi (0,545 sn, sınır 0,5 sn); emülatör uzun süredir açıktı, soğuk başlatınca geçti.<br>A12.3 sonrası tam takım, soğuk başlatılmış emülatörde: 104 geçti, 1 atlandı (snapshot, ADR 0020) — aegis34 (API 34), AegisTarget 0.0.7.<br>A11 sonrası tam takım, yeni açılmış emülatörde: 45 geçti, 1 atlandı (snapshot, ADR 0020) — aegis34 (API 34), AegisTarget 0.0.5. Uzun süre açık emülatörde koşulan ilk turda iki test düştü:<br>• Performans bütçesi: 0,511 sn, sınır 0,5 sn (bilinen sınır durumu).<br>• T16 geri yükleme testi: son görevlerden dönüşte yeni süreç, am_proc_start satırları sayılarak aranıyordu; dolu events tamponunda sayı değişmiyordu. PID ile tanıyacak şekilde düzeltildi, birim testi eklendi. |
 | Sözleşme testleri | fake ve Android sürücüsü aynı testleri geçiyor |
 
 ## Cihazda öğrenilenler
