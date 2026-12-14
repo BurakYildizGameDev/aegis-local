@@ -6,6 +6,8 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 ## [Unreleased]
 
 ### Eklendi
+- **Belgeler:** [5 dakikada demo](docs/kullanim/demo.md), genişletilmiş sorun giderme, yetkilendirme testinden önce
+  yapılacaklar. Belgelerdeki bağlantılar ve komutlar artık testle denetlenir.
 - **A-Faz 16.4 — sertleştirme** (ADR 0037)
   - `run.json`'da süreler ve aracın bellek kullanımı; yavaş işlemler koşu sonunda, önceki koşuya göre yavaşlayanlar
     `aegis diff`'te yazar.

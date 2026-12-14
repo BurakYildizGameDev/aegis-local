@@ -2,7 +2,8 @@
 
 **`aegis doctor` "hızlandırma yok" diyor.**
 - Windows'ta "Windows Hypervisor Platform" özelliğini açıp bilgisayarı yeniden başlatın.
-- Linux'ta kullanıcınızı `kvm` grubuna ekleyin.
+- Linux'ta kullanıcınızı `kvm` grubuna ekleyin: `sudo usermod -aG kvm $USER`, sonra oturumu kapatıp açın. `/dev/kvm` hiç
+  yoksa BIOS/UEFI'de sanallaştırmayı açın.
 
 Hızlandırma olmadan emülatör kullanılamayacak kadar yavaştır.
 
@@ -48,3 +49,35 @@ Hızlandırma olmadan emülatör kullanılamayacak kadar yavaştır.
   kayıttakinden saptığını gösterir.
 - Zamanlamaya bağlı hatalar (yarış, döndürme) her seferinde tetiklenmeyebilir. Rapordaki stres
   zamanlamalarına bakın.
+
+**Raporda HTTPS içeriği yok (`NET-TLS-001`).**
+- Uygulama proxy'nin sertifikasına güvenmiyor. Debug derlemesine ekleyin:
+  [HTTPS için CA](06-ag-kaydi.md#https-için-cayı-debug-builde-ekleyin).
+- Sertifikayı ekledikten sonra uygulamayı yeniden derlediğinizden emin olun. Başka bir bilgisayarda (ya da Docker'da)
+  üretilmiş sertifika işe yaramaz.
+
+**"Akış yok": ağ açık ama hiç istek görünmüyor.**
+- Uygulama cihazın proxy ayarını yok sayıyor olabilir (ör. Flutter):
+  [WireGuard](06-ag-kaydi.md#proxy-ayarını-yok-sayan-uygulamalar-wireguard).
+
+**Koşudan sonra emülatörde internet yok.**
+- Koşu zorla kapatıldığında proxy ayarı kalmıştır: `aegis doctor --restore reports/<koşu dizini>`.
+
+**Raporda yetkilendirme bölümü yok ya da sonuçlar "sonuçsuz".**
+- Test varsayılan olarak kapalıdır: `authz.enabled: true` ve `--enable-proxy` gerekir. Kapsam dosyası eksikse koşu hiç
+  başlamaz ve nedenini yazar.
+- Açıkken başlamadıysa nedeni raporun sınırlamalarındadır, ör. ikinci kullanıcı giriş yapamadı.
+
+**Koşu çok yavaş.**
+- Koşu sonunda `yavaş:` satırları hedefin gerisindeki işlemleri gösterir; ayrıntı `run.json`'daki `timings` bölümündedir.
+- Bilgisayar yük altındayken ya da hızlandırma kapalıyken ekran okuma saniyeler sürer. Sonuç yine geçerlidir, yalnızca aynı
+  sürede daha az ekran denenir.
+
+**İzin ve çökme pencereleri kapatılamıyor.**
+- Cihaz dili İngilizce ya da Türkçe olmalı; `aegis doctor` bunu denetler.
+
+**Disk doluyor.**
+- Eski koşu dizinlerini silin. Koşu başına sınırlar: `evidence.max_mb` (500) ve `network.raw_log_max_mb` (200; en çok üç parça).
+
+**Yapılandırma dosyam "Extra inputs are not permitted" diyor.**
+- Anahtar yanlış yazılmış, yanlış bölümde ya da kaldırılmış. Geçerli anahtarlar: [ayarlar](ayarlar.md).
