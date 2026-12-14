@@ -32,6 +32,7 @@ pytest.importorskip("mitmproxy")
 
 import httpx
 
+from aegis.cli.authz import authz_scope, build_tester
 from aegis.cli.network import build_capture, network_oracles
 from aegis.core.clock import SystemClock
 from aegis.core.config import RunConfig, default_config_dir
@@ -151,12 +152,15 @@ def capture_run(
     oracles: Sequence[Oracle] = (),
     network: dict[str, Any] | None = None,
     run: dict[str, Any] | None = None,
+    setup_flows: dict[str, Any] | None = None,
+    scope_file: Path | None = None,
 ) -> tuple[Report, list[RunEvent]]:
     config = RunConfig.model_validate(
         {
             "run": {"duration_s": duration, **({"phases": ["explore"]} if strategy else {}), **(run or {})},
             "explore": {"inline_fuzz": strategy is None, "stuck_after_actions": 50},
-            "setup_flows": LOGIN_FLOW,
+            "setup_flows": setup_flows or LOGIN_FLOW,
+            "authz": {"enabled": scope_file is not None, "scope_file": str(scope_file or "")},
             "network": {
                 "enabled": True,
                 "upstream_insecure": True,
@@ -173,6 +177,20 @@ def capture_run(
     emulator = driver.device_info().is_emulator
     with EventWriter(run_dir.events_path, clock) as writer:
         capture = build_capture(config, run_dir, PKG, emulator)
+        scope = authz_scope(config)
+        tester = (
+            build_tester(
+                config,
+                scope,
+                clock,
+                capture.flows_path,
+                run_dir.network_dir,
+                sessions=capture.sessions,
+                emulator=emulator,
+            )
+            if scope is not None
+            else None
+        )
         worker = threading.Thread(target=during, args=(capture,)) if during else None
         orchestrator = Orchestrator(
             driver=driver,
@@ -185,6 +203,7 @@ def capture_run(
             target=TargetSpec(artifact_path=apk, platform=Platform.ANDROID, app_id=PKG),
             evidence_root=run_dir.root,
             capture=capture,
+            authz=tester,
         )
         if worker:
             worker.start()
@@ -210,7 +229,7 @@ def test_debug_build_https_is_visible(adb: AdbClient, backend: None, tmp_path: P
     assert network_state(adb) == before
     assert {("http", "/login", 200), ("https", "/health", 200), ("https", "/notes", 200)} <= flows(events)
     assert report.network["status"] == "verified"
-    assert report.summary.endpoints == 3
+    assert report.summary.endpoints >= 3  # Ayarlar açıldıysa /admin/stats da var
     assert [f.rule_id for f in report.findings] == []  # negatif kontrol: NET-TLS-001 yok
     stamps = [(e.ts, e.data["flow"]["ts_request"]) for e in events if e.kind == "network_flow"]
     assert all(0 <= request <= seen for seen, request in stamps)  # akışlar koşunun zaman ekseninde
@@ -258,7 +277,7 @@ def test_t06_t09_and_server_bugs(adb: AdbClient, backend: None, tmp_path: Path) 
     assert triggers[("GET", "/search/page")]["target"]["resource_id"] == f"{PKG}:id/search_button"
 
     doc = json.loads(next(tmp_path.rglob("openapi.json")).read_text(encoding="utf-8"))
-    assert {"/login", "/health", "/notes", "/search", "/search/page"} == set(doc["paths"])
+    assert {"/login", "/health", "/notes", "/notes/{id}", "/search", "/search/page"} == set(doc["paths"])
 
 
 def test_release_build_reports_tls_rejection(adb: AdbClient, backend: None, tmp_path: Path) -> None:
