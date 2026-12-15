@@ -31,9 +31,14 @@ def require_windows(what: str) -> None:
 
 
 class KeyEventLike(Protocol):
-    vk: int
-    char: int
-    up: bool
+    @property
+    def vk(self) -> int: ...
+
+    @property
+    def char(self) -> int: ...
+
+    @property
+    def up(self) -> bool: ...
 
 
 ULONG_PTR = ctypes.c_size_t

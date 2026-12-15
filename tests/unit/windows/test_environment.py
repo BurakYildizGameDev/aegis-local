@@ -66,7 +66,7 @@ def test_smart_app_control(value: int | None, expected: str) -> None:
 
 
 def test_non_windows_requires_injected_sources(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("aegis.drivers.windows.environment.sys.platform", "linux")
+    monkeypatch.setattr("aegis.drivers.windows.environment.IS_WINDOWS", False)
     with pytest.raises(RuntimeError, match="yalnızca Windows"):
         detect()
 

@@ -19,6 +19,7 @@ from aegis.drivers.fake.app_model import load_app_model
 from aegis.drivers.fake.driver import FakeDriver
 from aegis.drivers.rpc.protocol import TOKEN_MIN_LENGTH
 from aegis.drivers.rpc.server import AgentClock, RpcDriverServer
+from aegis.drivers.windows.agent import WindowsDriverFactory
 
 app = typer.Typer(no_args_is_help=True, help="Uzak sürücü ajanı.")
 LOCAL_HOSTS = frozenset({"127.0.0.1", "::1", "localhost"})
@@ -46,7 +47,9 @@ def _token(path: Path) -> str:
 def serve(
     token_file: Annotated[Path, typer.Option("--token-file", help=TOKEN_HELP)],
     model: Annotated[Path | None, typer.Option("--model", help=MODEL_HELP)] = None,
-    driver: Annotated[str, typer.Option("--driver", help="Sürücü türü: fake veya android.")] = "fake",
+    driver: Annotated[
+        str, typer.Option("--driver", help="Sürücü türü: fake, android veya windows.")
+    ] = "fake",
     work_dir_option: Annotated[
         Path | None, typer.Option("--work-dir", help="Ajanın kalıcı çalışma dizini.")
     ] = None,
@@ -55,9 +58,12 @@ def serve(
     port_file: Annotated[Path | None, typer.Option("--port-file", help=PORT_FILE_HELP)] = None,
     share_dir: Annotated[Path | None, typer.Option("--share-dir", help=SHARE_HELP)] = None,
     allow_remote: Annotated[bool, typer.Option("--allow-remote", help=REMOTE_HELP)] = False,
+    allow_unisolated: Annotated[
+        bool, typer.Option("--allow-unisolated", help="Windows gerçek masaüstü onayı.")
+    ] = False,
 ) -> None:
     """Sürücüyü RPC ile açar; tek istemciye hizmet eder, Ctrl+C ile kapanır."""
-    if driver not in {"fake", "android"}:
+    if driver not in {"fake", "android", "windows"}:
         typer.echo(f"'{driver}' sürücüsü ajan olarak desteklenmiyor", err=True)
         raise typer.Exit(int(ExitCode.CONFIG_ERROR))
     if driver == "fake" and model is None:
@@ -65,6 +71,15 @@ def serve(
         raise typer.Exit(int(ExitCode.CONFIG_ERROR))
     if driver == "android" and model is not None:
         typer.echo("android sürücüsü --model kullanmaz", err=True)
+        raise typer.Exit(int(ExitCode.CONFIG_ERROR))
+    if driver == "windows" and not allow_unisolated:
+        typer.echo("Windows sürücüsü için --allow-unisolated gerekli", err=True)
+        raise typer.Exit(int(ExitCode.CONFIG_ERROR))
+    if driver == "windows" and model is not None:
+        typer.echo("windows sürücüsü --model kullanmaz", err=True)
+        raise typer.Exit(int(ExitCode.CONFIG_ERROR))
+    if driver != "windows" and allow_unisolated:
+        typer.echo("--allow-unisolated yalnızca --driver windows ile kullanılabilir", err=True)
         raise typer.Exit(int(ExitCode.CONFIG_ERROR))
     if host not in LOCAL_HOSTS and not allow_remote:
         typer.echo("yerel olmayan adres için --allow-remote gerekli", err=True)
@@ -77,7 +92,11 @@ def serve(
     work_dir = work_dir_option or Path(tempfile.mkdtemp(prefix="aegis-agent-"))
     work_dir.mkdir(parents=True, exist_ok=True)
     clock = AgentClock()
-    factory = AndroidDriverFactory(work_dir, clock) if driver == "android" else None
+    factory: AndroidDriverFactory | WindowsDriverFactory | None = None
+    if driver == "android":
+        factory = AndroidDriverFactory(work_dir, clock)
+    elif driver == "windows":
+        factory = WindowsDriverFactory(work_dir, clock, allow_unisolated)
     active_driver: FakeDriver | None = None
     if driver == "fake":
         assert model is not None
@@ -91,7 +110,7 @@ def serve(
         work_dir,
         clock=clock,
         driver_factory=factory,
-        platform=Platform.ANDROID if factory else None,
+        platform=(Platform.WINDOWS if driver == "windows" else Platform.ANDROID) if factory else None,
     )
     try:
         actual_port = server.start()

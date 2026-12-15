@@ -1,0 +1,166 @@
+from __future__ import annotations
+
+import struct
+import subprocess
+import sys
+import time
+import zlib
+from pathlib import Path
+
+import pytest
+
+from aegis.core.clock import SystemClock
+from aegis.core.config import RunConfig
+from aegis.core.models import Action, ActionType, Platform, ResetLevel, ScreenState, TargetSpec
+from aegis.drivers.windows.driver import WindowsDriver
+
+pytestmark = [pytest.mark.windows, pytest.mark.skipif(sys.platform != "win32", reason="yalnızca Windows")]
+
+
+def png_not_black(data: bytes) -> bool:
+    width, height = struct.unpack(">II", data[16:24])
+    offset, compressed = 8, bytearray()
+    while offset < len(data):
+        size = struct.unpack(">I", data[offset : offset + 4])[0]
+        kind = data[offset + 4 : offset + 8]
+        if kind == b"IDAT":
+            compressed.extend(data[offset + 8 : offset + 8 + size])
+        offset += size + 12
+    raw = zlib.decompress(compressed)
+    stride = width * 3
+    return any(
+        max(raw[row * (stride + 1) + 1 : row * (stride + 1) + 1 + stride]) >= 8 for row in range(height)
+    )
+
+
+def launch(target_dir: Path, tmp_path: Path) -> WindowsDriver:
+    driver = WindowsDriver(RunConfig(), SystemClock(), tmp_path, allow_unisolated=True)
+    driver.setup(
+        TargetSpec(artifact_path=target_dir, platform=Platform.WINDOWS, app_id="AegisTargetWin.exe"), None
+    )
+    driver.launch()
+    return driver
+
+
+def wait_window(driver: WindowsDriver, name: str) -> ScreenState:
+    deadline = time.monotonic() + 15
+    while time.monotonic() < deadline:
+        screen = driver.get_screen()
+        if screen.is_target_app and screen.window_name == name:
+            return screen
+        time.sleep(0.2)
+    raise AssertionError(f"{name} penceresi açılmadı")
+
+
+def test_windows_target_login_reset_and_screenshot(target_dir: Path, tmp_path: Path) -> None:
+    driver = launch(target_dir, tmp_path)
+    try:
+        screen = driver.get_screen()
+        assert screen.window_name == "loginForm"
+        assert any(e.locator.resource_id == "emailBox" for e in screen.elements)
+        password = next(e for e in screen.elements if e.locator.resource_id == "passwordBox")
+        assert password.password
+        email = next(e for e in screen.elements if e.locator.resource_id == "emailBox")
+        sample = "İğüşöç ĞÜŞÖÇ ı"
+        for method in ("value", "keys"):
+            action = Action(
+                action_id=method,
+                type=ActionType.INPUT_TEXT,
+                target=email.locator,
+                payload=sample,
+                params={"input_method": method},
+                origin="explorer",
+            )
+            assert driver.perform(action).text_after == sample
+        dest = driver.capture_screenshot(tmp_path / "screen.png")
+        image = dest.read_bytes()
+        assert image.startswith(b"\x89PNG\r\n\x1a\n")
+        assert png_not_black(image)
+        for resource_id, value in (("emailBox", "demo@aegis.test"), ("passwordBox", "Aegis-2026")):
+            current = driver.get_screen()
+            field = next(e for e in current.elements if e.locator.resource_id == resource_id)
+            driver.perform(
+                Action(
+                    action_id=resource_id,
+                    type=ActionType.INPUT_TEXT,
+                    target=field.locator,
+                    payload=value,
+                    origin="explorer",
+                )
+            )
+        screen = driver.get_screen()
+        login = next(e for e in screen.elements if e.locator.resource_id == "loginButton")
+        driver.perform(
+            Action(action_id="login", type=ActionType.TAP, target=login.locator, origin="explorer")
+        )
+        screen = wait_window(driver, "mainForm")
+        settings = next(e for e in screen.elements if e.locator.resource_id == "settingsButton")
+        driver.perform(
+            Action(action_id="settings", type=ActionType.TAP, target=settings.locator, origin="explorer")
+        )
+        wait_window(driver, "settingsForm")
+        driver.perform(Action(action_id="back", type=ActionType.BACK, origin="explorer"))
+        wait_window(driver, "mainForm")
+        refresh = next(e for e in driver.get_screen().elements if e.locator.resource_id == "refreshButton")
+        result = driver.perform(
+            Action(
+                action_id="rapid",
+                type=ActionType.RAPID_TAP,
+                target=refresh.locator,
+                params={"count": 2, "interval_ms": 50},
+                origin="explorer",
+            )
+        )
+        assert result.ok
+        assert len(result.achieved["intervals_ms"]) == 1
+        scroll = driver.perform(
+            Action(
+                action_id="scroll", type=ActionType.SCROLL, params={"direction": "down"}, origin="explorer"
+            )
+        )
+        assert scroll.ok
+        driver.perform(Action(action_id="background", type=ActionType.BACKGROUND, origin="explorer"))
+        driver.perform(Action(action_id="foreground", type=ActionType.FOREGROUND, origin="explorer"))
+        driver.reset_app_state(ResetLevel.CLEAR_DATA)
+        assert driver.get_screen().window_name == "loginForm"
+        driver.reset_app_state(ResetLevel.REINSTALL)
+        assert driver.get_screen().window_name == "loginForm"
+        driver.reset_app_state(ResetLevel.RESTART)
+        assert driver.get_screen().window_name == "loginForm"
+        assert driver.capabilities()
+    finally:
+        driver.teardown()
+        assert not (tmp_path / "work" / "app").exists()
+        assert driver.proc is not None
+        assert not driver.proc.pids()
+        assert not driver.proc.windows()
+
+
+def test_foreign_window_is_never_closed_by_back(target_dir: Path, tmp_path: Path) -> None:
+    driver = launch(target_dir, tmp_path)
+    before = driver.get_screen()
+    button = next(e for e in before.elements if e.clickable)
+    notepad = subprocess.Popen(["notepad.exe"])
+    try:
+        import time
+
+        time.sleep(1)
+        tap = driver.perform(
+            Action(action_id="tap", type=ActionType.TAP, target=button.locator, origin="explorer")
+        )
+        assert tap.ok or tap.error_code == "TARGET_NOT_FOREGROUND"
+        from aegis.drivers.windows import win32
+
+        notepad_window = next(
+            w
+            for w in win32.enum_top_windows()
+            if w.pid == notepad.pid or w.process_name.casefold() == "notepad.exe"
+        )
+        win32.activate(notepad_window.hwnd)
+        result = driver.perform(Action(action_id="back", type=ActionType.BACK, origin="explorer"))
+        assert result.error_code in {None, "TARGET_NOT_FOREGROUND"}
+        assert notepad.poll() is None
+    finally:
+        driver.teardown()
+        notepad.terminate()
+        notepad.wait(timeout=5)

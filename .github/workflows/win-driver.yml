@@ -1,0 +1,85 @@
+name: Windows driver
+
+on:
+  pull_request:
+    paths:
+      - 'src/**'
+      - 'tests/**'
+      - 'test-targets/windows/**'
+      - 'scripts/win_acceptance.py'
+      - '.github/workflows/win-driver.yml'
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: win-driver-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Hedef uygulamayı derle
+        shell: pwsh
+        run: ./test-targets/windows/AegisTargetWin/build.ps1 -Rid win-x64 -Variant buggy
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: '3.12'
+          enable-cache: true
+      - run: uv sync --locked --extra dev --extra windows
+      - name: Windows sürücü testleri
+        shell: pwsh
+        run: |
+          $env:AEGIS_WIN_TARGET = "${{ github.workspace }}/test-targets/windows/AegisTargetWin/out/win-x64/buggy"
+          uv run pytest -m windows tests/windows tests/contract -v
+      - name: Kabul koşusu
+        shell: pwsh
+        env:
+          TEST_EMAIL: demo@aegis.test
+          TEST_PASSWORD: Aegis-2026
+        run: |
+          $artifact = "${{ github.workspace }}/test-targets/windows/AegisTargetWin/out/win-x64/buggy"
+          uv run aegis run --platform windows --artifact $artifact --config test-targets/windows/AegisTargetWin/aegis_setup_flows.yaml --duration 300 --seed 41 --allow-unisolated --out reports/win
+          uv run python scripts/win_acceptance.py reports/win --min 0.8
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-run
+          path: reports/win
+
+  compatibility:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'windows-uyumluluk')
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: '3.12'
+          enable-cache: true
+      - run: uv sync --locked --extra dev --extra windows
+      - name: Uyumluluk testleri
+        shell: pwsh
+        run: |
+          if ('${{ matrix.os }}' -eq 'windows-11-arm') {
+            ./test-targets/windows/AegisTargetWin/build.ps1 -Rid win-arm64 -Variant buggy
+            $env:AEGIS_CALC_DIR = (Get-AppxPackage Microsoft.WindowsCalculator).InstallLocation
+          } else {
+            ./test-targets/windows/AegisTargetWin/build.ps1 -Rid win-x64 -Variant buggy
+          }
+          $env:AEGIS_WIN_TARGET = "${{ github.workspace }}/test-targets/windows/AegisTargetWin/out/$(if ('${{ matrix.os }}' -eq 'windows-11-arm') {'win-arm64'} else {'win-x64'})/buggy"
+          uv run pytest -m windows tests/windows tests/contract -v
