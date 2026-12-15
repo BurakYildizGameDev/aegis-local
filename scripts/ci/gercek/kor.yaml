@@ -1,0 +1,354 @@
+# A-Faz 17 — körlemesine tur: F-Droid'den, önceki iki listede olmayan 50 uygulama (2026-12-15, mekanik seçim,
+# tohum 20261215, kategori başına en çok 3). Ölçüt geniş turla aynı. Koşudan önce incelenmedi; turdan sonra düzeltme
+# yapılırsa ölçülen oran düzeltmeden önceki hâlidir. dosya: F-Droid deposundaki APK adı.
+uygulamalar:
+  home:
+    paket: io.github.domi04151309.home
+    surum_kodu: 1131
+    dosya: io.github.domi04151309.home_1131.apk
+    sha256: faf144bafc4c420db8fb7fc617e68d93e00f7a901f09186882f4041d7d7dc73c
+    arayuz: "Remote Controller"
+    ag: true
+  notesnook:
+    paket: com.streetwriters.notesnook
+    surum_kodu: 15594
+    dosya: com.streetwriters.notesnook_15594.apk
+    sha256: 0acb74d62d09a53507a06f75bbf009c2799b3fdd3bf945bae66d5fcbedce2cc5
+    arayuz: "Internet"
+    ag: true
+  hyperroid:
+    paket: com.roguetemple.hyperroid
+    surum_kodu: 13116
+    dosya: com.roguetemple.hyperroid_13116.apk
+    sha256: d47417288cb4979fbb86152656c381e99cc8830e134ed00596849d9d3adee9b6
+    arayuz: "Role-Playing Game"
+    ag: false
+  linkhub:
+    paket: com.amrdeveloper.linkhub
+    surum_kodu: 49
+    dosya: com.amrdeveloper.linkhub_49.apk
+    sha256: 5c32b5ee5d0a892e0647a5c8eefcaaae256a5126bdd84a88f4af8c758868edd6
+    arayuz: "Bookmark"
+    ag: false
+  ftpclient:
+    paket: de.qwerty287.ftpclient
+    surum_kodu: 31
+    dosya: de.qwerty287.ftpclient_31.apk
+    sha256: e8c490db2a56c54157f0f36a196a05eebfbc0636b16423d662d7b2abf70ef8fc
+    arayuz: "Cloud Storage & File Sync"
+    ag: true
+  lineswallpaper:
+    paket: cxa.lineswallpaper
+    surum_kodu: 14
+    dosya: cxa.lineswallpaper_14.apk
+    sha256: 03465c636033c973525976da249843d3529fd26b20b07870e196e9488cdf15d5
+    arayuz: "Wallpaper"
+    ag: false
+  sleeptimer:
+    paket: fr.smarquis.sleeptimer
+    surum_kodu: 16300
+    dosya: fr.smarquis.sleeptimer_16300.apk
+    sha256: 7a0aac6054ec8a72fc4609936e23d53ac2bd5905b52a472f46f2c80135c9ac71
+    arayuz: "Timer"
+    ag: false
+  level:
+    paket: org.woheller69.level
+    surum_kodu: 35
+    dosya: org.woheller69.level_35.apk
+    sha256: fbe2fa19b05adc4d1335f7a2456c138b8483b643746c45dee6c6fb14ca7a6db8
+    arayuz: "Science & Education"
+    ag: false
+  oc:
+    paket: de.moroway.oc
+    surum_kodu: 110003
+    dosya: de.moroway.oc_110003.apk
+    sha256: 6b39fa6b4235664a10ab45903ba4cb92d8323d76806a28e994f44f248a998709
+    arayuz: "Strategy Game"
+    ag: true
+  drinkable:
+    paket: com.moimob.drinkable
+    surum_kodu: 160003
+    dosya: com.moimob.drinkable_160003.apk
+    sha256: 8a106df3260b5623295f327eaa19c7065ea378b8d67a232166c10d9454fa62e7
+    arayuz: "Science & Education"
+    ag: true
+  standard:
+    paket: com.stoutner.privacybrowser.standard
+    surum_kodu: 81
+    dosya: com.stoutner.privacybrowser.standard_81.apk
+    sha256: 209e0670cb44a959dd628737eaa5b8df05bfb605e4706de49ea2b72684cf72e3
+    arayuz: "Browser"
+    ag: true
+  monly:
+    paket: org.asafonov.monly
+    surum_kodu: 53
+    dosya: org.asafonov.monly_53.apk
+    sha256: 75ccfb66b9788290c3b8077d5c95a9c3c2384e153298360f21eace241ccbdf12
+    arayuz: "Finance Manager"
+    ag: true
+  bombusmod:
+    paket: org.bombusmod
+    surum_kodu: 1430
+    dosya: org.bombusmod_1430.apk
+    sha256: 97e94cd3da86bda918f183b5c069c715ff7dc154b083eb9644f853712fd37f24
+    arayuz: "Internet"
+    ag: true
+  yggdrasil:
+    paket: eu.neilalexander.yggdrasil
+    surum_kodu: 21
+    dosya: eu.neilalexander.yggdrasil_21.apk
+    sha256: 18b63b2548beb7dec8953a9b3571f753183fe64f880df3f71487c2abbf4b239b
+    arayuz: "Internet"
+    ag: true
+  qbitcontroller:
+    paket: dev.bartuzen.qbitcontroller
+    surum_kodu: 31
+    dosya: dev.bartuzen.qbitcontroller_31.apk
+    sha256: 8a71b1147372feffebe172b23c32efebe18ef924bb563d1c86c515c2c79706e6
+    arayuz: "Download"
+    ag: true
+  pulsar:
+    paket: ds.pulsar
+    surum_kodu: 10
+    dosya: ds.pulsar_10.apk
+    sha256: 967e9415c354193ffc4344a7247ad89f789a1dd5a90646b31cc19567697a9f7c
+    arayuz: "Health Manager"
+    ag: false
+  privacyfriendlynotes:
+    paket: org.secuso.privacyfriendlynotes
+    surum_kodu: 105
+    dosya: org.secuso.privacyfriendlynotes_105.apk
+    sha256: 71e874f45fa4655f14296fce13791a82f994ea9bc26699f433383f0b4d334037
+    arayuz: "Note"
+    ag: false
+  minetest:
+    paket: net.minetest.minetest
+    surum_kodu: 5180001
+    dosya: net.minetest.minetest_5180001.apk
+    sha256: 6244e68e0d40caec7864b852aea1a15b8b43d650a6ea21d2e76b925b4d89dfac
+    arayuz: "Role-Playing Game"
+    ag: true
+  hexviewer:
+    paket: fr.ralala.hexviewer
+    surum_kodu: 16001
+    dosya: fr.ralala.hexviewer_16001.apk
+    sha256: e098260db037d61f2f60f84afe8413097f8c836f5386cd5dd7e8a15a8c5fe48b
+    arayuz: "Development"
+    ag: false
+  routingapp:
+    paket: btools.routingapp
+    surum_kodu: 57
+    dosya: btools.routingapp_57.apk
+    sha256: 50e725b0af1e66967e7eec32b006187d35311627e09dec226843831c0aec3d41
+    arayuz: "Navigation"
+    ag: true
+  dartchecker:
+    paket: com.DartChecker
+    surum_kodu: 49
+    dosya: com.DartChecker_49.apk
+    sha256: 28eef30a698c442736b2434ee9fce5806edbaea5e97ba424859e0e36f1824b15
+    arayuz: "Game Helper"
+    ag: false
+  opentopo:
+    paket: org.nitri.opentopo
+    surum_kodu: 88
+    dosya: org.nitri.opentopo_88.apk
+    sha256: bd6278c61a2378c32c8c0c32c7dbc6ee3cec65bda727af5e58303faaff6f583f
+    arayuz: "Navigation"
+    ag: true
+  toodoo:
+    paket: com.wattwurm.toodoo
+    surum_kodu: 9
+    dosya: com.wattwurm.toodoo_9.apk
+    sha256: c40256aa039e9c37081054fe23163be5d5de79ad9fd223ddaced8c1260ce9ea2
+    arayuz: "Task"
+    ag: false
+  easyfitness:
+    paket: com.easyfitness
+    surum_kodu: 70
+    dosya: com.easyfitness_70.apk
+    sha256: 6b3e57b19874805c5f9564fa1640e9935b7351b80c9ce37a0c8da46510ac74a5
+    arayuz: "Sports & Health"
+    ag: false
+  quoteunquote:
+    paket: com.github.jameshnsears.quoteunquote
+    surum_kodu: 2023137
+    dosya: com.github.jameshnsears.quoteunquote_2023137.apk
+    sha256: bb822d3e3f45d8869c391c4a49d47b6da745520ee52fff97b5e38e25cc949f2a
+    arayuz: "Reading"
+    ag: true
+  openmensa:
+    paket: de.uni_potsdam.hpi.openmensa
+    surum_kodu: 35
+    dosya: de.uni_potsdam.hpi.openmensa_35.apk
+    sha256: a0162bd46b61595e56993883ae10018dab647a435cdc2dd8d2f0405753af6098
+    arayuz: "Sports & Health"
+    ag: true
+  browser:
+    paket: org.woheller69.browser
+    surum_kodu: 3700
+    dosya: org.woheller69.browser_3700.apk
+    sha256: 0e4dc4c1f5c9ab768048a5126a65da35dd6bb632d25a1e58bb49aa67c3f611cc
+    arayuz: "Browser"
+    ag: true
+  wallet:
+    paket: de.schildbach.wallet
+    surum_kodu: 110300
+    dosya: de.schildbach.wallet_110300_58dcd8a.apk
+    sha256: 1969484ed27584bf953e2b38353819f4727978d550f24f13639b26fef179d82b
+    arayuz: "Wallet"
+    ag: true
+  statusbartacho:
+    paket: ch.rmy.android.statusbar_tacho
+    surum_kodu: 2003150100
+    dosya: ch.rmy.android.statusbar_tacho_2003150100.apk
+    sha256: ee1abcd9f921e391e7be6a38fd06c63e058868712c96ea938a4eca0c5b443c04
+    arayuz: "Navigation"
+    ag: false
+  insteadlauncher:
+    paket: org.emunix.insteadlauncher
+    surum_kodu: 100000
+    dosya: org.emunix.insteadlauncher_100000.apk
+    sha256: 93b93d89991049882de728c295ff5ce14aa4d6580f7873169e6ba5467932ab50
+    arayuz: "Visual Novel"
+    ag: true
+  nanoledger:
+    paket: be.chvp.nanoledger
+    surum_kodu: 2026110701
+    dosya: be.chvp.nanoledger_2026110701.apk
+    sha256: 59d6efea5d03c065ad3fff1eb42bbe774cce9c0296f1af9661eb261820f04ff7
+    arayuz: "Finance Manager"
+    ag: false
+  birthdayadapter:
+    paket: org.birthdayadapter
+    surum_kodu: 40000
+    dosya: org.birthdayadapter_40000.apk
+    sha256: f8684c1efbef406610fccdef85143a6fa1373ec0dac9a8c5e4a7dccec23bce17
+    arayuz: "Calendar & Agenda"
+    ag: false
+  gotify:
+    paket: com.github.gotify
+    surum_kodu: 36
+    dosya: com.github.gotify_36.apk
+    sha256: 26d9e6b4175586024545e5a18f57ecb4cc5acb9bae9a643c07110fc183871e6e
+    arayuz: "Push"
+    ag: true
+  ocr:
+    paket: io.github.subhamtyagi.ocr
+    surum_kodu: 61
+    dosya: io.github.subhamtyagi.ocr_61.apk
+    sha256: 8fe496fbd91ad57bba697027f86f942d217687f98df63a20d3f3be8ff5aba79c
+    arayuz: "Graphics"
+    ag: true
+  myexpenses:
+    paket: org.totschnig.myexpenses
+    surum_kodu: 899
+    dosya: org.totschnig.myexpenses_899.apk
+    sha256: e23662d40dbb67f091128ac1a4ed543c4375796b8e0a42d883d059f3b69ca404
+    arayuz: "Finance Manager"
+    ag: true
+  squeezer:
+    paket: uk.org.ngo.squeezer
+    surum_kodu: 164
+    dosya: uk.org.ngo.squeezer_164.apk
+    sha256: e9511b4262f0626b919eb1501c9c4e518ec6adbe90237723dd6a7450fa0af04d
+    arayuz: "Multimedia"
+    ag: true
+  bettercounter:
+    paket: org.kde.bettercounter
+    surum_kodu: 60300
+    dosya: org.kde.bettercounter_60300.apk
+    sha256: 74cc5021fcff788414d8680c6f86cfcbf0d9758087143fa3638f9a11b2436ff2
+    arayuz: "Habit Tracker"
+    ag: false
+  app:
+    paket: org.flare.app
+    surum_kodu: 115
+    dosya: org.flare.app_115.apk
+    sha256: 43dbb18ebcbadde99254851d1bde0263814e26bb167a9e66a3060e34b37fbc4e
+    arayuz: "Role-Playing Game"
+    ag: false
+  cameradatefolders:
+    paket: de.kromke.andreas.cameradatefolders
+    surum_kodu: 13
+    dosya: de.kromke.andreas.cameradatefolders_13.apk
+    sha256: 8d2a94e3f5e60800ff59e4eab6c775019ceb868f8cd0339d28e353bded81439f
+    arayuz: "Multimedia"
+    ag: false
+  intra:
+    paket: app.intra
+    surum_kodu: 75
+    dosya: app.intra_75.apk
+    sha256: 28cf11361c6601f5d5f8be45c7e2bdfa76c633cb7ded03e908338120424e0bed
+    arayuz: "DNS & Hosts"
+    ag: true
+  saber:
+    paket: com.adilhanney.saber
+    surum_kodu: 1370103
+    dosya: com.adilhanney.saber_1370103.apk
+    sha256: bfda6d5a75d54418b2fce0c7124dcacaaa0241f9fae862c81f5e574a806f8745
+    arayuz: "Note"
+    ag: true
+  peertubelive:
+    paket: fr.mobdev.peertubelive
+    surum_kodu: 6
+    dosya: fr.mobdev.peertubelive_6.apk
+    sha256: 5a5b3b5717a9c14e260d70e5abf29d692a76b89472986e4fbdbc5878680221a1
+    arayuz: "Online Media Player"
+    ag: true
+  improvementroll:
+    paket: com.improvement_roll
+    surum_kodu: 14
+    dosya: com.improvement_roll_14.apk
+    sha256: be040ffda8d7d79ef2bc3f3a6ff4140e067b65b2fd0ee192d0e21d9e94d9070b
+    arayuz: "Task"
+    ag: true
+  sun:
+    paket: com.ghisguth.sun
+    surum_kodu: 4
+    dosya: com.ghisguth.sun_4.apk
+    sha256: 4d6ba218ea1af551833bfed14e3ac1b07fa71e4a2a084b131a262ffd9ecfc7ef
+    arayuz: "Wallpaper"
+    ag: false
+  mhworlddatabase:
+    paket: com.gatheringhallstudios.mhworlddatabase
+    surum_kodu: 26
+    dosya: com.gatheringhallstudios.mhworlddatabase_26.apk
+    sha256: c70efd3eb63dc6b47877a59ac9a85740cbcff9df139d5db1c20b4bda73c06126
+    arayuz: "Game Helper"
+    ag: false
+  counter:
+    paket: me.tsukanov.counter
+    surum_kodu: 36
+    dosya: me.tsukanov.counter_36.apk
+    sha256: 50f28e97d046a5567a2f42fd2e46d387217ddc7f99c91ff21fbb5413cc23e779
+    arayuz: "Sports & Health"
+    ag: false
+  voyager:
+    paket: app.vger.voyager
+    surum_kodu: 988
+    dosya: app.vger.voyager_988.apk
+    sha256: 69cf7480531be4ee4b7397cbb93c56a5548a7a338264df9efee752ccc1e707bd
+    arayuz: "Forum"
+    ag: true
+  metronome:
+    paket: com.bobek.metronome
+    surum_kodu: 29
+    dosya: com.bobek.metronome_29.apk
+    sha256: 8cefdd69306f77f42be7b5e69775665d99387436fbc1091cf7774fb643973e43
+    arayuz: "Multimedia"
+    ag: false
+  materialslivewallpap:
+    paket: com.reminimalism.materialslivewallpaper
+    surum_kodu: 16
+    dosya: com.reminimalism.materialslivewallpaper_16.apk
+    sha256: 9f7e255378fff099191d8bc90539b6403bc9951d6ed4fb322ccc833b615454b3
+    arayuz: "Wallpaper"
+    ag: true
+  client:
+    paket: org.pyload.android.client
+    surum_kodu: 24
+    dosya: org.pyload.android.client_24.apk
+    sha256: dd22fe864f24b4dd72e97c4f643927d92c445aeeacda70f6d4415f56eeff4044
+    arayuz: "Download"
+    ag: true

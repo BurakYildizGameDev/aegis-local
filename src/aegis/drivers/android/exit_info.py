@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from aegis.core.errors import DriverError
 from aegis.core.models import DeviceEvent, DeviceEventType
 from aegis.drivers.android.adb import AdbClient
-from aegis.drivers.android.logcat import BACKGROUND_START_REFUSED
+from aegis.drivers.android.logcat import BACKGROUND_START_REFUSED, CACHED_TRIM
 
 # android.app.ApplicationExitInfo.REASON_* (API 30–34)
 REASONS: dict[int, str] = {
@@ -194,6 +194,8 @@ def enrich_process_death(event: DeviceEvent, records: list[ExitRecord]) -> Devic
         return event
     if record.reason in BENIGN:
         return None
+    if record.reason == "OTHER" and CACHED_TRIM.search(record.description or ""):
+        return None  # sistemin boş süreci budaması (am_kill akışı kopmuş olsa bile)
     metadata = {
         **event.metadata,
         "exit_reason": record.reason,

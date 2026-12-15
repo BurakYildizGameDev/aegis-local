@@ -36,5 +36,5 @@ captures/
 Thumbs.db
 .vscode/
 
-# orkestra çalışma klasörü
+# Orkestra (yerel görev ve plan dosyaları)
 .orkestra/

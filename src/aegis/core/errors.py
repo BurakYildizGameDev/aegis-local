@@ -50,6 +50,11 @@ class InstallFailed(DriverError):
         self.code = code
 
 
+class NotLaunchable(DriverError):
+    """Uygulamanın başlatılabilir ekranı yok (ör. yalnızca hızlı ayar kutucuğu, duvar kâğıdı, klavye):
+    dinamik keşif yapılamaz. Araç hatası değil, uygulamanın özelliği (A17 körlemesine tur)."""
+
+
 class AppNotRunning(DriverError):
     """Hedef uygulama çalışmıyor → kurtarma: RESTART."""
 

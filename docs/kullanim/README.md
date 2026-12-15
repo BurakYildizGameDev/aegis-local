@@ -13,6 +13,7 @@ Bu belgeler bir Android uygulamasını AegisLocal ile ilk kez test etmek isteyen
 8. [Yetkilendirme testi](08-yetkilendirme.md) — kapsam dosyası, ikinci kullanıcı, `aegis authz`.
 9. [CI'da kullanmak](09-ci.md) — çıkış kodları, JUnit, SARIF, bilinen bulguları bastırmak.
 10. [Docker ve GitHub Actions](10-docker.md) — kurulum yapmadan başsız koşu, örnek iş akışı.
+11. [Uzak ajan](11-uzak-ajan.md) — motor bir makinede, cihaz başka makinede; token, SSH tüneli, güvenlik.
 
 Bütün ayarlar: [ayarlar.md](ayarlar.md).
 
