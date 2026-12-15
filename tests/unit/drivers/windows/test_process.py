@@ -71,8 +71,8 @@ def test_target_pids_and_window_owned() -> None:
     ]
     ids = target_pids(procs, root_pids={1}, app_dir="c:\\APP", package_family="fam")
     assert ids == {1, 2, 3, 4, 5}
-    # A missing root PID remains in the returned set.
-    assert target_pids(procs, root_pids={99}, app_dir=None, package_family=None) == {99, 6, 7}
+    # Çıkmış kök kümede kalmaz (pid yeniden kullanılabilir); alt süreçleri yine bulunur.
+    assert target_pids(procs, root_pids={99}, app_dir=None, package_family=None) == {6, 7}
 
     frame = WindowInfo(
         10,
