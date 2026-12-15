@@ -44,3 +44,4 @@ hiçbir ADR değişmezse CI başarısız olur (`scripts/check_schema_adr.py`).
 | [0035](0035-junit-bastirma-cikis-kodlari.md) | CI çıktıları: JUnit (denenmeyen alan geçmiş sayılmaz), gerekçeli ve süreli bastırma, çıkış kodları | Kabul edildi | A16 |
 | [0036](0036-docker-imaji.md) | Docker imajı kaynaktan derlenir, emülatörü araç yönetir; örnek GitHub Actions iş akışı | Kabul edildi | A16 |
 | [0037](0037-sureler-bellek-ayar-referansi.md) | Süre ve bellek `run.json`'da, bütçe aşımı bilgidir; ayar referansı koddan üretilir, etkisiz üç ayar kaldırıldı | Kabul edildi | A16 |
+| [0040](0040-surucu-rpc-protokolu.md) | Sürücü RPC protokolü: uzunluk önekli JSON-RPC 2.0, token'lı el sıkışma, tek istemci, sürücü hatalarının birebir eşlenmesi, dosyaların ayrı kanalda aktarımı | Kabul edildi | W1 |
