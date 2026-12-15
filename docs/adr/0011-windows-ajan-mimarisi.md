@@ -14,10 +14,11 @@
 - Sürücü arayüzü baştan serileştirilebilir tasarlandı (ADR 0002): 19 metot, girdi ve çıktılar Pydantic modelleri.
 - TDD-1 UIA için pywinauto'yu öngörüyordu. pywinauto'nun son sürümü 0.6.9 (6 Ocak 2025); UIA'ya doğrudan erişen
   comtypes etkin (1.5.0, 9 Kasım 2026).
-- 15 Aralık 2026'da GitHub `windows-latest` (Windows Server 2025) üzerinde comtypes ile denendi: makine etkileşimli
-  oturumda (`runneradmin`, console) koşuyor; Notepad'in bütün ağacı (27 öğe) önbellekli tek çağrıyla 25 ms'de okundu;
-  ValuePattern ile yazma, `SendInput` ile tıklama ve klavye, ön plan denetimi, ekran görüntüsü (1024×768, gerçek içerik)
-  ve `IsHungAppWindow` çalıştı. Makinede iç içe sanallaştırma yok (SLAT kapalı).
+- 15 Aralık 2026'da GitHub'ın üç Windows makinesinde (`windows-2022`, `windows-2025`, `windows-11-arm`) comtypes ile
+  denendi: üçü de etkileşimli oturumda (`runneradmin`, console) koşuyor; Notepad'in bütün ağacı önbellekli tek çağrıyla
+  15–56 ms'de okundu; ValuePattern ile yazma, ekran görüntüsü (1024×768, gerçek içerik) ve `IsHungAppWindow` çalıştı,
+  `windows-2025`'te `SendInput` ile tıklama ve klavye de. Hiçbirinde iç içe sanallaştırma yok (SLAT kapalı).
+- Windows Sandbox ve Hyper-V Home sürümünde yok; kullanıcıların önemli bir kısmı Home kullanıyor.
 - Windows 11 24H2'den beri Windows Sandbox'ın `wsb` komut satırı aracı var (`start`, `exec`, `ip`, `share`, `stop`).
 - Geliştirme makinesinde (Windows 11 Pro) yeni Notepad, `notepad.exe` başlatıcısından farklı bir süreçte açılıyor.
 
@@ -28,7 +29,9 @@
    Büyük dosyalar paylaşılan klasörden aktarılır, RPC yalnızca göreli yol döner. Her koşu yeni token; ajan yalnızca
    loopback'te ya da sanal ağ arayüzünde dinler.
 2. **İzolasyon modları:** `none` (aynı süreç, RPC yok; açık onay ister), `sandbox` (varsayılan hedef mod), `hyperv`
-   (checkpoint'li). `none` GitHub'ın her işte sıfırdan gelen makinelerinde CI için kullanılır.
+   (checkpoint'li) ve `remote` (ajan kullanıcının kendi sanal makinesinde ya da ayrı bir bilgisayarda; motor ona ağdan
+   bağlanır, sıfırlama için kullanıcının verdiği komut çalışır). `remote` Home kullanıcılarının ve Linux/macOS'taki
+   motorun yoludur. `none` GitHub'ın her işte sıfırdan gelen makinelerinde CI için kullanılır.
 3. **Sandbox `wsb` ile yönetilir.** Ajan `wsb exec` ile kullanıcı oturumunda başlatılır (UIA için gerekli), adres
    `wsb ip` ile alınır. `wsb` yoksa `.wsb` dosyası + `LogonCommand` yoluna düşülür.
 4. **UIA katmanı comtypes ile doğrudan.** Ağaç önbellek isteğiyle (`CacheRequest` + `FindAllBuildCache`) tek seferde
@@ -47,6 +50,7 @@
 | WinAppDriver / Appium Windows | Microsoft'un geliştirmesi durdu; ayrı bir sunucu ve geliştirici modu ister |
 | Host'tan RDP/VM konsolu üzerinden otomasyon | UIA oturum sınırını aşamaz; görüntü tabanlı olur |
 | gRPC | ADR 0002'deki gerekçe: Pydantic → JSON yeterli, ek derleme adımı ve bağımlılık getirir |
+| Home kullanıcılarına yalnızca `none` sunmak | Hedef uygulama ana sistemde izolasyonsuz çalışırdı; `remote` aynı ajan koduyla izolasyon sağlar |
 | Sandbox'ı yalnızca `.wsb` ile yönetmek | Çalışan Sandbox'a komut gönderilemez, adresi öğrenmek için ek yol gerekir; `wsb` olmayan eski sürümler için yedek olarak kalır |
 
 ## Sonuçlar
@@ -56,4 +60,6 @@
 - `windows` ekstrası: `comtypes`, `pywin32` (Event Log), `pefile`, `dnfile`; `psutil` zaten bağımlılık.
 - Sandbox ve Hyper-V testleri GitHub'ın standart makinelerinde koşamaz; nerede koşacakları W9'da kararlaştırılır
   (Doküman 5 §0.5).
+- Hangi Windows sürümünün, mimarinin ve uygulama türünün hangi seviyede desteklendiği Doküman 5 §1'deki destek
+  matrisindedir; fazlar bittikçe ölçülen sonuçla güncellenir.
 - `SCHEMA_VERSION` / `FINGERPRINT_VERSION`: bu karar değiştirmez. Windows yığın izi normalizasyonu W5'te ayrı ADR'yle.

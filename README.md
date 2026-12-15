@@ -69,7 +69,7 @@ uv run pre-commit install               # commit öncesi kontroller
 | [docs/kullanim/](docs/kullanim/README.md) | Kullanım: kurulum, ilk koşu, raporu okumak, sık sorunlar |
 | [docs/tdd/2_AegisLocal_TDD_Android.md](docs/tdd/2_AegisLocal_TDD_Android.md) | Android teknik tasarımı (bu sürümün dayanağı) |
 | [docs/tdd/4_AegisLocal_Yol_Haritasi_Android.md](docs/tdd/4_AegisLocal_Yol_Haritasi_Android.md) | Android yol haritası: A-Faz 0–16 |
-| [docs/tdd/5_AegisLocal_Yol_Haritasi_Windows.md](docs/tdd/5_AegisLocal_Yol_Haritasi_Windows.md) | Windows yol haritası: W-Faz 0–12 (geliştiriliyor) |
+| [docs/tdd/5_AegisLocal_Yol_Haritasi_Windows.md](docs/tdd/5_AegisLocal_Yol_Haritasi_Windows.md) | Windows yol haritası ve destek matrisi: W-Faz 0–14 (geliştiriliyor) |
 | [docs/tdd/1_AegisLocal_TDD_Tam_Proje.md](docs/tdd/1_AegisLocal_TDD_Tam_Proje.md) | Tam proje (Android + Windows + iOS) tasarımı |
 | [docs/tdd/3_AegisLocal_Yol_Haritasi_Tam_Proje.md](docs/tdd/3_AegisLocal_Yol_Haritasi_Tam_Proje.md) | Tam proje yol haritası |
 | [docs/yapilanlar.md](docs/yapilanlar.md) | Tamamlanan fazların özeti, cihazda öğrenilenler, sınırlamalar |
