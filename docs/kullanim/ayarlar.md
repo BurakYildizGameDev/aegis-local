@@ -208,3 +208,12 @@ Giriş adımları (`setup_flows`) için: [İlk koşu](02-ilk-kosu.md).
 | `platform.android.components.settle_ms` | `1500` | tamsayı (≥ 0) | her başlatmadan sonra bekleme |
 | `platform.android.components.max_same_crash` | `3` | tamsayı (> 0) | bileşen aynı çökmeyi bu kadar verirse kalanı atlanır |
 | `platform.android.stress.process_death_restore` | `true` | `true`, `false` | arka planda süreci öldürüp son görevden geri yükleme |
+| `platform.windows.isolation` | `none` | `none`, `sandbox`, `hyperv`, `remote` | Uygulamanın çalışacağı yalıtım düzeyi |
+| `platform.windows.ui.max_depth` | `30` | tamsayı (≥ 1) | UI Automation ağacında en çok derinlik |
+| `platform.windows.ui.max_elements` | `2000` | tamsayı (≥ 1) | Bir ekranda okunacak en çok öğe |
+| `platform.windows.ui.read_timeout_ms` | `3000` | tamsayı (≥ 100) | Bir ağaç okumasının üst süresi |
+| `platform.windows.back_strategy` | `escape_then_close` | `escape_then_close`, `escape`, `close` | Geri gitme davranışı |
+| `platform.windows.confirm_button_names` | `["OK", "Tamam", "Yes", "Evet", "Save", "Kaydet", "Open", …` | liste (metin) | Onay düğmelerinde tanınan adlar |
+| `platform.windows.cancel_button_names` | `["Cancel", "İptal", "No", "Hayır", "Close", "Kapat"]` | liste (metin) | İptal düğmelerinde tanınan adlar |
+| `platform.windows.app_data_paths` | `["%APPDATA%\\{app}", "%LOCALAPPDATA%\\{app}"]` | liste (metin) | Uygulama verisi yolları; {app} uygulama adıyla değiştirilir |
+| `platform.windows.launch` | `exe` | `exe`, `aumid`, `shell` | Uygulamayı başlatma yöntemi |

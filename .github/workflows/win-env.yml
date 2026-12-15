@@ -1,0 +1,49 @@
+# W2 (ADR 0041): ortam algılama üç GitHub Windows makinesinde doğru mu.
+name: Windows ortamı
+
+on:
+  pull_request:
+    paths:
+      - "src/aegis/drivers/windows/**"
+      - ".github/workflows/win-env.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  detect:
+    name: ortam (${{ matrix.runner }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-2022
+            expected: Windows Server 2022
+            arch: x64
+          - runner: windows-2025
+            expected: Windows Server 2025
+            arch: x64
+          - runner: windows-11-arm
+            expected: Windows 11
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - run: uv sync --locked --extra dev
+      - name: ortamı algıla
+        run: uv run python -m aegis.drivers.windows.environment
+      - name: beklenenle karşılaştır
+        shell: pwsh
+        run: |
+          $info = uv run python -m aegis.drivers.windows.environment | ConvertFrom-Json
+          if ($info.version_name -ne "${{ matrix.expected }}") {
+            throw "beklenen ${{ matrix.expected }}, bulunan $($info.version_name)"
+          }
+          if ($info.arch -ne "${{ matrix.arch }}") {
+            throw "beklenen ${{ matrix.arch }}, bulunan $($info.arch)"
+          }
