@@ -13,7 +13,7 @@ import psutil
 
 from aegis.core.clock import Clock
 from aegis.core.config import RunConfig
-from aegis.core.errors import DriverError, InstallFailed
+from aegis.core.errors import DriverError, DriverTimeout, InstallFailed
 from aegis.core.models import (
     Action,
     ActionResult,
@@ -62,6 +62,10 @@ _CAPABILITIES = frozenset(
         Capability.CPU_METRICS,
     }
 )
+
+
+WINDOW_GONE_RETRIES = 3  # okuma sırasında kapanan pencere için yeniden deneme
+WINDOW_GONE_SETTLE_S = 0.2
 
 
 class WindowsDriver(BaseDriver):
@@ -237,6 +241,31 @@ class WindowsDriver(BaseDriver):
         win32.activate(window.hwnd)
 
     def get_screen(self) -> ScreenState:
+        """Okuma sırasında pencere kapanırsa (diyalog kapandı, uygulama çıktı) ön plan yeniden okunur; yine
+        okunamazsa hedef dışı, ağaçsız bir ekran döner. UIA zaman aşımı yükselir."""
+        self._require_proc()
+        for attempt in range(WINDOW_GONE_RETRIES):
+            try:
+                return self._read_screen_once()
+            except DriverTimeout:
+                raise
+            except DriverError:
+                if attempt + 1 < WINDOW_GONE_RETRIES:
+                    self.clock.sleep(WINDOW_GONE_SETTLE_S)
+        screen = ScreenState(
+            screen_hash="s:nowindow",
+            abstraction_level=1,
+            foreground_app="",
+            window_name="",
+            is_target_app=False,
+            elements=(),
+            tree_available=False,
+            captured_at=self.clock.now(),
+        )
+        self._last_screen = screen
+        return screen
+
+    def _read_screen_once(self) -> ScreenState:
         fg = win32.foreground_window()
         info = win32.window_info(fg) if fg else None
         proc = self._require_proc()

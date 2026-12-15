@@ -200,7 +200,7 @@ class UiaClient:
     def _element_at(self, x: int, y: int) -> RawNode | None:
         automation, module, _cache = self._connect()
         try:
-            element = automation.ElementFromPoint((x, y))
+            element = automation.ElementFromPoint(_point(module, x, y))
             return _make_node(element, [], module, value_cached=False)
         except Exception as exc:
             if _hresult(exc) == _UNAVAILABLE:
@@ -213,7 +213,7 @@ class UiaClient:
     def _set_value(self, x: int, y: int, text: str, allowed_pids: frozenset[int]) -> str | None:
         automation, module, _ = self._connect()
         try:
-            element = automation.ElementFromPoint((x, y))
+            element = automation.ElementFromPoint(_point(module, x, y))
             pid = int(element.CurrentProcessId)
             if pid not in allowed_pids:
                 raise DriverError("UIA öğesi hedef sürece ait değil")
@@ -323,6 +323,16 @@ def _make_node(element: Any, children: list[RawNode], module: Any, value_cached:
         scroll_v=bool(prop("UIA_ScrollVerticallyScrollablePropertyId", False)),
         children=tuple(children),
     )
+
+
+def _point(module: Any, x: int, y: int) -> Any:
+    """ElementFromPoint bir POINT yapısı ister (tuple kabul etmez)."""
+    point_type = getattr(module, "tagPOINT", None)
+    if point_type is None:
+        from ctypes import wintypes
+
+        point_type = wintypes.POINT
+    return point_type(x, y)
 
 
 def rect_from_uia(value: Any) -> tuple[int, int, int, int]:
