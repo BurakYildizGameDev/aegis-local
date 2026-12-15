@@ -327,19 +327,22 @@ Aracın ekranı "görebilmesi" uygulamanın erişilebilirlik (UI Automation) des
 **Amaç:** Herhangi bir `BaseDriver`'ı ayrı bir süreçte ya da makinede çalıştırabilmek (TDD-1 §12.3.1).
 
 **Görevler:**
-- [ ] `drivers/rpc/protocol.py`: JSON-RPC 2.0 mesaj modelleri; her `BaseDriver` metodu için istek/yanıt; hata kodları ↔
+- [x] `drivers/rpc/protocol.py`: JSON-RPC 2.0 mesaj modelleri; her `BaseDriver` metodu için istek/yanıt; hata kodları ↔
       `AegisError` alt sınıfları; sürüm el sıkışması (`protocol_version`, `SCHEMA_VERSION`, araç sürümü, ajanın
       platform bilgisi: Windows build, mimari, sürüm türü).
-- [ ] `drivers/rpc/server.py`: bir `BaseDriver`'ı TCP üzerinden sunar; token doğrulama (sabit zamanlı karşılaştırma);
+- [x] `drivers/rpc/server.py`: bir `BaseDriver`'ı TCP üzerinden sunar; token doğrulama (sabit zamanlı karşılaştırma);
       tek istemci; çağrı zaman aşımı; ileti boyutu sınırı.
-- [ ] `drivers/rpc/client.py`: `RpcDriverClient(BaseDriver)`; yeniden bağlanma; kopan bağlantı → `DeviceUnavailable`.
-- [ ] Büyük dosyalar: paylaşılan klasör varsa oradan; yoksa (uzak ajan, ayrı bilgisayar) RPC üzerinden parçalı aktarım.
+- [x] `drivers/rpc/client.py`: `RpcDriverClient(BaseDriver)`; yeniden bağlanma; kopan bağlantı → `DeviceUnavailable`.
+- [x] Büyük dosyalar: paylaşılan klasör varsa oradan; yoksa (uzak ajan, ayrı bilgisayar) RPC üzerinden parçalı aktarım.
       Yol geçişi denetlenir.
-- [ ] `aegis agent serve --driver fake|android|windows --host 127.0.0.1 --port 0 --token-file x [--share-dir y]`;
+- [x] `aegis agent serve --driver fake|android (windows: W4) --host 127.0.0.1 --port 0 --token-file x [--share-dir y]`;
       seçilen port dosyaya yazılır. `0.0.0.0` gibi geniş adresler açık bayrak ister (W-K5).
-- [ ] `aegis run --driver-endpoint host:port --token-file x` (`isolation: remote`).
-- [ ] TLS yok, bu yüzden uzak ajan belgesi: yalnızca güvenilir ağda ya da SSH tüneliyle.
-- [ ] Sürücü sözleşme testleri ve motor entegrasyon testleri ikinci kez, Fake sürücü RPC arkasındayken koşar.
+- [x] `aegis run --driver-endpoint host:port --token-file x`. Yapılandırma anahtarı (`isolation: remote`) eklenmedi:
+      uzak sürücü bayrakla seçilir; anahtar W11'deki ajan paketiyle birlikte ele alınır.
+- [x] TLS yok, bu yüzden uzak ajan belgesi: yalnızca güvenilir ağda ya da SSH tüneliyle.
+- [x] Sürücü sözleşme testleri ve motor entegrasyon testleri ikinci kez, Fake sürücü RPC arkasındayken koşar.
+- [x] (yeni) `configure`: sürücüyü ajan kurar (cihaz seçimi, emülatör, yapı dosyası); ADR 0040 karar 10.
+- [x] Kullanıcı belgesi: `docs/kullanim/11-uzak-ajan.md`.
 
 **Kabul kriterleri:**
 - Fake sürücü RPC üzerinden bütün motor entegrasyon testlerini geçiyor; aynı tohumla `events.jsonl` doğrudan çağrıyla
