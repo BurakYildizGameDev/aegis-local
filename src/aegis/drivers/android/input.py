@@ -21,7 +21,7 @@ from xml.sax.saxutils import quoteattr
 
 from aegis.core.clock import Clock
 from aegis.core.config import AndroidInputConfig
-from aegis.core.errors import AegisError, DriverError
+from aegis.core.errors import AegisError, DriverError, NotLaunchable
 from aegis.core.intents import IntentExtra, padded_uri
 from aegis.core.models import Action, ActionResult, ActionType, Bounds, Locator, ScreenState, UIElement
 from aegis.drivers.android.adb import AdbClient
@@ -627,7 +627,13 @@ class InputPerformer:
             if "Error" in out.stdout:
                 raise DriverError(f"başlatılamadı: {out.stdout.strip()[-300:]}")
             return {"achieved": {"total_time_ms": parse_total_time(out.stdout)}}
-        self.adb.shell("monkey", "-p", self.app.package, "-c", "android.intent.category.LAUNCHER", "1")
+        result = self.adb.shell(
+            "monkey", "-p", self.app.package, "-c", "android.intent.category.LAUNCHER", "1", check=False
+        )
+        if "No activities found" in result.output:
+            raise NotLaunchable(f"{self.app.package}: başlatıcı etkinliği yok")
+        if result.rc != 0:
+            raise DriverError(f"başlatılamadı: {result.output.strip()[-300:]}")
         return {}
 
     def _wait(self, action: Action, screen: ScreenState) -> dict[str, Any]:

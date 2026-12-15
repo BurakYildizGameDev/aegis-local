@@ -42,7 +42,7 @@ from aegis import __version__
 from aegis.core.authz import USER_B_TRIGGER, AuthzRunner
 from aegis.core.clock import Clock
 from aegis.core.config import RunConfig, config_sha256
-from aegis.core.errors import AegisError, DriverError, ScopeViolation
+from aegis.core.errors import AegisError, DriverError, NotLaunchable, ScopeViolation
 from aegis.core.events import EventWriter, RunEvent
 from aegis.core.findings import Finding, FindingCandidate
 from aegis.core.fingerprint import FINGERPRINT_VERSION
@@ -139,8 +139,9 @@ _RESET_TRIGGERS: dict[ResetLevel, tuple[str, ...]] = {
 
 @dataclass(frozen=True)
 class RunResult:
-    reason: str  # budget_exhausted | interrupted | max_recoveries | preflight_blocked | setup_failed | error
-    # | replay_complete | replay_reproduced | replay_diverged (A10)
+    # budget_exhausted | interrupted | max_recoveries | preflight_blocked | setup_failed | not_launchable
+    # | error | replay_complete | replay_reproduced | replay_diverged (A10)
+    reason: str
     findings: tuple[Finding, ...]
     actions: int
     master_seed: int
@@ -453,7 +454,12 @@ class Orchestrator:
         start = self.replay.reset if self.replay is not None else None
         began = self.ctx.clock.now()
         if start is None:
-            crashes = self._launch(flows=False)
+            try:
+                crashes = self._launch(flows=False)
+            except NotLaunchable as exc:
+                # Keşfedilecek ekran yok: statik analiz ve kurulum yapıldı, koşu araç hatası sayılmadan biter.
+                self._emit("technical", {"name": "not_launchable", "error": str(exc)[:300]})
+                return "not_launchable"
             triggers: tuple[str, ...] = ("after_launch",)
         else:
             # Replay aynı başlangıç durumundan başlar (TDD-1 §17.1): sıfırla + o seviyenin flow'ları.

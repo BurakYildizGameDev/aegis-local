@@ -74,6 +74,10 @@ _START = re.compile(r"^START u\d+ \{(?P<intent>.*)\} (?:with \S+ )?from uid (?P<
 _WEB_DATA = re.compile(r"\bdat=(?P<scheme>https?)://(?P<host>[^/\s:?#}]+)")
 _START_CMP = re.compile(r"\bcmp=(?P<pkg>[^/\s}]+)/")
 _LMK = re.compile(r"lmk|low ?mem|oom|lowmemorykiller", re.IGNORECASE)
+# Sistemin arka plandaki boş/önbellekteki süreci budaması (ActivityManager `am_kill` sebebi, exit-info OTHER
+# açıklaması): ekranı ve servisi olmayan süreç olağan yaşam döngüsünde öldürülür, kullanıcı fark etmez
+# (A17 körlemesine tur). Bulgu değildir.
+CACHED_TRIM = re.compile(r"^\s*(too many (empty|cached)|(empty|cached) #\d+|trim empty)", re.IGNORECASE)
 
 
 # ---------------------------------------------------------------- satırlar
@@ -278,6 +282,7 @@ class EventAssembler:
         self._blocks: dict[tuple[int, int], _Block] = {}
         self._am_pending: list[AmEvent] = []
         self._deaths: list[_Death] = []
+        self._trimmed: set[int] = set()  # sistemin budadığı boş süreçler (CACHED_TRIM)
         self._libc: list[tuple[LogLine, re.Match[str]]] = []
         self._emitted: list[_Emitted] = []
         self._ready: list[DeviceEvent] = []
@@ -435,6 +440,8 @@ class EventAssembler:
             # `am force-stop`: yalnızca araç yapar. Yeni doğan süreci `pidof` henüz göremediği için PID'i
             # önceden işaretlenmemiş olabilir (çöken servisin yeniden başlatılması, A12'de ölçüldü).
             self.pids.mark_tool_kill((event.pid,))
+        elif event.tag == "am_kill" and CACHED_TRIM.search(event.fields.get("reason", "")):
+            self._trimmed.add(event.pid)  # aynı PID'nin am_proc_died'ı da düşer
         elif event.tag == "am_kill":
             self._deaths.append(_Death(event.pid, event.ts, "am_kill", event.fields.get("reason", "")))
 
@@ -662,7 +669,7 @@ class EventAssembler:
             if death.pid in handled or self._explained(death.pid):
                 continue
             handled.add(death.pid)
-            if death.pid in self.pids.tool_killed:
+            if death.pid in self.pids.tool_killed or death.pid in self._trimmed:
                 continue
             oom = death.source == "am_kill" and bool(_LMK.search(death.reason))
             event = DeviceEvent(

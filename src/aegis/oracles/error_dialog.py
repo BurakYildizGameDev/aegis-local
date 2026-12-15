@@ -56,7 +56,17 @@ NETWORK_TEXT = re.compile(
 )
 
 
+# Uygulamanın kendi log görüntüleyicisi: zaman damgası + düzey taşıyan satırlar hata mesajı değil, kaydın
+# kendisidir (A17 körlemesine tur: bildirim uygulamasının "Logs" ekranı). `16:21:14.112 ERROR:`, `E/Tag:`.
+LOG_TEXT = re.compile(
+    r"\d{1,2}:\d{2}:\d{2}(?:[.,]\d+)?\s*(?:\[[^\]]*\]\s*)?"
+    r"(?:[VDIWEF]/|\b(?:TRACE|DEBUG|INFO|WARN(?:ING)?|ERRO(?:R)?|FATAL|VERBOSE)\b)"
+)
+
+
 def match_error(text: str) -> str | None:
+    if LOG_TEXT.search(text):
+        return None
     for ident, pattern in PATTERNS:
         if pattern.search(text):
             return ident

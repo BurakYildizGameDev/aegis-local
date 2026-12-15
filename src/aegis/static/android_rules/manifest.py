@@ -210,16 +210,47 @@ SYSTEM_ENTRY_ACTIONS = frozenset(
     }
 )
 
-# Medya oynatıcılarının servisi: sistem arayüzü, Android Auto, saat ve kulaklıklar ona bağlanır, bu yüzden
-# dışa açık olmak zorundadır; erişimi servis `onGetRoot`/`onConnect`'te kendisi denetler (A17 geniş tur:
-# müzik ve sesli kitap uygulamaları). Yalnızca bu eylemlerle açılan servis STATIC-AND-005 sayılmaz.
-MEDIA_SERVICE_ACTIONS = frozenset(
+# Sistemin bağlandığı servisler: dışa açık olmak zorundadır ve erişimi kendileri ya da çerçeve denetler.
+# Yalnızca bu eylemlerle açılan servis STATIC-AND-005 sayılmaz.
+# - Medya oynatıcıları: sistem arayüzü, Android Auto, saat ve kulaklıklar bağlanır; erişimi servis
+#   `onGetRoot`/`onConnect`'te denetler (A17 geniş tur: müzik ve sesli kitap uygulamaları).
+# - Hesap doğrulayıcı ve senkronizasyon bağdaştırıcısı: AccountManager ve SyncManager bağlanır;
+#   AbstractAccountAuthenticator çağıranın ACCOUNT_MANAGER (imza) iznini denetler (A17 körlemesine tur).
+SYSTEM_BOUND_SERVICE_ACTIONS = frozenset(
     {
         "android.media.browse.MediaBrowserService",
         "androidx.media3.session.MediaSessionService",
         "androidx.media3.session.MediaLibraryService",
+        "android.accounts.AccountAuthenticator",
+        "android.content.SyncAdapter",
     }
 )
+
+# Sistem bileşenlerinin ayar ekranı: servisin meta-data XML'indeki `settingsActivity`'yi sistem (duvar kâğıdı
+# seçici, ekran koruyucu ayarları, klavye ve erişilebilirlik ayarları) başlatır, bu yüzden dışa açıktır
+# (A17 körlemesine tur: canlı duvar kâğıtlarının "WallpaperSettings" ekranı).
+_SETTINGS_META = frozenset(
+    {"android.service.wallpaper", "android.service.dream", "android.view.im", "android.accessibilityservice"}
+)
+
+
+def system_settings_activities(manifest: Manifest) -> frozenset[str]:
+    """Sistemin ayar ekranı olarak açtığı etkinlikler (tam adlarıyla)."""
+    if manifest.resolve_xml is None:
+        return frozenset()
+    found: set[str] = set()
+    for kind, el in manifest.components():
+        if kind != "service":
+            continue
+        for meta in el.findall("meta-data"):
+            ref = attr(meta, "resource")
+            if attr(meta, "name") not in _SETTINGS_META or not ref:
+                continue
+            resolved = manifest.resolve_xml(ref)
+            activity = attr(resolved[1], "settingsActivity") if resolved is not None else None
+            if activity:
+                found.add(manifest.full_name(activity))
+    return frozenset(found)
 
 
 def system_entry_only(el: ET.Element, allowed: frozenset[str] = SYSTEM_ENTRY_ACTIONS) -> bool:
@@ -348,6 +379,7 @@ def evaluate(
 def _component_rules(manifest: Manifest) -> list[StaticFinding]:
     out: list[StaticFinding] = []
     plain_activities: list[str] = []
+    settings = system_settings_activities(manifest)
     for kind, el in manifest.components():
         first = len(out)
         exported = is_exported(el, kind, manifest.target_sdk)
@@ -357,7 +389,7 @@ def _component_rules(manifest: Manifest) -> list[StaticFinding]:
         if exported and not protected:
             if kind == "activity" and not is_launcher(el):
                 simple = name.rsplit(".", 1)[-1]
-                if SENSITIVE_NAME.search(simple) and not system_entry_only(el):
+                if SENSITIVE_NAME.search(simple) and not system_entry_only(el) and name not in settings:
                     out.append(
                         finding(
                             "STATIC-AND-004-SENSITIVE",
@@ -373,7 +405,7 @@ def _component_rules(manifest: Manifest) -> list[StaticFinding]:
                 else:
                     plain_activities.append(name)
             elif kind == "service":
-                if not system_entry_only(el, MEDIA_SERVICE_ACTIONS):
+                if not system_entry_only(el, SYSTEM_BOUND_SERVICE_ACTIONS):
                     out.append(_exported("STATIC-AND-005", "Service", name, loc))
             elif kind == "receiver":
                 out.append(_exported("STATIC-AND-006", "BroadcastReceiver", name, loc))

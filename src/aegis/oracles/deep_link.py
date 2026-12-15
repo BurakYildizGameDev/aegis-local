@@ -8,12 +8,15 @@ Bileşen fuzzer'ı deep link'e, hiçbir yerde var olmayan ayrılmış bir dış 
 - **webview**: uygulama içi web görünümü adresi yüklemeye çalıştı (ekranda adres + ağ hatası metni).
 
 Host yalnızca aracın gönderdiği adreste geçtiği için güven CONFIRMED'dır. Kendi hata sayfasını gösteren
-web görünümleri bu kanaldan görülemez (ağ yakalama, A13).
+web görünümleri bu kanaldan görülemez (ağ yakalama, A13). Host metinde bir adresin **host'u** olarak
+görünmelidir: tarayıcılar verilen adresi açar ve hata sayfası o adresi yazar; yönlendirme host'u orada
+yalnızca kodlanmış sorgu parametresinin içindedir (A17 körlemesine tur: iki tarayıcı).
 """
 
 from __future__ import annotations
 
 from typing import Any, ClassVar
+from urllib.parse import urlsplit
 
 from aegis.core.events import RunEvent
 from aegis.core.findings import Confidence, FindingCandidate, FindingCategory, component_link
@@ -73,6 +76,21 @@ class DeepLinkRedirectOracle(Oracle):
             return "external" if opened else None
         if event.kind == "screen_observed" and event.data.get("is_target_app"):
             texts = [str(t) for t in event.data.get("texts") or ()]
-            if any(host in t for t in texts) and any(NET_ERROR in t for t in texts):
+            if any(_shows_host(t, host) for t in texts) and any(NET_ERROR in t for t in texts):
                 return "webview"
         return None
+
+
+def _shows_host(text: str, host: str) -> bool:
+    """Metinde `host`'a giden bir adres ya da çıplak host var mı? Sorgu parametresinde geçmesi sayılmaz."""
+    for token in text.split():
+        token = token.strip("\"'()<>[],;")
+        if token.lower().startswith(host):
+            return True
+        if "://" in token:
+            try:
+                if urlsplit(token).hostname == host:
+                    return True
+            except ValueError:
+                continue
+    return False

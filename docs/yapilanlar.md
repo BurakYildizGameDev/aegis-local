@@ -555,6 +555,7 @@ Yanlış pozitif oranı = yanlış / (gerçek + yanlış), `info` hariç; "örne
 | 3 | 49552071719 | ADR 0039 (`415f62e`) | 10 × 2 | 20/20 | 116 / 3 / 42 | %2,5 / %3,0 |
 | Geniş tekrar | 49552065159 | ADR 0039 (`415f62e`) | 50 × 2 | 100/100 | 405 / 1 / 71 | %0,2 / %0,4 |
 | 4 | 49563201497 | ADR 0039 (`3997e6e`) | 10 × 2 | 20/20 | 117 / 1 / 44 | %0,8 / %1,5 |
+| **Körlemesine** | 49579162499 | v1.0.1 adayı (`d947df7`) | 50 × 2 | 98/100 | 294 / 15 / 81 | **%4,9 / %5,6** |
 
 - **Sonuç: 3. turdan itibaren bütün ölçütler geçti.** Sağlamlık 20/20 (geniş turda 100/100), etik denetim temiz
   (çevrimiçi koşularda fuzz yükü ve bileşen vakası yok, çevrimdışı koşularda ağ akışı yok), ağaç veren her uygulamada
@@ -570,7 +571,23 @@ Yanlış pozitif oranı = yanlış / (gerçek + yanlış), `info` hariç; "örne
   sonra süreç bitene kadar bellekte; tanım gereği sızıntı, yığın dökümüyle doğrulanmadı), 8 uygulamada çökme, 9
   uygulamada dışarıdan tetiklenen bileşen çökmesi var. Üçüncü taraf uygulamaların bulguları burada yalnızca sayı olarak
   yazılıyor.
-- Keşif hızı (bilgi): 4. turda medyan 0,81 aksiyon/sn (0,48–1,04), geniş tekrarda 0,73 (0,23–1,12). Hedef ≥ 1.
+- **Körlemesine tur:** önceki iki listede olmayan, mekanik seçilmiş 50 uygulama (`scripts/ci/gercek/kor.yaml`).
+  Koşudan önce incelenmedi ve sonuçlar düzeltme yapılmadan ölçüldü; aracın görmediği uygulamalardaki gerçek oranı
+  budur. Önceki turlar düzeltmelerin yapıldığı uygulamalarda ölçülmüştü; ilk geniş tur (%17) karşılaştırma için
+  aynı türden bir ölçümdü.
+  - Yanlış pozitif %4,9 (tekil %5,6): ölçüt geçti. Yanlışların kaynağı: sistemin açtığı canlı duvar kâğıdı ayar
+    ekranı (STATIC-AND-004-SENSITIVE, 6), sistemin bağlandığı hesap ve senkronizasyon servisleri (STATIC-AND-005, 4),
+    tarayıcının adres açması (DL-REDIR-001, 2), sistemin boştaki süreçleri öldürmesi (STAB-DEATH-001, 1), keşfin
+    tarayıcıya yazdığı adres (NET-CLEAR-001, 1), uygulamanın kendi log ekranı (UX-ERRDLG-001, 1).
+  - Sağlamlık 98/100, ölçüt geçmedi: başlatıcı simgesi olmayan bir uygulamada (yalnızca hızlı ayar kutucuğu) araç
+    keşfi başlatamayınca motor hatasıyla (çıkış 2) bitti; "keşfedilemez" olarak raporlanması gerekirdi.
+  - Belirsiz oranı yüksek: bilgi dışı bulguların %21'i. Çoğu statik kurallar (provider, SQL, WebView, kriptografi).
+  - Kapsam: ağaç veren 5 uygulama 5 ekranın altında kaldı (canlı duvar kâğıtları, tek ekranlı araçlar).
+  - Ölçümden sonra 15 yanlışın kaynağı ve başlatıcısız uygulama düzeltildi (ADR 0039 karar 11). Kayıtlar üzerinde
+    simülasyon: dinamik yanlışların hepsi düşüyor, önceki turlarda gerçek sayılan bulgu düşmüyor. Bu uygulamalarda
+    yeniden ölçmek örneklem içi olur; sıradaki bağımsız ölçüm yeni bir körlemesine liste ister.
+- Keşif hızı (bilgi): 4. turda medyan 0,81 aksiyon/sn (0,48–1,04), geniş tekrarda 0,73 (0,23–1,12), körlemesine
+  turda 0,72 (0,18–0,97). Hedef ≥ 1.
 - Değişiklikten sonra sürüm matrisi (49552078004, T01–T18, 3 tohum): %94, %100, %100, negatif yok; Activity sızıntısı
   (T05) yeni kuralla üç tohumda da bulundu. Cihaz takımı (49552083681): 117 geçti, 2 atlandı; kabul matrisi geçti.
 
