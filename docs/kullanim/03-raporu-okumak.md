@@ -85,3 +85,27 @@ da görürsünüz.
 | `INP-LEN-001` | Alan 10.000 karakteri kesmeden kabul ediyor (bilgi) |
 
 Tam liste ve şiddetler: `config/severity_rules.yaml`.
+
+## Uygulama türüne göre ne beklenir
+
+AegisLocal ekranı Android'in erişilebilirlik ağacından (UI ağacı) okur. Ne kadar derin keşif yapılacağı,
+uygulamanın bu ağacı ne kadar verdiğine bağlıdır. A-Faz 17'de 60 açık kaynak uygulamada ölçüldü:
+
+| Arayüz | Keşif | Dikkat |
+|---|---|---|
+| Klasik View'lar, Jetpack Compose | Öğe düzeyinde: düğmeler, alanlar, listeler; form fuzz'ı çalışır | — |
+| WebView ağırlıklı | Sayfa erişilebilirlik bilgisi veriyorsa öğe düzeyinde | Sayfanın içindeki form fuzz'ı sınırlı; ağ bulguları için proxy açın |
+| Flutter | Flutter'ın erişilebilirlik ağacı üzerinden öğe düzeyinde | Flutter Android'in proxy ayarını yok sayar: ağ kaydı için WireGuard ([Ağ trafiği](06-ag-kaydi.md)) |
+| Özel çizim, oyun (canvas, OpenGL) | Ağaç yok: ekran görüntüsünün hash'iyle ayırt edilir, ızgara üzerinde dokunulur | Form fuzz'ı ve donuk ekran kuralı bu ekranlarda çalışmaz; raporun "Sınırlamalar" bölümü kaç ekranın okunamadığını yazar |
+
+Diğer etkenler:
+
+- **Release APK.** Depolama taraması ve zorunlu GC yalnızca debuggable APK'da (ya da root'lu emülatörde) yapılır.
+  Activity sızıntısı (`PERF-MEM-002`) GC zorlanamazsa aranmaz.
+- **Tanıtım ekranları ve sihirbazlar.** Geri tuşunu bilerek yok sayan ekranlar donuk sayılmaz; keşif "İleri"
+  gibi öğelerle ilerler.
+- **Başka uygulamanın sistem diyaloğu.** Koşu sırasında başlatıcının ya da başka bir uygulamanın "yanıt vermiyor"
+  diyaloğu çıkarsa kapatılır, ama hedef uygulamanın bulgusu sayılmaz.
+- **Kütüphane kodu.** Statik kurallar `static.ignore_packages` listesinde olmayan kütüphanelerde de bulgu
+  üretebilir; bunların çoğu *olası* güvendedir. Kendi kodunuzla ilgisi yoksa listeye ekleyin
+  ([Statik analiz](05-statik-analiz.md)).
