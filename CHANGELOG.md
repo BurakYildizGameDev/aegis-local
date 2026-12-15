@@ -5,6 +5,22 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 
 ## [Unreleased]
 
+### Eklendi
+- **W-Faz 1 — uzak ajan** (ADR 0040): sürücü ayrı bir süreçte ya da makinede çalışabilir.
+  - `aegis agent serve --driver android|fake --token-file …`: cihazın bağlı olduğu makinede sürücüyü TCP üzerinden
+    sunar. Token'lı el sıkışma, tek istemci, çağrı başına üst süre, ileti ve yükleme boyutu sınırı.
+  - `aegis run --driver-endpoint host:port --token-file …`: motor uzak sürücüyle koşar; APK bağlantı üzerinden ya da
+    paylaşılan klasörden (`--share-dir`) gider, cihaz seçimi ve emülatör ajanın makinesinde yapılır.
+  - Kopan bağlantıda yalnızca okuma çağrıları tekrarlanır; ajan kapanırsa koşu raporla biter.
+  - Bağlantı şifrelenmez: [uzak ajan belgesi](docs/kullanim/11-uzak-ajan.md) SSH tünelini anlatır.
+
+## [1.0.1] - 2026-12-15
+
+Gerçek uygulamalarda yanlış pozitif düzeltmeleri (Doküman 4, A-Faz 17). v1.0.0 F-Droid'den 10, sonra 50 açık kaynak
+uygulamada denendi; görülen yanlış pozitiflerin kaynakları düzeltildi. Ardından daha önce görülmemiş 50 uygulamada,
+düzeltme yapılmadan ölçülen yanlış pozitif oranı %4,9 (ilk geniş turda %17). Ayrıntılar: `docs/yapilanlar.md`, ADR 0038
+ve 0039.
+
 ### Düzeltildi
 - **A-Faz 17 — gerçek uygulama turu** (ADR 0038): F-Droid'den 10 uygulamada görülen yanlış pozitifler.
   - Activity sızıntısı (PERF-MEM-002) yalnızca GC zorlanabildiğinde aranır; release APK'da root'lu emülatörde GC
@@ -32,6 +48,25 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
   - Donuk ekran (UX-STUCK-001) yalnızca koşu boyunca hiçbir aksiyona tepki vermemiş ekranda raporlanır: geri tuşunu
     yok sayan tanıtım ekranları ve keşfin etkisiz öğeleri denediği ekranlar artık bulgu değil.
   - Cordova'nın yalnızca debug derlemede TLS hatasını yok sayan kodu gerçek APK'larda da tanınıyor.
+- **A-Faz 17 — körlemesine tur** (ADR 0039): daha önce görülmemiş 50 uygulamada görülen yanlış pozitifler.
+  - Başlatıcı ekranı olmayan uygulama (yalnızca hızlı ayar kutucuğu, duvar kâğıdı) araç hatasıyla bitmez:
+    `not_launchable` nedeni, statik bulgular ve "keşfedilemedi" sınırlamasıyla raporlanır.
+  - Canlı duvar kâğıdı, ekran koruyucu, klavye ve erişilebilirlik ayar ekranları; hesap ve senkronizasyon
+    servisleri artık bulgu değil.
+  - Sistemin arka plandaki boş süreci kapatması süreç ölümü bulgusu değil.
+  - Tarayıcının verilen adresi açması açık yönlendirme sayılmaz.
+  - Noktasız adres (`http://aegis/`) yerel ağ adıdır: şifresiz HTTP bulgusu değil.
+  - Uygulamanın log ekranındaki satırlar hata mesajı sayılmaz.
+
+### Şema
+- Yeni bitiş nedeni `not_launchable` (başlatıcı etkinliği olmayan uygulama).
+- SCHEMA_VERSION: 1.0 (değişmedi) · FINGERPRINT_VERSION: 2 (değişmedi) · olay biçimi v1 · yapılandırma şeması 1.
+
+### Tespit matrisi
+- Android, T01–T18, 3 tohum (kriter: ≥ %85, 3 tohumun 2'si; negatif yok): %100, %100, %100 (49607125759). Kaçırılan:
+  yok. Yanlış pozitif: yok.
+- Gerçek uygulamalar: daha önce görülmemiş 50 F-Droid uygulamasında yanlış pozitif %4,9 (düzeltmeden önce ölçüldü),
+  100 koşunun 98'i raporla bitti (kalan ikisi artık `not_launchable` ile biter).
 
 ## [1.0.0] - 2026-12-15
 

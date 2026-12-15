@@ -282,6 +282,23 @@ def test_open_redirect_in_webview(tmp_path: Path) -> None:
     assert replayed.reason == "replay_reproduced"
 
 
+def test_browser_showing_the_given_address_is_not_a_redirect(tmp_path: Path) -> None:
+    """A17 körlemesine tur: tarayıcı verilen adresi açar; hata sayfası o adresi yazar ve yönlendirme host'u
+    yalnızca kodlanmış sorgu parametresinin içinde geçer. Bu yönlendirme değildir."""
+    page = [
+        {
+            "id": "m",
+            "type": "text",
+            "text": "The webpage at http://aegis.invalid/1?redirect=https%3A%2F%2F"
+            f"{REDIRECT_HOST}%2Faegis could not be loaded because:",
+        },
+        {"id": "e", "type": "text", "text": "net::ERR_NAME_NOT_RESOLVED"},
+    ]
+    screens = {**MODEL["screens"], "note": {"window": LINK, "elements": page}}
+    result, _, _ = run(tmp_path, {**MODEL, "bugs": [], "screens": screens})
+    assert [f.rule_id for f in result.findings] == []
+
+
 @pytest.mark.parametrize(("load_s", "found"), [(2.5, True), (60.0, False)])
 def test_slow_web_view_is_observed_again(tmp_path: Path, load_s: float, found: bool) -> None:
     """Web görünümü ekranda ama sayfası henüz çizilmemiş (cihazda seed 61): vaka hemen kapatılmaz."""

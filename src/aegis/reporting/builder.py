@@ -66,6 +66,11 @@ LIMITATION_COMPOSE_COVERAGE = (
     "Uygulama tek pencereli görünüyor: pencere kapsama oranı anlamsız; ana kapsam ölçüsü "
     "ekran (hash) sayısıdır."
 )
+LIMITATION_NOT_LAUNCHABLE = (
+    "Uygulamanın başlatılabilir ekranı yok (başlatıcı etkinliği tanımlı değil; ör. yalnızca hızlı ayar "
+    "kutucuğu, duvar kâğıdı ya da klavye): uygulama kuruldu ama keşfedilemedi. Yalnızca statik analiz "
+    "bulguları var; çökme, bellek, gizlilik ve ağ bulguları aranmadı."
+)
 LIMITATION_STATIC_ONLY = (
     "Yalnızca statik analiz (`aegis static`): uygulama çalıştırılmadı; çökme, bellek, gizlilik ve ağ "
     "bulguları aranmadı."
@@ -282,7 +287,9 @@ def _limitations(events: list[RunEvent], started: RunEvent | None, finished: Run
         if event.kind != "technical":
             continue
         name = event.data.get("name")
-        if name == "max_findings_reached":
+        if name == "not_launchable":
+            notes.append(LIMITATION_NOT_LAUNCHABLE)
+        elif name == "max_findings_reached":
             notes.append(
                 f"Bulgu üst sınırına ulaşıldı ({event.data.get('limit')}); "
                 "sonraki yeni bulgular kaydedilmedi."
@@ -359,7 +366,7 @@ def _limitations(events: list[RunEvent], started: RunEvent | None, finished: Run
         )
     if finished is None:
         notes.append("Koşu tamamlanmadı (run_finished olayı yok); rapor eksik olabilir.")
-    elif finished.data.get("reason") not in NORMAL_REASONS:
+    elif finished.data.get("reason") not in NORMAL_REASONS | {"not_launchable"}:  # o kendi notunu yazar
         notes.append(f"Koşu erken bitti: {finished.data.get('reason')}.")
     return list(dict.fromkeys(notes))  # aynı sınırlama (ör. tekrarlayan akış kopması) bir kez
 
