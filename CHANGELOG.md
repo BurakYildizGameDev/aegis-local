@@ -16,6 +16,18 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
     BouncyCastle ve Apache Commons varsayılan olarak analiz dışı.
   - "Tüm dosyalara erişim" izni kurulumda verilir: keşif artık izin ekranında takılmıyor.
   - Hata metni bulgusu ağ/TLS hatasıysa bunu açıklamasında söyler.
+- **A-Faz 17 — geniş tur** (ADR 0039): F-Droid'den 50 uygulamada görülen yanlış pozitifler.
+  - Uygulama başlatıcı gibi `MAIN` + `LAUNCHER` intent'iyle açılır. Önceden eylemsiz açılıyordu; intent'in
+    eylemine bakan uygulamalar açılışta çöküyor ve sahte "çökme döngüsü" raporlanıyordu.
+  - Activity sızıntısı (PERF-MEM-002) sürecin sonunda karar verir: kapatılan Activity'ler son ölçümlerde hâlâ
+    bellekteyse. Bir süre tutulup sonra toplananlar artık bulgu değil. Bulgu koşu sırasında değil, süreç bitince ya
+    da koşu sonunda görünür.
+  - Bellek artışı (PERF-MEM-001) uygulama açıldıktan sonraki ilk 2 dakikayı saymaz ve en az 5 dakikalık artış ister.
+  - Donuk ekran (UX-STUCK-001) UI ağacı olmayan ekranlarda (oyunlar) aranmaz.
+  - Statik: widget ayar ekranları, medya servisleri, DocumentsProvider, yedekleme hizmeti anahtarı, veritabanı şema
+    metotlarındaki SQL, kimlik bilgisi olmayan "token" adları ve yalnızca debug derlemede TLS hatasını yok sayan
+    kod (Cordova) artık bulgu değil.
+  - Uygulamanın kendi hata işleyicisi stack trace'i yuttuğunda çökme "unknown" yerine istisna adıyla raporlanır.
 
 ## [1.0.0] - 2026-12-15
 

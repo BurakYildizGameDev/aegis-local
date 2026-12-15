@@ -338,7 +338,7 @@ def _limitations(events: list[RunEvent], started: RunEvent | None, finished: Run
     if treeless:
         notes.append(
             f"{len(treeless)} ekranda UI ağacı okunamadı; bu ekranlar görüntü hash'iyle ayırt edildi ve "
-            "öğe düzeyinde keşfedilemedi."
+            "öğe düzeyinde keşfedilemedi; donuk ekran (UX-STUCK-001) bu ekranlarda aranmadı."
         )
     counted = [
         (e.data.get("snapshot") or {}).get("metrics") or {}

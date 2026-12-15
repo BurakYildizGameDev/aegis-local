@@ -45,6 +45,17 @@ def test_ui_stuck_only_when_back_is_ineffective() -> None:
     assert "8 aksiyonda" in finding.description
 
 
+def test_ui_stuck_not_judged_on_treeless_screens() -> None:
+    """A17: oyun/canvas ekranında ızgara dokunuşu ve 8×8 hash donukluğu ayırt edemiyor."""
+    oracle = UiStuckOracle()
+    ctx = Ctx()
+    oracle.on_event(
+        ctx, ev("screen_observed", screen_hash="img:00ff", window_name=".Game", is_target_app=True)
+    )
+    event = ev("recovery", 5, reason="ui_stuck", step="back", back_effective=False, screen_hash="img:00ff")
+    assert oracle.on_event(ctx, event) == []
+
+
 def test_ui_stuck_suppressed_by_recent_anr() -> None:
     anr = ev("device_event", event={"type": "anr"})
     assert UiStuckOracle().on_event(RecentCtx([anr]), stuck(False)) == []

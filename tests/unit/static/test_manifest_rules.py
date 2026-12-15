@@ -140,6 +140,33 @@ def test_settings_opened_by_the_system_is_not_sensitive() -> None:
     assert found["STATIC-AND-004"] == ["activities"]
 
 
+def test_widget_configuration_screen_is_not_sensitive() -> None:
+    """A17 geniş tur: widget eklenirken başlatıcı açar, dışa açık olması zorunlu."""
+    widget = (
+        '<intent-filter><action android:name="android.appwidget.action.APPWIDGET_CONFIGURE"/></intent-filter>'
+    )
+    body = f'<activity android:name=".WidgetSettingsActivity" android:exported="true">{widget}</activity>'
+    found = rules(manifest(body))
+    assert "STATIC-AND-004-SENSITIVE" not in found
+    assert found["STATIC-AND-004"] == ["activities"]  # dışa açık olduğu yine özetlenir (bileşen fazı dener)
+
+
+def test_media_browser_service_is_exported_by_design() -> None:
+    """A17 geniş tur: sistem arayüzü ve Android Auto medya servisine bağlanır; erişimi servis denetler."""
+    media = (
+        '<intent-filter><action android:name="android.media.browse.MediaBrowserService"/>'
+        '<action android:name="androidx.media3.session.MediaLibraryService"/></intent-filter>'
+    )
+    plugin = '<intent-filter><action android:name="com.twofortyfouram.locale.intent.action.FIRE_SETTING"/></intent-filter>'
+    body = (
+        f'<service android:name=".Playback" android:exported="true">{media}</service>'
+        f'<service android:name=".MixedPlayback" android:exported="true">{media}{plugin}</service>'
+        f'<service android:name=".Plugin" android:exported="true">{plugin}</service>'
+    )
+    found = rules(manifest(body))
+    assert sorted(found["STATIC-AND-005"]) == ["service com.x.MixedPlayback", "service com.x.Plugin"]
+
+
 def test_service_receiver_provider() -> None:
     body = (
         '<service android:name=".Sync" android:exported="true"/>'
@@ -192,6 +219,11 @@ def test_grant_uri_permissions() -> None:
         '<meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/paths"/></provider>'
     )
     assert "STATIC-AND-008" not in rules(manifest(file_provider))  # yolları paths XML'i sınırlar (009)
+    documents = (
+        '<provider android:name=".Docs" android:authorities="a" android:grantUriPermissions="true" '
+        'android:exported="true" android:permission="android.permission.MANAGE_DOCUMENTS"/>'
+    )
+    assert "STATIC-AND-008" not in rules(manifest(documents))  # DocumentsProvider: platformun şartı
 
 
 def test_file_provider_paths() -> None:

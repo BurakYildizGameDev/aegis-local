@@ -40,6 +40,17 @@ _NOT_WRITES = (
 )
 URL = re.compile(r"\bhttps?://[A-Za-z0-9.-]+(?::\d+)?(?:/[^\s\"'<>]*)?")
 _SENSITIVE = re.compile(r"(?i)passw(or)?d|\bpwd\b|token|secret")
+# Kimlik bilgisi olmayan "token"lar (A17 geniş tur): sözlükte arama terimi, sayfalama imleci, medya
+# oturumunun bağlantı nesnesi (MediaSession.Token), iptal ve ayrıştırıcı belirteçleri.
+_BENIGN_TOKEN = re.compile(
+    r"(?i)(search|query|page|next|continuation|cancel(lation)?|media_?session|lexer|parser?|word)_?tokens?"
+)
+
+
+def _sensitive(name: str) -> bool:
+    return bool(_SENSITIVE.search(_BENIGN_TOKEN.sub("", name)))
+
+
 # Anahtar/alan adı biçimi ("password", "KEY_TOKEN", "auth.token"); boşluklu metin bir log mesajıdır (A17).
 _IDENT = re.compile(r"[A-Za-z_][A-Za-z0-9_.\-]*")
 # StringBuilder.append / String.concat argümanı metin olan imzalar; sayı, char, boolean enjeksiyon taşımaz.
@@ -201,7 +212,7 @@ def _sensitive_names(m: MethodIR, exclude: set[str]) -> list[str]:
             if (
                 value not in exclude
                 and _IDENT.fullmatch(value)
-                and _SENSITIVE.search(value)
+                and _sensitive(value)
                 and not _compared_only(m, j, x.out.split(",", 1)[0].strip())
             ):
                 out.append(value)
@@ -213,9 +224,27 @@ def _sensitive_names(m: MethodIR, exclude: set[str]) -> list[str]:
                 continue
             if not resource and not x.op.startswith(("sget-object", "iget-object")):
                 continue  # sayı/boolean alanı değer taşımaz
-            if _SENSITIVE.search(member.split(" ", 1)[0]):
+            if _sensitive(member.split(" ", 1)[0]):
                 out.append(ref)
     return out
+
+
+_SCHEMA_HOOKS = frozenset({"onCreate", "onUpgrade", "onDowngrade", "onConfigure", "onOpen"})
+
+
+def _schema_hook(m: MethodIR) -> bool:
+    """SQLiteOpenHelper'ın şema metotları: girdisi veritabanı ve sürüm numaralarıdır, kullanıcı girdisi
+    değil. Tablo adı/sürüm sabitlerinden kurulan DDL enjeksiyon taşımaz (A17 geniş tur)."""
+    return m.name in _SCHEMA_HOOKS and m.descriptor.startswith("(Landroid/database/sqlite/SQLiteDatabase;")
+
+
+def _debug_gated(m: MethodIR) -> bool:
+    """Metot uygulamanın debuggable bayrağına bakıyor (`ApplicationInfo.flags & FLAG_DEBUGGABLE`):
+    Cordova gibi çatılar TLS hatasını yalnızca debug derlemede yok sayar, release'te bu dal çalışmaz
+    (A17 geniş tur)."""
+    return any(
+        x.op.startswith("iget") and "Landroid/content/pm/ApplicationInfo;->flags:I" in x.out for x in m.instrs
+    )
 
 
 def _body(m: MethodIR) -> list[str]:
@@ -320,7 +349,11 @@ def evaluate(methods: Iterable[MethodIR]) -> list[StaticFinding]:
                         "CWE-200",
                         "MASVS-PLATFORM-2",
                     )
-            elif "Landroid/webkit/SslErrorHandler;->proceed()V" in out and m.name == "onReceivedSslError":
+            elif (
+                "Landroid/webkit/SslErrorHandler;->proceed()V" in out
+                and m.name == "onReceivedSslError"
+                and not _debug_gated(m)
+            ):
                 ctx.add(
                     "STATIC-AND-CODE-005",
                     "WebView TLS hatalarını yok sayıyor",
@@ -407,7 +440,7 @@ def evaluate(methods: Iterable[MethodIR]) -> list[StaticFinding]:
                     "MASVS-CODE-4",
                 )
             elif re.search(r"Landroid/database/sqlite/SQLiteDatabase;->(?:rawQuery|execSQL)\(", out):
-                if _unsafe_concat(m, i):
+                if not _schema_hook(m) and _unsafe_concat(m, i):
                     ctx.add(
                         "STATIC-AND-CODE-011",
                         "SQL sorgusu string birleştirmeyle kuruluyor",

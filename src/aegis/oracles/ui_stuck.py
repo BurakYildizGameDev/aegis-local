@@ -5,8 +5,12 @@ merdivenine girer (`recovery`, `reason: ui_stuck`) ve önce BACK dener. BACK de 
 (`back_effective: false`) kullanıcı bu ekranda gerçekten sıkışmıştır: hiçbir aksiyon etki etmiyor ve
 geri dönülemiyor. Bu bir UX bulgusudur; aynı pencere için bir kez (parmak izi: pencere adı).
 
-Yanlış pozitif önlemi: son `ANR_WINDOW_S` içinde ANR/çökme olduysa donukluk onun belirtisidir; ayrı bulgu
-üretilmez (sebep zaten STAB-ANR-001 / STAB-CRASH-*).
+Yanlış pozitif önlemleri:
+- Son `ANR_WINDOW_S` içinde ANR/çökme olduysa donukluk onun belirtisidir; ayrı bulgu üretilmez (sebep zaten
+  STAB-ANR-001 / STAB-CRASH-*).
+- UI ağacı olmayan ekranda (oyun, canvas; kimlik `img:` algısal hash) karar verilmez: ızgara dokunuşları
+  küçük düğmeleri ıskalar, 8×8 hash oyun içi değişiklikleri görmez ve oyunlar BACK'i çoğunlukla kendisi
+  işler. A17 geniş turunda üç oyunda (2048, Pixel Dungeon, Unciv) beş yanlış pozitif buradan geldi.
 """
 
 from __future__ import annotations
@@ -18,6 +22,7 @@ from aegis.core.findings import Confidence, FindingCandidate, FindingCategory
 from aegis.oracles.base import Oracle, OracleContext
 
 RULE = "UX-STUCK-001"
+TREELESS_PREFIX = "img:"  # orkestratörün ağaçsız ekran kimliği
 ANR_WINDOW_S = 30.0
 EVIDENCE = ("screenshot_now", "ui_tree_now")
 _CAUSES = frozenset({"anr", "crash_managed", "crash_native"})
@@ -41,6 +46,8 @@ class UiStuckOracle(Oracle):
         if any((e.data.get("event") or {}).get("type") in _CAUSES for e in recent):
             return []
         screen_hash = str(event.data.get("screen_hash") or "")
+        if screen_hash.startswith(TREELESS_PREFIX):
+            return []
         window = self._windows.get(screen_hash, "")
         actions = event.data.get("actions")
         return [
