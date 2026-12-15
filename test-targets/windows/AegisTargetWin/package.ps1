@@ -96,121 +96,23 @@ function Find-WixTool {
     throw "WiX araci bulunamadi. 'dotnet tool install --global wix' komutu ile kurun."
 }
 
-function Get-UInt32BEBytes {
-    param([uint64]$Value)
-    return [byte[]]@(
-        [byte](($Value -shr 24) -band 0xFF),
-        [byte](($Value -shr 16) -band 0xFF),
-        [byte](($Value -shr 8) -band 0xFF),
-        [byte]($Value -band 0xFF)
-    )
-}
-
-function Get-Crc32 {
-    param([byte[]]$Data)
-    [uint64]$poly = 0xEDB88320
-    [uint64]$crc = 0xFFFFFFFF
-    foreach ($b in $Data) {
-        $crc = $crc -bxor [uint64]$b
-        for ($i = 0; $i -lt 8; $i++) {
-            if (($crc -band [uint64]1) -ne 0) {
-                $crc = ($crc -shr 1) -bxor $poly
-            } else {
-                $crc = $crc -shr 1
-            }
-        }
-    }
-    return ($crc -bxor [uint64]0xFFFFFFFF)
-}
-
-function New-PngChunk {
-    param(
-        [string]$Type,
-        [byte[]]$Data
-    )
-    $typeBytes = [System.Text.Encoding]::ASCII.GetBytes($Type)
-    $lenBytes = Get-UInt32BEBytes -Value ([uint64]$Data.Length)
-
-    $crcInput = New-Object byte[] ($typeBytes.Length + $Data.Length)
-    [Array]::Copy($typeBytes, 0, $crcInput, 0, $typeBytes.Length)
-    if ($Data.Length -gt 0) {
-        [Array]::Copy($Data, 0, $crcInput, $typeBytes.Length, $Data.Length)
-    }
-    $crcBytes = Get-UInt32BEBytes -Value (Get-Crc32 -Data $crcInput)
-
-    $ms = New-Object System.IO.MemoryStream
-    $ms.Write($lenBytes, 0, 4)
-    $ms.Write($typeBytes, 0, 4)
-    if ($Data.Length -gt 0) {
-        $ms.Write($Data, 0, $Data.Length)
-    }
-    $ms.Write($crcBytes, 0, 4)
-    $bytes = $ms.ToArray()
-    $ms.Dispose()
-    return $bytes
-}
-
 function New-SolidPng {
+    # MSIX logoları için düz renkli PNG. System.Drawing Windows'ta hem PowerShell 5.1'de hem 7'de var; elle yazılmış
+    # PNG/CRC kodu PowerShell 7'de sayı taşmasıyla düşüyordu (win-targets 49643722377).
     param(
         [Parameter(Mandatory = $true)][string]$Path,
         [Parameter(Mandatory = $true)][int]$Width,
         [Parameter(Mandatory = $true)][int]$Height
     )
-
-    $stride = 1 + ($Width * 4)
-    $raw = New-Object byte[] ($Height * $stride)
-    for ($y = 0; $y -lt $Height; $y++) {
-        $rowStart = $y * $stride
-        $raw[$rowStart] = 0
-        for ($x = 0; $x -lt $Width; $x++) {
-            $px = $rowStart + 1 + ($x * 4)
-            $raw[$px] = 30
-            $raw[$px + 1] = 58
-            $raw[$px + 2] = 95
-            $raw[$px + 3] = 255
-        }
+    Add-Type -AssemblyName System.Drawing
+    $bmp = New-Object System.Drawing.Bitmap $Width, $Height
+    try {
+        $g = [System.Drawing.Graphics]::FromImage($bmp)
+        try { $g.Clear([System.Drawing.Color]::FromArgb(255, 30, 58, 95)) } finally { $g.Dispose() }
+        $bmp.Save($Path, [System.Drawing.Imaging.ImageFormat]::Png)
+    } finally {
+        $bmp.Dispose()
     }
-
-    [uint64]$s1 = 1
-    [uint64]$s2 = 0
-    foreach ($b in $raw) {
-        $s1 = ($s1 + [uint64]$b) % 65521
-        $s2 = ($s2 + $s1) % 65521
-    }
-    [uint64]$adler = ($s2 -shl 16) -bor $s1
-
-    $compMs = New-Object System.IO.MemoryStream
-    $compMs.WriteByte(0x78)
-    $compMs.WriteByte(0x01)
-    $deflate = New-Object System.IO.Compression.DeflateStream($compMs, [System.IO.Compression.CompressionMode]::Compress, $true)
-    $deflate.Write($raw, 0, $raw.Length)
-    $deflate.Dispose()
-    $adlerBytes = Get-UInt32BEBytes -Value $adler
-    $compMs.Write($adlerBytes, 0, 4)
-    $idatData = $compMs.ToArray()
-    $compMs.Dispose()
-
-    $ihdrData = New-Object byte[] 13
-    [Array]::Copy((Get-UInt32BEBytes -Value ([uint64]$Width)), 0, $ihdrData, 0, 4)
-    [Array]::Copy((Get-UInt32BEBytes -Value ([uint64]$Height)), 0, $ihdrData, 4, 4)
-    $ihdrData[8] = 8
-    $ihdrData[9] = 6
-    $ihdrData[10] = 0
-    $ihdrData[11] = 0
-    $ihdrData[12] = 0
-
-    $sig = [byte[]]@(0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
-    $ihdrChunk = New-PngChunk -Type 'IHDR' -Data $ihdrData
-    $idatChunk = New-PngChunk -Type 'IDAT' -Data $idatData
-    $iendChunk = New-PngChunk -Type 'IEND' -Data ([byte[]]@())
-
-    $outMs = New-Object System.IO.MemoryStream
-    $outMs.Write($sig, 0, $sig.Length)
-    $outMs.Write($ihdrChunk, 0, $ihdrChunk.Length)
-    $outMs.Write($idatChunk, 0, $idatChunk.Length)
-    $outMs.Write($iendChunk, 0, $iendChunk.Length)
-    [System.IO.File]::WriteAllBytes($Path, $outMs.ToArray())
-    $outMs.Dispose()
 }
 
 $makeappx = Find-WindowsSdkTool -ToolName 'makeappx.exe'
