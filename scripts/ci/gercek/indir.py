@@ -15,16 +15,18 @@ from pathlib import Path
 
 import yaml
 
-LISTE = Path(__file__).with_name("uygulamalar.yaml")
-ADRES = "https://f-droid.org/repo/{paket}_{surum_kodu}.apk"
+# GERCEK_LISTE: listenin adı (uygulamalar = 10 uygulama, genis = 50 uygulama).
+LISTE = Path(__file__).with_name(os.environ.get("GERCEK_LISTE", "uygulamalar") + ".yaml")
+ADRES = "https://f-droid.org/repo/{dosya}"
 
 
 def indir(uygulama: str, dizin: Path) -> tuple[Path, str]:
     kayit = yaml.safe_load(LISTE.read_text(encoding="utf-8"))["uygulamalar"].get(uygulama)
     if kayit is None:
         raise SystemExit(f"listede yok: {uygulama}")
-    adres = ADRES.format(**kayit)
-    hedef = dizin / f"{kayit['paket']}_{kayit['surum_kodu']}.apk"
+    dosya = kayit.get("dosya") or f"{kayit['paket']}_{kayit['surum_kodu']}.apk"
+    adres = ADRES.format(dosya=dosya)
+    hedef = dizin / dosya
     dizin.mkdir(parents=True, exist_ok=True)
     for deneme in range(1, 4):
         try:

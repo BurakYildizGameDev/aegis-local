@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -20,7 +21,7 @@ from statistics import median
 
 import yaml
 
-LISTE = Path(__file__).with_name("uygulamalar.yaml")
+LISTE = Path(__file__).with_name(os.environ.get("GERCEK_LISTE", "uygulamalar") + ".yaml")
 BICIMLER = ("cevrimdisi", "cevrimici")
 EN_AZ_EKRAN = 5
 FUZZ_KAYNAKLARI = {"fuzzer", "static", "chaos"}  # "static": bileşen ve deep link vakaları
