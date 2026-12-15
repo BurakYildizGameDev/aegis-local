@@ -522,17 +522,20 @@ Kabul turları (GitHub Actions, 300 sn). Ölçüt, iki tohum grubunun her birind
 - 2. turda son yarıdaki büyüme sınıra yakın ve 1. turun dört katı; kaynağı incelenmedi.
 
 ### A16.5 — Sürüm kabulü
-Ölçüt (koşudan önce): T01–T18'in en az %85'i, 3 koşunun 2'sinde; negatif yok. 15 dk standard mod, ağ kaosu ve yetkilendirme birlikte (GitHub Actions, 49370629484):
+Ölçüt (koşudan önce): T01–T18'in en az %85'i, 3 koşunun 2'sinde; negatif yok. 15 dk standard mod, ağ kaosu ve yetkilendirme birlikte (GitHub Actions):
 
-| Tohum | T01–T18 | Aksiyon | Keşif hızı | En yüksek bellek (araç + proxy) |
-|---|---|---|---|---|
-| 1 | %100 | 676 | 0,79/sn | 227 MB |
-| 2 | %100 | 666 | 0,82/sn | 227 MB |
-| 3 | %94 (T17 yok) | 529 | 0,61/sn | 237 MB |
+| Tur | Tohum | T01–T18 | Aksiyon | Keşif hızı | En yüksek bellek (araç + proxy) |
+|---|---|---|---|---|---|
+| 1 (49370629484) | 1 | %100 | 676 | 0,79/sn | 227 MB |
+| | 2 | %100 | 666 | 0,82/sn | 227 MB |
+| | 3 | %94 (T17 yok) | 529 | 0,61/sn | 237 MB |
+| 2 (son hâl, 49406801058) | 1 | %100 | 696 | 0,85/sn | 228 MB |
+| | 2 | %100 | 569 | 0,69/sn | 236 MB |
+| | 3 | %100 | 590 | 0,69/sn | 241 MB |
 
-- **Sonuç: geçti.** Negatif yok.
-- Tohum 3'te T17 şu yüzden kaçtı: ikinci kullanıcının girişinde `am start -W` 60 sn yanıt vermedi ve giriş bir kez daha denenmedi. Rapor nedeni yazıyor. Çökmede yapılan ikinci deneme, adb zaman aşımında yapılmıyor.
-- TDD-2 §17 bütçesinde tek aşım keşif hızı: hedef ≥ 1 aksiyon/sn, ölçülen 0,61–0,82. Ekran okuma, dokunma, ekran görüntüsü ve telemetri hedefin içinde.
+- **Sonuç: iki turda da geçti.** Negatif yok.
+- 1. turda tohum 3'te T17 şu yüzden kaçtı: ikinci kullanıcının girişinde `am start -W` 60 sn yanıt vermedi ve giriş bir kez daha denenmedi. Çökmede yapılan ikinci deneme adb zaman aşımında yapılmıyordu. Düzeltme A16.4'te (`7af34ef`); 2. turda üç koşuda da T17 bulundu.
+- TDD-2 §17 bütçesinde tek aşım keşif hızı: hedef ≥ 1 aksiyon/sn, ölçülen 0,61–0,85. Ekran okuma, dokunma, ekran görüntüsü ve telemetri hedefin içinde.
 
 ## Test durumu
 
