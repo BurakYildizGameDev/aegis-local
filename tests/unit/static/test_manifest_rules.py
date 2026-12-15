@@ -167,6 +167,40 @@ def test_media_browser_service_is_exported_by_design() -> None:
     assert sorted(found["STATIC-AND-005"]) == ["service com.x.MixedPlayback", "service com.x.Plugin"]
 
 
+def test_account_and_sync_services_are_bound_by_the_system() -> None:
+    """A17 körlemesine tur: AccountManager ve SyncManager bu servislere bağlanır; dışa açık olmaları şart."""
+    body = (
+        '<service android:name=".Auth" android:exported="true"><intent-filter>'
+        '<action android:name="android.accounts.AccountAuthenticator"/></intent-filter></service>'
+        '<service android:name=".Sync" android:exported="true"><intent-filter>'
+        '<action android:name="android.content.SyncAdapter"/></intent-filter></service>'
+        '<service android:name=".Other" android:exported="true"><intent-filter>'
+        '<action android:name="com.x.DO"/></intent-filter></service>'
+    )
+    assert rules(manifest(body))["STATIC-AND-005"] == ["service com.x.Other"]
+
+
+def test_wallpaper_settings_activity_is_opened_by_the_system() -> None:
+    """A17 körlemesine tur: canlı duvar kâğıdının ayar ekranını duvar kâğıdı seçici açar (XML'deki
+    `settingsActivity`); adı "Settings" olsa da hassas sayılmaz. XML'de adı geçmeyen ayar ekranı sayılır."""
+    body = (
+        '<service android:name=".Wallpaper" android:permission="android.permission.BIND_WALLPAPER" '
+        'android:exported="true"><meta-data android:name="android.service.wallpaper" '
+        'android:resource="@7F110000"/></service>'
+        '<activity android:name=".WallpaperSettings" android:exported="true"/>'
+        '<activity android:name=".AdminSettings" android:exported="true"/>'
+    )
+    xml = f'<wallpaper {NS} android:settingsActivity="com.x.WallpaperSettings"/>'
+
+    def resolver(ref: str) -> tuple[str, ET.Element] | None:
+        return ("res/qs.xml", ET.fromstring(xml)) if ref == "@7F110000" else None
+
+    m = manifest(body)
+    m.resolve_xml = resolver
+    assert rules(m)["STATIC-AND-004-SENSITIVE"] == ["activity com.x.AdminSettings"]
+    assert len(rules(manifest(body))["STATIC-AND-004-SENSITIVE"]) == 2  # XML çözülemezse eski davranış
+
+
 def test_service_receiver_provider() -> None:
     body = (
         '<service android:name=".Sync" android:exported="true"/>'

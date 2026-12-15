@@ -174,11 +174,14 @@ def is_system_host(host: str) -> bool:
 
 
 def is_local_host(host: str) -> bool:
-    """Geliştirme sunucusu: cihazda bu adreslere hedef uygulamadan başkası bağlanmaz."""
+    """Geliştirme sunucusu ya da yerel ağ adı: cihazda bu adreslere hedef uygulamadan başkası bağlanmaz.
+    Noktasız ad (`http://aegis/`) internette çözülmez, yalnızca yerel ağda; çoğu zaman da kullanıcının adres
+    çubuğuna yazdığı sözcüktür (A17 körlemesine tur: keşfin tarayıcıya yazdığı metin)."""
     try:
         return ipaddress.ip_address(host).is_private
     except ValueError:
-        return host.lower() == "localhost"
+        name = host.lower().rstrip(".")
+        return name == "localhost" or (bool(name) and "." not in name and ":" not in name)
 
 
 def tunnel_name(package: str) -> str:

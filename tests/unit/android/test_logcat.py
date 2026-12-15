@@ -286,6 +286,11 @@ def test_deaths_pidof_lmk_and_dedupe() -> None:
     assert oom.metadata["reason"] == "lmk"
     assembler.feed("events", "  50.0  543  600 I am_proc_died: [0,300,com.other.app,0,2]")
     assert assembler.poll(60.0) == []
+    # A17 körlemesine tur: sistemin boş süreci budaması olağan; aynı PID'nin am_proc_died'ı da düşer.
+    assembler.feed("events", "  70.0  543  600 I am_kill : [0,400,com.aegis.target,985,too many empty]")
+    assembler.feed("events", "  70.1  543  600 I am_proc_died: [0,400,com.aegis.target,985,0]")
+    assembler.feed("events", "  71.0  543  600 I am_kill : [0,401,com.aegis.target,985,empty #17]")
+    assert assembler.poll(90.0) == []
 
 
 def test_watch_marks_own_and_foreign_processes() -> None:
@@ -572,7 +577,9 @@ def test_force_stop_of_a_newborn_process_is_a_tool_kill() -> None:
     assembler.note_pidof([], 100.2)
     assert not assembler.pending()
     assert assembler.poll(200.0, force=True) == []
-    # Sistemin (ör. bellek baskısı) öldürmesi olay olmaya devam eder.
-    assembler.feed("events", f"300.000   553  2122 I am_kill : [0,5000,{PKG},900,empty #17]")
+    # Sistemin öldürmesi (ör. aşırı CPU) olay olmaya devam eder; boş süreç budaması ("empty #17") olmaz.
+    assembler.feed(
+        "events", f"300.000   553  2122 I am_kill : [0,5000,{PKG},900,excessive cpu 9000 during 300000]"
+    )
     (event,) = assembler.poll(310.0, force=True)
     assert event.pid == 5000
