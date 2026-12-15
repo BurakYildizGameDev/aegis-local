@@ -77,6 +77,9 @@ class RpcDriverClient(BaseDriver):
         self._socket: socket.socket | None = None
         self._lock = threading.RLock()
         self._next_id = 1
+        self._uploaded: dict[
+            Path, str
+        ] = {}  # yüklenmiş yapı dosyası → ajandaki file_id (iki kez gönderilmez)
 
     def connect(self) -> Welcome:
         self.close()
@@ -114,7 +117,11 @@ class RpcDriverClient(BaseDriver):
     def teardown(self) -> None:
         self._call("teardown")
 
-    def configure(self, config: RunConfig, master_seed: int, run_id: str) -> None:
+    def configure(
+        self, config: RunConfig, master_seed: int, run_id: str, artifact: Path | None = None
+    ) -> None:
+        """Ajandaki sürücüyü koşunun ayarlarıyla kurar. Yapı dosyası burada gider (setup yeniden
+        yüklemez): sürücünün yetenekleri ona bağlı olabilir ve motor yetenekleri setup'tan önce okur."""
         result = Configured.model_validate(
             self._call(
                 "configure",
@@ -122,6 +129,7 @@ class RpcDriverClient(BaseDriver):
                     "config": config.model_dump(mode="json"),
                     "master_seed": master_seed,
                     "run_id": run_id,
+                    "artifact": self._put_artifact(artifact) if artifact is not None else None,
                 },
             )
         )
@@ -245,13 +253,17 @@ class RpcDriverClient(BaseDriver):
             except ValueError:
                 if not path.is_absolute() and not path.exists() and (self.share_dir / path).is_file():
                     return path.as_posix()
+        if resolved in self._uploaded:
+            return self._uploaded[resolved]
         data = resolved.read_bytes()
         digest = hashlib.sha256(data).hexdigest()
         ref = self._call("file_write_begin", {"name": resolved.name, "size": len(data), "sha256": digest})
         for offset in range(0, len(data), FILE_CHUNK_BYTES):
             encoded = base64.b64encode(data[offset : offset + FILE_CHUNK_BYTES]).decode("ascii")
             self._call("file_write_chunk", {"file_id": ref.file_id, "data_b64": encoded})
-        return cast(str, self._call("file_write_end", {"file_id": ref.file_id}).file_id)
+        file_id = cast(str, self._call("file_write_end", {"file_id": ref.file_id}).file_id)
+        self._uploaded[resolved] = file_id
+        return file_id
 
     def _call(self, method: str, params: dict[str, Any] | None = None) -> Any:
         return self._request(method, params or {})

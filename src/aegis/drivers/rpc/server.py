@@ -105,7 +105,7 @@ class RpcDriverServer:
         idle_timeout_s: float = IDLE_TIMEOUT_S,
         takeover_wait_s: float = TAKEOVER_WAIT_S,
         clock: AgentClock | None = None,
-        driver_factory: Callable[[RunConfig, int, str], BaseDriver] | None = None,
+        driver_factory: Callable[[RunConfig, int, str, Path | None], BaseDriver] | None = None,
         platform: Platform | None = None,
     ) -> None:
         if len(token) < TOKEN_MIN_LENGTH:
@@ -267,8 +267,9 @@ class RpcDriverServer:
                 # Fabrika cihaz seçer, gerekirse emülatör açar: sürücü çağrıları gibi işçi thread'inde ve
                 # yöntemin üst süresiyle (configure: 900 sn) çalışır.
                 factory = self.driver_factory
+                artifact = self._resolve_artifact(params.artifact) if params.artifact else None
                 self.driver = self._in_pool(
-                    "configure", lambda: factory(config, params.master_seed, params.run_id)
+                    "configure", lambda: factory(config, params.master_seed, params.run_id, artifact)
                 )
             assert self.driver is not None
             return Configured(platform=self.driver.platform, capabilities=self.driver.capabilities())

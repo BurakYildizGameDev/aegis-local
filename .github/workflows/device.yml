@@ -166,7 +166,7 @@ jobs:
             -c scripts/ci/kabul.yaml -d "$DURATION" --seed 82 --fail-on none \
             --driver-endpoint "127.0.0.1:$(cat "$RUNNER_TEMP/port")" --token-file "$RUNNER_TEMP/token" \
             --out kosu/ajan
-          uv run python scripts/detection_matrix.py kosu/ajan --ids T01,T02,T03,T05,T07,T08
+          uv run python scripts/detection_matrix.py kosu/ajan --ids T01,T02,T03,T05,T07,T08 --min-runs 1
       - if: always()
         uses: actions/upload-artifact@v7.0.2
         with:

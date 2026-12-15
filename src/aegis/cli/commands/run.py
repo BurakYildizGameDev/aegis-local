@@ -299,7 +299,7 @@ def _run(
         run_dir = create_run_dir(base, app_id, datetime.now(UTC))
         if driver_endpoint:
             driver = _remote_driver(
-                driver_endpoint, token_file, clock, share_dir, config, master_seed, run_dir
+                driver_endpoint, token_file, clock, share_dir, config, master_seed, run_dir, artifact
             )
         else:
             driver = FakeDriver(model, clock)
@@ -309,7 +309,7 @@ def _run(
         run_dir = create_run_dir(base, app_id, datetime.now(UTC))
         if driver_endpoint:
             driver = _remote_driver(
-                driver_endpoint, token_file, clock, share_dir, config, master_seed, run_dir
+                driver_endpoint, token_file, clock, share_dir, config, master_seed, run_dir, artifact
             )
             manifest_extra = {"device": f"remote:{driver_endpoint}", "emulator_owned": False, "avd": None}
         else:
@@ -498,6 +498,7 @@ def _remote_driver(
     config: RunConfig,
     master_seed: int,
     run_dir: RunDir,
+    artifact: Path,
 ) -> RpcDriverClient:
     """`--driver-endpoint`: ajana bağlanır, el sıkışır ve koşunun ayarlarını gönderir (ADR 0040)."""
     if token_file is None:
@@ -512,7 +513,7 @@ def _remote_driver(
     except OSError as exc:
         raise ConfigError(f"RPC ajanına bağlanılamadı: {exc}") from exc
     try:
-        remote.configure(config, master_seed, run_dir.run_id)
+        remote.configure(config, master_seed, run_dir.run_id, artifact)
     except BaseException:
         remote.close()
         raise
