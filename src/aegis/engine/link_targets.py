@@ -18,15 +18,13 @@ import re
 from dataclasses import dataclass
 from urllib.parse import quote
 
-from aegis.core.hints import IntentFilterHint
+from aegis.core.hints import VIEW, IntentFilterHint
 
 REDIRECT_HOST = "aegis-redirect.invalid"
 REDIRECT_URL = f"https://{REDIRECT_HOST}/aegis"
 REDIRECT_PLACEHOLDER = "{redirect}"
 SAMPLE_HOST = "aegis.invalid"  # filtre host belirtmiyorsa
 SAMPLE_ID = "1"
-VIEW = "android.intent.action.VIEW"
-BROWSABLE = "android.intent.category.BROWSABLE"
 # Dosya açma işleyicileri: adres değil içerik bekler, deep link değildir.
 CONTENT_SCHEMES = frozenset({"content", "file"})
 
@@ -43,7 +41,7 @@ def link_bases(flt: IntentFilterHint, limit: int, mime_type: str | None = None) 
     if VIEW not in flt.actions:
         return []
     bases: list[LinkBase] = []
-    browsable = BROWSABLE in flt.categories
+    browsable = flt.opens_links
     for scheme in flt.schemes:
         if scheme in CONTENT_SCHEMES:
             continue

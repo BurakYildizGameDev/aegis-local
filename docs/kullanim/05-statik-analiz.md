@@ -34,7 +34,7 @@ yazılır; istenirse `report.sarif` da eklenir. `aegis diff` iki statik koşuyu 
 
 ## Bulguları okumak
 
-- Her statik bulgunun kartında **Konum (APK)** kanıtı vardır:
+- Her statik bulgunun kartında **Konum (yapı dosyası)** kanıtı vardır:
   - manifest öğesi (`activity com.x.DebugActivity`), NSC dosyası ya da kod konumu
     (`Lcom/x/Net;->trust(...)`);
   - APK'da kaynak satırı yoktur.

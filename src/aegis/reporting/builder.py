@@ -95,7 +95,8 @@ LIMITATION_RAPID_FALLBACK = (
     "aralıklar garanti edilemedi (yarış hataları kaçmış olabilir)."
 )
 LIMITATION_NO_STORAGE = (
-    "Uygulama depolaması okunamadı (APK debuggable değil ya da tarama kapalı): parolanın/girdinin diske "
+    "Uygulama depolaması okunamadı (derleme debuggable değil ya da tarama kapalı): "
+    "parolanın/girdinin diske "
     "düz yazılması (PRIV-STORE) aranmadı."
 )
 LIMITATION_NO_PROCESS_DEATH = (
@@ -347,8 +348,8 @@ def _limitations(events: list[RunEvent], started: RunEvent | None, finished: Run
     ]
     if counted and not any(m.get("gc_forced") for m in counted):
         notes.append(
-            "Ölçümden önce GC zorlanamadı (APK debuggable değil, cihaz root'lu emülatör değil): Activity "
-            "sızıntısı (PERF-MEM-002) aranmadı."
+            "Ölçümden önce GC zorlanamadı (derleme debuggable değil, cihaz root'lu emülatör değil): "
+            "kapatılan ekranların bellekte kalması (PERF-MEM-002) aranmadı."
         )
     evidence = (finished.data.get("evidence") or {}) if finished else {}
     if evidence.get("quota_exceeded"):

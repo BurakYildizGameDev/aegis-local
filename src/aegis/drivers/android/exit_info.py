@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from aegis.core.errors import DriverError
 from aegis.core.models import DeviceEvent, DeviceEventType
 from aegis.drivers.android.adb import AdbClient
+from aegis.drivers.android.logcat import BACKGROUND_START_REFUSED
 
 # android.app.ApplicationExitInfo.REASON_* (API 30–34)
 REASONS: dict[int, str] = {
@@ -203,6 +204,8 @@ def enrich_process_death(event: DeviceEvent, records: list[ExitRecord]) -> Devic
     new_type = _DEATH_TYPES.get(record.reason, event.type)
     summary = event.summary
     raw = event.raw
+    if new_type is DeviceEventType.CRASH_MANAGED and BACKGROUND_START_REFUSED.search(record.raw):
+        metadata["background_start_refused"] = True
     if new_type is not event.type:
         summary = f"exit-info: {record.reason}" + (f" ({record.description})" if record.description else "")
         raw = record.raw

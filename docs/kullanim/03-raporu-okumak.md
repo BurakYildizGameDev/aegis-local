@@ -20,7 +20,7 @@ uv run aegis report reports/<koşu dizini> --format html
 
 ## Bölümler
 
-**Yönetici özeti.** Bulgu sayısı, farklı çökme sayısı, keşfedilen ekranlar ve Activity kapsamı (manifestteki
+**Yönetici özeti.** Bulgu sayısı, farklı çökme sayısı, keşfedilen ekranlar ve ekran kapsamı (manifestteki
 Activity'lerin kaçı ziyaret edildi). Altındaki renkli çubuk şiddet dağılımını gösterir.
 
 **Sınırlamalar.** Aracın bu koşuda **yapamadıkları**. Örneğin:

@@ -7,8 +7,11 @@ import threading
 from collections.abc import Sequence
 from typing import Any
 
+import pytest
+
 from aegis.core.models import DeviceEventType
 from aegis.drivers.android.logcat import (
+    BACKGROUND_START_REFUSED,
     STREAMS,
     EventAssembler,
     LogcatHub,
@@ -69,6 +72,35 @@ def test_java_crash_caused_by_root() -> None:
     assert event.metadata["exception"] == "java.lang.RuntimeException"
     assert event.metadata["root_exception"] == "java.lang.IllegalStateException"
     assert event.metadata["caused_by"] == 1
+
+
+@pytest.mark.parametrize(
+    ("raw", "refused"),
+    [
+        (
+            "java.lang.RuntimeException: Unable to start receiver com.x.R\nCaused by: "
+            "android.app.BackgroundServiceStartNotAllowedException: Not allowed to start service Intent {}",
+            True,
+        ),
+        ("java.lang.IllegalStateException: Not allowed to start service Intent { cmp=a/.B }: app is", True),
+        ("java.lang.IllegalStateException: experimental sync without token", False),
+        ("java.lang.RuntimeException: log: Not allowed to start service Intent", False),
+        ("", False),
+    ],
+)
+def test_background_start_refused_pattern(raw: str, refused: bool) -> None:
+    assert bool(BACKGROUND_START_REFUSED.search(raw)) is refused
+
+
+def test_java_crash_marks_background_start_refusal() -> None:
+    raw = (
+        "--------- beginning of crash\n"
+        "1.0  1  1 E AndroidRuntime: FATAL EXCEPTION: main\n"
+        "1.0  1  1 E AndroidRuntime: Process: com.aegis.target, PID: 4125\n"
+        "1.0  1  1 E AndroidRuntime: java.lang.IllegalStateException: Not allowed to start service Intent {}"
+    )
+    [event] = parse_crash_buffer(raw, PKG)
+    assert event.metadata["background_start_refused"] is True
 
 
 def test_interleaved_two_pids() -> None:
