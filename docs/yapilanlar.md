@@ -3,7 +3,7 @@
 AegisLocal'ın Android sürümünde bugüne kadar tamamlanan işler. Plan: [Doküman 4 — Android yol haritası](tdd/4_AegisLocal_Yol_Haritasi_Android.md).
 Her faz tek bir PR olarak `main`'e birleşiyor. Ayrıntılı değişiklik listesi için [CHANGELOG](../CHANGELOG.md).
 
-Son güncelleme: 14 Aralık 2026 (v0.1.0 ve v0.2.0 etiketlendi; A-Faz 0–15 ve A16.1 birleşti, A16.2–A16.5 PR'da).
+Son güncelleme: 15 Aralık 2026 (v0.1.0, v0.2.0 ve **v1.0.0** etiketlendi; A-Faz 0–16 birleşti).
 
 ## Durum özeti
 
@@ -31,10 +31,10 @@ Son güncelleme: 14 Aralık 2026 (v0.1.0 ve v0.2.0 etiketlendi; A-Faz 0–15 ve 
 | A14 | Ağ kaosu (`NET-CHAOS-001/002`), kayıttan çevrimdışı oynatma, AegisTarget T12 ve X13 | #24 | birleşti |
 | A15 | Yetkilendirme testi (`AUTHZ-IDOR-001/002`, `AUTHZ-NOAUTH-001`), kapsam korumalı istemci, `aegis authz`, AegisTarget 0.0.10 (T17, T18) | #25 | birleşti |
 | A16.1 | Fuzz sözlüğü (uygulamanın kodundaki sabitler) ve adı tanınmayan gönder düğmesi; T04 artık bulunuyor | #26 | birleşti |
-| A16.2 | CI çıktıları: JUnit, gerekçeli bastırma, çıkış kodları | #27 | PR incelemede |
-| A16.3 | Docker imajı, örnek GitHub Actions iş akışı | #28 | PR incelemede |
-| A16.4 | Süre ve bellek ölçümü, uzun koşu, `doctor` ipuçları, üretilen ayar referansı | #29 | PR incelemede |
-| A16.5 | v1.0 belgeleri, sürüm matrisi (T01–T18) | #30 | PR incelemede |
+| A16.2 | CI çıktıları: JUnit, gerekçeli bastırma, çıkış kodları | #27 | birleşti |
+| A16.3 | Docker imajı, örnek GitHub Actions iş akışı | #28 | birleşti |
+| A16.4 | Süre ve bellek ölçümü, uzun koşu, `doctor` ipuçları, üretilen ayar referansı | #29 | birleşti |
+| A16.5 | v1.0 belgeleri, sürüm matrisi (T01–T18) → v1.0.0 | #30 | birleşti |
 
 ## Şu an çalışanlar
 

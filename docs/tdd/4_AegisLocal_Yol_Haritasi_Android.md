@@ -547,7 +547,7 @@ Bitirirken: kabul kriterlerinin her birini nasıl doğruladığını göster; bi
 - [x] Yapılandırma referansı otomatik üretimi (config modelinden Markdown).
 - [x] Belgeler: kullanıcı kılavuzu, AegisTarget ile "5 dakikada demo", debug-overrides rehberi, IDOR etik ve kapsam rehberi, sorun giderme.
 - [x] Tam tespit matrisi E2E (TDD-2 §16.4): 3 seed × standard 15 dk + authz.
-- [ ] `v1.0.0` sürümü.
+- [x] `v1.0.0` sürümü.
 
 **Kabul kriterleri:**
 - Temiz Linux makinede README ile 30 dakikada ilk rapor.
