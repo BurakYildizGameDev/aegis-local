@@ -107,6 +107,15 @@ def test_anr_dialog_alone_emits_after_grace_or_at_finalize() -> None:
     assert AnrOracle().on_event(ctx, dev("system_dialog", dialog="permission")) == []
 
 
+def test_anr_dialog_of_another_app_is_not_a_finding() -> None:
+    """A17 3. tur: "Pixel Launcher isn't responding" hedef uygulamanın ANR'si değil."""
+    oracle = AnrOracle()
+    ctx = Ctx()
+    oracle.on_event(ctx, dev("system_dialog", ts=1.0, dialog="app_anr", package="android", other_app=True))
+    assert oracle.on_event(ctx, ev("action_performed", ts=1.0 + DIALOG_GRACE_S)) == []
+    assert oracle.finalize(ctx) == []
+
+
 # ---------------------------------------------------------------- süreç ölümü
 def test_unexplained_death_uses_last_window() -> None:
     oracle = ProcessDeathOracle()
