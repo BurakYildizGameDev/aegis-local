@@ -30,6 +30,10 @@ bulgulardan elle incelenip karar verilenlerin %40'ı yanlış pozitifti; ölçü
    kısmı kaldırıldı: GC'siz sayıyla bulgu üretilmez, rapor sınırlama yazar ("GC zorlanamadı … PERF-MEM-002
    aranmadı"). GC, debuggable APK'da yine `run-as`; değilse **root'lu emülatörde** `su 0 kill -10 <pid>` ile
    zorlanır (root bir kez sorulur). Gerçek cihazda `su` denenmez: root yöneticisi ekranda izin penceresi açar.
+   Tur 2 GC zorlanınca da 12 bulgu verdi: canlı sayıya görev yığınındaki Activity'ler de giriyor (X → Y → X
+   gezintisi meşru olarak üç Activity bırakır). GC'li örnekte sürücü `dumpsys activity activities`'ten paketin
+   yığın kayıtlarını da sayar (`metrics.activity_records`); oracle canlı sayıdan bunu düşer, yani yalnızca hiçbir
+   yerde gösterilmediği halde bellekte tutulan Activity'lere bakar.
 2. **Tüm dosyalara erişim.** `grant_runtime_permissions: true` iken API 30+ cihazda kurulumdan sonra
    `appops set <paket> MANAGE_EXTERNAL_STORAGE allow`. İzni beyan etmeyen uygulamada etkisiz, kaldırınca silinir.
 3. **STATIC-AND-CODE-012**: sabit mesajlı log çağrısı değer sızdıramaz, atlanır. Sayılan: anahtar/alan adı

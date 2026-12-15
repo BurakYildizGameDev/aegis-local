@@ -84,6 +84,13 @@ class DeviceAdb(FakeAdb):
             return done("4\n")
         if argv[:2] == ["dumpsys", "meminfo"]:
             return done(self.meminfo)
+        if argv[:3] == ["dumpsys", "activity", "activities"]:
+            return done(
+                "  Task id #12\n"
+                f"    * Hist  #1: ActivityRecord{{1a2b u0 {PKG}/.SettingsActivity t12}}\n"
+                f"    * Hist  #0: ActivityRecord{{3c4d u0 {PKG}/.MainActivity t12}}\n"
+                "    * Hist  #0: ActivityRecord{5e6f u0 com.android.launcher3/.Launcher t1}\n"
+            )
         if argv[:3] == ["dumpsys", "activity", "exit-info"]:
             return done(self.exit_info) if self.exit_info else done("", rc=1)
         if argv[:1] == ["cat"] and argv[1].startswith("/proc/"):
@@ -541,12 +548,15 @@ def test_telemetry_forces_gc_before_meminfo_on_debuggable_app(tmp_path: Path) ->
     gc = shells.index(f"run-as {PKG} kill -10 4242")
     assert gc < next(i for i, c in enumerate(shells) if c.startswith("dumpsys meminfo"))
     assert snapshot.metrics["gc_forced"] == 1.0
+    assert snapshot.metrics["activity_records"] == 2.0  # yalnızca hedef paketin yığın kayıtları
     assert driver.clock.now() - before == pytest.approx(0.1)  # gc_settle_ms
 
     (tmp_path / "off").mkdir()
     off, adb_off, _ = _setup(tmp_path / "off", telemetry={"gc_before_meminfo": False, "fd_metrics": False})
     adb_off.calls.clear()
-    assert "gc_forced" not in off.collect_telemetry().metrics
+    off_metrics = off.collect_telemetry().metrics
+    assert "gc_forced" not in off_metrics
+    assert "activity_records" not in off_metrics  # GC'siz sayı zaten kullanılmıyor
     assert not any(c.startswith("run-as") for c in _shells(adb_off))
 
 

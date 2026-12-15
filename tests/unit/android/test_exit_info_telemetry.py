@@ -9,6 +9,7 @@ from aegis.drivers.android.exit_info import enrich_process_death, fetch, parse_e
 from aegis.drivers.android.telemetry import (
     CpuSampler,
     median,
+    parse_activity_records,
     parse_epoch_ns,
     parse_meminfo,
     parse_proc_stat,
@@ -206,3 +207,14 @@ def test_meminfo_api30() -> None:
     assert mem is not None
     assert (mem.pid, mem.total_pss_kb, mem.java_heap_kb, mem.native_heap_kb) == (3327, 69103, 12220, 13588)
     assert (mem.activities, mem.views) == (2, 21)
+
+
+def test_activity_records_counts_only_the_package_and_rejects_unknown_format() -> None:
+    text = (
+        "* Hist #2: ActivityRecord{a1 u0 com.x/.B t5}\n"
+        "  * Hist  #1: ActivityRecord{b2 u0 com.x.other/.A t6}\n"  # önek aynı, paket başka
+        "* Hist #0: ActivityRecord{c3 u0 com.x/.A t5}\n"
+    )
+    assert parse_activity_records(text, "com.x") == 2
+    assert parse_activity_records(text, "com.y") == 0
+    assert parse_activity_records("ACTIVITY MANAGER ACTIVITIES\n", "com.x") is None

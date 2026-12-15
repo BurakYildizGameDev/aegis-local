@@ -8,7 +8,8 @@
   (`metrics.gc_forced`) bakılır: sayı o zaman yalnızca tutulanları gösterir. O pencerede sayı hiç
   düşmeden (eşitlik serbest) en az `ACTIVITY_MIN_GROWTH` artmışsa yeter; sızıntı olmayan ziyaretler araya
   girebilir. GC'siz ham sayı kapatılmış ama toplanmamış Activity'leri de sayar ve gerçek uygulamalarda
-  yanlış pozitif üretti (ADR 0038): orada kural çalışmaz, rapor bunu sınırlama olarak yazar.
+  yanlış pozitif üretti (ADR 0038): orada kural çalışmaz, rapor bunu sınırlama olarak yazar. Sürücü görev
+  yığınındaki kayıt sayısını da verirse (`metrics.activity_records`) o düşülür: yığındaki Activity meşrudur.
 Her kural koşu başına bir kez bildirilir (trend sürekli yeniden tetiklenmez).
 """
 
@@ -76,6 +77,10 @@ class MemoryTrendOracle(Oracle):
         metrics = snapshot.get("metrics") or {}
         activities = metrics.get("activities")
         if activities is not None:
+            records = metrics.get("activity_records")
+            if records is not None:
+                # Yığındaki Activity'ler meşru: X → Y → X gezintisi sayıyı sızıntı olmadan artırır (A17).
+                activities = max(0, int(activities) - int(records))
             out += self._activity_leak(int(activities), event.seq, exact=bool(metrics.get("gc_forced")))
         return out
 
@@ -139,7 +144,8 @@ class MemoryTrendOracle(Oracle):
                 confidence=Confidence.LIKELY,
                 fingerprint_key=f"activity_leak|{self._window}",
                 description=(
-                    "Aynı pencerede ardışık örneklerde canlı Activity sayısı: "
+                    "Aynı pencerede ardışık örneklerde (GC sonrası, görev yığınındakiler düşülerek) bellekte "
+                    "tutulan Activity sayısı: "
                     f"{' → '.join(map(str, values))}. "
                     "Kapatılan Activity'ler toplanmıyor (statik referans, dinleyici, Handler)."
                 ),
