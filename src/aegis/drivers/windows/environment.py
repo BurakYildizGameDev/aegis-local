@@ -31,59 +31,69 @@ class WindowsEnvironment(ContractModel):
 
 
 def _registry_value(path: str, name: str) -> object | None:
-    import winreg
+    # Windows'a özgü kod sys.platform bloğunda: mypy Linux'ta winreg/ctypes.windll'ı aramaz.
+    if sys.platform == "win32":
+        import winreg
 
-    try:
-        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, path) as key:
-            value, _ = winreg.QueryValueEx(key, name)
-            return value if isinstance(value, (str, int)) else None
-    except OSError:
+        try:
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, path) as key:
+                value, _ = winreg.QueryValueEx(key, name)
+                return value if isinstance(value, (str, int)) else None
+        except OSError:
+            return None
+    else:
         return None
 
 
 def _windows_probes() -> dict[str, Callable[[], object]]:
-    def sandbox_installed() -> object:
-        windows_dir = os.environ.get("WINDIR", r"C:\Windows")
-        return (Path(windows_dir) / "System32" / "WindowsSandbox.exe").is_file()
+    probes: dict[str, Callable[[], object]] = {}
+    if sys.platform == "win32":
 
-    def admin() -> object:
-        import ctypes
+        def sandbox_installed() -> object:
+            windows_dir = os.environ.get("WINDIR", r"C:\Windows")
+            return (Path(windows_dir) / "System32" / "WindowsSandbox.exe").is_file()
 
-        return bool(ctypes.windll.shell32.IsUserAnAdmin())
+        def admin() -> object:
+            import ctypes
 
-    def session() -> object:
-        import ctypes
+            return bool(ctypes.windll.shell32.IsUserAnAdmin())
 
-        return "rdp" if ctypes.windll.user32.GetSystemMetrics(0x1000) else "console"
+        def session() -> object:
+            import ctypes
 
-    def dpi() -> object:
-        import ctypes
+            return "rdp" if ctypes.windll.user32.GetSystemMetrics(0x1000) else "console"
 
-        return int(ctypes.windll.user32.GetDpiForSystem())
+        def dpi() -> object:
+            import ctypes
 
-    def native_arch() -> object:
-        import ctypes
+            return int(ctypes.windll.user32.GetDpiForSystem())
 
-        process_machine = ctypes.c_ushort()
-        native_machine = ctypes.c_ushort()
-        ok = ctypes.windll.kernel32.IsWow64Process2(
-            ctypes.windll.kernel32.GetCurrentProcess(),
-            ctypes.byref(process_machine),
-            ctypes.byref(native_machine),
-        )
-        if not ok:
-            raise OSError("IsWow64Process2 başarısız")
-        machine_arch: str = {0x014C: "x86", 0x8664: "x64", 0xAA64: "arm64"}.get(native_machine.value, "x86")
-        return machine_arch
+        def native_arch() -> object:
+            import ctypes
 
-    return {
-        "is_admin": admin,
-        "session": session,
-        "dpi": dpi,
-        "native_arch": native_arch,
-        "sandbox_installed": sandbox_installed,
-        "wsb_available": lambda: shutil.which("wsb") is not None,
-    }
+            process_machine = ctypes.c_ushort()
+            native_machine = ctypes.c_ushort()
+            ok = ctypes.windll.kernel32.IsWow64Process2(
+                ctypes.windll.kernel32.GetCurrentProcess(),
+                ctypes.byref(process_machine),
+                ctypes.byref(native_machine),
+            )
+            if not ok:
+                raise OSError("IsWow64Process2 başarısız")
+            machine_arch: str = {0x014C: "x86", 0x8664: "x64", 0xAA64: "arm64"}.get(
+                native_machine.value, "x86"
+            )
+            return machine_arch
+
+        probes = {
+            "is_admin": admin,
+            "session": session,
+            "dpi": dpi,
+            "native_arch": native_arch,
+            "sandbox_installed": sandbox_installed,
+            "wsb_available": lambda: shutil.which("wsb") is not None,
+        }
+    return probes
 
 
 def _version_name(build: int, installation_type: str) -> str:
