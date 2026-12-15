@@ -557,6 +557,59 @@ Bitirirken: kabul kriterlerinin her birini nasıl doğruladığını göster; bi
 
 ---
 
+### A-Faz 17 — Gerçek Uygulama Turu → **v1.0.1**
+
+**Amaç:** v1.0'ın doğrulaması büyük ölçüde kendi test uygulamamıza (AegisTarget) karşı yapıldı. Bu faz aracı farklı
+arayüz teknolojileriyle yazılmış gerçek açık kaynak uygulamalarda dener, ölçer ve bulunan eksikleri kapatır.
+(v1.0'dan sonra eklendi, 15 Aralık 2026.)
+
+**Uygulamalar** (F-Droid, sürüm ve SHA-256 `scripts/ci/gercek/uygulamalar.yaml`'da sabit; hepsinde x86_64 var):
+
+| Uygulama | Arayüz | Ağ |
+|---|---|---|
+| Markor | Views (Java), düzenleyici | Yok |
+| Fossify Notes | Views (Kotlin) | Yok |
+| AntennaPod | Views, karmaşık gezinme | Var |
+| F-Droid | Views + Compose | Var |
+| Feeder | Compose | Var |
+| LibreSudoku | Compose, ızgara | Yok |
+| Wikipedia | Views + ağırlıklı WebView | Var |
+| KeePassDX | Views; gizlilik için negatif kontrol | Yok |
+| LocalSend | Flutter | Yerel ağ |
+| Simon Tatham's Puzzles | Özel çizim (canvas) | Yok |
+
+**Etik sınır:** Fuzz yükleri başkalarının sunucularına gönderilmez. Her uygulama iki biçimde koşar:
+
+| Biçim | Ağ | Fuzz | Ne ölçülür |
+|---|---|---|---|
+| `cevrimdisi` | Kapalı (uçak modu, koşudan önce doğrulanır) | Açık: form fuzz'ı, sözlük, bileşen ve deep link fuzz'ı, stres; statik `depth: full` | Sağlamlık, kapsam, çökme ve gizlilik bulguları, statik kuralların yanlış pozitifleri |
+| `cevrimici` | Açık, proxy yalnızca kaydeder | Kapalı (fuzz payı 0, satır içi 0, sözlük 0, bileşen fuzz'ı kapalı); keşif + stres | Ağ uygulamalarında kapsam, gerçek trafikte ağ bulgularının yanlış pozitifleri |
+
+Koşular 600 sn, standard mod, tohum 1; GitHub Actions (`device.yml`, `only: gercek`).
+
+**Görevler:**
+- [ ] `scripts/ci/gercek/`: uygulama listesi, iki biçimin ayarları, indirme ve SHA-256 denetimi, özet betiği.
+- [ ] `device.yml`: `only: gercek` (10 uygulama × 2 biçim) ve özet işi.
+- [ ] 1. tur (ölçüm), sonuçlar ve her bulgunun triyajı (gerçek / yanlış pozitif / belirsiz) `docs/yapilanlar.md`'de.
+- [ ] Turda bulunan eksiklerin düzeltilmesi; 2. tur.
+- [ ] Belgeler: hangi uygulama türlerinde aracın nasıl çalıştığı (kullanıcı belgesinde "bilinen sınırlar").
+- [ ] Sürüm `v1.0.1`.
+
+**Kabul kriterleri** (1. turdan önce yazıldı):
+- **Sağlamlık:** 20 koşunun 20'si raporla bitiyor; araç hatası (çıkış kodu 2) ya da iş zaman aşımı yok.
+- **Yanlış pozitif:** bütün bulgular triyaj edilir; yanlış pozitif oranı (`info` hariç, yanlış / (gerçek + yanlış))
+  ≤ %10. Her yanlış pozitif ya düzeltilir ya da rapor sınırlaması olarak belgelenir.
+- **Kapsam:** ekran ağacı veren 9 uygulamanın her birinde çevrimdışı ya da çevrimiçi biçimde ≥ 5 farklı ekran
+  bulunuyor. Özel çizimli uygulamada (Puzzles) rapor ekranın okunamadığını sınırlama olarak yazıyor.
+- **Etik:** `cevrimici` koşularında fuzz aksiyonu ve bileşen vakası sayısı 0 (özet betiği denetler);
+  `cevrimdisi` koşularında yakalanan ağ akışı 0.
+- **Hız:** keşif hızı her koşuda ölçülür ve raporlanır (TDD-2 §17 hedefi ≥ 1 aksiyon/sn); bu fazda geçiş ölçütü değil.
+
+**Bulguların paylaşımı:** Üçüncü taraf uygulamalarda bulunan çökmeler ve sorunlar depoda yalnızca sayı ve tür olarak
+yazılır. Güvenlik açığı olabilecek bir bulgu, ayrıntısı yayımlanmadan önce uygulamanın geliştiricisine bildirilir.
+
+---
+
 ## Ek A — AegisTarget Hata Takvimi
 
 Hangi hata hangi fazda AegisTarget'a eklenir (araçtan **önce** hedef hazır olsun diye):
