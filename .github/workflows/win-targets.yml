@@ -1,0 +1,86 @@
+# W3 (Doküman 5): Windows test uygulamalarının derlemesi. Hataları bilerek eklenmiş iki uygulama; araç W4'ten
+# itibaren bunları hedef alır. Derlenen klasörler artifact olarak yüklenir.
+name: Windows hedefleri
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["test-targets/windows/**", ".github/workflows/win-targets.yml"]
+  pull_request:
+    paths: ["test-targets/windows/**", ".github/workflows/win-targets.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: win-hedefler-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: derleme (windows-2025)
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-dotnet@v6.1.0
+        with:
+          dotnet-version: "10.0.x"
+      - name: AegisTargetWin
+        shell: pwsh
+        run: |
+          foreach ($rid in 'win-x64', 'win-arm64') {
+            foreach ($variant in 'buggy', 'fixed') {
+              & test-targets/windows/AegisTargetWin/build.ps1 -Rid $rid -Variant $variant
+              if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            }
+          }
+      - name: AegisTargetNative
+        shell: pwsh
+        run: |
+          foreach ($arch in 'x86', 'x64', 'arm64') {
+            foreach ($variant in 'secure', 'insecure') {
+              & test-targets/windows/AegisTargetNative/build.ps1 -Arch $arch -Variant $variant
+              if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            }
+          }
+      - name: çalışıyor mu (x64, x86)
+        shell: pwsh
+        run: |
+          $exes = @(
+            'test-targets/windows/AegisTargetWin/out/win-x64/buggy/AegisTargetWin.exe',
+            'test-targets/windows/AegisTargetWin/out/win-x64/fixed/AegisTargetWin.exe',
+            'test-targets/windows/AegisTargetNative/out/x64/secure/AegisTargetNative.exe',
+            'test-targets/windows/AegisTargetNative/out/x64/insecure/AegisTargetNative.exe',
+            'test-targets/windows/AegisTargetNative/out/x86/secure/AegisTargetNative.exe'
+          )
+          foreach ($exe in $exes) {
+            $p = Start-Process -FilePath (Resolve-Path $exe) -ArgumentList '--self-check' -Wait -PassThru
+            if ($p.ExitCode) { throw "$exe --self-check: $($p.ExitCode)" }
+          }
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: windows-hedefleri
+          path: |
+            test-targets/windows/AegisTargetWin/out/
+            test-targets/windows/AegisTargetNative/out/
+          retention-days: 14
+
+  arm64:
+    name: çalışıyor mu (windows-11-arm)
+    needs: build
+    runs-on: windows-11-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: windows-hedefleri
+          path: hedefler
+      - shell: pwsh
+        run: |
+          Get-ChildItem hedefler -Recurse -Filter *.exe | Where-Object FullName -Match 'arm64' | ForEach-Object {
+            $p = Start-Process -FilePath $_.FullName -ArgumentList '--self-check' -Wait -PassThru
+            if ($p.ExitCode) { throw "$($_.FullName) --self-check: $($p.ExitCode)" }
+            "$($_.FullName): tamam"
+          }
