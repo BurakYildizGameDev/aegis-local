@@ -12,7 +12,7 @@ on:
         description: "Yalnızca bu iş (docker, uzun, surum, apk, gercek); boş: cihaz testleri, kabul, docker"
         default: ""
       liste:
-        description: "gercek için uygulama listesi: uygulamalar (10) ya da genis (50)"
+        description: "gercek için uygulama listesi: uygulamalar (10), genis (50) ya da kor (50, körlemesine)"
         default: "uygulamalar"
   pull_request:
     types: [labeled, synchronize, reopened]
@@ -270,7 +270,7 @@ jobs:
         env:
           LISTE: ${{ inputs.liste || 'uygulamalar' }}
         run: |
-          case "$LISTE" in uygulamalar|genis) ;; *) echo "bilinmeyen liste: $LISTE" >&2; exit 1;; esac
+          case "$LISTE" in uygulamalar|genis|kor) ;; *) echo "bilinmeyen liste: $LISTE" >&2; exit 1;; esac
           # Liste dosyasında uygulama adları iki boşluk girintili anahtarlardır (PyYAML'a gerek yok).
           adlar=$(grep -E '^  [a-z0-9-]+:$' "scripts/ci/gercek/$LISTE.yaml" | sed 's/^  //; s/:$//' | jq -R . | jq -sc .)
           echo "$adlar"
