@@ -40,6 +40,26 @@ _NOT_WRITES = (
 )
 URL = re.compile(r"\bhttps?://[A-Za-z0-9.-]+(?::\d+)?(?:/[^\s\"'<>]*)?")
 _SENSITIVE = re.compile(r"(?i)passw(or)?d|\bpwd\b|token|secret")
+# Kimlik bilgisi olmayan "token"lar (A17 geniş tur): sözlükte arama terimi, sayfalama imleci, medya
+# oturumunun bağlantı nesnesi (MediaSession.Token), iptal ve ayrıştırıcı belirteçleri.
+_BENIGN_TOKEN = re.compile(
+    r"(?i)(search|query|page|next|continuation|cancel(lation)?|media_?session|lexer|parser?|word)_?tokens?"
+)
+
+
+def _sensitive(name: str) -> bool:
+    return bool(_SENSITIVE.search(_BENIGN_TOKEN.sub("", name)))
+
+
+# Anahtar/alan adı biçimi ("password", "KEY_TOKEN", "auth.token"); boşluklu metin bir log mesajıdır (A17).
+_IDENT = re.compile(r"[A-Za-z_][A-Za-z0-9_.\-]*")
+# StringBuilder.append / String.concat argümanı metin olan imzalar; sayı, char, boolean enjeksiyon taşımaz.
+_TEXT_ARGS = (
+    "Ljava/lang/String;",
+    "Ljava/lang/CharSequence;",
+    "Ljava/lang/Object;",
+    "Ljava/lang/StringBuffer;",
+)
 _EXTRA_GETTERS = re.compile(
     r"Landroid/content/Intent;->get(?:String|Int|Long|Boolean|Float|Double|Parcelable|Serializable|"
     r"StringArray|IntArray|Bundle|CharSequence)(?:Array)?(?:List)?Extra\(Ljava/lang/String;"
@@ -133,6 +153,99 @@ def _ecb(algo: str) -> bool:
     if parts[0] not in _SYMMETRIC:
         return False
     return len(parts) == 1 or parts[1] == "ECB"
+
+
+def _unsafe_concat(m: MethodIR, upto: int) -> bool:
+    """SQL çağrısından önce sabit OLMAYAN bir metin birleştiriliyor mu (STATIC-AND-CODE-011).
+
+    Sabit parçalar (`"ALTER TABLE " + TABLO`, derleyici sabitleri satır içine alır) ve sayılar
+    (`append(J)`) enjeksiyon taşımaz; gerçek uygulamalarda veritabanı yükseltme kodu böyledir (A17).
+    `String.format` ve `makeConcatWithConstants`'ın argümanları çözülemez: temkinli olarak sayılır."""
+    if any(
+        x.op.startswith("invoke") and "Landroid/database/DatabaseUtils;->" in x.out and "Escape" in x.out
+        for x in m.instrs[:upto]
+    ):
+        return False  # sqlEscapeString / appendEscapedSQLString: birleştirilen değer kaçışlanmış
+    for j, x in enumerate(m.instrs[:upto]):
+        if not x.op.startswith("invoke"):
+            continue
+        if "Ljava/lang/StringBuilder;->append(" in x.out or "Ljava/lang/String;->concat(" in x.out:
+            sig = x.out.split("->", 1)[1].split("(", 1)[1]
+            regs = x.regs
+            if sig.startswith(_TEXT_ARGS) and len(regs) > 1 and const_before(m, j, regs[1]) is None:
+                return True
+        elif "makeConcatWithConstants" in x.out or "Ljava/lang/String;->format(" in x.out:
+            return True
+    return False
+
+
+_COMPARISONS = re.compile(
+    r"->(?:equals|equalsIgnoreCase|contains|startsWith|endsWith|hashCode|compareTo|matches|areEqual|"
+    r"contentEquals|regionMatches)\("
+)
+
+
+def _compared_only(m: MethodIR, index: int, reg: str) -> bool:
+    """`index`'te yüklenen sabit, ilk kullanımında bir karşılaştırmaya mı gidiyor (yazmaç yeniden
+    yazılmadan önce)? `hint == "password"` bir ipucu adıdır, değer anahtarı değil (A17, KeePassDX)."""
+    for x in m.instrs[index + 1 :]:
+        if x.op.startswith("invoke") and reg in x.regs:
+            return bool(_COMPARISONS.search(x.out))
+        first = x.out.split(",", 1)[0].strip()
+        if first == reg and not x.op.startswith(_NOT_WRITES):
+            return False
+    return False
+
+
+def _sensitive_names(m: MethodIR, exclude: set[str]) -> list[str]:
+    """Metotta kullanılan parola/token/secret adlı anahtarlar ve alanlar (STATIC-AND-CODE-012).
+
+    Sayılmayanlar (A17, gerçek uygulamalarda yanlış pozitif): boşluklu sabitler (log mesajının
+    kendisi: "Autofill password hint") ve log etiketi. Kaynak kimliği (`R$id.password`) yalnızca
+    aynı metot bir görünümün metnini de okuyorsa sayılır: `findViewById(R.id.password).text`."""
+    out: list[str] = []
+    reads_text = any("->getText()" in x.out for x in m.instrs if x.op.startswith("invoke"))
+    for j, x in enumerate(m.instrs):
+        if x.op.startswith("const-string"):
+            s = _STRING.match(x.out)
+            value = s.group(1) if s else ""
+            if (
+                value not in exclude
+                and _IDENT.fullmatch(value)
+                and _sensitive(value)
+                and not _compared_only(m, j, x.out.split(",", 1)[0].strip())
+            ):
+                out.append(value)
+        elif x.op.startswith(("sget", "iget")) and "->" in x.out:
+            ref = x.out.rsplit(", ", 1)[-1]
+            owner, member = ref.split("->", 1)
+            resource = "/R$" in owner or owner.endswith("/R;")
+            if resource and not (reads_text and owner.endswith("R$id;")):
+                continue
+            if not resource and not x.op.startswith(("sget-object", "iget-object")):
+                continue  # sayı/boolean alanı değer taşımaz
+            if _sensitive(member.split(" ", 1)[0]):
+                out.append(ref)
+    return out
+
+
+_SCHEMA_HOOKS = frozenset({"onCreate", "onUpgrade", "onDowngrade", "onConfigure", "onOpen"})
+
+
+def _schema_hook(m: MethodIR) -> bool:
+    """SQLiteOpenHelper'ın şema metotları: girdisi veritabanı ve sürüm numaralarıdır, kullanıcı girdisi
+    değil. Tablo adı/sürüm sabitlerinden kurulan DDL enjeksiyon taşımaz (A17 geniş tur)."""
+    return m.name in _SCHEMA_HOOKS and m.descriptor.startswith("(Landroid/database/sqlite/SQLiteDatabase;")
+
+
+_APP_FLAGS = "Landroid/content/pm/ApplicationInfo;->flags I"
+
+
+def _debug_gated(m: MethodIR) -> bool:
+    """Metot uygulamanın debuggable bayrağına bakıyor (`ApplicationInfo.flags & FLAG_DEBUGGABLE`):
+    Cordova gibi çatılar TLS hatasını yalnızca debug derlemede yok sayar, release'te bu dal çalışmaz
+    (A17 geniş tur). Alan referansı androguard çıktısındaki biçimle aranır: `ApplicationInfo;->flags I`."""
+    return any(x.op.startswith("iget") and _APP_FLAGS in x.out for x in m.instrs)
 
 
 def _body(m: MethodIR) -> list[str]:
@@ -237,7 +350,11 @@ def evaluate(methods: Iterable[MethodIR]) -> list[StaticFinding]:
                         "CWE-200",
                         "MASVS-PLATFORM-2",
                     )
-            elif "Landroid/webkit/SslErrorHandler;->proceed()V" in out and m.name == "onReceivedSslError":
+            elif (
+                "Landroid/webkit/SslErrorHandler;->proceed()V" in out
+                and m.name == "onReceivedSslError"
+                and not _debug_gated(m)
+            ):
                 ctx.add(
                     "STATIC-AND-CODE-005",
                     "WebView TLS hatalarını yok sayıyor",
@@ -324,14 +441,7 @@ def evaluate(methods: Iterable[MethodIR]) -> list[StaticFinding]:
                     "MASVS-CODE-4",
                 )
             elif re.search(r"Landroid/database/sqlite/SQLiteDatabase;->(?:rawQuery|execSQL)\(", out):
-                concat = any(
-                    "StringBuilder;->append" in x.out
-                    or "makeConcatWithConstants" in x.out
-                    or "Ljava/lang/String;->concat" in x.out
-                    or "Ljava/lang/String;->format" in x.out
-                    for x in m.instrs[:i]
-                )
-                if concat:
+                if not _schema_hook(m) and _unsafe_concat(m, i):
                     ctx.add(
                         "STATIC-AND-CODE-011",
                         "SQL sorgusu string birleştirmeyle kuruluyor",
@@ -344,12 +454,14 @@ def evaluate(methods: Iterable[MethodIR]) -> list[StaticFinding]:
                         "MASVS-CODE-4",
                     )
             elif re.search(r"Landroid/util/Log;->[dvi]\(", out):
-                names = [
-                    x.out
-                    for x in m.instrs
-                    if (x.op.startswith("const-string") or x.op.startswith(("sget", "iget")))
-                    and _SENSITIVE.search(x.out.split("->")[-1] if "->" in x.out else x.out)
-                ]
+                tag = _arg(m, i, ins, 0)
+                # Mesajı sabit metin olan çağrı bir değer sızdıramaz ("Autofill password hint").
+                constant_message = isinstance(_arg(m, i, ins, 1), str)
+                names = (
+                    []
+                    if constant_message
+                    else _sensitive_names(m, exclude={tag} if isinstance(tag, str) else set())
+                )
                 if names:
                     ctx.add(
                         "STATIC-AND-CODE-012",

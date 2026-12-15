@@ -17,6 +17,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
+from typing import Any
 
 from aegis.core.errors import ConfigError, InstallFailed
 from aegis.core.models import DeviceInfo, PreflightCheck
@@ -51,6 +52,7 @@ class ApkMeta:
     debuggable: bool
     launcher: str | None
     activities: tuple[str, ...]
+    label: str | None = None  # uygulama adı: sistem diyaloğunun hangi uygulamaya ait olduğunu ayırt eder
 
 
 def detect_artifact_kind(path: Path) -> ArtifactKind:
@@ -106,7 +108,17 @@ def read_apk_meta(path: Path) -> ApkMeta:
         debuggable=str(apk.get_attribute_value("application", "debuggable")).lower() == "true",
         launcher=apk.get_main_activity(),
         activities=tuple(apk.get_activities()),
+        label=_app_label(apk),
     )
+
+
+def _app_label(apk: Any) -> str | None:
+    """Varsayılan dildeki uygulama adı; kaynak çözülemezse None (karşılaştırma yapılmaz)."""
+    try:
+        name = apk.get_app_name()
+    except Exception:  # androguard kaynak tablosunu okuyamadı
+        return None
+    return str(name).strip() or None
 
 
 def check_compat(meta: ApkMeta, device: DeviceInfo) -> list[PreflightCheck]:

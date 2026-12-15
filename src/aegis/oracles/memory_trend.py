@@ -2,19 +2,23 @@
 
 - **PERF-MEM-001** (POSSIBLE): kayan pencerede (son `WINDOW_S`) en az `min_samples` örnek, doğrusal
   regresyon eğimi > `slope_kb_per_min` ve R² > `r2`. Tek ölçüm değil trend: GC salınımı elenir.
-  Süreç yeniden başlarsa (PID değişti) örnekler sıfırlanır.
-- **PERF-MEM-002** (LIKELY, Android): aynı pencereye (Activity) dönüldüğü halde `Activities` nesne
-  sayısı art arda artıyor → Activity sızıntısı olası. Ham sayıda kapatılmış ama toplanmamış Activity'ler
-  gürültü yapar: art arda `ACTIVITY_RUN` kesin artış gerekir. Sürücü ölçümden önce GC zorladıysa
-  (`metrics.gc_forced`) sayı yalnızca tutulanları gösterir: o pencerede sayı hiç düşmeden (eşitlik serbest)
-  en az `ACTIVITY_MIN_GROWTH` artmışsa yeter; sızıntı olmayan ziyaretler araya girebilir.
+  Süreç yeniden başlarsa (PID değişti) örnekler sıfırlanır. Sürecin ilk `WARMUP_S` saniyesi sayılmaz ve
+  pencere en az `MIN_SPAN_S` kapsamalıdır: gerçek uygulama turunda (A17) bulguların çoğu açılıştan sonraki
+  ilk dakikadaki 12 örnekten geliyordu (önbellekler dolarken PSS doğal olarak artar).
+- **PERF-MEM-002** (LIKELY, Android): kapatıldığı halde bellekte tutulan Activity'ler. Yalnızca sürücü
+  ölçümden önce GC zorladıysa (`metrics.gc_forced`) bakılır: sayı o zaman yalnızca erişilebilir
+  nesneleri gösterir. Görev yığınındaki kayıt sayısı (`metrics.activity_records`) düşülür: yığındaki
+  Activity meşrudur, kalanı kapatılmış ama toplanmamıştır. Karar süreç başına ve süreç ömrünün sonunda
+  verilir (süreç değişince ya da koşu biterken, `finalize`): son `PERSIST_SAMPLES` örneğin en düşüğü,
+  sürecin en düşük değerinden en az `ACTIVITY_MIN_GROWTH` yüksekse sızıntıdır. Ara sıçramalar (gecikmeli
+  mesajın bir süre tuttuğu Activity) bulgu değildir; A17 geniş turunda pencere başına "art arda artış"
+  kuralı bunlardan 9 yanlış pozitif üretti (ADR 0039). GC'siz ham sayıyla bulgu üretilmez (ADR 0038).
 Her kural koşu başına bir kez bildirilir (trend sürekli yeniden tetiklenmez).
 """
 
 from __future__ import annotations
 
-from collections import deque
-from itertools import pairwise
+from collections import Counter, deque
 from typing import Any, ClassVar
 
 from aegis.core.events import RunEvent
@@ -25,8 +29,11 @@ from aegis.oracles.base import Oracle, OracleContext
 TREND = "PERF-MEM-001"
 ACTIVITY_LEAK = "PERF-MEM-002"
 WINDOW_S = 600.0
-ACTIVITY_RUN = 3  # aynı pencerede art arda artan örnek sayısı
+WARMUP_S = 120.0
+MIN_SPAN_S = 300.0
 ACTIVITY_MIN_GROWTH = 2
+PERSIST_SAMPLES = 2
+SERIES_SHOWN = 24
 
 
 def linear_fit(points: list[tuple[float, float]]) -> tuple[float, float]:
@@ -51,41 +58,60 @@ class MemoryTrendOracle(Oracle):
     def __init__(self) -> None:
         self._samples: deque[tuple[float, float, int]] = deque()  # (ts, kb, seq)
         self._pid: int | None = None
+        self._started: float | None = None  # sürecin ilk örneğinin zamanı
         self._window = "?"
-        self._activities: dict[str, list[tuple[int, int]]] = {}  # pencere → [(sayı, seq)]
+        self._retained: list[tuple[int, int]] = []  # bu süreçte (tutulan Activity, seq)
+        self._visited: set[str] = set()  # son örnekten beri görülen pencereler
+        self._credit: Counter[str] = Counter()  # tutulan sayı artarken görülen pencereler
         self._reported: set[str] = set()
 
     def on_event(self, ctx: OracleContext, event: RunEvent) -> list[FindingCandidate]:
         if event.kind == "screen_observed":
             if event.data.get("is_target_app"):
                 self._window = str(event.data.get("window_name") or "?")
+                self._visited.add(self._window)
             return []
         if event.kind != "telemetry":
             return []
         snapshot: dict[str, Any] = event.data.get("snapshot") or {}
         if not snapshot.get("process_alive"):
             return []
+        out: list[FindingCandidate] = []
+        ts = float(snapshot.get("timestamp", event.ts))
         pid = snapshot.get("pid")
         if pid != self._pid:
+            out += self._judge_process()
             self._pid = pid
+            self._started = ts
             self._samples.clear()
-            self._activities.clear()
-        out: list[FindingCandidate] = []
         memory = snapshot.get("memory_kb")
         if memory is not None:
-            out += self._trend(ctx, float(snapshot.get("timestamp", event.ts)), float(memory), event.seq)
+            out += self._trend(ctx, ts, float(memory), event.seq)
         metrics = snapshot.get("metrics") or {}
         activities = metrics.get("activities")
-        if activities is not None:
-            out += self._activity_leak(int(activities), event.seq, exact=bool(metrics.get("gc_forced")))
+        if activities is not None and metrics.get("gc_forced"):
+            # GC'siz sayı kapatılmış ama toplanmamış Activity'leri de sayar: bulgu üretilmez (ADR 0038).
+            records = metrics.get("activity_records")
+            retained = max(0, int(activities) - int(records or 0))
+            if self._retained and retained > self._retained[-1][0]:
+                self._credit.update(self._visited | {self._window})
+            self._retained.append((retained, event.seq))
+            self._visited = set()
         return out
 
+    def finalize(self, ctx: OracleContext) -> list[FindingCandidate]:
+        return self._judge_process()
+
     def _trend(self, ctx: OracleContext, ts: float, kb: float, seq: int) -> list[FindingCandidate]:
+        if self._started is not None and ts - self._started < WARMUP_S:
+            return []
         self._samples.append((ts, kb, seq))
         while self._samples and ts - self._samples[0][0] > WINDOW_S:
             self._samples.popleft()
         cfg = ctx.config.telemetry.memory_trend
         if TREND in self._reported or len(self._samples) < cfg.min_samples:
+            return []
+        if ts - self._samples[0][0] < MIN_SPAN_S:
             return []
         points = [(t / 60.0, v) for t, v, _ in self._samples]
         slope, r2 = linear_fit(points)
@@ -101,8 +127,10 @@ class MemoryTrendOracle(Oracle):
                 confidence=Confidence.POSSIBLE,
                 fingerprint_key="memory_trend",
                 description=(
-                    f"{len(self._samples)} örnekte PSS {first[1] / 1024:.1f} MB → {last[1] / 1024:.1f} MB; "
-                    f"eğim {slope:.0f} KB/dk (eşik {cfg.slope_kb_per_min:.0f}), R²={r2:.2f}."
+                    f"{len(self._samples)} örnekte ({(last[0] - first[0]) / 60:.0f} dk) PSS "
+                    f"{first[1] / 1024:.1f} MB → {last[1] / 1024:.1f} MB; eğim {slope:.0f} KB/dk "
+                    f"(eşik {cfg.slope_kb_per_min:.0f}), R²={r2:.2f}. Sürecin ilk {WARMUP_S:.0f} sn'si "
+                    "(açılıştaki doğal artış) sayılmadı."
                 ),
                 related_seqs=tuple(s for _, _, s in self._samples),
                 extra={
@@ -113,38 +141,43 @@ class MemoryTrendOracle(Oracle):
             )
         ]
 
-    def _activity_leak(self, count: int, seq: int, exact: bool = False) -> list[FindingCandidate]:
-        history = self._activities.setdefault(self._window, [])
-        if exact and history and count < history[-1][0]:
-            history.clear()  # GC sonrası düşüş: tutulan yok, seri yeniden başlar
-        history.append((count, seq))
-        if ACTIVITY_LEAK in self._reported:
+    def _judge_process(self) -> list[FindingCandidate]:
+        """Bitmekte olan sürecin serisi: ömrünün sonunda kalıcı olarak tutulan Activity var mı?"""
+        series, credit = self._retained, self._credit
+        self._retained, self._credit, self._visited = [], Counter(), set()
+        if ACTIVITY_LEAK in self._reported or len(series) < PERSIST_SAMPLES + 1:
             return []
-        if exact:
-            recent = history  # düşmeyen seri (eşitlik serbest)
-            if len(recent) < 2:
-                return []
-        else:
-            recent = history[-ACTIVITY_RUN:]
-            if len(recent) < ACTIVITY_RUN or not all(b > a for a, b in pairwise(c for c, _ in recent)):
-                return []
-        values = [c for c, _ in recent]
-        if values[-1] - values[0] < ACTIVITY_MIN_GROWTH:
+        values = [c for c, _ in series]
+        base = min(values)
+        held = min(values[-PERSIST_SAMPLES:])
+        if held - base < ACTIVITY_MIN_GROWTH:
             return []
         self._reported.add(ACTIVITY_LEAK)
+        window = credit.most_common(1)[0][0] if credit else self._window
+        start = values.index(base)
+        shown = values[start:]
+        if len(shown) > SERIES_SHOWN:
+            shown = shown[: SERIES_SHOWN // 2] + shown[-SERIES_SHOWN // 2 :]
+            series_text = " → ".join(map(str, shown[: SERIES_SHOWN // 2])) + " → … → "
+            series_text += " → ".join(map(str, shown[SERIES_SHOWN // 2 :]))
+        else:
+            series_text = " → ".join(map(str, shown))
         return [
             FindingCandidate(
                 rule_id=ACTIVITY_LEAK,
-                title=f"Activity sızıntısı olası: {self._window} ekranına dönüldükçe Activity sayısı artıyor",
+                title=(
+                    f"Activity sızıntısı olası: kapatılan {held - base} Activity bellekte kalıyor ({window})"
+                ),
                 category=FindingCategory.PERFORMANCE,
                 confidence=Confidence.LIKELY,
-                fingerprint_key=f"activity_leak|{self._window}",
+                fingerprint_key=f"activity_leak|{window}",
                 description=(
-                    "Aynı pencerede ardışık örneklerde canlı Activity sayısı: "
-                    f"{' → '.join(map(str, values))}. "
-                    "Kapatılan Activity'ler toplanmıyor (statik referans, dinleyici, Handler)."
+                    "GC'den sonra, görev yığınında olmadığı halde bellekte tutulan Activity sayısı: "
+                    f"{series_text}. Son {PERSIST_SAMPLES} ölçümde en az {held}: kapatılan Activity'ler "
+                    "toplanmıyor (statik referans, kaydı silinmeyen dinleyici, Handler). Sayı en çok "
+                    f"`{window}` ekranından sonra arttı."
                 ),
-                related_seqs=tuple(s for _, s in recent),
-                extra={"activities": values, "window": self._window},
+                related_seqs=tuple(s for _, s in series[start:]),
+                extra={"retained": values[start:], "window": window, "held": held, "base": base},
             )
         ]
