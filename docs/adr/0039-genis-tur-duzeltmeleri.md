@@ -81,4 +81,9 @@ süreç ölümü (ikisi de emülatörün yavaş olduğu koşularda).
   (`am dumpheap`) ve referans yolu sonraki bir iyileştirme.
 - Düzeltmelerden sonraki yanlış pozitif oranı yeni bir turla ölçülür (Doküman 4 A-Faz 17). %0 tahmini, yanlışların
   hepsinin düzeltilen kaynaklardan geldiği varsayımına dayanır; yeni tur yeni yanlışlar gösterebilir.
+- Tekrar turunda (49552065159) CODE-005 Waistline'da yine çıktı: debuggable kapısı alan referansını `flags:I`
+  diye arıyordu, androguard ise `ApplicationInfo;->flags I` yazıyor. Birim testi aynı uydurma biçimle yazıldığı için
+  yakalamadı. Test artık gerçek APK'dan alınmış satırları kullanıyor; düzeltme gerçek APK üzerinde `aegis static`
+  ile doğrulandı. Diğer statik düzeltmelerin (medya servisi, DocumentsProvider, şema metotları, token adları,
+  yedekleme anahtarı) tekrar turunda bulgu üretmediği görüldü.
 - `config.schema.json` değişmedi.
