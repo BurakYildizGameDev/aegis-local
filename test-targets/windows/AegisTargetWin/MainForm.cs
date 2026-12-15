@@ -150,7 +150,7 @@ internal sealed class EditorForm : Form
         var cancel = Ui.Button("cancelButton", "Vazgeç"); cancel.Click += (_, _) => { DialogResult = DialogResult.Cancel; Close(); };
         actions.Controls.Add(save); actions.Controls.Add(cancel); layout.Controls.Add(actions, 0, 3); Controls.Add(layout); AcceptButton = save; CancelButton = cancel;
     }
-    private void Save()
+    internal void Save()
     {
 #if !AEGIS_FIXED
         if (_title.Text.Length > 5000) throw new ArgumentException("title too long");

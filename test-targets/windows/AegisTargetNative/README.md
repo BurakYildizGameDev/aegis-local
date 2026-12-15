@@ -13,7 +13,10 @@ Pencere başlığı `AegisTargetNative`'dir. Pencere içinde dört Win32 denetim
 | `103` | `BUTTON` | `Tampon taşması` (WN01b'yi tetikler) |
 | `104` | `BUTTON` | `Kapat` (pencereyi ve uygulamayı kapatır) |
 
-Komut satırında `--self-check` verildiğinde uygulama pencere açmadan `0` çıkış koduyla sonlanır.
+Komut satırında `--self-check` verildiğinde uygulama pencere açmadan `0` çıkış koduyla sonlanır. Sinyal doğrulaması için pencere açmadan hata tetikleyen iki komut satırı kipi daha bulunur:
+
+- `--crash stack`: WN01a'yı (`trigger_stack_overflow`) doğrudan çağırır (`0xC00000FD`).
+- `--crash buffer`: WN01b'yi 100 karakterlik sabit metinle doğrudan çağırır (`secure` derlemede `0xC0000409`).
 
 ## Bilerek Eklenen Hatalar ve Beklenen Çıkış Kodları
 
@@ -54,4 +57,8 @@ powershell -File test-targets/windows/AegisTargetNative/build.ps1 -Arch arm64 -V
 # Hızlı doğrulama (--self-check çıkış kodu 0)
 .\test-targets\windows\AegisTargetNative\out\x64\secure\AegisTargetNative.exe --self-check
 .\test-targets\windows\AegisTargetNative\out\x64\insecure\AegisTargetNative.exe --self-check
+
+# UI'siz çökme sinyali doğrulaması
+.\test-targets\windows\AegisTargetNative\out\x64\secure\AegisTargetNative.exe --crash stack
+.\test-targets\windows\AegisTargetNative\out\x64\secure\AegisTargetNative.exe --crash buffer
 ```

@@ -42,7 +42,7 @@ powershell -File test-targets/windows/AegisTargetWin/build.ps1 -Variant fixed
 powershell -File test-targets/windows/AegisTargetWin/build.ps1 -Rid win-arm64 -Variant buggy
 ```
 
-Buggy derleme Debug yapılandırmasını, fixed derleme Release ve `AegisFixed=true` seçeneğini kullanır. Fixed sürüm belirtilen tetikleyicileri güvenli biçimde işler. Her iki sürümde `--self-check` pencere açmadan sıfır kodla çıkar.
+Buggy derleme Debug yapılandırmasını, fixed derleme Release ve `AegisFixed=true` seçeneğini kullanır. Fixed sürüm belirtilen tetikleyicileri güvenli biçimde işler. Her iki sürümde `--self-check` pencere açmadan sıfır kodla çıkar; `--crash title` ise buggy derlemede WT01'i UI açmadan tetikler, fixed derlemede sıfır kodla çıkar.
 
 ## Protokol ve arka uç
 

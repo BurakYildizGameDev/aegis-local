@@ -26,6 +26,20 @@ internal static class Program
         if (args.Contains("--register", StringComparer.OrdinalIgnoreCase)) { ProtocolRegistration.Register(); return; }
         if (args.Contains("--unregister", StringComparer.OrdinalIgnoreCase)) { ProtocolRegistration.Unregister(); return; }
 
+        var crashIndex = Array.FindIndex(args, a => string.Equals(a, "--crash", StringComparison.OrdinalIgnoreCase));
+        if (crashIndex >= 0 && crashIndex + 1 < args.Length)
+        {
+            if (string.Equals(args[crashIndex + 1], "title", StringComparison.OrdinalIgnoreCase))
+            {
+#if !AEGIS_FIXED
+                // WT01: 5001 karakterlik başlıkla kaydetme yolunu arayüz açmadan çalıştır.
+                using var editor = new EditorForm(new Note { Title = new string('A', 5001), Content = "" });
+                editor.Save();
+#endif
+                return;
+            }
+        }
+
         var deepLink = args.FirstOrDefault(a => a.StartsWith("aegisnotes://", StringComparison.OrdinalIgnoreCase));
         if (deepLink is not null)
         {
