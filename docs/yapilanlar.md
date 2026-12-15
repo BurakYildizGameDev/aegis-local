@@ -510,6 +510,17 @@ Kabul turları (GitHub Actions, 300 sn). Ölçüt, iki tohum grubunun her birind
 - Tam cihaz turu (49367109365): cihaz testleri 117 geçti, 2 atlandı; v0.1 matrisi %88, %88, %100 ve %100, %100, %100; T04, T12 ve T17 + T18 6/6; negatif yok.
 - T05 iki koşuda (82, 84) kaçtı: 5 dakikada sızıntılı ekrana 1–3 kez gidildi, artış görülemedi. 15 dakikalık sürüm turunda üç koşuda da bulundu.
 
+### A16.4 — Uzun koşu
+Ölçüt (koşudan önce): en yüksek bellek < 1 GB; son yarıda büyüme saatte < 30 MB; kanıt kotası devreye giriyor ve aşılmıyor; ham ağ kaydı bölünüyor ve parça sınırı aşmıyor; günlükler < 20 MB. 2 saat, ağ kaosu açık (GitHub Actions):
+
+| Tur | En yüksek bellek | Son yarıda büyüme | Kanıt (kota 10 MB) | Ham kayıt (sınır 15 MB) | Sonuç |
+|---|---|---|---|---|---|
+| 1 (49370073194) | 288 MB | 6,5 MB/saat | 7,3 MB, kota dolmadı | en büyük parça 11,9 MB (o turun sınırı 5 MB) | **kaldı** |
+| 2 (son hâl, 49406795872) | 280,9 MB | 26,1 MB/saat | 9,8 MB, kota devreye girdi | 3 parça, en büyüğü 9,8 MB | geçti |
+
+- 1. turdaki parça aşımı ürün hatasıydı (düzeltildi); kotanın dolmaması işin ayarından kaynaklanıyordu (ADR 0037).
+- 2. turda son yarıdaki büyüme sınıra yakın ve 1. turun dört katı; kaynağı incelenmedi.
+
 ### A16.5 — Sürüm kabulü
 Ölçüt (koşudan önce): T01–T18'in en az %85'i, 3 koşunun 2'sinde; negatif yok. 15 dk standard mod, ağ kaosu ve yetkilendirme birlikte (GitHub Actions, 49370629484):
 

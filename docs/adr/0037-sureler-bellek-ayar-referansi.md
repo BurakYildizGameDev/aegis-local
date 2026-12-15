@@ -30,6 +30,10 @@
   - Kota hiç dolmadı. **Test kusuru:** halka tampon (10 görüntü) kanıtı zaten 7,3 MB'ta tuttu. İşte halka 200 yapıldı.
   - Ham kayıt sınırı işte 15 MB'a çıktı (ağ kaosu tek yanıtta ~12 MB üretiyor), ölçüt ise sıkılaştı: "sınır + 5 MB"
     yerine "en çok sınır".
+- İkinci 2 saatlik koşu (49406795872) bütün denetimlerde geçti: 5377 aksiyon; en yüksek bellek 280,9 MB (araç 124,0,
+  proxy 157,9); son yarıda büyüme saatte 26,1 MB (sınır 30); kanıt 9,8 MB (kota 10, devreye girdi); ham kayıt 3
+  parçaya bölündü, en büyüğü 9,8 MB; proxy günlüğü 20 MB'ın altında. Son yarıdaki büyüme ilk koşudakinin (saatte
+  6,5 MB) dört katı ve sınıra yakın; kaynağı ayrıca incelenmedi.
 
 ### Ayar referansı
 - `docs/kullanim/ayarlar.md`, `RunConfig`'ten ve alanların yanındaki yorumlardan üretilir. Açıklaması olmayan ayar ya
