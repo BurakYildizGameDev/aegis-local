@@ -57,6 +57,7 @@ from aegis.drivers.android.sdk import find_sdk_tools
 from aegis.drivers.base import BaseDriver
 from aegis.drivers.fake.app_model import load_app_model
 from aegis.drivers.fake.driver import FakeDriver
+from aegis.drivers.rpc.client import RpcDriverClient
 from aegis.engine.budget import build_phase_plan
 from aegis.engine.component_fuzzer import ComponentSetup, load_extra_dictionary
 from aegis.engine.orchestrator import Orchestrator, RunResult
@@ -187,6 +188,12 @@ def run(
     ] = None,
     fmt: Annotated[str, typer.Option("--format", "-f", help=FORMAT_HELP)] = "json,html",
     suppressions: Annotated[Path | None, typer.Option("--suppressions", help=SUPPRESSIONS_HELP)] = None,
+    driver_endpoint: Annotated[
+        str | None, typer.Option("--driver-endpoint", help="Uzak ajan (host:port); sürücü orada çalışır.")
+    ] = None,
+    token_file: Annotated[
+        Path | None, typer.Option("--token-file", help="--driver-endpoint için ajanın token dosyası.")
+    ] = None,
 ) -> None:
     """Uygulamayı keşfeder, hataları arar ve rapor üretir."""
     try:
@@ -209,6 +216,8 @@ def run(
             offline_mock,
             fmt,
             suppressions,
+            driver_endpoint,
+            token_file,
         )
     except AegisError as exc:
         typer.echo(f"hata: {exc}", err=True)
@@ -235,8 +244,12 @@ def _run(
     offline_mock: Path | None = None,
     fmt: str = "json,html",
     suppressions: Path | None = None,
+    driver_endpoint: str | None = None,
+    token_file: Path | None = None,
 ) -> int:
     formats = parse_formats(fmt)
+    if driver_endpoint and platform is not Platform.FAKE:
+        raise ConfigError("--driver-endpoint şimdilik yalnızca --platform fake ile çalışır (W1)")
     if platform not in {Platform.FAKE, Platform.ANDROID}:
         raise ConfigError(f"--platform {platform.value} desteklenmiyor (yalnızca android ve fake)")
     config = load_config(
@@ -271,7 +284,8 @@ def _run(
     for run_dir_old in unfinished:
         typer.echo(f"uyarı: önceki koşu temizlenmeden kapandı: {run_dir_old.root}", err=True)
 
-    clock: Clock = FakeClock() if platform is Platform.FAKE else SystemClock()
+    # Uzak sürücü gerçek zamanda çalışır; ajanın saati el sıkışmada bu saate eşitlenir (ADR 0040, karar 8).
+    clock: Clock = FakeClock() if platform is Platform.FAKE and not driver_endpoint else SystemClock()
     ctx = RunContext(master_seed, clock)
     emulator: EmulatorHandle | None = None
     manifest_extra: dict[str, Any] = {}
@@ -281,7 +295,20 @@ def _run(
         model = load_app_model(artifact)
         app_id = model.app_id
         run_dir = create_run_dir(base, app_id, datetime.now(UTC))
-        driver = FakeDriver(model, clock)
+        if driver_endpoint:
+            if token_file is None:
+                raise ConfigError("--driver-endpoint ile --token-file gereklidir")
+            remote_host, sep, remote_port = driver_endpoint.rpartition(":")
+            if not sep or not remote_host:
+                raise ConfigError("--driver-endpoint host:port biçiminde olmalı")
+            try:
+                token = token_file.read_text(encoding="utf-8").strip()
+                driver = RpcDriverClient(remote_host, int(remote_port), token, clock=clock)
+                driver.connect()
+            except (OSError, ValueError) as exc:
+                raise ConfigError(f"RPC ajanına bağlanılamadı: {exc}") from exc
+        else:
+            driver = FakeDriver(model, clock)
     else:
         meta = read_apk_meta(artifact)
         app_id = meta.package
@@ -317,6 +344,8 @@ def _run(
             formats,
         )
     finally:
+        if isinstance(driver, RpcDriverClient):
+            driver.close()
         if emulator is not None and emulator.owned:
             typer.echo(f"emülatör kapatılıyor ({emulator.serial}, araç başlatmıştı)", err=True)
             kill(AdbClient(_adb_path()).for_serial(emulator.serial), emulator)

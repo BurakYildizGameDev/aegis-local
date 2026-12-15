@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Any
 
@@ -16,6 +17,8 @@ from aegis.core.severity import SeverityRules
 from aegis.drivers.base import BaseDriver
 from aegis.drivers.fake.app_model import FakeAppModel
 from aegis.drivers.fake.driver import FakeDriver
+from aegis.drivers.rpc.client import RpcDriverClient
+from aegis.drivers.rpc.server import RpcDriverServer
 from aegis.engine.orchestrator import Orchestrator, RunResult
 from aegis.engine.payloads import PayloadLibrary
 from aegis.engine.strategies.base import ExplorationStrategy
@@ -52,6 +55,18 @@ def run_fake(
     clock = FakeClock()
     app = model if isinstance(model, FakeAppModel) else FakeAppModel.model_validate(model)
     drv = driver or FakeDriver(app, clock)
+    rpc_server: RpcDriverServer | None = None
+    if os.environ.get("AEGIS_TEST_RPC") == "1" and driver is None:
+        artifact = tmp_path / "model.yaml"
+        artifact.write_text("{}", encoding="utf-8")
+        rpc_server = RpcDriverServer(
+            drv, "test-token-" + "x" * 24, share_dir=tmp_path, work_dir=tmp_path / "rpc-work"
+        )
+        port = rpc_server.start()
+        rpc_server.serve_in_thread()
+        remote = RpcDriverClient("127.0.0.1", port, "test-token-" + "x" * 24, timeout_s=2, share_dir=tmp_path)
+        remote.connect()
+        drv = remote
     path = tmp_path / name
     with EventWriter(path, clock) as writer:
         orch = Orchestrator(
@@ -72,5 +87,11 @@ def run_fake(
         )
         if on_orchestrator is not None:
             on_orchestrator(orch)
-        result = orch.run()
+        try:
+            result = orch.run()
+        finally:
+            if isinstance(drv, RpcDriverClient):
+                drv.close()
+            if rpc_server is not None:
+                rpc_server.shutdown()
     return result, list(EventReader(path)), orch
