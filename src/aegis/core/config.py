@@ -475,6 +475,10 @@ class StaticSection(ConfigModel):
             "okio.",
             "retrofit2.",
             "com.squareup.",
+            # A17: kripto/yardımcı kütüphanelerin kendi şifre kipi ve EST istemcisi uygulamanın kararı değil
+            "org.bouncycastle.",
+            "org.spongycastle.",
+            "org.apache.commons.",
         ]
     )
 
@@ -519,7 +523,7 @@ class AndroidTelemetryConfig(ConfigModel):
     fd_metrics: bool | Literal["auto"] = "auto"  # auto → debuggable ise açık
     # meminfo'dan önce `run-as <paket> kill -10 <pid>` (ART: SIGUSR1 → GC); ADR 0023. Toplanmamış
     # Activity'ler "Activities" sayısını oynatır; GC sonrası sayı yalnızca tutulanları gösterir.
-    gc_before_meminfo: bool | Literal["auto"] = "auto"  # auto → debuggable ise açık
+    gc_before_meminfo: bool | Literal["auto"] = "auto"  # auto → debuggable ya da root'lu emülatör
     # Çöp toplamadan sonra ölçüme kadar beklenen süre
     gc_settle_ms: int = Field(default=100, ge=0)
 

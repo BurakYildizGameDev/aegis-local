@@ -25,7 +25,12 @@ def ids(scanner: SecretScanner, *texts: str, file: str = "res/values/strings.xml
 def test_patterns(scanner: SecretScanner) -> None:
     assert ids(scanner, "aws_access_key_id = AKIA4AEGISX7Q2LMN8RT") == ["STATIC-SECRET-AWS"]
     assert ids(scanner, "key=AIzaSyD3xQ9rT2vW8mN4pL6kJ1hG5fE7cB0aZyX") == ["STATIC-SECRET-GOOGLE-API"]
-    assert ids(scanner, "-----BEGIN RSA PRIVATE KEY-----\nMIIE") == ["STATIC-SECRET-PRIVATE-KEY"]
+    body = (
+        "MIIEowIBAAKCAQEAu1SU1LfVLPHCozMxH2Mo4lgOEePzNm0tRgeLezV6ffAt0gunVTLw7onLRnrq0/IzW7yWR7QkrmBL7jTKEn5u"
+    )
+    assert ids(scanner, f"-----BEGIN RSA PRIVATE KEY-----\n{body}") == ["STATIC-SECRET-PRIVATE-KEY"]
+    # A17 (KeePassDX): PEM ayrıştıran kodda yalnızca başlık sabiti var, anahtar yok.
+    assert ids(scanner, "-----BEGIN PRIVATE KEY-----") == []
     assert ids(scanner, "https://notes-prod-7f3a.firebaseio.com") == ["STATIC-SECRET-FIREBASE-URL"]
     assert ids(scanner, "xoxb-81726354902-QwErTyUiOpAs") == ["STATIC-SECRET-SLACK"]
     assert ids(scanner, "client_secret = q8Zr2Lm7Xp4Kd9Tv1Wb6Ny3Hs5Jf0Gc") == ["STATIC-SECRET-GENERIC"]

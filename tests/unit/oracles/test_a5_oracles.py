@@ -107,6 +107,15 @@ def test_anr_dialog_alone_emits_after_grace_or_at_finalize() -> None:
     assert AnrOracle().on_event(ctx, dev("system_dialog", dialog="permission")) == []
 
 
+def test_anr_dialog_of_another_app_is_not_a_finding() -> None:
+    """A17 3. tur: "Pixel Launcher isn't responding" hedef uygulamanın ANR'si değil."""
+    oracle = AnrOracle()
+    ctx = Ctx()
+    oracle.on_event(ctx, dev("system_dialog", ts=1.0, dialog="app_anr", package="android", other_app=True))
+    assert oracle.on_event(ctx, ev("action_performed", ts=1.0 + DIALOG_GRACE_S)) == []
+    assert oracle.finalize(ctx) == []
+
+
 # ---------------------------------------------------------------- süreç ölümü
 def test_unexplained_death_uses_last_window() -> None:
     oracle = ProcessDeathOracle()
@@ -163,27 +172,45 @@ def test_memory_trend_after_min_samples() -> None:
     oracle = MemoryTrendOracle()
     ctx = Ctx()
     out = []
-    for i in range(12):  # dakikada 4 MB
-        out += oracle.on_event(ctx, tele(i * 15.0, 100_000 + i * 1024))
+    for i in range(20):  # 30 sn'de bir, dakikada 4 MB
+        out += oracle.on_event(ctx, tele(i * 30.0, 100_000 + i * 2048))
     [c] = out
     assert (c.rule_id, c.confidence, c.fingerprint_key) == (
         "PERF-MEM-001",
         Confidence.POSSIBLE,
         "memory_trend",
     )
+    # Isınma (ilk 120 sn) sayılmaz; 12. örnekte pencere 330 sn'yi kapsıyor.
     assert c.extra["samples"] == 12
     assert c.extra["slope_kb_per_min"] == pytest.approx(4096, rel=1e-3)
     assert len(c.related_seqs) == 12
-    assert oracle.on_event(ctx, tele(200.0, 200_000)) == []  # bir kez
+    assert oracle.on_event(ctx, tele(900.0, 200_000)) == []  # bir kez
+
+
+def test_memory_trend_ignores_warmup_and_short_windows() -> None:
+    """A17: bulguların çoğu açılıştan sonraki ilk dakikadaki 12 örnekten geliyordu."""
+    ctx = Ctx()
+    warmup = MemoryTrendOracle()
+    out = [c for i in range(12) for c in warmup.on_event(ctx, tele(i * 5.0, 100_000 + i * 4096))]
+    out += [c for i in range(12) for c in warmup.on_event(ctx, tele(130.0 + i * 30, 150_000))]
+    assert out == []  # artış yalnızca ısınmada, sonrası düz
+    short = MemoryTrendOracle()
+    short.on_event(ctx, tele(0.0, 100_000))
+    # Isınmadan sonra 12 örnek, ama yalnızca 2 dakikaya yayılmış: henüz trend sayılmaz.
+    assert not [c for i in range(12) for c in short.on_event(ctx, tele(120.0 + i * 10, 100_000 + i * 2048))]
+    restarted = MemoryTrendOracle()
+    restarted.on_event(ctx, tele(0.0, 100_000))
+    # Yeni süreç: ısınma onun ilk örneğinden sayılır.
+    assert not [c for i in range(12) for c in restarted.on_event(ctx, tele(500.0 + i * 5, 1000 * i, pid=2))]
 
 
 def test_memory_trend_ignores_flat_noisy_restart_and_old_samples() -> None:
     ctx = Ctx()
     flat = MemoryTrendOracle()
-    assert not [c for i in range(20) for c in flat.on_event(ctx, tele(i * 15.0, 100_000 + (i % 2) * 5000))]
+    assert not [c for i in range(40) for c in flat.on_event(ctx, tele(i * 15.0, 100_000 + (i % 2) * 5000))]
     restart = MemoryTrendOracle()
     out = []
-    for i in range(20):  # her 6 örnekte süreç yeniden başlıyor: pencere hiç 12'ye ulaşmaz
+    for i in range(40):  # her 6 örnekte süreç yeniden başlıyor: pencere hiç 12'ye ulaşmaz
         out += restart.on_event(ctx, tele(i * 15.0, 100_000 + i * 2048, pid=i // 6))
     assert out == []
     sparse = MemoryTrendOracle()
@@ -194,56 +221,83 @@ def test_memory_trend_ignores_flat_noisy_restart_and_old_samples() -> None:
     assert MemoryTrendOracle().on_event(ctx, tele(1.0, None, alive=False)) == []
 
 
-def test_activity_leak_same_window() -> None:
+def held(oracle: MemoryTrendOracle, ctx: Ctx, counts: list[int], pid: int = 1, records: int = 0) -> list:
+    """GC zorlanmış örnekler (canlı Activity, yığın kaydı); dönen adaylar."""
+    return [
+        c
+        for n in counts
+        for c in oracle.on_event(
+            ctx, tele(1.0, pid=pid, activities=n + records, activity_records=records, gc_forced=1.0)
+        )
+    ]
+
+
+def test_activity_leak_judged_at_end_of_process() -> None:
     oracle = MemoryTrendOracle()
     ctx = Ctx()
     out = []
-    for count in (2, 3):
-        out += oracle.on_event(ctx, screen(".MainActivity"))
-        out += oracle.on_event(ctx, tele(1.0, activities=count))
-        out += oracle.on_event(ctx, screen(".LeakyActivity"))
-        out += oracle.on_event(ctx, tele(2.0, activities=count + 1))
-    assert out == []
-    oracle.on_event(ctx, screen(".MainActivity"))
-    [c] = oracle.on_event(ctx, tele(3.0, activities=4))
+    for window, count in ((".MainActivity", 1), (".MainActivity", 1), (".Leaky", 2), (".Leaky", 3)):
+        out += oracle.on_event(ctx, screen(window))
+        out += held(oracle, ctx, [count])
+    out += oracle.on_event(ctx, screen(".MainActivity"))
+    out += held(oracle, ctx, [3])
+    assert out == []  # karar süreç bitince
+    [c] = oracle.finalize(ctx)
     assert (c.rule_id, c.confidence) == ("PERF-MEM-002", Confidence.LIKELY)
-    assert c.fingerprint_key == "activity_leak|.MainActivity"
-    assert c.extra["activities"] == [2, 3, 4]
-    assert oracle.on_event(ctx, tele(4.0, activities=9)) == []
+    assert c.fingerprint_key == "activity_leak|.Leaky"  # sayı en çok bu ekrandan sonra arttı
+    assert (c.extra["retained"], c.extra["held"], c.extra["base"]) == ([1, 1, 2, 3, 3], 3, 1)
+    assert "kapatılan 2 Activity" in c.title
+    assert oracle.finalize(ctx) == []  # bir kez
 
 
-def test_activity_count_stable_is_fine() -> None:
+def test_activity_leak_reported_when_the_process_changes() -> None:
     oracle = MemoryTrendOracle()
     ctx = Ctx()
     oracle.on_event(ctx, screen(".MainActivity"))
-    assert not [c for n in (2, 3, 3, 4) for c in oracle.on_event(ctx, tele(1.0, activities=n))]
-    slow = MemoryTrendOracle()
-    slow.on_event(ctx, screen(".MainActivity"))
-    assert not [c for n in (2, 2, 3) for c in slow.on_event(ctx, tele(1.0, activities=n))]
+    assert held(oracle, ctx, [0, 2, 2]) == []
+    [c] = held(oracle, ctx, [0], pid=2)  # yeni süreç: öncekinin serisi değerlendirilir
+    assert c.extra["retained"] == [0, 2, 2]
+    assert held(oracle, ctx, [0, 3, 3], pid=3) == []  # koşu başına bir kez
 
 
-def test_activity_leak_with_forced_gc_tolerates_flat_samples() -> None:
+def test_transient_retention_is_not_a_leak() -> None:
+    """A17 geniş tur: gecikmeli mesajın bir süre tuttuğu Activity'ler sonunda toplanıyor."""
+    ctx = Ctx()
+    spike = MemoryTrendOracle()
+    assert held(spike, ctx, [0, 0, 3, 4, 4, 0, 0]) == []
+    assert spike.finalize(ctx) == []
+    last = MemoryTrendOracle()  # süreç sıçramadan hemen sonra bitti: tek örnek kalıcılık değil
+    held(last, ctx, [0, 0, 0, 3])
+    assert last.finalize(ctx) == []
+    steady = MemoryTrendOracle()  # baştan beri bir tane: artış değil
+    held(steady, ctx, [1, 1, 1, 1])
+    assert steady.finalize(ctx) == []
+    short = MemoryTrendOracle()
+    held(short, ctx, [0, 5])
+    assert short.finalize(ctx) == []
+
+
+def test_activities_in_the_back_stack_are_not_a_leak() -> None:
+    """A17: X → Y → X gezintisi yığında Activity bırakır; GC'den sonra da canlıdırlar ama tutulmuyorlar."""
+    ctx = Ctx()
+    stack = MemoryTrendOracle()
+    for live in (1, 2, 3, 4, 4):
+        stack.on_event(ctx, tele(1.0, activities=live, activity_records=live, gc_forced=1.0))
+    assert stack.finalize(ctx) == []
+    leak = MemoryTrendOracle()
+    for live in (1, 2, 3, 3):
+        leak.on_event(ctx, tele(1.0, activities=live, activity_records=1, gc_forced=1.0))
+    [c] = leak.finalize(ctx)
+    assert c.extra["retained"] == [0, 1, 2, 2]
+
+
+def test_activity_count_without_forced_gc_is_not_a_finding() -> None:
+    """A17: GC'siz sayı döndürme/geri gezinmeyle art arda artar (toplanmamış Activity'ler)."""
     oracle = MemoryTrendOracle()
     ctx = Ctx()
     oracle.on_event(ctx, screen(".MainActivity"))
-    out = [c for n in (1, 1, 2, 2) for c in oracle.on_event(ctx, tele(1.0, activities=n, gc_forced=1.0))]
-    assert out == []  # bir artış: henüz değil
-    [c] = oracle.on_event(ctx, tele(2.0, activities=3, gc_forced=1.0))
-    assert c.extra["activities"] == [1, 1, 2, 2, 3]
-
-
-def test_activity_count_with_forced_gc_drop_restarts_series() -> None:
-    oracle = MemoryTrendOracle()
-    ctx = Ctx()
-    oracle.on_event(ctx, screen(".MainActivity"))
-    counts = (1, 2, 1, 2, 1, 2)  # başka Activity açık/kapalı: tutulan yok
-    assert not [c for n in counts for c in oracle.on_event(ctx, tele(1.0, activities=n, gc_forced=1.0))]
-    other = MemoryTrendOracle()
-    other.on_event(ctx, screen(".MainActivity"))
-    other.on_event(ctx, tele(1.0, activities=1, gc_forced=1.0))
-    other.on_event(ctx, tele(1.0, activities=2, gc_forced=1.0))
-    other.on_event(ctx, tele(1.0, pid=2, activities=3, gc_forced=1.0))  # yeni süreç: seri sıfır
-    assert other.on_event(ctx, tele(1.0, pid=2, activities=4, gc_forced=1.0)) == []
+    assert not [c for n in (1, 2, 3, 4, 5, 6) for c in oracle.on_event(ctx, tele(1.0, activities=n))]
+    assert oracle.finalize(ctx) == []
 
 
 # ---------------------------------------------------------------- CPU

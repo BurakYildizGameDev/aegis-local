@@ -147,6 +147,21 @@ def test_webview_rules() -> None:
         "return-void",
     )
     assert rules(ssl) == ["STATIC-AND-CODE-005"]
+    # Cordova: yalnızca uygulama debuggable ise proceed(); release'te bu dal çalışmaz (A17 geniş tur).
+    # Satırlar androguard'ın gerçek çıktısı (Waistline 31101, SystemWebViewClient): alan "flags I" biçiminde.
+    debug_only = method(
+        "onReceivedSslError",
+        "(Landroid/webkit/WebView; Landroid/webkit/SslErrorHandler; Landroid/net/http/SslError;)V",
+        "invoke-virtual v1, v0, v2, Landroid/content/pm/PackageManager;->getApplicationInfo(Ljava/lang/String; I)"
+        "Landroid/content/pm/ApplicationInfo;",
+        "move-result-object v0",
+        "iget v0, v0, Landroid/content/pm/ApplicationInfo;->flags I",
+        "and-int/lit8 v0, v0, 2",
+        "if-eqz v0, +006h",
+        "invoke-virtual v5, Landroid/webkit/SslErrorHandler;->proceed()V",
+        "return-void",
+    )
+    assert rules(debug_only) == []
     cancel = method(
         "onReceivedSslError", "()V", "invoke-virtual v2, Landroid/webkit/SslErrorHandler;->cancel()V"
     )
@@ -204,9 +219,81 @@ def test_world_readable_exec_sql_log() -> None:
     concat = "invoke-virtual v3, v4, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;"
     assert rules(method("q", "()V", concat, raw)) == ["STATIC-AND-CODE-011"]
     assert rules(method("q", "()V", 'const-string v1, "SELECT 1"', raw)) == []
+
+
+def test_sql_concat_of_constants_and_numbers_is_not_injection() -> None:
+    """A17: veritabanı yükseltme kodu sabit tablo/sütun adlarını birleştirir; sayısal kimlikler enjeksiyon taşımaz."""
+    exec_sql = "invoke-virtual v0, v1, Landroid/database/sqlite/SQLiteDatabase;->execSQL(Ljava/lang/String;)V"
+    append_s = "invoke-virtual v3, v4, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;"
+    append_j = "invoke-virtual v3, v4, v5, Ljava/lang/StringBuilder;->append(J)Ljava/lang/StringBuilder;"
+    assert (
+        rules(method("up", "()V", 'const-string v4, "ALTER TABLE Feeds ADD COLUMN x"', append_s, exec_sql))
+        == []
+    )
+    assert rules(method("ids", "()V", append_j, exec_sql)) == []
+    concat = "invoke-virtual v4, v2, Ljava/lang/String;->concat(Ljava/lang/String;)Ljava/lang/String;"
+    assert rules(method("c", "()V", concat, exec_sql)) == ["STATIC-AND-CODE-011"]
+    escape = "invoke-static v4, Landroid/database/DatabaseUtils;->sqlEscapeString(Ljava/lang/String;)Ljava/lang/String;"
+    assert rules(method("e", "()V", escape, concat, exec_sql)) == []
+    fmt = "invoke-static v2, v3, Ljava/lang/String;->format(Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/String;"
+    assert rules(method("f", "()V", fmt, exec_sql)) == ["STATIC-AND-CODE-011"]
+    # SQLiteOpenHelper şema metotları: girdi veritabanı + sürüm numarası (A17 geniş tur).
+    helper = "(Landroid/database/sqlite/SQLiteDatabase;II)V"
+    assert rules(method("onUpgrade", helper, concat, exec_sql)) == []
+    assert rules(method("onUpgrade", "(Ljava/lang/String;)V", concat, exec_sql)) == ["STATIC-AND-CODE-011"]
+
+
+def test_log_with_sensitive_key_or_field() -> None:
     log = "invoke-static v0, v1, Landroid/util/Log;->d(Ljava/lang/String;Ljava/lang/String;)I"
-    assert rules(method("l", "()V", "sget v2, Lcom/x/R$id;->password I", log)) == ["STATIC-AND-CODE-012"]
+    field = "iget-object v1, v2, Lcom/x/Login;->password Ljava/lang/String;"
+    assert rules(method("l", "()V", field, log)) == ["STATIC-AND-CODE-012"]
+    assert rules(method("l", "()V", 'const-string v3, "auth_token"', log)) == ["STATIC-AND-CODE-012"]
     assert rules(method("l", "()V", 'const-string v1, "hello"', log)) == []
+
+
+def test_tokens_that_are_not_credentials() -> None:
+    """A17 geniş tur: sözlük uygulamasının arama terimi ve medya oturumunun Token nesnesi."""
+    log = "invoke-static v0, v1, Landroid/util/Log;->d(Ljava/lang/String;Ljava/lang/String;)I"
+    search = "iget-object v1, v2, Lcom/x/Dict;->searchToken Ljava/lang/String;"
+    media = 'const-string v3, "data_media_session_token"'
+    assert rules(method("l", "()V", search, log)) == []
+    assert rules(method("l", "()V", media, log)) == []
+    session = 'const-string v3, "session_token"'  # oturum belirteci kimlik bilgisidir
+    assert rules(method("l", "()V", session, log)) == ["STATIC-AND-CODE-012"]
+
+
+def test_log_message_tag_and_resource_id_are_not_sensitive_values() -> None:
+    """A17 (KeePassDX, F-Droid): log mesajının kendisi, etiket ve görünüm kimliği hassas değer değildir."""
+    log = "invoke-static v0, v1, Landroid/util/Log;->d(Ljava/lang/String;Ljava/lang/String;)I"
+    message = 'const-string v1, "Autofill password hint"'
+    tag = 'const-string v0, "PasswordActivity"'
+    res_id = "sget v2, Lcom/x/R$id;->password I"
+    res_obj = "sget-object v2, Lcom/x/R$string;->token Ljava/lang/String;"
+    assert rules(method("l", "()V", message, log)) == []
+    assert rules(method("l", "()V", tag, log)) == []
+    assert rules(method("l", "()V", res_id, log)) == []
+    assert rules(method("l", "()V", res_obj, log)) == []
+
+
+def test_log_constant_message_and_compared_hint_are_not_leaks() -> None:
+    """A17 (KeePassDX autofill): `hint == "password"` karşılaştırması ve sabit mesajlı Log."""
+    log_dyn = "invoke-static v0, v4, Landroid/util/Log;->d(Ljava/lang/String;Ljava/lang/String;)I"
+    hint = 'const-string v7, "password"'
+    compare = "invoke-virtual v6, v7, Ljava/lang/String;->equals(Ljava/lang/Object;)Z"
+    assert rules(method("h", "()V", hint, compare, log_dyn)) == []
+    lookup = "invoke-virtual v6, v7, Landroid/os/Bundle;->getString(Ljava/lang/String;)Ljava/lang/String;"
+    assert rules(method("h", "()V", hint, lookup, log_dyn)) == ["STATIC-AND-CODE-012"]
+    field = "iget-object v1, v2, Lcom/x/Login;->password Ljava/lang/String;"
+    msg = 'const-string v4, "Autofill hint"'
+    assert rules(method("h", "()V", field, msg, log_dyn)) == []  # mesaj sabit
+
+
+def test_log_of_text_read_from_sensitive_view() -> None:
+    """AegisTarget T07: `findViewById(R.id.password).text` log'a yazılıyor; Kotlin yereli DEX'te adsızdır."""
+    log = "invoke-static v0, v1, Landroid/util/Log;->d(Ljava/lang/String;Ljava/lang/String;)I"
+    res_id = "sget v2, Lcom/x/R$id;->password I"
+    get_text = "invoke-virtual v3, Landroid/widget/EditText;->getText()Landroid/text/Editable;"
+    assert rules(method("l", "()V", res_id, get_text, log)) == ["STATIC-AND-CODE-012"]
 
 
 def test_const_before_and_range_registers() -> None:

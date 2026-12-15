@@ -2,7 +2,7 @@
 
 | Alan | Değer |
 |---|---|
-| **Durum** | Kabul edildi |
+| **Durum** | Kabul edildi; GC'siz kural ve run-as dışı GC ADR 0038 ile değişti |
 | **Tarih** | 2026-12-11 |
 | **Faz** | A-Faz 9 (v0.1 kabulü) |
 | **İlgili** | TDD-2 §6.9 (telemetri), TDD-1 §10 (oracle'lar); ADR 0022 |

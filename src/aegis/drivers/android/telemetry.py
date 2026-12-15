@@ -98,6 +98,20 @@ class ProcStat:
         return self.utime + self.stime
 
 
+_HIST = re.compile(r"Hist\s+#\d+: ActivityRecord\{\S+ u\d+ ([\w.]+)/")
+
+
+def parse_activity_records(text: str, package: str) -> int | None:
+    """`dumpsys activity activities`: paketin görev yığınlarındaki Activity kaydı sayısı (ADR 0038).
+
+    Canlı Activity nesnesi (meminfo) − yığındaki kayıt = hiçbir yerde gösterilmediği halde bellekte
+    tutulan Activity. Çıktıda hiç `Hist #` satırı yoksa biçim tanınmadı: None."""
+    rows = _HIST.findall(text)
+    if not rows:
+        return None
+    return sum(1 for owner in rows if owner == package)
+
+
 def parse_proc_stat(text: str) -> ProcStat | None:
     """`/proc/<pid>/stat`. `comm` boşluk ve parantez içerebilir: son `)` sınır alınır."""
     line = text.strip().splitlines()[0] if text.strip() else ""
