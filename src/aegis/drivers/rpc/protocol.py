@@ -233,6 +233,9 @@ class ConfigureParams(BaseModel):
     config: dict[str, Any]
     master_seed: int
     run_id: str = Field(pattern=r"^[A-Za-z0-9._-]{1,128}$")
+    # Yapı dosyası (file_id ya da paylaşılan klasöre göre yol). Sürücü yeteneklerinin bir kısmı onu ister
+    # (Android: debuggable APK → depolama taraması); motor yetenekleri setup'tan önce okur.
+    artifact: str | None = None
 
 
 class Configured(ContractModel):

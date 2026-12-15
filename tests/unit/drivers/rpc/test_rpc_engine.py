@@ -42,7 +42,7 @@ def test_factory_driver_runs_engine_after_configure(tmp_path: Path) -> None:
         TOKEN,
         share_dir=tmp_path,
         work_dir=tmp_path / "agent",
-        driver_factory=lambda _config, _seed, _run_id: FakeDriver(model, clock),
+        driver_factory=lambda _config, _seed, _run_id, _artifact: FakeDriver(model, clock),
         platform=Platform.FAKE,
     )
     server.start()

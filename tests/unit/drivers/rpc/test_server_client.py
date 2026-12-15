@@ -60,7 +60,7 @@ def test_configure_builds_driver_and_updates_client(tmp_path: Path) -> None:
 
     threads: list[str] = []
 
-    def factory(config: RunConfig, seed: int, run_id: str) -> FakeDriver:
+    def factory(config: RunConfig, seed: int, run_id: str, _artifact: Path | None) -> FakeDriver:
         built.append((config, seed, run_id))
         threads.append(threading.current_thread().name)
         return AndroidLike(model, FakeClock())
@@ -100,7 +100,7 @@ def test_configure_validates_and_replaces_driver(tmp_path: Path) -> None:
         first,
         "t" * 32,
         work_dir=tmp_path,
-        driver_factory=lambda _config, _seed, _run_id: FakeDriver(_model(), FakeClock()),
+        driver_factory=lambda _config, _seed, _run_id, _artifact: FakeDriver(_model(), FakeClock()),
         platform=Platform.FAKE,
     )
     server.start()
@@ -125,7 +125,7 @@ def test_driver_call_before_configure_is_rejected(tmp_path: Path) -> None:
         None,
         "t" * 32,
         work_dir=tmp_path,
-        driver_factory=lambda _config, _seed, _run_id: FakeDriver(_model(), FakeClock()),
+        driver_factory=lambda _config, _seed, _run_id, _artifact: FakeDriver(_model(), FakeClock()),
         platform=Platform.ANDROID,
     )
     server.start()
@@ -498,3 +498,40 @@ def test_uploaded_artifact_keeps_its_extension(
     assert stored.suffix == ".apk"
     assert stored.parent == server.work_dir
     assert stored.read_bytes() == b"apk"
+
+
+def test_configure_sends_the_artifact_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """GitHub ajan turu: sürücü yetenekleri APK'ya bağlı (debuggable → depolama) ve motor onları setup'tan
+    önce okur; yapı dosyası configure'da fabrikaya ulaşır, setup aynı dosyayı yeniden yüklemez."""
+    seen: list[Path | None] = []
+
+    def factory(_config: RunConfig, _seed: int, _run_id: str, artifact: Path | None) -> FakeDriver:
+        seen.append(artifact)
+        return FakeDriver(_model(), FakeClock())
+
+    server = RpcDriverServer(
+        None, "t" * 32, work_dir=tmp_path / "ajan", driver_factory=factory, platform=Platform.ANDROID
+    )
+    server.start()
+    thread = server.serve_in_thread()
+    client = RpcDriverClient("127.0.0.1", server.port, "t" * 32, timeout_s=2)
+    apk = tmp_path / "app.apk"
+    apk.write_bytes(b"apk")
+    calls: list[str] = []
+    real = client._call
+    monkeypatch.setattr(
+        client, "_call", lambda method, params=None: calls.append(method) or real(method, params)
+    )
+    try:
+        client.connect()
+        client.configure(RunConfig(), 1, "run-1", apk)
+        [artifact] = seen
+        assert artifact is not None
+        assert artifact.suffix == ".apk"
+        assert artifact.read_bytes() == b"apk"
+        client.setup(TargetSpec(artifact_path=apk, platform=Platform.FAKE), None)
+        assert calls.count("file_write_begin") == 1
+    finally:
+        client.close()
+        server.shutdown()
+        thread.join(timeout=1)
