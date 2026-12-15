@@ -2,7 +2,7 @@
 
 | Alan | Değer |
 |---|---|
-| **Doküman** | 4 / 4 — Android yol haritası |
+| **Doküman** | 4 — Android yol haritası (Windows: Doküman 5) |
 | **Sürüm** | 2.1 (araştırma revizyonu) |
 | **Tarih** | 9 Aralık 2026 (v2.0: 8 Aralık 2026) |
 | **Dayandığı tasarım** | Doküman 2: Android TDD (atıflar "TDD-2 §6.7" biçimindedir) |

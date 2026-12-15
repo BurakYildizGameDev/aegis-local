@@ -18,6 +18,7 @@ hiçbir ADR değişmezse CI başarısız olur (`scripts/check_schema_adr.py`).
 | [0010](0010-canary-gizlilik-oracle.md) | Canary tabanlı gizlilik oracle'ları, fuzzer ve depolama taraması | Kabul edildi | A7 |
 | 0011 | Windows izolasyonu için ajan mimarisi | Kapsam dışı (tam proje Faz 15) | — |
 | 0012 | LLM yalnızca loopback, karar yetkisi yok | Kapsam dışı (tam proje Faz 18) | — |
+| [0011](0011-windows-ajan-mimarisi.md) | Windows: hedefle aynı oturumda ajan + JSON-RPC, izolasyon modları (`none`, `sandbox`, `hyperv`), Sandbox `wsb` ile, UIA comtypes ile doğrudan | Kabul edildi | W0 |
 | [0013](0013-parmak-izi-normalizasyonu.md) | Parmak izi normalizasyonu ve `FINGERPRINT_VERSION` | Kabul edildi | A1 |
 | [0014](0014-android-ca-stratejisi.md) | Android CA stratejisi: debug-overrides birincil | Kabul edildi | A0 |
 | [0015](0015-paylasilan-modeller-core.md) | Paylaşılan sözleşme modelleri core'da | Kabul edildi | A1 |
