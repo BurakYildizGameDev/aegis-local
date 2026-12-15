@@ -37,7 +37,7 @@ Komut satırında `--self-check` verildiğinde uygulama pencere açmadan `0` ç�
 - **`insecure` (WN02):**
   - Derleyici: `/nologo /W4 /O2 /GS- /DUNICODE /D_UNICODE`
   - Bağlayıcı (`x86` ve `x64`): `/DYNAMICBASE:NO /NXCOMPAT:NO /FIXED /SUBSYSTEM:WINDOWS user32.lib` (CFG yok).
-  - **`arm64` notu:** ARM64 PE biçiminde bağlayıcı `/DYNAMICBASE:NO` ve `/FIXED` seçeneklerini desteklemediğinden, `arm64` `insecure` derlemesinde yalnızca `/GS-` ve `/NXCOMPAT:NO` uygulanır.
+  - **`arm64` notu:** ARM64'te ASLR ve DEP kapatılamaz: bağlayıcı `/DYNAMICBASE:NO` ve `/FIXED`'i desteklemez, Windows on ARM da `/NXCOMPAT:NO` ile bağlanmış ARM64 programını çalıştırmaz. `arm64` `insecure` derlemesinde yalnızca `/GS-` uygulanır ve CFG yoktur.
 
 Çıktılar `out/<arch>/<variant>/AegisTargetNative.exe` yoluna yazılır; ara dosyalar (`main.obj`) da aynı dizinde kalır. `build.ps1`, derleme sonrasında `dumpbin /headers` çıktısından `DLL characteristics` satırlarını ekrana yazdırır.
 
