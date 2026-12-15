@@ -268,6 +268,7 @@ class Orchestrator:
         self._pending: tuple[ScreenState, str, Action, ActionResult] | None = None
         self._no_effect = 0  # içeriği değiştirmeyen ardışık aksiyon sayısı
         self._no_effect_other = 0  # bunlardan BACK olmayanlar (yalnızca BACK serisi donukluk değil)
+        self._responsive: set[str] = set()  # bir aksiyonun içeriği değiştirdiği ekranlar (donuk sayılmaz)
         self._foreign_actions = 0
         self._rerun_flows = False
         # Sırlar: `${env:}` ile çözülen değerler + setup flow'da `secret: true` işaretli değerler (düz
@@ -1036,6 +1037,7 @@ class Orchestrator:
                 Problem.STUCK,
                 actions=self._no_effect,
                 other_actions=self._no_effect_other,
+                responsive=screen.screen_hash in self._responsive,
                 clickable=sum(1 for e in screen.elements if e.clickable or e.editable),
                 screen_hash=screen.screen_hash,
             )
@@ -1150,6 +1152,7 @@ class Orchestrator:
             self._no_effect_other += action.type is not ActionType.BACK
         else:
             self._no_effect = self._no_effect_other = 0
+            self._responsive.add(before.screen_hash)
 
     def _perform(self, planned: Action, screen: ScreenState, secret: bool = False) -> ActionResult:
         action = planned.model_copy(

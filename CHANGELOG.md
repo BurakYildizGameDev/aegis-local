@@ -29,7 +29,9 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
     kod (Cordova) artık bulgu değil.
   - Uygulamanın kendi hata işleyicisi stack trace'i yuttuğunda çökme "unknown" yerine istisna adıyla raporlanır.
   - Başka bir uygulamanın (ör. başlatıcının) "yanıt vermiyor" diyaloğu hedefin ANR'si sayılmaz.
-  - Geri tuşunu yok sayan tanıtım ekranları donuk sayılmaz, ekranda ilerlenebilecek öğe varken.
+  - Donuk ekran (UX-STUCK-001) yalnızca koşu boyunca hiçbir aksiyona tepki vermemiş ekranda raporlanır: geri tuşunu
+    yok sayan tanıtım ekranları ve keşfin etkisiz öğeleri denediği ekranlar artık bulgu değil.
+  - Cordova'nın yalnızca debug derlemede TLS hatasını yok sayan kodu gerçek APK'larda da tanınıyor.
 
 ## [1.0.0] - 2026-12-15
 

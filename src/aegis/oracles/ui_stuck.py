@@ -14,6 +14,10 @@ Yanlış pozitif önlemleri:
 - Etkisiz seri yalnızca BACK'ten oluşuyorsa ve ekranda dokunulabilir öğe varsa karar verilmez: tanıtım
   sihirbazı BACK'i bilerek yok sayar, kullanıcı "İleri"yle ilerler (A17 3. tur, Markor). Eski kayıtlarda
   `other_actions` alanı yoksa kural eskisi gibi çalışır.
+- Aynı ekranda (aynı ekran kimliği) koşu içinde daha önce bir aksiyon içeriği değiştirdiyse karar verilmez
+  (`responsive`). Keşif, etkisi bilinen aksiyonu tekrar seçmeyip etkisizleri denediğinde ekran donuk
+  görünüyordu (A17 4. tur ve geniş tur tekrarı). Bedeli: önce çalışıp sonra ağacı değişmeden donan ekran
+  bulunmaz; kural kullanıcının hiç ilerleyemediği ekranı arar.
 """
 
 from __future__ import annotations
@@ -51,6 +55,8 @@ class UiStuckOracle(Oracle):
         screen_hash = str(event.data.get("screen_hash") or "")
         if screen_hash.startswith(TREELESS_PREFIX):
             return []
+        if event.data.get("responsive"):
+            return []  # bu ekranda daha önce bir aksiyon etki etti: kullanıcı ilerleyebilir
         if event.data.get("other_actions") == 0 and int(event.data.get("clickable") or 0) > 0:
             return []  # yalnızca BACK denendi, ekranda dokunulacak öğe var: kullanıcı ilerleyebilir
         window = self._windows.get(screen_hash, "")
