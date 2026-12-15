@@ -35,4 +35,6 @@ captures/
 .DS_Store
 Thumbs.db
 .vscode/
+
+# Orkestra (yerel görev ve plan dosyaları)
 .orkestra/
