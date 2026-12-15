@@ -214,22 +214,10 @@ def test_provider_leak(params: dict[str, Any], achieved: dict[str, Any], channel
     assert provider_leak(params, achieved) == channel
 
 
-@pytest.mark.parametrize(
-    ("raw", "refused"),
-    [
-        (
-            "java.lang.RuntimeException: Unable to start receiver com.x.R\n\tat a.b(X.java:1)\nCaused by: "
-            "android.app.BackgroundServiceStartNotAllowedException: Not allowed to start service Intent {}",
-            True,
-        ),
-        ("java.lang.IllegalStateException: Not allowed to start service Intent { cmp=a/.B }: app is", True),
-        ("java.lang.IllegalStateException: experimental sync without token", False),
-        ("java.lang.RuntimeException: log: Not allowed to start service Intent", False),
-        ("", False),
-    ],
-)
-def test_background_start_refused(raw: str, refused: bool) -> None:
-    assert background_start_refused({"raw": raw}) is refused
+def test_background_start_refused_uses_driver_metadata() -> None:
+    assert background_start_refused({"metadata": {"background_start_refused": True}})
+    assert not background_start_refused({"raw": "BackgroundServiceStartNotAllowedException"})
+    assert not background_start_refused({"metadata": {"background_start_refused": False}})
 
 
 # ------------------------------------------------------------ koşu

@@ -71,7 +71,7 @@ body{background:#fff;color:#000}.finding,.stat{break-inside:avoid}pre{max-height
   <div class="stat"><b>{{ total }}</b>bulgu</div>
   <div class="stat"><b>{{ report.summary.unique_crashes }}</b>farklı çökme ({{ report.summary.crashes }} kez)</div>
   <div class="stat"><b>{{ report.summary.screens_discovered }}</b>ekran keşfedildi</div>
-  <div class="stat"><b>{% if report.summary.screen_coverage is not none %}%{{ (report.summary.screen_coverage * 100) | round | int }}{% else %}—{% endif %}</b>Activity kapsamı ({{ report.coverage.get("visited_declared", []) | length }}/{{ report.summary.declared_screens }})</div>
+  <div class="stat"><b>{% if report.summary.screen_coverage is not none %}%{{ (report.summary.screen_coverage * 100) | round | int }}{% else %}—{% endif %}</b>Ekran kapsamı ({{ report.coverage.get("visited_declared", []) | length }}/{{ report.summary.declared_screens }})</div>
   <div class="stat"><b>{{ report.summary.actions }}</b>aksiyon</div>
   <div class="stat"><b>{% if report.summary.peak_memory_kb %}{{ (report.summary.peak_memory_kb / 1024) | round | int }} MB{% else %}—{% endif %}</b>en yüksek bellek</div>
 </div>
@@ -146,7 +146,7 @@ body{background:#fff;color:#000}.finding,.stat{break-inside:avoid}pre{max-height
     {% if ev.thumb %}<a href="{{ ev.path }}"><img src="{{ ev.thumb }}" alt="{{ ev.caption }}" loading="lazy"></a>{% else %}<a href="{{ ev.path }}">{{ ev.path }}</a>{% endif %}
     <figcaption>{{ ev.caption }}{% if ev.missing %} (dosya yok){% endif %}</figcaption></figure>{% endfor %}</div>{% endif %}
   {% for ev in card.evidence if ev.kind != "screenshot" %}
-  <details{% if ev.kind == "stacktrace" %} open{% endif %}><summary>{{ {"stacktrace": "Ham kayıt", "log_excerpt": "Log penceresi", "ui_tree": "UI ağacı", "file_excerpt": "Depolama alıntısı", "static_location": "Konum (APK)"}.get(ev.kind, ev.kind) }} — {{ ev.caption }} <a href="{{ ev.path }}" class="mono">{{ ev.path }}</a></summary>
+  <details{% if ev.kind == "stacktrace" %} open{% endif %}><summary>{{ {"stacktrace": "Ham kayıt", "log_excerpt": "Log penceresi", "ui_tree": "UI ağacı", "file_excerpt": "Depolama alıntısı", "static_location": "Konum (yapı dosyası)"}.get(ev.kind, ev.kind) }} — {{ ev.caption }} <a href="{{ ev.path }}" class="mono">{{ ev.path }}</a></summary>
     {% if ev.text is not none %}<pre>{{ ev.text }}</pre>{% elif ev.missing %}<p class="muted">Dosya bulunamadı.</p>{% endif %}
   </details>
   {% endfor %}
@@ -237,7 +237,7 @@ body{background:#fff;color:#000}.finding,.stat{break-inside:avoid}pre{max-height
   {% if report.run.device %}<tr><th>Cihaz</th><td>{{ report.run.device.model }} · Android {{ report.run.device.os_version }} · {{ report.run.device.screen_width }}×{{ report.run.device.screen_height }}</td></tr>{% endif %}
   {% if phase_plan %}<tr><th>Faz planı</th><td>{% for p in phase_plan %}{{ p.phase }} {{ p.duration_s | round | int }} sn{% if not loop.last %} → {% endif %}{% endfor %}</td></tr>{% endif %}
   {% if capabilities %}<tr><th>Sürücü yetenekleri</th><td class="mono">{{ capabilities | join(", ") }}</td></tr>{% endif %}
-  {% if report.coverage.get("unvisited_declared") %}<tr><th>Ziyaret edilmeyen Activity'ler</th><td class="mono">{{ report.coverage.unvisited_declared | join(", ") }}</td></tr>{% endif %}
+  {% if report.coverage.get("unvisited_declared") %}<tr><th>Ziyaret edilmeyen ekranlar</th><td class="mono">{{ report.coverage.unvisited_declared | join(", ") }}</td></tr>{% endif %}
 </table>
 <p class="muted">Bu rapor <span class="mono">events.jsonl</span>'dan üretildi; <span class="mono">aegis report &lt;koşu dizini&gt;</span> ile yeniden üretilebilir. Tam boyut kanıtlar <span class="mono">evidence/</span> altında.</p>
 </main>

@@ -34,7 +34,7 @@ from aegis.evidence.store import EvidenceStore
 
 _RAW_KINDS = {
     "crash_managed": "stack trace",
-    "crash_native": "tombstone",
+    "crash_native": "native çökme kaydı",
     "anr": "ANR kaydı",
     "log_match": "eşleşen log satırı",
 }

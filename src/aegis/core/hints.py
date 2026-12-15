@@ -13,6 +13,10 @@ from pydantic import Field
 from aegis.core.findings import FindingCandidate
 from aegis.core.models import AppInfo, ContractModel
 
+VIEW = "android.intent.action.VIEW"
+BROWSABLE = "android.intent.category.BROWSABLE"
+LAUNCHER = "android.intent.category.LAUNCHER"
+
 
 class IntentFilterHint(ContractModel):
     actions: tuple[str, ...] = ()
@@ -21,6 +25,14 @@ class IntentFilterHint(ContractModel):
     hosts: tuple[str, ...] = ()
     paths: tuple[str, ...] = ()  # path, pathPrefix, pathPattern birleşik gösterim
     mime_types: tuple[str, ...] = ()
+
+    @property
+    def opens_links(self) -> bool:
+        return VIEW in self.actions and BROWSABLE in self.categories
+
+    @property
+    def is_launcher(self) -> bool:
+        return LAUNCHER in self.categories
 
 
 class ComponentHint(ContractModel):

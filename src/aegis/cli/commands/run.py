@@ -140,6 +140,7 @@ def run(
         Path, typer.Option("--artifact", "-a", help="APK veya (fake) uygulama modeli YAML'ı.")
     ],
     platform: Annotated[Platform, typer.Option("--platform", "-p", help="Hedef platform.")] = Platform.FAKE,
+    app_id: Annotated[str | None, typer.Option("--app-id", help="Windows AUMID veya uygulama yolu.")] = None,
     duration: Annotated[int | None, typer.Option("--duration", "-d", help="Toplam süre (sn).")] = None,
     seed: Annotated[int | None, typer.Option("--seed", help="Ana tohum (tekrarlanabilirlik).")] = None,
     mode: Annotated[str | None, typer.Option("--mode", "-m", help="quick | standard | aggressive")] = None,
@@ -221,6 +222,7 @@ def run(
             driver_endpoint,
             token_file,
             share_dir,
+            app_id,
         )
     except AegisError as exc:
         typer.echo(f"hata: {exc}", err=True)
@@ -250,8 +252,16 @@ def _run(
     driver_endpoint: str | None = None,
     token_file: Path | None = None,
     share_dir: Path | None = None,
+    app_id: str | None = None,
 ) -> int:
     formats = parse_formats(fmt)
+    if app_id is not None and platform is not Platform.WINDOWS:
+        raise ConfigError("--app-id yalnızca --platform windows ile kullanılabilir")
+    if platform is Platform.WINDOWS:
+        allowed = {".exe", ".msi", ".msix", ".msixbundle", ".appx"}
+        if not artifact.exists() or (not artifact.is_dir() and artifact.suffix.lower() not in allowed):
+            raise ConfigError("--artifact: Windows için .exe, .msi, .msix, .appx ya da klasör verin")
+        raise ConfigError("Windows sürücüsü henüz yok (Doküman 5, W4)")
     if platform not in {Platform.FAKE, Platform.ANDROID}:
         raise ConfigError(f"--platform {platform.value} desteklenmiyor (yalnızca android ve fake)")
     config = load_config(

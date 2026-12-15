@@ -16,9 +16,7 @@ from aegis.core.rundir import RunDir
 from aegis.core.severity import SeverityRules
 from aegis.engine.component_fuzzer import ComponentFuzzer, describe_input
 from aegis.engine.link_targets import (
-    BROWSABLE,
     REDIRECT_HOST,
-    VIEW,
     expand_redirect,
     link_bases,
 )
@@ -40,7 +38,24 @@ NFE = "java.lang.NumberFormatException"
 
 
 def view(**kw: Any) -> IntentFilterHint:
-    return IntentFilterHint(**{"actions": (VIEW,), "categories": (BROWSABLE,), "schemes": ("notes",), **kw})
+    return IntentFilterHint(
+        **{
+            "actions": ("android.intent.action.VIEW",),
+            "categories": ("android.intent.category.BROWSABLE",),
+            "schemes": ("notes",),
+            **kw,
+        }
+    )
+
+
+def test_intent_filter_link_and_launcher_properties_are_not_fields() -> None:
+    link = view()
+    launcher = IntentFilterHint(categories=("android.intent.category.LAUNCHER",))
+
+    assert link.opens_links
+    assert launcher.is_launcher
+    assert "opens_links" not in link.model_dump()
+    assert "is_launcher" not in launcher.model_dump()
 
 
 HINTS = DynamicHints(exported_components=(hint(LINK, intent_filters=(view(hosts=("open",)),)),))
@@ -133,7 +148,7 @@ def test_basic_cases_come_first_and_filter_is_not_started_by_name() -> None:
         "notes://open/1",
         "static",
     )
-    assert action.params["categories"] == [BROWSABLE]
+    assert action.params["categories"] == ["android.intent.category.BROWSABLE"]
     long = next(c for c in cases if c.label == "link:segment.long").to_action(0)
     assert long.payload == "notes://open/"
     assert describe_input(long) == "`notes://open/` + 10000 karakter dolgu"

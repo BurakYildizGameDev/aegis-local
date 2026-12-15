@@ -1,0 +1,30 @@
+# W2 (Doküman 5): motorun platformdan bağımsızlık denetimi — scripts/check_platform_neutral.py okur.
+# Kapsam: src/aegis altındaki bu klasörler. Platforma özel adlandırılmış dosyalar (ör. oracles/android_*.py)
+# `exempt` listesinde gerekçesiyle durur. Yorumlar ve docstring'ler denetlenmez; kod ve metin sabitleri denetlenir.
+# Tekil izinler `allow` listesinde: dosya + desen + gerekçe (gerekçesiz izin yok).
+scopes:
+  - engine
+  - oracles
+  - reporting
+  - evidence
+forbidden:
+  - pattern: '\b(adb|logcat|uiautomator2?|androguard|dumpsys)\b'
+    flags: i
+    why: Android araçları yalnızca drivers/android ve static/ içinde
+  - pattern: '\bActivit(y|ies)\b'
+    why: Android ekran kavramı; platformdan bağımsız ad "pencere" / "ekran"
+  - pattern: '\b(APK|apk|AAB|aab)\b'
+    why: Android paket biçimi; platformdan bağımsız ad "yapı dosyası" (artifact)
+  - pattern: '\b(am_crash|am_anr|tombstone|ANR in)\b'
+    why: Android günlük biçimleri sürücüde ayrıştırılır
+  - pattern: '\b(Intent|intent-filter|BroadcastReceiver|ContentProvider)\b'
+    why: Android bileşen kavramları; bileşen fazı yetenekle (COMPONENT_LAUNCH) çalışır
+  - pattern: '\bandroid\.(permission|intent)\.'
+    why: Android sistem sabitleri
+  - pattern: '\b(com|org|net|io)\.[a-z0-9_]+\.[a-z0-9_.]+'
+    why: paket adı varsayımı (uygulama kimliği platforma göre AUMID ya da yol olabilir)
+exempt: []
+allow:
+  - path: oracles/memory_trend.py
+    pattern: '\bActivit(y|ies)\b'
+    why: "PERF-MEM-002 yalnızca sürücü `activities` ölçümü verdiğinde çalışır (Android); bulgu metni o kavramı adlandırır."

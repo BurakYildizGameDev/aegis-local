@@ -35,6 +35,14 @@ from aegis.core.models import DeviceEvent, DeviceEventType
 from aegis.core.textsearch import AhoCorasick
 from aegis.drivers.android.adb import AdbClient
 
+BACKGROUND_START_REFUSED = re.compile(
+    r"^(?:Caused by: )?(?:"
+    r"android\.app\.(?:Background|Foreground)ServiceStartNotAllowedException\b"  # API 31+
+    r"|java\.lang\.IllegalStateException: Not allowed to start service Intent"  # API 26-30
+    r")",
+    re.MULTILINE,
+)
+
 RAW_LIMIT = 64 * 1024
 CRASH_SILENCE_S = 0.5  # blok sonu: aynı kaynaktan 500 ms sessizlik
 DEDUP_WINDOW_S = 2.0  # çökme bloğu ↔ am_crash eşleme penceresi
@@ -459,6 +467,7 @@ class EventAssembler:
 
     def _java(self, block: _Block) -> DeviceEvent | None:
         msgs = [line.msg for line in block.lines]
+        raw = _cap("\n".join(msgs))
         process, pid = "", block.pid
         for msg in msgs[1:3]:
             if match := _PROCESS.match(msg):
@@ -477,7 +486,7 @@ class EventAssembler:
             timestamp=self._to_host(block.lines[0].ts),
             pid=pid,
             summary=(top.strip() or "FATAL EXCEPTION")[:300],
-            raw=_cap("\n".join(msgs)),
+            raw=raw,
             metadata={
                 "source": "crash_buffer",
                 "process": process,
@@ -488,6 +497,7 @@ class EventAssembler:
                 "frames": frames,
                 "device_ts": block.lines[0].ts,
                 "confirmed_by": [],
+                **({"background_start_refused": True} if BACKGROUND_START_REFUSED.search(raw) else {}),
             },
         )
 
