@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 
 from aegis.core.clock import FakeClock
+from aegis.core.config import RunConfig
 from aegis.core.errors import DeviceUnavailable, DriverTimeout, InstallFailed
 from aegis.core.models import Platform, TargetSpec
 from aegis.drivers.fake.app_model import FakeAppModel
@@ -48,6 +49,98 @@ def test_handshake_and_driver_call(rpc_pair: tuple[RpcDriverServer, RpcDriverCli
     assert welcome.platform.value == "fake"
     assert client.capabilities()
     assert client.get_screen().screen_hash
+
+
+def test_configure_builds_driver_and_updates_client(tmp_path: Path) -> None:
+    model = _model()
+    built: list[tuple[RunConfig, int, str]] = []
+
+    class AndroidLike(FakeDriver):
+        platform = Platform.ANDROID
+
+    threads: list[str] = []
+
+    def factory(config: RunConfig, seed: int, run_id: str) -> FakeDriver:
+        built.append((config, seed, run_id))
+        threads.append(threading.current_thread().name)
+        return AndroidLike(model, FakeClock())
+
+    server = RpcDriverServer(
+        None,
+        "t" * 32,
+        work_dir=tmp_path,
+        driver_factory=factory,
+        platform=Platform.ANDROID,
+    )
+    server.start()
+    thread = server.serve_in_thread()
+    client = RpcDriverClient("127.0.0.1", server.port, "t" * 32, timeout_s=1)
+    config = RunConfig()
+    try:
+        welcome = client.connect()
+        assert welcome.platform is Platform.ANDROID
+        assert not welcome.capabilities
+        client.configure(config, 17, "run-17")
+        assert built == [(config, 17, "run-17")]
+        # cihaz seçimi ve emülatör açılışı uzun sürebilir: sürücü işçi thread'inde, configure'ın üst süresiyle
+        assert threads[0].startswith("aegis-rpc-driver")
+        assert client.platform is Platform.ANDROID
+        assert client.capabilities()
+    finally:
+        client.close()
+        server.shutdown()
+        thread.join(timeout=1)
+
+
+def test_configure_validates_and_replaces_driver(tmp_path: Path) -> None:
+    first = FakeDriver(_model(), FakeClock())
+    torn_down: list[bool] = []
+    first.teardown = lambda: torn_down.append(True)  # type: ignore[method-assign]
+    server = RpcDriverServer(
+        first,
+        "t" * 32,
+        work_dir=tmp_path,
+        driver_factory=lambda _config, _seed, _run_id: FakeDriver(_model(), FakeClock()),
+        platform=Platform.FAKE,
+    )
+    server.start()
+    thread = server.serve_in_thread()
+    client = RpcDriverClient("127.0.0.1", server.port, "t" * 32, timeout_s=1)
+    try:
+        client.connect()
+        with pytest.raises(RpcError) as invalid:
+            client._call("configure", {"config": {"unexpected": True}, "master_seed": 1, "run_id": "id"})
+        assert invalid.value.code is ErrorCode.INVALID_PARAMS
+        client.configure(RunConfig(), 1, "one")
+        client.configure(RunConfig(), 2, "two")
+        assert torn_down == [True]
+    finally:
+        client.close()
+        server.shutdown()
+        thread.join(timeout=1)
+
+
+def test_driver_call_before_configure_is_rejected(tmp_path: Path) -> None:
+    server = RpcDriverServer(
+        None,
+        "t" * 32,
+        work_dir=tmp_path,
+        driver_factory=lambda _config, _seed, _run_id: FakeDriver(_model(), FakeClock()),
+        platform=Platform.ANDROID,
+    )
+    server.start()
+    thread = server.serve_in_thread()
+    client = RpcDriverClient("127.0.0.1", server.port, "t" * 32, timeout_s=1)
+    try:
+        client.connect()
+        with pytest.raises(RpcError) as caught:
+            client.get_screen()
+        assert caught.value.code is ErrorCode.INVALID_REQUEST
+        assert str(caught.value) == "önce configure"
+    finally:
+        client.close()
+        server.shutdown()
+        thread.join(timeout=1)
 
 
 def test_wrong_token_is_rejected(rpc_pair: tuple[RpcDriverServer, RpcDriverClient]) -> None:

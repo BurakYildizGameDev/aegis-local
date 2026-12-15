@@ -9,7 +9,7 @@ on:
         description: "Kabul koşusunun süresi (sn)"
         default: "300"
       only:
-        description: "Yalnızca bu iş (docker, uzun, surum, apk); boş: cihaz testleri, kabul, docker"
+        description: "Yalnızca bu iş (docker, uzun, surum, apk, ajan); boş: cihaz testleri, kabul, docker"
         default: ""
   pull_request:
     types: [labeled, synchronize, reopened]
@@ -143,6 +143,35 @@ jobs:
         with:
           name: ${{ matrix.chaos && 'kaos' || 'kosu' }}-${{ matrix.seed }}
           path: kosu
+          retention-days: 14
+
+  agent:
+    name: Android RPC ajanı
+    needs: build
+    if: ${{ inputs.only == 'ajan' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: ./.github/actions/cihaz
+      - name: ajan arkasında koşu
+        run: |
+          uv run aegis agent serve --driver android --token-file "$RUNNER_TEMP/token" --port-file "$RUNNER_TEMP/port" &
+          for attempt in $(seq 1 60); do
+            [ -s "$RUNNER_TEMP/port" ] && break
+            sleep 1
+          done
+          test -s "$RUNNER_TEMP/port"
+          uv run aegis run -p android -a test-targets/android/AegisTarget/app/build/outputs/apk/debug/app-debug.apk \
+            -c scripts/ci/kabul.yaml -d "$DURATION" --seed 82 --fail-on none \
+            --driver-endpoint "127.0.0.1:$(cat "$RUNNER_TEMP/port")" --token-file "$RUNNER_TEMP/token" \
+            --out kosu/ajan
+          uv run python scripts/detection_matrix.py kosu/ajan --ids T01,T02,T03,T05,T07,T08
+      - if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: ajan
+          path: kosu/ajan
           retention-days: 14
 
   docker:

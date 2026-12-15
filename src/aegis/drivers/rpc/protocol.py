@@ -68,7 +68,13 @@ TOKEN_MIN_LENGTH: Final = 32
 # Sürücü çağrısının ajandaki üst süresi. Kurulum (APK, CA, VPN) ve sıfırlama uzun sürebilir. İstemci
 # soket süresini bunun üstüne `CLIENT_MARGIN_S` ekleyerek kurar: zaman aşımını önce ajan bildirir.
 DEFAULT_CALL_TIMEOUT_S: Final = 120.0
-SLOW_CALL_TIMEOUTS_S: Final[dict[str, float]] = {"setup": 900.0, "teardown": 300.0, "reset_app_state": 300.0}
+# configure ajan tarafında cihazı seçer ve gerekirse emülatörü açar (açılış süresi + kurulum).
+SLOW_CALL_TIMEOUTS_S: Final[dict[str, float]] = {
+    "configure": 900.0,
+    "setup": 900.0,
+    "teardown": 300.0,
+    "reset_app_state": 300.0,
+}
 CLIENT_MARGIN_S: Final = 30.0
 # El sıkışma bu sürede bitmeli; sonra bağlantı bu kadar sessiz kalırsa kopmuş sayılır ve yeri boşalır.
 HANDSHAKE_TIMEOUT_S: Final = 10.0
@@ -222,6 +228,18 @@ class Welcome(ContractModel):
     shared_dir: bool  # sunucu paylaşılan klasörle başlatıldı mı (istemci yolunu kendisi bilir)
 
 
+class ConfigureParams(BaseModel):
+    model_config = {"extra": "forbid"}
+    config: dict[str, Any]
+    master_seed: int
+    run_id: str = Field(pattern=r"^[A-Za-z0-9._-]{1,128}$")
+
+
+class Configured(ContractModel):
+    platform: Platform
+    capabilities: frozenset[Capability]
+
+
 def check_versions(hello: Hello) -> None:
     """Protokol sürümü birebir aynı olmalı; şema sürümünde yalnızca ana sürüm aynı olmalı."""
     if hello.protocol_version != PROTOCOL_VERSION:
@@ -341,6 +359,7 @@ METHODS: Final[dict[str, Method]] = {
     m.name: m
     for m in (
         _m("hello", Hello, Welcome, driver=False),
+        _m("configure", ConfigureParams, Configured, driver=False),
         # yaşam döngüsü
         _m("capabilities", NoParams, frozenset[Capability]),
         _m("preflight", NoParams, PreflightReport),

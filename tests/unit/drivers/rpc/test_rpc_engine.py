@@ -12,6 +12,8 @@ import pytest
 from tests.unit.engine.helpers import config, run_fake
 
 from aegis.core.clock import FakeClock
+from aegis.core.config import RunConfig
+from aegis.core.models import Platform
 from aegis.drivers.fake.app_model import load_app_model
 from aegis.drivers.fake.driver import FakeDriver
 from aegis.drivers.rpc.client import RpcDriverClient
@@ -30,6 +32,33 @@ def test_engine_events_match_with_rpc(tmp_path: Path, monkeypatch: pytest.Monkey
     monkeypatch.setenv("AEGIS_TEST_RPC", "1")
     run_fake(tmp_path, model, seed=9, name="rpc.jsonl")
     assert (tmp_path / "direct.jsonl").read_bytes() == (tmp_path / "rpc.jsonl").read_bytes()
+
+
+def test_factory_driver_runs_engine_after_configure(tmp_path: Path) -> None:
+    clock = FakeClock()
+    model = load_app_model(FIXTURES / "notes.yaml")
+    server = RpcDriverServer(
+        None,
+        TOKEN,
+        share_dir=tmp_path,
+        work_dir=tmp_path / "agent",
+        driver_factory=lambda _config, _seed, _run_id: FakeDriver(model, clock),
+        platform=Platform.FAKE,
+    )
+    server.start()
+    thread = server.serve_in_thread()
+    client = RpcDriverClient("127.0.0.1", server.port, TOKEN, timeout_s=2, share_dir=tmp_path)
+    try:
+        client.connect()
+        client.configure(RunConfig(), 9, "engine-run")
+        (tmp_path / "model.yaml").write_text("{}", encoding="utf-8")
+        result, events, _ = run_fake(tmp_path, model, seed=9, driver=client)
+        assert result.reason == "budget_exhausted"
+        assert events[-1].kind == "run_finished"
+    finally:
+        client.close()
+        server.shutdown()
+        thread.join(timeout=1)
 
 
 @pytest.fixture

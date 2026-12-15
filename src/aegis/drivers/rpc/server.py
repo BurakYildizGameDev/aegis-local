@@ -16,14 +16,16 @@ import secrets
 import socket
 import threading
 import time
+from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, BinaryIO, cast
 
 from aegis import __version__
+from aegis.core.config import RunConfig
 from aegis.core.errors import DriverTimeout
-from aegis.core.models import TargetSpec
+from aegis.core.models import Platform, TargetSpec
 from aegis.drivers.base import BaseDriver
 from aegis.drivers.rpc.protocol import (
     DEFAULT_CALL_TIMEOUT_S,
@@ -33,6 +35,8 @@ from aegis.drivers.rpc.protocol import (
     METHODS,
     TOKEN_MIN_LENGTH,
     AgentInfo,
+    Configured,
+    ConfigureParams,
     ErrorCode,
     FileChunk,
     FileIdParams,
@@ -90,7 +94,7 @@ class RpcDriverServer:
 
     def __init__(
         self,
-        driver: BaseDriver,
+        driver: BaseDriver | None,
         token: str,
         host: str = "127.0.0.1",
         port: int = 0,
@@ -101,10 +105,19 @@ class RpcDriverServer:
         idle_timeout_s: float = IDLE_TIMEOUT_S,
         takeover_wait_s: float = TAKEOVER_WAIT_S,
         clock: AgentClock | None = None,
+        driver_factory: Callable[[RunConfig, int, str], BaseDriver] | None = None,
+        platform: Platform | None = None,
     ) -> None:
         if len(token) < TOKEN_MIN_LENGTH:
             raise ValueError("token en az 32 karakter olmalı")
+        if driver is None:
+            if driver_factory is None or platform is None:
+                raise ValueError("driver=None için driver_factory ve platform gereklidir")
+            self.platform = platform
+        else:
+            self.platform = platform or driver.platform
         self.driver = driver
+        self.driver_factory = driver_factory
         self.token = token
         self.host = host
         self.port = port
@@ -207,8 +220,8 @@ class RpcDriverServer:
                             protocol_version=params.protocol_version,
                             schema_version=params.schema_version,
                             tool_version=__version__,
-                            platform=self.driver.platform,
-                            capabilities=self.driver.capabilities(),
+                            platform=self.driver.platform if self.driver else self.platform,
+                            capabilities=self.driver.capabilities() if self.driver else frozenset(),
                             agent=AgentInfo(
                                 os=host_platform.system(),
                                 os_release=host_platform.release(),
@@ -241,6 +254,27 @@ class RpcDriverServer:
 
     def _dispatch(self, method: str, raw: Any) -> Any:
         params: Any = parse_params(method, raw)
+        if method == "configure":
+            params = cast(ConfigureParams, params)
+            try:
+                config = RunConfig.model_validate(params.config)
+            except Exception as exc:
+                raise RpcError(ErrorCode.INVALID_PARAMS, "configure: geçersiz yapılandırma") from exc
+            if self.driver_factory is not None:
+                if self.driver is not None:
+                    with contextlib.suppress(Exception):
+                        self._driver_call("teardown")
+                # Fabrika cihaz seçer, gerekirse emülatör açar: sürücü çağrıları gibi işçi thread'inde ve
+                # yöntemin üst süresiyle (configure: 900 sn) çalışır.
+                factory = self.driver_factory
+                self.driver = self._in_pool(
+                    "configure", lambda: factory(config, params.master_seed, params.run_id)
+                )
+            assert self.driver is not None
+            return Configured(platform=self.driver.platform, capabilities=self.driver.capabilities())
+        file_methods = {"file_write_begin", "file_write_chunk", "file_write_end", "file_read", "file_release"}
+        if method not in file_methods and self.driver is None:
+            raise RpcError(ErrorCode.INVALID_REQUEST, "önce configure")
         if method == "file_write_begin":
             params = cast(FileWriteBeginParams, params)
             if len(self._uploads) >= MAX_PENDING_UPLOADS:
@@ -358,10 +392,17 @@ class RpcDriverServer:
         return candidate
 
     def _driver_call(self, name: str, *args: Any) -> Any:
+        if self.driver is None:
+            raise RpcError(ErrorCode.INVALID_REQUEST, "önce configure")
+        driver = self.driver
+        return self._in_pool(name, lambda: getattr(driver, name)(*args))
+
+    def _in_pool(self, name: str, fn: Callable[[], Any]) -> Any:
+        """Sürücü işini tek işçi thread'inde, yöntemin üst süresiyle çalıştırır."""
         with self._driver_lock:
             if self._driver_future is not None and not self._driver_future.done():
                 raise DriverTimeout("önceki sürücü çağrısı hâlâ çalışıyor")
-            future = self._driver_pool.submit(getattr(self.driver, name), *args)
+            future = self._driver_pool.submit(fn)
             self._driver_future = future
         limit = call_timeout_s(name, self.call_timeout_s)
         try:

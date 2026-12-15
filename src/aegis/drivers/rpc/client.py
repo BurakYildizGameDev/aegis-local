@@ -19,6 +19,7 @@ from typing import Any, ClassVar, cast
 from aegis import __version__
 from aegis.core.canary import StorageScan
 from aegis.core.clock import Clock
+from aegis.core.config import RunConfig
 from aegis.core.errors import DeviceUnavailable
 from aegis.core.models import (
     SCHEMA_VERSION,
@@ -35,6 +36,7 @@ from aegis.drivers.rpc.protocol import (
     DEFAULT_MAX_MESSAGE_BYTES,
     FILE_CHUNK_BYTES,
     PROTOCOL_VERSION,
+    Configured,
     Hello,
     RpcError,
     Welcome,
@@ -111,6 +113,20 @@ class RpcDriverClient(BaseDriver):
 
     def teardown(self) -> None:
         self._call("teardown")
+
+    def configure(self, config: RunConfig, master_seed: int, run_id: str) -> None:
+        result = Configured.model_validate(
+            self._call(
+                "configure",
+                {
+                    "config": config.model_dump(mode="json"),
+                    "master_seed": master_seed,
+                    "run_id": run_id,
+                },
+            )
+        )
+        object.__setattr__(self, "platform", result.platform)
+        self.capabilities_cache = result.capabilities
 
     def capabilities(self) -> frozenset[Capability]:
         return self.capabilities_cache
