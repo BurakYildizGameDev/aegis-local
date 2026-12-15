@@ -152,7 +152,21 @@ class RpcDriverClient(BaseDriver):
         return cast(StorageScan, self._call("scan_storage", {"values": values}))
 
     def reconnect(self) -> bool:
-        return cast(bool, self._call("reconnect"))
+        """Kurtarmanın "bağlantıyı yenile" adımı. Uzak sürücüde ilk yenilenecek bağlantı RPC'nin kendisi:
+        kopmuşsa yeniden kurulabildiyse True. Ardından ajandaki sürücü de kendi bağlantısını yeniler (Android:
+        uiautomator2); onun False'u (yenilenecek bir şey yok) RPC'nin yenilenmesini geçersiz kılmaz."""
+        renewed = False
+        if self._socket is None:
+            try:
+                self.connect()
+            except (OSError, RpcError):
+                return False
+            renewed = True
+        try:
+            remote = cast(bool, self._call("reconnect"))
+        except DeviceUnavailable:
+            return False
+        return remote or renewed
 
     def release_network(self) -> None:
         self._call("release_network")

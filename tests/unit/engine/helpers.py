@@ -66,6 +66,7 @@ def run_fake(
         rpc_server.serve_in_thread()
         remote = RpcDriverClient("127.0.0.1", port, "test-token-" + "x" * 24, timeout_s=2, share_dir=tmp_path)
         remote.connect()
+        remote.served_driver = drv  # type: ignore[attr-defined]  # testler sürücünün iç durumuna bakabilsin
         drv = remote
     path = tmp_path / name
     with EventWriter(path, clock) as writer:

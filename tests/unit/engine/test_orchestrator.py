@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import itertools
-import os
 import random
 from pathlib import Path
 from typing import Any
@@ -115,10 +114,6 @@ def test_max_recoveries_stops_run(tmp_path: Path) -> None:
     assert [e.data["step"] for e in events if e.kind == "recovery"][-1] == "give_up"
 
 
-@pytest.mark.skipif(
-    os.environ.get("AEGIS_TEST_RPC") == "1",
-    reason="RPC kipinde istemci tarafında FakeDriver'ın torn_down iç durumu bulunmaz.",
-)
 def test_event_order_and_phases(tmp_path: Path) -> None:
     result, events, orch = run_fake(tmp_path, CALM)
     assert result.reason == "budget_exhausted"
@@ -135,7 +130,8 @@ def test_event_order_and_phases(tmp_path: Path) -> None:
     assert ("fuzz", "stress") in transitions
     assert transitions[-1] == ("stress", "teardown")
     assert events[-1].ts >= 30
-    assert orch.driver.torn_down  # type: ignore[attr-defined]
+    served = getattr(orch.driver, "served_driver", orch.driver)  # AEGIS_TEST_RPC=1: ajandaki sürücü
+    assert served.torn_down
     planned = [e.data["action"]["action_id"] for e in events if e.kind == "action_planned"]
     assert planned == [f"A{i:06d}" for i in range(1, len(planned) + 1)]
     assert result.actions == len(planned)
