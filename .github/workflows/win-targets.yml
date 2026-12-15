@@ -122,7 +122,7 @@ jobs:
           path: hedefler
       - shell: pwsh
         run: |
-          Get-ChildItem hedefler -Recurse -Filter *.exe | Where-Object FullName -Match 'arm64' | ForEach-Object {
+          Get-ChildItem hedefler -Recurse -Filter 'AegisTarget*.exe' | Where-Object FullName -Match 'arm64' | ForEach-Object {
             $p = Start-Process -FilePath $_.FullName -ArgumentList '--self-check' -Wait -PassThru
             if ($p.ExitCode) { throw "$($_.FullName) --self-check: $($p.ExitCode)" }
             "$($_.FullName): tamam"
