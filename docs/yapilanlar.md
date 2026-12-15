@@ -583,6 +583,9 @@ Yanlış pozitif oranı = yanlış / (gerçek + yanlış), `info` hariç; "örne
     keşfi başlatamayınca motor hatasıyla (çıkış 2) bitti; "keşfedilemez" olarak raporlanması gerekirdi.
   - Belirsiz oranı yüksek: bilgi dışı bulguların %21'i. Çoğu statik kurallar (provider, SQL, WebView, kriptografi).
   - Kapsam: ağaç veren 5 uygulama 5 ekranın altında kaldı (canlı duvar kâğıtları, tek ekranlı araçlar).
+  - Ölçümden sonra 15 yanlışın kaynağı ve başlatıcısız uygulama düzeltildi (ADR 0039 karar 11). Kayıtlar üzerinde
+    simülasyon: dinamik yanlışların hepsi düşüyor, önceki turlarda gerçek sayılan bulgu düşmüyor. Bu uygulamalarda
+    yeniden ölçmek örneklem içi olur; sıradaki bağımsız ölçüm yeni bir körlemesine liste ister.
 - Keşif hızı (bilgi): 4. turda medyan 0,81 aksiyon/sn (0,48–1,04), geniş tekrarda 0,73 (0,23–1,12), körlemesine
   turda 0,72 (0,18–0,97). Hedef ≥ 1.
 - Değişiklikten sonra sürüm matrisi (49552078004, T01–T18, 3 tohum): %94, %100, %100, negatif yok; Activity sızıntısı

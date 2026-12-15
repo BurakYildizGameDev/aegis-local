@@ -32,6 +32,15 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
   - Donuk ekran (UX-STUCK-001) yalnızca koşu boyunca hiçbir aksiyona tepki vermemiş ekranda raporlanır: geri tuşunu
     yok sayan tanıtım ekranları ve keşfin etkisiz öğeleri denediği ekranlar artık bulgu değil.
   - Cordova'nın yalnızca debug derlemede TLS hatasını yok sayan kodu gerçek APK'larda da tanınıyor.
+- **A-Faz 17 — körlemesine tur** (ADR 0039): daha önce görülmemiş 50 uygulamada görülen yanlış pozitifler.
+  - Başlatıcı ekranı olmayan uygulama (yalnızca hızlı ayar kutucuğu, duvar kâğıdı) araç hatasıyla bitmez:
+    `not_launchable` nedeni, statik bulgular ve "keşfedilemedi" sınırlamasıyla raporlanır.
+  - Canlı duvar kâğıdı, ekran koruyucu, klavye ve erişilebilirlik ayar ekranları; hesap ve senkronizasyon
+    servisleri artık bulgu değil.
+  - Sistemin arka plandaki boş süreci kapatması süreç ölümü bulgusu değil.
+  - Tarayıcının verilen adresi açması açık yönlendirme sayılmaz.
+  - Noktasız adres (`http://aegis/`) yerel ağ adıdır: şifresiz HTTP bulgusu değil.
+  - Uygulamanın log ekranındaki satırlar hata mesajı sayılmaz.
 
 ## [1.0.0] - 2026-12-15
 

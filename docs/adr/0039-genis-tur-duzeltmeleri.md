@@ -74,6 +74,26 @@ süreç ölümü (ikisi de emülatörün yavaş olduğu koşularda).
     olayı `responsive` taşır ve UX-STUCK-001 üretilmez. Dört turun kayıtları üzerinde simüle edildi: 10 bulgudan 9'u
     düşüyor (Markor 3, belirsiz saydıklarım 6); hiç tepki vermeyen ekran (Waistline) ve AegisTarget'ın kiosk ekranı
     bulunmaya devam ediyor. Bedeli: önce çalışıp sonra UI ağacı değişmeden donan ekran bulunmaz.
+11. **Körlemesine tur** (49579162499). Önceki listelerde olmayan 50 uygulama, koşudan önce incelenmeden seçildi;
+    yanlış pozitif oranı düzeltme yapılmadan ölçüldü (%4,9, tekil %5,6). Ardından yanlışların kaynakları düzeltildi:
+    - Sistemin ayar ekranı olarak açtığı etkinlik (servisin meta-data XML'indeki `settingsActivity`: canlı duvar
+      kâğıdı, ekran koruyucu, klavye, erişilebilirlik) hassas sayılmaz. Üç gerçek APK'da `aegis static` ile
+      doğrulandı.
+    - `android.accounts.AccountAuthenticator` ve `android.content.SyncAdapter` servisleri medya servisleri gibi
+      sistemin bağlandığı servis sayılır (STATIC-AND-005 yok).
+    - Sistemin boş ya da önbellekteki süreci budaması (`am_kill` sebebi ya da exit-info açıklaması "too many
+      empty", "empty #N") süreç ölümü değildir.
+    - DL-REDIR-001'in web görünümü kanalı, yönlendirme host'unu metinde bir adresin host'u olarak arar. Tarayıcılar
+      verilen adresi açar ve hata sayfası onu yazar; host orada yalnızca kodlanmış sorgu parametresinin içindeydi.
+    - Noktasız host adı (`http://aegis/`) yerel ağ adı sayılır: keşfin tarayıcıya yazdığı sözcük bulguya dönüşmüyor.
+    - Zaman damgası ve düzey taşıyan metin (uygulamanın log ekranı) hata mesajı sayılmaz.
+    - Başlatıcı etkinliği olmayan uygulama (yalnızca hızlı ayar kutucuğu) motor hatasıyla değil `not_launchable`
+      nedeniyle biter; rapor "keşfedilemedi, yalnızca statik bulgular" sınırlamasını yazar, çıkış kodu bulgulara
+      göredir.
+
+    Simülasyon (statik kurallar hariç, onlar APK ister): körlemesine turdaki dinamik yanlışların hepsi düşüyor;
+    1–4. turlarda ve iki geniş turda gerçek sayılmış bulgu düşmüyor. Geniş tur tekrarında keşfin yazdığı adresten
+    gelen bir NET-CLEAR-001 (`http://aegis/status`) da düşüyor.
 
 ## Sonuçlar
 
@@ -95,4 +115,9 @@ süreç ölümü (ikisi de emülatörün yavaş olduğu koşularda).
 - Markor'un tanıtım sayfaları aynı ekran kimliğini taşıdığı için keşif orada döngüye giriyor (4. turda koşu başına
   ~35 donukluk kurtarması). Kapsam ölçütü yine geçiyor; ama keşif süresi boşa gidiyor. Etkisi bilinen aksiyonu
   yeniden seçen bir strateji değişikliği keşfin belirlenimciliğini etkilediği için bu faza alınmadı.
+- Körlemesine turun oranı düzeltmelerden önce ölçüldüğü için aracın görmediği uygulamalardaki oranı temsil eder.
+  Düzeltmelerden sonraki oran bu uygulamalarda ölçülürse yine örneklem içi olur; bir sonraki bağımsız ölçüm yeni bir
+  körlemesine liste ister.
+- `not_launchable` yeni bir bitiş nedenidir. JUnit raporu onu da "koşu yarıda kaldı" diye gösterir: dinamik testler
+  gerçekten yapılmadı.
 - `config.schema.json` değişmedi.
