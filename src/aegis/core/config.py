@@ -576,8 +576,39 @@ class AndroidSection(ConfigModel):
     stress: AndroidStressConfig = Field(default_factory=AndroidStressConfig)
 
 
+class WindowsUiConfig(ConfigModel):
+    # UI Automation ağacında en çok derinlik
+    max_depth: int = Field(default=30, ge=1)
+    # Bir ekranda okunacak en çok öğe
+    max_elements: int = Field(default=2000, ge=1)
+    # Bir ağaç okumasının üst süresi
+    read_timeout_ms: int = Field(default=3000, ge=100)
+
+
+class WindowsSection(ConfigModel):
+    # Uygulamanın çalışacağı yalıtım düzeyi
+    isolation: Literal["none", "sandbox", "hyperv", "remote"] = "none"
+    # UI Automation sınırları
+    ui: WindowsUiConfig = Field(default_factory=WindowsUiConfig)
+    # Geri gitme davranışı
+    back_strategy: Literal["escape_then_close", "escape", "close"] = "escape_then_close"
+    # Onay düğmelerinde tanınan adlar
+    confirm_button_names: list[str] = Field(
+        default_factory=lambda: ["OK", "Tamam", "Yes", "Evet", "Save", "Kaydet", "Open", "Aç"]
+    )
+    # İptal düğmelerinde tanınan adlar
+    cancel_button_names: list[str] = Field(
+        default_factory=lambda: ["Cancel", "İptal", "No", "Hayır", "Close", "Kapat"]
+    )
+    # Uygulama verisi yolları; {app} uygulama adıyla değiştirilir
+    app_data_paths: list[str] = Field(default_factory=lambda: [r"%APPDATA%\{app}", r"%LOCALAPPDATA%\{app}"])
+    # Uygulamayı başlatma yöntemi
+    launch: Literal["exe", "aumid", "shell"] = "exe"
+
+
 class PlatformSection(ConfigModel):
     android: AndroidSection = Field(default_factory=AndroidSection)
+    windows: WindowsSection = Field(default_factory=WindowsSection)
 
 
 # ---------------------------------------------------------------- kök

@@ -978,6 +978,9 @@
       "properties": {
         "android": {
           "$ref": "#/$defs/AndroidSection"
+        },
+        "windows": {
+          "$ref": "#/$defs/WindowsSection"
         }
       },
       "title": "PlatformSection",
@@ -1373,6 +1376,93 @@
         }
       },
       "title": "TelemetrySection",
+      "type": "object"
+    },
+    "WindowsSection": {
+      "additionalProperties": false,
+      "properties": {
+        "app_data_paths": {
+          "items": {
+            "type": "string"
+          },
+          "title": "App Data Paths",
+          "type": "array"
+        },
+        "back_strategy": {
+          "default": "escape_then_close",
+          "enum": [
+            "escape_then_close",
+            "escape",
+            "close"
+          ],
+          "title": "Back Strategy",
+          "type": "string"
+        },
+        "cancel_button_names": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Cancel Button Names",
+          "type": "array"
+        },
+        "confirm_button_names": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Confirm Button Names",
+          "type": "array"
+        },
+        "isolation": {
+          "default": "none",
+          "enum": [
+            "none",
+            "sandbox",
+            "hyperv",
+            "remote"
+          ],
+          "title": "Isolation",
+          "type": "string"
+        },
+        "launch": {
+          "default": "exe",
+          "enum": [
+            "exe",
+            "aumid",
+            "shell"
+          ],
+          "title": "Launch",
+          "type": "string"
+        },
+        "ui": {
+          "$ref": "#/$defs/WindowsUiConfig"
+        }
+      },
+      "title": "WindowsSection",
+      "type": "object"
+    },
+    "WindowsUiConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "max_depth": {
+          "default": 30,
+          "minimum": 1,
+          "title": "Max Depth",
+          "type": "integer"
+        },
+        "max_elements": {
+          "default": 2000,
+          "minimum": 1,
+          "title": "Max Elements",
+          "type": "integer"
+        },
+        "read_timeout_ms": {
+          "default": 3000,
+          "minimum": 100,
+          "title": "Read Timeout Ms",
+          "type": "integer"
+        }
+      },
+      "title": "WindowsUiConfig",
       "type": "object"
     }
   },

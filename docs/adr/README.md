@@ -47,3 +47,4 @@ hiçbir ADR değişmezse CI başarısız olur (`scripts/check_schema_adr.py`).
 | [0038](0038-gercek-uygulama-turu-duzeltmeleri.md) | Gerçek uygulama turunun düzeltmeleri: GC zorlanamıyorsa Activity sızıntısı aranmaz (root'lu emülatörde `su`), statik kurallarda sabit/karşılaştırma ayrımı, tüm dosyalara erişim izni | Kabul edildi | A17 |
 | [0039](0039-genis-tur-duzeltmeleri.md) | Geniş turun düzeltmeleri: başlatıcı intent'i, Activity sızıntısı kararı süreç ömrünün sonunda (`finalize` bağlandı), bellek trendinde ısınma, ağaçsız ekranda donukluk yok | Kabul edildi | A17 |
 | [0040](0040-surucu-rpc-protokolu.md) | Sürücü RPC protokolü: uzunluk önekli JSON-RPC 2.0, token'lı el sıkışma, tek istemci, sürücü hatalarının birebir eşlenmesi, dosyaların ayrı kanalda aktarımı | Kabul edildi | W1 |
+| [0041](0041-windows-yapilandirma-ve-ortam.md) | Windows yapılandırması, build tabanlı sürüm algılama ve doctor ortam özeti; sürücü W4'e kadar açık hatayla durur | Kabul edildi | W2 |
