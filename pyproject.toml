@@ -19,6 +19,8 @@ dependencies = [
 android = ["uiautomator2>=3.2,<4", "androguard>=4.1,<5", "lxml>=5"]
 network = ["mitmproxy>=12.2,<13", "httpx>=0.27", "genson>=1.3"]
 llm = ["httpx>=0.27"]
+# W4 (ADR 0042): UI Automation istemcisi; yalnızca Windows'ta kurulur.
+windows = ["comtypes>=1.4; sys_platform == 'win32'"]
 dev = [
   "pytest>=8",
   "pytest-timeout>=2.3",
@@ -90,7 +92,7 @@ warn_unreachable = true
 plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
-module = ["uiautomator2.*", "androguard.*", "adbutils.*", "genson.*"]
+module = ["uiautomator2.*", "androguard.*", "adbutils.*", "genson.*", "comtypes.*"]
 ignore_missing_imports = true
 
 # mitmproxy tipli ama bazı işlevlerinin imzası eksik (FlowWriter, AddonManager.add).
@@ -106,6 +108,7 @@ timeout = 60
 markers = [
   "device: gerçek cihaz/emülatör gerektirir (-m device ile çalıştırılır)",
   "e2e: uçtan uca tespit matrisi (-m e2e, sürüm öncesi)",
+  "windows: Windows masaüstünde UI otomasyonu (-m windows; yalnızca GitHub Windows makinelerinde, ADR 0042)",
 ]
 
 [tool.coverage.run]
