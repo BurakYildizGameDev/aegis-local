@@ -100,8 +100,8 @@ if ($Variant -eq 'secure') {
 } else {
     $clFlags += '/GS-'
     if ($Arch -eq 'arm64') {
-        # ARM64 PE biciminde /DYNAMICBASE:NO ve /FIXED baglayici tarafindan desteklenmez.
-        $linkFlags += '/NXCOMPAT:NO'
+        # ARM64'te ASLR ve DEP kapatilamaz: baglayici /DYNAMICBASE:NO ve /FIXED'i desteklemez, Windows on ARM da
+        # /NXCOMPAT:NO ile baglanmis ARM64 programi calistirmaz (windows-11-arm, 49651962645). Yalnizca /GS- ve CFG yok.
     } else {
         $linkFlags += @('/DYNAMICBASE:NO', '/NXCOMPAT:NO', '/FIXED')
         # 64 bit baglayici High Entropy VA'yi varsayilan acar; guvensiz derlemede kapali olmali.
