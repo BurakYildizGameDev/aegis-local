@@ -23,11 +23,13 @@ from aegis.core.clock import Clock
 from aegis.core.config import AndroidInputConfig
 from aegis.core.errors import AegisError, DriverError, NotLaunchable
 from aegis.core.intents import IntentExtra, padded_uri
-from aegis.core.models import Action, ActionResult, ActionType, Bounds, Locator, ScreenState, UIElement
+from aegis.core.models import Action, ActionResult, ActionType, Bounds, ScreenState
 from aegis.drivers.android.adb import AdbClient
 from aegis.drivers.android.components import ComponentError, ComponentLauncher
 from aegis.drivers.android.device_state import DeviceStateGuard
 from aegis.drivers.base import UNSUPPORTED
+from aegis.drivers.locator import LocatorResolver as LocatorResolver
+from aegis.drivers.locator import Resolution as Resolution
 
 ELEMENT_NOT_FOUND = "ELEMENT_NOT_FOUND"
 GONE_TIMEOUT_S = 3.0  # az önce görülen metin alanının yeniden belirmesi (ör. döndürme) için bekleme
@@ -82,67 +84,7 @@ _ORIENTATIONS = {
 }
 
 
-# ---------------------------------------------------------------- locator çözümleme
-@dataclass(frozen=True)
-class Resolution:
-    bounds: Bounds
-    resolved_by: str
-    element: UIElement | None
-
-
-class LocatorResolver:
-    @staticmethod
-    def resolve(locator: Locator, screen: ScreenState) -> Resolution | None:
-        elements = screen.elements
-
-        def pick(candidates: list[UIElement], how: str) -> Resolution | None:
-            if not candidates:
-                return None
-            if len(candidates) > 1:  # eşitlikte yapısal yol, sonra en yakın sınır
-                same_path = [e for e in candidates if e.locator.structural_path == locator.structural_path]
-                candidates = same_path or sorted(
-                    candidates, key=lambda e: _distance(e.bounds, locator.bounds)
-                )
-            chosen = candidates[0]
-            return Resolution(chosen.bounds, how, chosen)
-
-        if locator.resource_id:
-            found = pick([e for e in elements if e.locator.resource_id == locator.resource_id], "resource_id")
-            if found:
-                return found
-        if locator.content_desc:
-            found = pick(
-                [e for e in elements if e.locator.content_desc == locator.content_desc], "content_desc"
-            )
-            if found:
-                return found
-        if locator.text:
-            found = pick(
-                [
-                    e
-                    for e in elements
-                    if e.locator.class_name == locator.class_name and e.text == locator.text
-                ],
-                "text",
-            )
-            if found:
-                return found
-        by_path = [
-            e
-            for e in elements
-            if e.locator.structural_path == locator.structural_path
-            and e.locator.class_name == locator.class_name
-        ]
-        if by_path:
-            return Resolution(by_path[0].bounds, "structural_path", by_path[0])
-        if locator.bounds.is_valid:
-            return Resolution(locator.bounds, "bounds", None)
-        return None
-
-
-def _distance(a: Bounds, b: Bounds) -> int:
-    (ax, ay), (bx, by) = a.center, b.center
-    return abs(ax - bx) + abs(ay - by)
+# ---------------------------------------------------------------- locator çözümleme (drivers/locator.py)
 
 
 def parse_total_time(am_start_output: str) -> int | None:

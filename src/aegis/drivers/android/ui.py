@@ -21,6 +21,7 @@ from xml.etree import ElementTree
 from aegis.core.errors import DriverError, DriverTimeout
 from aegis.core.models import Bounds, ElementType, Locator, UIElement
 from aegis.drivers.android.adb import AdbClient
+from aegis.drivers.locator import element_id_for as element_id_for
 
 _BOUNDS = re.compile(r"^\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]$")
 _FOCUS = re.compile(r"mCurrentFocus=Window\{\S+ \S+ (?P<pkg>[\w.]+)/(?P<act>[\w.$]+)\}")
@@ -78,17 +79,7 @@ def parse_bounds(value: str) -> Bounds | None:
     return Bounds(x1=x1, y1=y1, x2=x2, y2=y2)
 
 
-def element_id_for(locator: Locator) -> str:
-    key = "|".join(
-        [
-            locator.resource_id or "",
-            locator.content_desc or "",
-            locator.class_name,
-            locator.structural_path,
-            locator.text or "",
-        ]
-    )
-    return hashlib.sha1(key.encode("utf-8")).hexdigest()[:12]
+# `element_id_for` ortak modülden (`drivers/locator.py`) yeniden dışa verilir.
 
 
 @dataclass(frozen=True)
