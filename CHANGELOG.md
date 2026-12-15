@@ -5,6 +5,15 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 
 ## [Unreleased]
 
+### Eklendi
+- **W-Faz 1 — uzak ajan** (ADR 0040): sürücü ayrı bir süreçte ya da makinede çalışabilir.
+  - `aegis agent serve --driver android|fake --token-file …`: cihazın bağlı olduğu makinede sürücüyü TCP üzerinden
+    sunar. Token'lı el sıkışma, tek istemci, çağrı başına üst süre, ileti ve yükleme boyutu sınırı.
+  - `aegis run --driver-endpoint host:port --token-file …`: motor uzak sürücüyle koşar; APK bağlantı üzerinden ya da
+    paylaşılan klasörden (`--share-dir`) gider, cihaz seçimi ve emülatör ajanın makinesinde yapılır.
+  - Kopan bağlantıda yalnızca okuma çağrıları tekrarlanır; ajan kapanırsa koşu raporla biter.
+  - Bağlantı şifrelenmez: [uzak ajan belgesi](docs/kullanim/11-uzak-ajan.md) SSH tünelini anlatır.
+
 ## [1.0.1] - 2026-12-15
 
 Gerçek uygulamalarda yanlış pozitif düzeltmeleri (Doküman 4, A-Faz 17). v1.0.0 F-Droid'den 10, sonra 50 açık kaynak

@@ -49,6 +49,7 @@ from aegis.core.scope import ScopeConfig
 from aegis.core.seeds import RunContext, new_master_seed
 from aegis.core.severity import load_severity_rules
 from aegis.drivers.android.adb import AdbClient
+from aegis.drivers.android.device_select import select_device
 from aegis.drivers.android.device_state import unrestored_guard
 from aegis.drivers.android.driver import AndroidDriver
 from aegis.drivers.android.emulator import EmulatorHandle, find_running, kill, start_avd, wait_boot
@@ -57,6 +58,7 @@ from aegis.drivers.android.sdk import find_sdk_tools
 from aegis.drivers.base import BaseDriver
 from aegis.drivers.fake.app_model import load_app_model
 from aegis.drivers.fake.driver import FakeDriver
+from aegis.drivers.rpc.client import RpcDriverClient
 from aegis.engine.budget import build_phase_plan
 from aegis.engine.component_fuzzer import ComponentSetup, load_extra_dictionary
 from aegis.engine.orchestrator import Orchestrator, RunResult
@@ -187,6 +189,13 @@ def run(
     ] = None,
     fmt: Annotated[str, typer.Option("--format", "-f", help=FORMAT_HELP)] = "json,html",
     suppressions: Annotated[Path | None, typer.Option("--suppressions", help=SUPPRESSIONS_HELP)] = None,
+    driver_endpoint: Annotated[
+        str | None, typer.Option("--driver-endpoint", help="Uzak ajan (host:port); sürücü orada çalışır.")
+    ] = None,
+    token_file: Annotated[
+        Path | None, typer.Option("--token-file", help="--driver-endpoint için ajanın token dosyası.")
+    ] = None,
+    share_dir: Annotated[Path | None, typer.Option("--share-dir", help="Ajanla paylaşılan klasör.")] = None,
 ) -> None:
     """Uygulamayı keşfeder, hataları arar ve rapor üretir."""
     try:
@@ -209,6 +218,9 @@ def run(
             offline_mock,
             fmt,
             suppressions,
+            driver_endpoint,
+            token_file,
+            share_dir,
         )
     except AegisError as exc:
         typer.echo(f"hata: {exc}", err=True)
@@ -235,6 +247,9 @@ def _run(
     offline_mock: Path | None = None,
     fmt: str = "json,html",
     suppressions: Path | None = None,
+    driver_endpoint: str | None = None,
+    token_file: Path | None = None,
+    share_dir: Path | None = None,
 ) -> int:
     formats = parse_formats(fmt)
     if platform not in {Platform.FAKE, Platform.ANDROID}:
@@ -271,7 +286,8 @@ def _run(
     for run_dir_old in unfinished:
         typer.echo(f"uyarı: önceki koşu temizlenmeden kapandı: {run_dir_old.root}", err=True)
 
-    clock: Clock = FakeClock() if platform is Platform.FAKE else SystemClock()
+    # Uzak sürücü gerçek zamanda çalışır; ajanın saati el sıkışmada bu saate eşitlenir (ADR 0040, karar 8).
+    clock: Clock = FakeClock() if platform is Platform.FAKE and not driver_endpoint else SystemClock()
     ctx = RunContext(master_seed, clock)
     emulator: EmulatorHandle | None = None
     manifest_extra: dict[str, Any] = {}
@@ -281,23 +297,39 @@ def _run(
         model = load_app_model(artifact)
         app_id = model.app_id
         run_dir = create_run_dir(base, app_id, datetime.now(UTC))
-        driver = FakeDriver(model, clock)
+        if driver_endpoint:
+            driver = _remote_driver(
+                driver_endpoint, token_file, clock, share_dir, config, master_seed, run_dir, artifact
+            )
+        else:
+            driver = FakeDriver(model, clock)
     else:
         meta = read_apk_meta(artifact)
         app_id = meta.package
         run_dir = create_run_dir(base, app_id, datetime.now(UTC))
-        started = clock.now()
-        adb, emulator = _android_device(config, run_dir)
-        if emulator is not None and emulator.owned:
-            metrics.add("emulator_boot", clock.now() - started)
-        manifest_extra = {
-            "device": adb.serial,
-            "emulator_owned": bool(emulator and emulator.owned),
-            "avd": emulator.avd if emulator else None,
-        }
-        driver = _android_driver(
-            adb, config, ctx, run_dir, meta, [r.root for r in unfinished if unrestored_guard(r.guard_path)]
-        )
+        if driver_endpoint:
+            driver = _remote_driver(
+                driver_endpoint, token_file, clock, share_dir, config, master_seed, run_dir, artifact
+            )
+            manifest_extra = {"device": f"remote:{driver_endpoint}", "emulator_owned": False, "avd": None}
+        else:
+            started = clock.now()
+            adb, emulator = _android_device(config, run_dir)
+            if emulator is not None and emulator.owned:
+                metrics.add("emulator_boot", clock.now() - started)
+            manifest_extra = {
+                "device": adb.serial,
+                "emulator_owned": bool(emulator and emulator.owned),
+                "avd": emulator.avd if emulator else None,
+            }
+            driver = _android_driver(
+                adb,
+                config,
+                ctx,
+                run_dir,
+                meta,
+                [r.root for r in unfinished if unrestored_guard(r.guard_path)],
+            )
     write_run_manifest(run_dir, config, artifact, platform, master_seed, manifest_extra)
     save_suppressions(run_dir, rules)
     try:
@@ -317,6 +349,8 @@ def _run(
             formats,
         )
     finally:
+        if isinstance(driver, RpcDriverClient):
+            driver.close()
         if emulator is not None and emulator.owned:
             typer.echo(f"emülatör kapatılıyor ({emulator.serial}, araç başlatmıştı)", err=True)
             kill(AdbClient(_adb_path()).for_serial(emulator.serial), emulator)
@@ -443,32 +477,47 @@ def _android_device(config: RunConfig, run_dir: RunDir) -> tuple[AdbClient, Emul
     """Hedef cihazı seçer; cihaz yoksa ve AVD verildiyse emülatörü başlatıp açılışını bekler.
 
     Seçilemezse seri None kalır: sürücünün preflight'ı ipucuyla engeller (`aegis devices`)."""
-    cfg = config.platform.android
-    adb = AdbClient(_adb_path())
-    online = [d.serial for d in adb.list_devices() if d.online]
-    if cfg.device_serial and (cfg.device_serial in online or not cfg.avd_name):
-        return adb.for_serial(cfg.device_serial), None
-    if cfg.avd_name:
-        running = find_running(adb, cfg.avd_name)
-        if running:
-            return adb.for_serial(running), EmulatorHandle(avd=cfg.avd_name, serial=running, owned=False)
-        emulator_path = find_sdk_tools().emulator
-        if emulator_path is None:
-            raise ConfigError("emulator ikilisi bulunamadı: `aegis doctor --platform android`")
-        typer.echo(f"emülatör başlatılıyor: {cfg.avd_name}", err=True)
-        handle = start_avd(
-            emulator_path, adb, cfg.avd_name, headless=cfg.headless, log_path=run_dir.root / "emulator.log"
-        )
-        device = adb.for_serial(handle.serial)
-        try:
-            wait_boot(device, cfg.boot_timeout_s, handle=handle)
-        except BaseException:  # Ctrl+C dahil: aracın başlattığı emülatör açık kalmasın
-            kill(device, handle)
-            raise
-        return device, handle
-    if len(online) == 1:
-        return adb.for_serial(online[0]), None
-    return adb, None
+    # Bağımlılıklar bu sarmalayıcı üzerinden geçirilir; eski CLI testleri aynı sınırı taklit eder.
+    return select_device(
+        config,
+        run_dir.root,
+        tools=find_sdk_tools(),
+        adb_factory=AdbClient,
+        find_running_fn=find_running,
+        start_avd_fn=start_avd,
+        wait_boot_fn=wait_boot,
+        kill_fn=kill,
+    )
+
+
+def _remote_driver(
+    endpoint: str,
+    token_file: Path | None,
+    clock: Clock,
+    share_dir: Path | None,
+    config: RunConfig,
+    master_seed: int,
+    run_dir: RunDir,
+    artifact: Path,
+) -> RpcDriverClient:
+    """`--driver-endpoint`: ajana bağlanır, el sıkışır ve koşunun ayarlarını gönderir (ADR 0040)."""
+    if token_file is None:
+        raise ConfigError("--driver-endpoint ile --token-file gereklidir")
+    host, sep, port = endpoint.rpartition(":")
+    if not sep or not host or not port.isdigit():
+        raise ConfigError("--driver-endpoint host:port biçiminde olmalı")
+    try:
+        token = token_file.read_text(encoding="utf-8").strip()
+        remote = RpcDriverClient(host, int(port), token, clock=clock, share_dir=share_dir)
+        remote.connect()
+    except OSError as exc:
+        raise ConfigError(f"RPC ajanına bağlanılamadı: {exc}") from exc
+    try:
+        remote.configure(config, master_seed, run_dir.run_id, artifact)
+    except BaseException:
+        remote.close()
+        raise
+    return remote
 
 
 def _android_driver(

@@ -58,5 +58,8 @@ jobs:
       - run: uv sync --locked --extra dev --extra android --extra network
       # Cihaz (-m device) ve uçtan uca (-m e2e) testler bu aşamada CI'da çalışmaz.
       - run: uv run pytest -m "not device and not e2e" --cov=aegis --cov-report=term
+      - name: RPC arkasındaki fake sürücü
+        if: runner.os == 'Linux'
+        run: AEGIS_TEST_RPC=1 uv run pytest -q tests/unit/engine
       # A1 kabul kriteri: core/ kapsamı ≥ %90 (aynı .coverage verisinden).
       - run: uv run coverage report --include="src/aegis/core/*" --fail-under=90
