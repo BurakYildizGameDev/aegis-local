@@ -35,3 +35,6 @@ captures/
 .DS_Store
 Thumbs.db
 .vscode/
+
+# orkestra çalışma klasörü
+.orkestra/
