@@ -1,0 +1,366 @@
+"""Windows hedef süreci hazırlama ve sahiplik yardımcıları."""
+
+from __future__ import annotations
+
+import shutil
+import subprocess
+import sys
+import time
+from collections.abc import Mapping, Sequence
+from contextlib import suppress
+from dataclasses import dataclass
+from pathlib import Path, PureWindowsPath
+from typing import Literal, cast
+
+import psutil
+
+from aegis.core.errors import ConfigError, DriverError, InstallFailed
+from aegis.drivers.windows.types import WindowInfo
+from aegis.drivers.windows.win32 import require_windows
+
+INSTALLER_SUFFIXES = frozenset({".msi", ".msix", ".msixbundle", ".appx", ".appxbundle"})
+
+
+@dataclass(frozen=True)
+class ProcInfo:
+    pid: int
+    ppid: int
+    exe: str
+    name: str
+    package_family: str | None = None
+
+
+@dataclass(frozen=True)
+class LaunchPlan:
+    kind: Literal["portable", "installed", "aumid"]
+    source: Path
+    exe_relative: str | None
+    exe: Path | None
+    aumid: str | None
+    app_name: str
+    package_family: str | None
+
+
+def resolve_launch(artifact: Path, app_id: str | None, launch: str) -> LaunchPlan:
+    """Artefaktı güvenli bir başlatma planına dönüştürür."""
+    source = artifact.expanduser().resolve()
+    if source.suffix.lower() in INSTALLER_SUFFIXES:
+        raise ConfigError("Kurucular ana sistemde çalıştırılmaz; izole kurulum W11")
+    if launch == "shell":
+        raise ConfigError("launch: shell W9 kapsamında desteklenmez")
+    if launch == "aumid" and (app_id is None or "!" not in app_id):
+        raise ConfigError("launch: aumid için app_id içinde '!' bulunmalı")
+    if app_id is not None and "!" in app_id:
+        if launch not in {"auto", "aumid"} or not source.is_dir():
+            raise ConfigError("AUMID için paket kurulum klasörü ve launch: aumid gerekir")
+        package = app_id.split("!", 1)[0]
+        name = package.rsplit("_", 1)[0]
+        return LaunchPlan("aumid", source, None, None, app_id, name, package)
+    if source.is_dir():
+        if app_id:
+            requested_exe = Path(app_id)
+            candidate = (source / requested_exe).resolve()
+            try:
+                candidate.relative_to(source)
+            except ValueError as exc:
+                raise ConfigError("app_id klasör dışına çıkamaz") from exc
+            if not candidate.is_file() or candidate.suffix.lower() != ".exe":
+                raise ConfigError(f"Klasöre göreli .exe bulunamadı: {app_id}")
+        else:
+            candidates = sorted(source.glob("*.exe"), key=lambda p: p.name.lower())
+            if len(candidates) != 1:
+                names = ", ".join(p.name for p in candidates) or "yok"
+                raise ConfigError(f"Klasörde tek bir üst düzey .exe olmalı; adaylar: {names}")
+            candidate = candidates[0]
+        exe_relative = candidate.relative_to(source).as_posix()
+        return LaunchPlan("portable", source, exe_relative, candidate, None, candidate.stem, None)
+    if source.is_file() and source.suffix.lower() == ".exe":
+        if app_id:
+            raise ConfigError("Kurulu .exe için app_id verilemez")
+        return LaunchPlan("installed", source, None, source, None, source.stem, None)
+    raise ConfigError(f"Desteklenmeyen artifact: {artifact}")
+
+
+def target_pids(
+    procs: Sequence[ProcInfo],
+    *,
+    root_pids: set[int],
+    app_dir: str | None,
+    package_family: str | None,
+) -> set[int]:
+    """Kökleri, alt süreçleri ve aynı uygulama klasörü/paketi kullananları bulur."""
+    found = set(root_pids)
+    changed = True
+    while changed:
+        changed = False
+        for proc in procs:
+            if proc.ppid in found and proc.pid not in found:
+                found.add(proc.pid)
+                changed = True
+    base = PureWindowsPath(app_dir).as_posix().rstrip("/").casefold() if app_dir else None
+    for proc in procs:
+        if base and proc.exe:
+            exe = PureWindowsPath(proc.exe).as_posix().casefold()
+            if exe.startswith(base + "/"):
+                found.add(proc.pid)
+        if (
+            package_family
+            and proc.package_family
+            and proc.package_family.casefold() == package_family.casefold()
+        ):
+            found.add(proc.pid)
+    return found
+
+
+def window_owned(window: WindowInfo, pids: set[int]) -> bool:
+    """Pencereyi kendi pid'i veya UWP CoreWindow çocuğu üzerinden tanır."""
+    return window.pid in pids or (
+        window.class_name == "ApplicationFrameWindow"
+        and any(name == "Windows.UI.Core.CoreWindow" and pid in pids for name, pid in window.child_classes)
+    )
+
+
+def expand_data_paths(
+    templates: Sequence[str],
+    app_name: str,
+    env: Mapping[str, str],
+) -> list[PureWindowsPath]:
+    """Güvenli, izin verilen kullanıcı veri dizinlerini genişletir."""
+    import re
+
+    if not app_name:
+        raise ConfigError("{app} için uygulama adı boş olamaz")
+    env_fold = {key.casefold(): value for key, value in env.items()}
+
+    def replace(match: re.Match[str]) -> str:
+        key = match.group(1).casefold()
+        if key not in env_fold:
+            raise ConfigError(f"Bilinmeyen ortam değişkeni: %{match.group(1)}%")
+        return env_fold[key]
+
+    allowed_vars = ("appdata", "localappdata", "temp", "programdata", "userprofile")
+    roots: list[PureWindowsPath] = []
+    for key in allowed_vars:
+        if key in env_fold:
+            value = PureWindowsPath(env_fold[key])
+            if key == "userprofile":
+                value = value / "AppData" / "LocalLow"
+            roots.append(value)
+    results: list[PureWindowsPath] = []
+    for template in templates:
+        expanded = re.sub(r"%([^%]+)%", replace, template).replace("{app}", app_name)
+        path = PureWindowsPath(expanded)
+        if ".." in path.parts:
+            raise ConfigError("Veri yolu '..' içeremez")
+        if not path.drive or path == PureWindowsPath(path.drive + "\\"):
+            raise ConfigError("Sürücü kökü silinemez")
+        forbidden = [
+            env_fold[k]
+            for k in ("userprofile", "appdata", "localappdata", "temp", "programdata")
+            if k in env_fold
+        ]
+        if any(path == PureWindowsPath(item) for item in forbidden):
+            raise ConfigError("Veri kökünün kendisi silinemez")
+        if not any(_within(path, root) for root in roots):
+            raise ConfigError("Veri yolu izin verilen kullanıcı veri dizinlerinin içinde olmalı")
+        results.append(path)
+    return results
+
+
+def _within(path: PureWindowsPath, root: PureWindowsPath) -> bool:
+    left, right = path.as_posix().casefold(), root.as_posix().rstrip("/").casefold()
+    return left.startswith(right + "/")
+
+
+class AppProcess:
+    """Uygulama sürecinin Windows'a özgü yaşam döngüsü."""
+
+    def __init__(self, plan: LaunchPlan, work_dir: Path) -> None:
+        self.plan = plan
+        self.work_dir = work_dir.resolve()
+        self._root_pids: set[int] = set()
+        self._popen: subprocess.Popen[bytes] | None = None
+
+    def prepare(self) -> None:
+        if self.plan.kind == "portable":
+            dest = self.work_dir / "app"
+            if dest.exists():
+                shutil.rmtree(dest)
+            shutil.copytree(self.plan.source, dest)
+            self.plan = LaunchPlan(
+                self.plan.kind,
+                self.plan.source,
+                self.plan.exe_relative,
+                dest / (self.plan.exe_relative or ""),
+                None,
+                self.plan.app_name,
+                None,
+            )
+
+    def preexisting(self) -> list[int]:
+        target = str(self.plan.exe.resolve()).casefold() if self.plan.exe else None
+        return [
+            p.pid
+            for p in _processes(self.plan.package_family, self.plan.app_name)
+            if (target and p.exe.casefold() == target)
+            or (self.plan.package_family and p.package_family == self.plan.package_family)
+        ]
+
+    def launch(self, args: Sequence[str] = ()) -> int:
+        require_windows("Uygulama başlatma yalnızca Windows'ta")
+        if self.plan.kind == "aumid":
+            import ctypes
+            import ctypes.wintypes
+
+            import comtypes
+            from comtypes import COMMETHOD, GUID, HRESULT, POINTER, IUnknown
+
+            interface_base = cast(type, IUnknown)
+            activation_manager = type(
+                "IApplicationActivationManager",
+                (interface_base,),
+                {
+                    "_iid_": GUID("{2E941141-7F97-4756-BA1D-9DECDE894A3D}"),
+                    "_methods_": (
+                        COMMETHOD(
+                            [],
+                            HRESULT,
+                            "ActivateApplication",
+                            (["in"], ctypes.wintypes.LPCWSTR, "appUserModelId"),
+                            (["in"], ctypes.wintypes.LPCWSTR, "arguments"),
+                            (["in"], ctypes.wintypes.DWORD, "options"),
+                            (["out"], POINTER(ctypes.wintypes.DWORD), "processId"),
+                        ),
+                        COMMETHOD(
+                            [],
+                            HRESULT,
+                            "ActivateForFile",
+                            (["in"], ctypes.wintypes.LPCWSTR, "appUserModelId"),
+                            (["in"], POINTER(IUnknown), "itemArray"),
+                            (["in"], ctypes.wintypes.LPCWSTR, "verb"),
+                            (["out"], POINTER(ctypes.wintypes.DWORD), "processId"),
+                        ),
+                        COMMETHOD(
+                            [],
+                            HRESULT,
+                            "ActivateForProtocol",
+                            (["in"], ctypes.wintypes.LPCWSTR, "appUserModelId"),
+                            (["in"], POINTER(IUnknown), "itemArray"),
+                            (["out"], POINTER(ctypes.wintypes.DWORD), "processId"),
+                        ),
+                    ),
+                },
+            )
+
+            manager = comtypes.CoCreateInstance(
+                GUID("{45BA127D-10A8-46EA-8AB7-56EA9078943C}"),
+                interface=activation_manager,
+            )
+            pid = ctypes.wintypes.DWORD()
+            try:
+                manager.ActivateApplication(self.plan.aumid, " ".join(args), 0, ctypes.byref(pid))
+            except Exception as exc:
+                raise InstallFailed(f"Paket uygulaması başlatılamadı: {exc}") from exc
+            self._root_pids = {int(pid.value)}
+            return int(pid.value)
+        if self.plan.exe is None:
+            raise DriverError("Başlatılacak exe yok")
+        try:
+            self._popen = subprocess.Popen([str(self.plan.exe), *args], cwd=self.plan.exe.parent, shell=False)
+        except OSError as exc:
+            raise InstallFailed(f"Uygulama başlatılamadı: {exc}") from exc
+        self._root_pids = {self._popen.pid}
+        return self._popen.pid
+
+    def pids(self) -> set[int]:
+        return target_pids(
+            _processes(self.plan.package_family, self.plan.app_name),
+            root_pids=self._root_pids,
+            app_dir=str(self.plan.exe.parent) if self.plan.exe else None,
+            package_family=self.plan.package_family,
+        )
+
+    def windows(self) -> list[WindowInfo]:
+        require_windows("Pencere sorgusu yalnızca Windows'ta")
+        from aegis.drivers.windows.win32 import enum_top_windows
+
+        return [w for w in enum_top_windows() if window_owned(w, self.pids())]
+
+    def wait_window(self, timeout_s: float) -> WindowInfo | None:
+        deadline = time.monotonic() + max(0.0, timeout_s)
+        while time.monotonic() < deadline:
+            windows = self.windows()
+            if windows:
+                return windows[0]
+            time.sleep(min(0.1, max(0, deadline - time.monotonic())))
+        return None
+
+    def alive(self) -> bool:
+        return bool(self.pids())
+
+    def exit_code(self) -> int | None:
+        return self._popen.poll() if self._popen else None
+
+    def kill(self, grace_s: float = 3.0) -> None:
+        for pid in self.pids():
+            try:
+                psutil.Process(pid).terminate()
+            except (psutil.NoSuchProcess, psutil.AccessDenied):
+                continue
+        deadline = time.monotonic() + max(0, grace_s)
+        while time.monotonic() < deadline and self.pids():
+            time.sleep(min(0.1, deadline - time.monotonic()))
+        for pid in self.pids():
+            with suppress(psutil.NoSuchProcess, psutil.AccessDenied):
+                psutil.Process(pid).kill()
+
+    def reinstall(self) -> None:
+        if self.plan.kind != "portable":
+            raise DriverError("Yalnızca taşınabilir uygulama yeniden kopyalanabilir")
+        self.kill()
+        self.remove_copy()
+        self.prepare()
+
+    def clear_data(self, paths: Sequence[Path]) -> list[Path]:
+        removed = []
+        for path in paths:
+            if path.exists():
+                shutil.rmtree(path) if path.is_dir() else path.unlink()
+                removed.append(path)
+        return removed
+
+    def remove_copy(self) -> None:
+        if self.plan.kind != "portable":
+            raise DriverError("Yalnızca taşınabilir uygulama kopyası kaldırılabilir")
+        dest = (self.work_dir / "app").resolve()
+        try:
+            dest.relative_to(self.work_dir)
+        except ValueError as exc:
+            raise DriverError("Kopya çalışma klasörü dışında") from exc
+        if dest.exists():
+            shutil.rmtree(dest)
+
+
+def _processes(package_family: str | None = None, app_name: str | None = None) -> list[ProcInfo]:
+    result = []
+    for proc in psutil.process_iter(["pid", "ppid", "exe", "name"]):
+        try:
+            info = proc.info
+            package = None
+            if package_family and sys.platform == "win32" and info.get("name"):
+                from aegis.drivers.windows.win32 import package_family_name
+
+                if app_name and app_name.casefold() in str(info["name"]).casefold():
+                    package = package_family_name(int(info["pid"]))
+            result.append(
+                ProcInfo(
+                    int(info["pid"]),
+                    int(info.get("ppid") or 0),
+                    str(info.get("exe") or ""),
+                    str(info.get("name") or ""),
+                    package,
+                )
+            )
+        except (psutil.AccessDenied, psutil.NoSuchProcess, psutil.ZombieProcess):
+            continue
+    return result
