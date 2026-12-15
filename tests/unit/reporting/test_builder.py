@@ -9,7 +9,12 @@ from aegis.core.events import EventWriter
 from aegis.core.findings import Severity
 from aegis.core.fingerprint import FINGERPRINT_VERSION
 from aegis.core.rundir import create_run_dir
-from aegis.reporting.builder import LIMITATION_FAKE, LIMITATION_NO_NETWORK, build_report
+from aegis.reporting.builder import (
+    LIMITATION_FAKE,
+    LIMITATION_NO_NETWORK,
+    LIMITATION_NOT_LAUNCHABLE,
+    build_report,
+)
 from aegis.reporting.json_report import write_json_report
 
 from ..engine.helpers import run_fake
@@ -94,3 +99,14 @@ def test_early_finish_noted(tmp_path: Path) -> None:
     assert any("max_recoveries" in n for n in report.limitations)
     assert report.summary.findings_by_severity == {}
     assert Severity.HIGH not in report.summary.findings_by_severity
+
+
+def test_not_launchable_is_explained(tmp_path: Path) -> None:
+    run_dir = create_run_dir(tmp_path, "x", datetime(2026, 12, 9))
+    with EventWriter(run_dir.events_path, FakeClock()) as writer:
+        writer.write("technical", {"name": "not_launchable", "error": "başlatıcı etkinliği yok"})
+        writer.write("run_finished", {"reason": "not_launchable"})
+    run_dir.manifest_path.write_text("[]", encoding="utf-8")
+    report = build_report(run_dir)
+    assert LIMITATION_NOT_LAUNCHABLE in report.limitations
+    assert not any("erken bitti" in n for n in report.limitations)
