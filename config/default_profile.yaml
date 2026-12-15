@@ -53,6 +53,8 @@ privacy:                         # canary tabanlı gizlilik oracle'ları (ADR 00
   storage_scan_after_submit_s: 5 # parola canary'li gönderimden sonra
   watch_setup_secrets: true      # setup flow `secret: true` değerleri de izlenir
   min_secret_length: 6
+report:
+  suppressions_file: ""          # bilinen bulguları gerekçesiyle bastıran dosya (config/suppressions.example.yaml)
 stress:                          # senaryo ağırlıkları; kalan pay rapid tap (ADR 0021)
   rapid_tap: {count: 20, interval_ms: 50}
   rotate_probability: 0.15       # gönderim dokunuşundan rotate_after_tap_ms sonra döndür

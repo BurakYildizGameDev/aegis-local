@@ -61,6 +61,10 @@ from .run import (
 )
 
 
+def _write_report(run_dir: RunDir, orchestrator: Orchestrator) -> None:
+    _report(run_dir, orchestrator)
+
+
 class ResetChoice(StrEnum):
     CLEAR_DATA = "clear_data"
     REINSTALL = "reinstall"
@@ -206,7 +210,7 @@ class _Session:
                 target=TargetSpec(
                     artifact_path=self.src.artifact, platform=self.src.platform, app_id=self.app_id
                 ),
-                report_hook=(lambda: _report(run_dir, orchestrator)) if report else None,
+                report_hook=(lambda: _write_report(run_dir, orchestrator)) if report else None,
                 run_info={"artifact": self.src.artifact.as_posix(), **extra},
                 scratch_dir=run_dir.scratch_dir,
                 payloads=self.payloads,
@@ -414,7 +418,14 @@ def diff(
                 "bulgular karşılaştırılamaz"
             )
         result = compare(a, b)
-        for label, key in (("YENİ", "new"), ("KAPANAN", "closed"), ("SÜREN", "persisting")):
+        for label, key in (
+            ("YENİ", "new"),
+            ("KAPANAN", "closed"),
+            ("SÜREN", "persisting"),
+            ("BASTIRILAN", "suppressed"),
+        ):
+            if key == "suppressed" and not result[key]:
+                continue
             rows = result[key]
             typer.echo(f"{label} ({len(rows)})")
             for row in rows:
@@ -458,8 +469,12 @@ def compare(a: Report, b: Report) -> dict[str, Any]:
     def prints(f: Finding) -> tuple[str, ...]:
         return (f.fingerprint, *(m.fingerprint for m in f.merged))
 
-    in_b = {fp: f for f in b.findings for fp in prints(f)}
-    pairs = [(f, next((in_b[fp] for fp in prints(f) if fp in in_b), None)) for f in a.findings]
+    hidden = {s.finding.finding_id for s in b.suppressed}
+    # Bastırılan bulgu kaybolmuş değildir: eşleşmeye katılır, ayrı listelenir.
+    all_a = [*a.findings, *(s.finding for s in a.suppressed)]
+    all_b = [*b.findings, *(s.finding for s in b.suppressed)]
+    in_b = {fp: f for f in all_b for fp in prints(f)}
+    pairs = [(f, next((in_b[fp] for fp in prints(f) if fp in in_b), None)) for f in all_a]
     matched = {other.finding_id for _, other in pairs if other is not None}
     return {
         "fingerprint_version": a.fingerprint_version or FINGERPRINT_VERSION,
@@ -467,7 +482,10 @@ def compare(a: Report, b: Report) -> dict[str, Any]:
         "run_b": b.run.run_id,
         "new": [row(f) for f in b.findings if f.finding_id not in matched],
         "closed": [row(f) for f, other in pairs if other is None],
-        "persisting": [row(f, other) for f, other in pairs if other is not None],
+        "persisting": [
+            row(f, other) for f, other in pairs if other is not None and other.finding_id not in hidden
+        ],
+        "suppressed": [row(s.finding) for s in b.suppressed],
     }
 
 

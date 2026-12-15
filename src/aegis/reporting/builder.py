@@ -6,6 +6,7 @@ Rapor YALNIZCA olay günlüğünden (ve duvar saati için run.json'dan) türetil
 
 from __future__ import annotations
 
+import datetime as dt
 import json
 from collections import Counter
 from typing import Any
@@ -16,6 +17,7 @@ from aegis.core.models import AppInfo, DeviceInfo, NetworkMode
 from aegis.core.network import CaptureStatus, netloc
 from aegis.core.report import Report, ReportRun, ReportSummary
 from aegis.core.rundir import RunDir
+from aegis.core.suppressions import SuppressionFile, load_suppressions, split
 
 RUN_DIR_PLACEHOLDER = "<run_dir>"
 SEVERITY_ORDER = (Severity.CRITICAL, Severity.HIGH, Severity.MEDIUM, Severity.LOW, Severity.INFO)
@@ -109,10 +111,12 @@ def build_report(run_dir: RunDir) -> Report:
     finished = _first(events, "run_finished")
     app, device = _app_device(events)
 
-    findings = _findings(events, run_dir)
+    found = _findings(events, run_dir)
+    started_at = str(manifest.get("started_at", ""))
+    findings, suppressed, expired = split(found, _suppressions(run_dir), _run_day(started_at))
     by_severity = Counter(f.severity for f in findings)
     device_events = [e.data.get("event", {}) for e in events if e.kind == "device_event"]
-    crash_rule_findings = [f for f in findings if f.rule_id.startswith("STAB-CRASH")]
+    crash_rule_findings = [f for f in found if f.rule_id.startswith("STAB-CRASH")]
     memory = [
         e.data["snapshot"]["memory_kb"]
         for e in events
@@ -139,12 +143,13 @@ def build_report(run_dir: RunDir) -> Report:
             run_id=run_dir.run_id,
             app=app,
             device=device,
-            started_at=str(manifest.get("started_at", "")),
+            started_at=started_at,
             duration_s=finished.ts if finished else (events[-1].ts if events else 0.0),
             mode=str(started.data.get("mode", "")) if started else "",
             master_seed=int(started.data.get("master_seed", 0)) if started else 0,
             tool_version=str(started.data.get("tool_version", "")) if started else "",
             config_sha256=started.data.get("config_sha256") if started else None,
+            reason=str(finished.data.get("reason", "")) if finished else "",
         ),
         summary=ReportSummary(
             screens_discovered=len(screens),
@@ -158,7 +163,8 @@ def build_report(run_dir: RunDir) -> Report:
             network_flows=sum(1 for e in events if e.kind == "network_flow"),
             endpoints=int(network.get("endpoints", 0)),
         ),
-        findings=tuple(sorted(findings, key=lambda f: (SEVERITY_ORDER.index(f.severity), f.finding_id))),
+        findings=tuple(sorted(findings, key=_order)),
+        suppressed=tuple(sorted(suppressed, key=lambda s: _order(s.finding))),
         coverage={
             "visited_windows": sorted(w for w in windows if w),
             "declared_screens": list(declared),
@@ -176,9 +182,30 @@ def build_report(run_dir: RunDir) -> Report:
         limitations=tuple(
             _limitations(events, started, finished)
             + _stress_limitations(stress)
+            + [
+                f"Süresi dolan bastırma uygulanmadı: {s.label}, {s.expires:%Y-%m-%d} ({s.reason})."
+                for s in expired
+            ]
             + ([LIMITATION_COMPOSE_COVERAGE] if len(windows - {""}) == 1 and len(screens) >= 3 else [])
         ),
     )
+
+
+def _order(finding: Finding) -> tuple[int, str]:
+    return SEVERITY_ORDER.index(finding.severity), finding.finding_id
+
+
+def _suppressions(run_dir: RunDir) -> SuppressionFile:
+    path = run_dir.suppressions_path
+    return load_suppressions(path) if path.is_file() else SuppressionFile()
+
+
+def _run_day(started_at: str) -> dt.date:
+    """Bastırma süresi koşunun gününe göre değerlendirilir: rapor yeniden üretilince değişmez."""
+    try:
+        return dt.datetime.fromisoformat(started_at).date()
+    except ValueError:
+        return dt.datetime.now(dt.UTC).date()
 
 
 def _findings(events: list[RunEvent], run_dir: RunDir) -> list[Finding]:

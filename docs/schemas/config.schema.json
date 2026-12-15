@@ -1071,6 +1071,18 @@
       "title": "RedactionSection",
       "type": "object"
     },
+    "ReportSection": {
+      "additionalProperties": false,
+      "properties": {
+        "suppressions_file": {
+          "default": "",
+          "title": "Suppressions File",
+          "type": "string"
+        }
+      },
+      "title": "ReportSection",
+      "type": "object"
+    },
     "RunSection": {
       "additionalProperties": false,
       "properties": {
@@ -1403,6 +1415,9 @@
     },
     "redaction": {
       "$ref": "#/$defs/RedactionSection"
+    },
+    "report": {
+      "$ref": "#/$defs/ReportSection"
     },
     "run": {
       "$ref": "#/$defs/RunSection"

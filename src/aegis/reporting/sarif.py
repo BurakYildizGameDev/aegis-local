@@ -64,6 +64,16 @@ def build_sarif(report: Report, run_dir: RunDir, artifact: str | None = None) ->
                     "mode": report.run.mode,
                     "app": report.run.app.app_id if report.run.app else None,
                     "limitations": list(report.limitations),
+                    # Sonuçlarda yer almazlar: kod tarama araçlarının çoğu `suppressions` alanını yok sayıp
+                    # uyarı açar.
+                    "suppressed": [
+                        {
+                            "ruleId": s.finding.rule_id,
+                            "fingerprint": s.finding.fingerprint,
+                            "reason": s.reason,
+                        }
+                        for s in report.suppressed
+                    ],
                 },
             }
         ],

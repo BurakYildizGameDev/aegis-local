@@ -1,0 +1,12 @@
+# Bastırma dosyası örneği. Kopyalayın ve `--suppressions` ya da `report.suppressions_file` ile verin.
+# Bastırılan bulgu silinmez: raporda gerekçesiyle ayrı bölümde durur, çıkış kodunu etkilemez.
+version: 1
+suppressions:
+  - rule: STATIC-AND-011            # joker olabilir: STATIC-AND-CODE-*
+    reason: "Hedef SDK yükseltmesi 2027'nin ilk çeyreğinde planlandı."
+    expires: 2027-03-31             # isteğe bağlı: bu günden sonra bulgu yeniden görünür
+  - rule: STATIC-AND-004-SENSITIVE
+    match: "ExportedDebugActivity"  # isteğe bağlı: yalnızca başlığında ya da açıklamasında bu geçenler
+    reason: "Yalnızca debug derlemesinde var."
+  # - fingerprint: "parmak-izi"     # tek bir bulgu; parmak izi raporda ve `aegis diff` çıktısında yazar
+  #   reason: "..."
