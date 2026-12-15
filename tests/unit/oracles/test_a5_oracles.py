@@ -200,16 +200,24 @@ def test_activity_leak_same_window() -> None:
     out = []
     for count in (2, 3):
         out += oracle.on_event(ctx, screen(".MainActivity"))
-        out += oracle.on_event(ctx, tele(1.0, activities=count))
+        out += oracle.on_event(ctx, tele(1.0, activities=count, gc_forced=1.0))
         out += oracle.on_event(ctx, screen(".LeakyActivity"))
-        out += oracle.on_event(ctx, tele(2.0, activities=count + 1))
+        out += oracle.on_event(ctx, tele(2.0, activities=count + 2, gc_forced=1.0))
     assert out == []
     oracle.on_event(ctx, screen(".MainActivity"))
-    [c] = oracle.on_event(ctx, tele(3.0, activities=4))
+    [c] = oracle.on_event(ctx, tele(3.0, activities=4, gc_forced=1.0))
     assert (c.rule_id, c.confidence) == ("PERF-MEM-002", Confidence.LIKELY)
     assert c.fingerprint_key == "activity_leak|.MainActivity"
     assert c.extra["activities"] == [2, 3, 4]
     assert oracle.on_event(ctx, tele(4.0, activities=9)) == []
+
+
+def test_activity_count_without_forced_gc_is_not_a_finding() -> None:
+    """A17: GC'siz sayı döndürme/geri gezinmeyle art arda artar (toplanmamış Activity'ler)."""
+    oracle = MemoryTrendOracle()
+    ctx = Ctx()
+    oracle.on_event(ctx, screen(".MainActivity"))
+    assert not [c for n in (1, 2, 3, 4, 5, 6) for c in oracle.on_event(ctx, tele(1.0, activities=n))]
 
 
 def test_activity_count_stable_is_fine() -> None:

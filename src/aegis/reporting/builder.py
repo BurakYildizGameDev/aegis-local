@@ -340,6 +340,16 @@ def _limitations(events: list[RunEvent], started: RunEvent | None, finished: Run
             f"{len(treeless)} ekranda UI ağacı okunamadı; bu ekranlar görüntü hash'iyle ayırt edildi ve "
             "öğe düzeyinde keşfedilemedi."
         )
+    counted = [
+        (e.data.get("snapshot") or {}).get("metrics") or {}
+        for e in events
+        if e.kind == "telemetry" and ((e.data.get("snapshot") or {}).get("metrics") or {}).get("activities")
+    ]
+    if counted and not any(m.get("gc_forced") for m in counted):
+        notes.append(
+            "Ölçümden önce GC zorlanamadı (APK debuggable değil, cihaz root'lu emülatör değil): Activity "
+            "sızıntısı (PERF-MEM-002) aranmadı."
+        )
     evidence = (finished.data.get("evidence") or {}) if finished else {}
     if evidence.get("quota_exceeded"):
         notes.append(

@@ -48,6 +48,7 @@ class DeviceAdb(FakeAdb):
         self.exit_info = fixture("dumpsys_exit_info_api34.txt")
         self.meminfo = fixture("meminfo_api34.txt")
         self.stat_ticks = 350
+        self.su = False  # root'lu emülatör (su 0)
         self.responses[("install",)] = [done("Success\n")] * 10
         self.shell_handler = self._answer
 
@@ -91,6 +92,10 @@ class DeviceAdb(FakeAdb):
             return done(f"{stat}\n{stat}\n")
         if argv[:1] == ["run-as"]:
             return done("0\n1\n2\n3\n")
+        if argv[:2] == ["su", "0"]:
+            if not self.su:
+                return done("", rc=1)
+            return done("0\n" if argv[2:] == ["id", "-u"] else "")
         return None
 
 
@@ -418,6 +423,15 @@ def test_setup_starts_logcat_and_teardown_stops(tmp_path: Path) -> None:
     assert hub.stopped
 
 
+def test_setup_grants_all_files_access_only_with_runtime_grants(tmp_path: Path) -> None:
+    """A17: "tüm dosyalara erişim" appop'u `install -g` ile verilmiyor; keşif izin ekranında takılıyordu."""
+    _driver, adb, _hub = _setup(tmp_path)
+    assert f"appops set {PKG} MANAGE_EXTERNAL_STORAGE allow" in _shells(adb)
+    (tmp_path / "off").mkdir()
+    _off, adb_off, _ = _setup(tmp_path / "off", grant_runtime_permissions=False)
+    assert not any(c.startswith("appops") for c in _shells(adb_off))
+
+
 def test_crash_drained_as_single_event_after_process_death(tmp_path: Path) -> None:
     driver, adb, hub = _setup(tmp_path)
     driver.clock.advance(6.0)  # cihaz zamanı ≈ 1796848166 (fixture)
@@ -534,6 +548,29 @@ def test_telemetry_forces_gc_before_meminfo_on_debuggable_app(tmp_path: Path) ->
     adb_off.calls.clear()
     assert "gc_forced" not in off.collect_telemetry().metrics
     assert not any(c.startswith("run-as") for c in _shells(adb_off))
+
+
+def test_telemetry_forces_gc_with_root_on_emulator_for_release_app(tmp_path: Path) -> None:
+    """ADR 0038: release APK'da run-as yok; root'lu emülatörde `su 0 kill -10` (bir kez root sorulur)."""
+    driver, adb, _hub = _setup(tmp_path)
+    assert driver._app is not None
+    driver._app = driver._app.model_copy(update={"debuggable": False})
+    adb.su = True
+    adb.calls.clear()
+    assert driver.collect_telemetry().metrics["gc_forced"] == 1.0
+    assert driver.collect_telemetry().metrics["gc_forced"] == 1.0
+    shells = _shells(adb)
+    assert shells.count("su 0 id -u") == 1
+    assert shells.count("su 0 kill -10 4242") == 2
+    assert not any(c.startswith("run-as") and "kill" in c for c in shells)
+
+    (tmp_path / "noroot").mkdir()
+    plain, adb_plain, _ = _setup(tmp_path / "noroot")
+    assert plain._app is not None
+    plain._app = plain._app.model_copy(update={"debuggable": False})
+    adb_plain.calls.clear()
+    assert "gc_forced" not in plain.collect_telemetry().metrics
+    assert not any("kill" in c for c in _shells(adb_plain))
 
 
 def test_drain_log_lines_keeps_only_target_pids_in_host_time(tmp_path: Path) -> None:

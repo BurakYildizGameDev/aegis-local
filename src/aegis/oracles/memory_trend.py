@@ -4,17 +4,17 @@
   regresyon eğimi > `slope_kb_per_min` ve R² > `r2`. Tek ölçüm değil trend: GC salınımı elenir.
   Süreç yeniden başlarsa (PID değişti) örnekler sıfırlanır.
 - **PERF-MEM-002** (LIKELY, Android): aynı pencereye (Activity) dönüldüğü halde `Activities` nesne
-  sayısı art arda artıyor → Activity sızıntısı olası. Ham sayıda kapatılmış ama toplanmamış Activity'ler
-  gürültü yapar: art arda `ACTIVITY_RUN` kesin artış gerekir. Sürücü ölçümden önce GC zorladıysa
-  (`metrics.gc_forced`) sayı yalnızca tutulanları gösterir: o pencerede sayı hiç düşmeden (eşitlik serbest)
-  en az `ACTIVITY_MIN_GROWTH` artmışsa yeter; sızıntı olmayan ziyaretler araya girebilir.
+  sayısı artıyor → Activity sızıntısı olası. Yalnızca sürücü ölçümden önce GC zorladıysa
+  (`metrics.gc_forced`) bakılır: sayı o zaman yalnızca tutulanları gösterir. O pencerede sayı hiç
+  düşmeden (eşitlik serbest) en az `ACTIVITY_MIN_GROWTH` artmışsa yeter; sızıntı olmayan ziyaretler araya
+  girebilir. GC'siz ham sayı kapatılmış ama toplanmamış Activity'leri de sayar ve gerçek uygulamalarda
+  yanlış pozitif üretti (ADR 0038): orada kural çalışmaz, rapor bunu sınırlama olarak yazar.
 Her kural koşu başına bir kez bildirilir (trend sürekli yeniden tetiklenmez).
 """
 
 from __future__ import annotations
 
 from collections import deque
-from itertools import pairwise
 from typing import Any, ClassVar
 
 from aegis.core.events import RunEvent
@@ -25,7 +25,6 @@ from aegis.oracles.base import Oracle, OracleContext
 TREND = "PERF-MEM-001"
 ACTIVITY_LEAK = "PERF-MEM-002"
 WINDOW_S = 600.0
-ACTIVITY_RUN = 3  # aynı pencerede art arda artan örnek sayısı
 ACTIVITY_MIN_GROWTH = 2
 
 
@@ -120,14 +119,14 @@ class MemoryTrendOracle(Oracle):
         history.append((count, seq))
         if ACTIVITY_LEAK in self._reported:
             return []
-        if exact:
-            recent = history  # düşmeyen seri (eşitlik serbest)
-            if len(recent) < 2:
-                return []
-        else:
-            recent = history[-ACTIVITY_RUN:]
-            if len(recent) < ACTIVITY_RUN or not all(b > a for a, b in pairwise(c for c, _ in recent)):
-                return []
+        if not exact:
+            # GC'siz sayı, kapatılmış ama toplanmamış Activity'leri de içerir. Gerçek uygulama turunda
+            # (A17) döndürme ve geri gezinme 10 uygulamanın 7'sinde art arda artış üretti, hiçbiri
+            # sızıntı değildi: GC zorlanamıyorsa bulgu üretilmez, rapor sınırlama yazar (ADR 0038).
+            return []
+        recent = history  # düşmeyen seri (eşitlik serbest)
+        if len(recent) < 2:
+            return []
         values = [c for c, _ in recent]
         if values[-1] - values[0] < ACTIVITY_MIN_GROWTH:
             return []

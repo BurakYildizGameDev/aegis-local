@@ -133,6 +133,8 @@ def test_automatic_limitations(tmp_path: Path) -> None:
             event["data"]["capabilities"] = ["tap"]
         if event["kind"] == "screen_observed":
             event["data"]["tree_available"] = False
+        if event["kind"] == "telemetry":
+            event["data"]["snapshot"]["metrics"] = {"activities": 2.0}  # GC zorlanmamış
         if event["kind"] == "run_finished":
             event["data"]["evidence"] = {"quota_exceeded": True, "max_bytes": 500 * 1024 * 1024, "removed": 7}
         patched.append(json.dumps(event, ensure_ascii=False))
@@ -140,6 +142,7 @@ def test_automatic_limitations(tmp_path: Path) -> None:
     limits = build_report(run_dir).limitations
     assert LIMITATION_NO_STORAGE in limits
     assert any("UI ağacı okunamadı" in item for item in limits)
+    assert any("PERF-MEM-002" in item for item in limits)
     assert any("Kanıt kotası (500 MB) aşıldı" in item and "7 kanıt" in item for item in limits)
 
 

@@ -84,6 +84,20 @@ def test_error_dialog_one_finding_per_pattern_and_target_only() -> None:
     assert oracle.on_event(ctx, foreign) == []
 
 
+def test_error_dialog_marks_network_and_tls_text() -> None:
+    """A17: proxy sertifikası reddi ya da kapalı ağ ham metin gösterdi; bulgu kalır, bağlam eklenir."""
+    tls = "java.security.cert.CertPathValidatorException: Trust anchor for certification path not found."
+    [found] = ErrorDialogOracle().on_event(
+        Ctx(), ev("screen_observed", window_name=".Main", is_target_app=True, texts=[tls])
+    )
+    assert found.extra["network_related"] is True
+    assert "ağ/TLS" in found.description
+    [plain] = ErrorDialogOracle().on_event(
+        Ctx(), ev("screen_observed", window_name=".Main", is_target_app=True, texts=["Something went wrong"])
+    )
+    assert plain.extra["network_related"] is False
+
+
 def test_crash_loop_is_separate_stab_crash_003() -> None:
     oracle = CrashOracle()
     event = ev(

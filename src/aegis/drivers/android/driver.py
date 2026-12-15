@@ -168,6 +168,7 @@ class AndroidDriver(BaseDriver):
         self._secure_windows: set[str] = set()
         self._watch: tuple[str, ...] = ()
         self._torn_down = False
+        self._root_cache: bool | None = None  # _emulator_root()
         self._ime_tracked = False
         self._hub_factory = hub_factory
         self._wall = wall
@@ -299,6 +300,8 @@ class AndroidDriver(BaseDriver):
         )
         if not verify_installed(self.adb, meta.package, meta.version_code):
             raise InstallFailed(f"{meta.package} kuruldu ama doğrulanamadı (pm path / versionCode)")
+        if self.cfg.grant_runtime_permissions:
+            self._grant_special_access(meta.package)
         self.guard = DeviceStateGuard.create(
             self.adb,
             self.guard_path,
@@ -707,15 +710,44 @@ class AndroidDriver(BaseDriver):
         return bool(app.debuggable) and (setting == "auto" or setting is True)
 
     def _force_gc(self, app: AppInfo, pid: int) -> bool:
-        """ART'ta SIGUSR1 GC tetikler; run-as ile yalnızca debuggable uygulamada gönderilebilir."""
-        if not self._auto(self.cfg.telemetry.gc_before_meminfo, app):
+        """ART'ta SIGUSR1 GC tetikler (ADR 0023). Debuggable uygulamada `run-as`; değilse root'lu
+        emülatörde `su 0` (ADR 0038). Gerçek cihazda `su` denenmez: root yöneticisi ekrana izin
+        penceresi açar ve koşuyu bozar."""
+        setting = self.cfg.telemetry.gc_before_meminfo
+        if setting is False:
             return False
-        out = self.adb.shell("run-as", app.app_id, "kill", "-10", str(pid), check=False, timeout_s=10)
+        if app.debuggable:
+            prefix: tuple[str, ...] = ("run-as", app.app_id)
+        elif self._emulator_root():
+            prefix = ("su", "0")
+        else:
+            return False
+        out = self.adb.shell(*prefix, "kill", "-10", str(pid), check=False, timeout_s=10)
         if out.rc != 0:
             return False
         if self.cfg.telemetry.gc_settle_ms:
             self.clock.sleep(self.cfg.telemetry.gc_settle_ms / 1000)
         return True
+
+    def _grant_special_access(self, package: str) -> None:
+        """`install -g` yalnızca çalışma zamanı izinlerini verir. "Tüm dosyalara erişim" (API 30+) bir
+        appop'tur: isteyen uygulama (ör. not/dosya uygulamaları) ilk açılışta Ayarlar'a yönlendirir ve
+        keşif o ekranda takılır (A17). İzni beyan etmeyen uygulamada etkisizdir; kaldırınca silinir."""
+        api = self.device_info().api_level
+        if api is not None and api >= 30:
+            self.adb.shell(
+                "appops", "set", package, "MANAGE_EXTERNAL_STORAGE", "allow", check=False, timeout_s=10
+            )
+
+    def _emulator_root(self) -> bool:
+        """Emülatörde `su 0` çalışıyor mu (bir kez sorulur)."""
+        if self._root_cache is None:
+            ok = False
+            if self.device_info().is_emulator:
+                out = self.adb.shell("su", "0", "id", "-u", check=False, timeout_s=10)
+                ok = out.rc == 0 and out.stdout.strip() == "0"
+            self._root_cache = ok
+        return self._root_cache
 
     def _sample_cpu(self, pid: int, metrics: dict[str, float]) -> float | None:
         out = self.adb.shell(
