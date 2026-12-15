@@ -6,6 +6,15 @@ koşu sırasında gönderdiği istekleri ikinci bir kullanıcının kimliğiyle 
 > **Bu test sunucunuza gerçek istek gönderir.** Yalnızca size ait ya da yazılı test yetkiniz olan sunucularda kullanın;
 > canlı ortam yerine deneme ortamını tercih edin.
 
+### Başlamadan önce
+
+- **Yetki yazılı olsun.** Sunucu size ait değilse (müşteri, işveren, üçüncü taraf API) kapsamı ve tarihi belirten yazılı
+  izin alın. Kapsam dosyasındaki beyan bir izin değildir; yalnızca neyi bilerek yaptığınızı kaydeder.
+- **Yalnızca kendi açtığınız iki test hesabını kullanın.** Gerçek kullanıcıların kayıtlarına bakmayın.
+- **`allowed_hosts`'a tam ad yazın.** `*.example.com` gibi geniş desenler paylaşılan ya da canlı sistemleri de kapsayabilir.
+- **Sunucuyu işleten kişiye haber verin.** İstekler saldırı gibi görünebilir ve alarm üretebilir.
+- Başkasına ait veri gördüyseniz kopyalamayın ve durun; açığı sistemin sahibine bildirin.
+
 Önce [ağ trafiği](06-ag-kaydi.md) sayfasındaki kurulumu yapın.
 
 ## 1. Kapsam dosyası
