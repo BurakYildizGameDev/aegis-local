@@ -41,7 +41,9 @@ jobs:
         run: |
           foreach ($arch in 'x86', 'x64', 'arm64') {
             foreach ($variant in 'secure', 'insecure') {
-              & test-targets/windows/AegisTargetNative/build.ps1 -Arch $arch -Variant $variant
+              # Her derleme ayrı süreçte: vcvarsall PATH'i her çağrıda uzatır, aynı oturumda dördüncüde "input line
+              # is too long" olur.
+              pwsh -NoProfile -File test-targets/windows/AegisTargetNative/build.ps1 -Arch $arch -Variant $variant
               if ($LASTEXITCODE) { exit $LASTEXITCODE }
             }
           }
