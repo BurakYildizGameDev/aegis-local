@@ -28,6 +28,8 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
     metotlarındaki SQL, kimlik bilgisi olmayan "token" adları ve yalnızca debug derlemede TLS hatasını yok sayan
     kod (Cordova) artık bulgu değil.
   - Uygulamanın kendi hata işleyicisi stack trace'i yuttuğunda çökme "unknown" yerine istisna adıyla raporlanır.
+  - Başka bir uygulamanın (ör. başlatıcının) "yanıt vermiyor" diyaloğu hedefin ANR'si sayılmaz.
+  - Geri tuşunu yok sayan tanıtım ekranları donuk sayılmaz, ekranda ilerlenebilecek öğe varken.
 
 ## [1.0.0] - 2026-12-15
 

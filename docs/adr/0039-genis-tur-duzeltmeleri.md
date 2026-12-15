@@ -61,13 +61,21 @@ süreç ölümü (ikisi de emülatörün yavaş olduğu koşularda).
 7. **Çökme başlığı:** crash buffer'da yalnızca "FATAL EXCEPTION" ve "Process:" satırları kaldıysa (kendi hata
    işleyicisi olan uygulama), istisna sınıfı ve mesajı eşleşen `am_crash` kaydından alınır. Önceden bulgu
    "Uygulama çöktü: unknown" başlığıyla çıkıyordu.
+8. **Başka uygulamanın sistem diyaloğu** (3. tur). Sürücü APK'dan uygulama adını okur; çökme ya da ANR diyaloğunun
+   metni bu adı içermiyorsa ("Pixel Launcher isn't responding") olay `other_app` ile işaretlenir ve STAB-ANR-001
+   üretmez. Diyalog yine kapatılır. Ad okunamazsa diyalog hedefe ait sayılır (eski davranış).
+9. **Yalnızca BACK'ten oluşan donukluk** (3. tur, Markor). Tanıtım sihirbazı BACK'i bilerek yok sayıyor; sayfalar
+   aynı ekran kimliğini taşıdığı için strateji art arda BACK seçip UX-STUCK-001 üretiyordu. Etkisiz seri yalnızca
+   BACK'ten oluşuyorsa ve ekranda dokunulabilir öğe varsa karar verilmez. Kurtarma olayına `other_actions` ve
+   `clickable` eklendi; bu alanlar olmayan eski kayıtlarda kural eskisi gibi çalışır.
 
 ## Sonuçlar
 
 - Activity sızıntısı bulgusu artık koşu ilerlerken değil, süreç bittiğinde ya da koşu sonunda görünür. Konsolda
   canlı görülmez; raporda vardır. Süreç sızıntıdan hemen sonra ölürse (2 ölçüm geçmeden) bulgu çıkmaz.
-- AegisTarget T05'in yeni kuralla bulunduğu GitHub'daki sürüm matrisiyle (T01–T18, 3 tohum) doğrulanır. Eski
-  AegisTarget koşularıyla simülasyon yapılamadı: onlarda görev yığını kaydı (`activity_records`) yoktu.
+- AegisTarget T05 yeni kuralla sürüm matrisinde (49552078004, T01–T18, 3 tohum) üç tohumda da bulundu; oranlar
+  %94, %100, %100, negatif yok. Eski AegisTarget koşularıyla simülasyon yapılamadı: onlarda görev yığını kaydı
+  (`activity_records`) yoktu.
 - Kalıcı sızıntıların gerçek olduğu yığın dökümüyle doğrulanmadı. Sayı kapatılmış ve GC'den sonra erişilebilir
   Activity'yi gösterdiği için tanım gereği sızıntıdır, ama hangi referansın tuttuğunu söylemez. Yığın dökümü
   (`am dumpheap`) ve referans yolu sonraki bir iyileştirme.
