@@ -1,0 +1,206 @@
+"""Windows UI Automation ağaç eşlemesi (ADR 0042 §3, §4).
+
+`RawTree` / `RawNode` yapısını platformdan bağımsız `UIElement` listesine çevirir.
+Windows API'si kullanmaz; Linux'ta da içe aktarılabilir.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any
+
+from aegis.core.models import Bounds, ElementType, Locator, UIElement
+from aegis.drivers.locator import element_id_for
+from aegis.drivers.windows.types import CONTROL_TYPES, TOGGLE_ON, RawNode, RawTree
+
+TEXT_LIMIT = 4096  # bundan uzun metin kesilir, attributes["text_truncated"] = True
+
+_DROPPED_CONTROL_TYPES = frozenset({"TitleBar", "ScrollBar", "Thumb", "ToolTip", "Separator"})
+_CLICKABLE_PATTERNS = frozenset({"invoke", "toggle", "selection_item", "expand_collapse"})
+_BUTTON_TYPES = frozenset(
+    {
+        "Button",
+        "SplitButton",
+        "Hyperlink",
+        "MenuItem",
+        "ListItem",
+        "TreeItem",
+        "TabItem",
+        "DataItem",
+        "HeaderItem",
+    }
+)
+_CHECKBOX_TYPES = frozenset({"CheckBox", "RadioButton"})
+_LIST_TYPES = frozenset({"List", "Tree", "DataGrid", "Table"})
+_CONTAINER_TYPES = frozenset(
+    {
+        "Window",
+        "Pane",
+        "Group",
+        "Tab",
+        "ToolBar",
+        "StatusBar",
+        "Menu",
+        "MenuBar",
+        "Header",
+        "Calendar",
+        "AppBar",
+        "SemanticZoom",
+    }
+)
+
+
+@dataclass(frozen=True)
+class TreeResult:
+    elements: tuple[UIElement, ...]
+    partial_reason: str | None  # None | "timeout" | "max_depth" | "max_elements"
+
+
+def control_type_name(control_type: int) -> str:
+    return CONTROL_TYPES.get(control_type, f"ControlType{control_type}")
+
+
+def element_type(node: RawNode) -> ElementType:
+    """ADR 0042 §3 tablosuna göre UIA düğümünü `ElementType`'a eşler."""
+    ct_name = control_type_name(node.control_type)
+    # WEBVIEW kuralı INPUT/TEXT kuralından önce uygulanır.
+    if ct_name in {"Pane", "Document"} and (
+        node.framework_id == "Chrome" or node.class_name == "Chrome_RenderWidgetHostHWND"
+    ):
+        return ElementType.WEBVIEW
+    writable_value = "value" in node.patterns and not node.value_readonly
+    if ct_name in {"Edit", "Spinner"} or (ct_name in {"ComboBox", "Document"} and writable_value):
+        return ElementType.INPUT
+    if ct_name == "Button" and "toggle" in node.patterns:
+        return ElementType.SWITCH
+    if ct_name in _BUTTON_TYPES or ct_name == "ComboBox":
+        return ElementType.BUTTON
+    if ct_name in _CHECKBOX_TYPES:
+        return ElementType.CHECKBOX
+    if ct_name in {"Text", "Document"}:
+        return ElementType.TEXT
+    if ct_name == "Image":
+        return ElementType.IMAGE
+    if ct_name in _LIST_TYPES:
+        return ElementType.LIST
+    if ct_name in _CONTAINER_TYPES:
+        return ElementType.CONTAINER
+    return ElementType.UNKNOWN
+
+
+def window_name(root: RawNode) -> str:
+    """Pencere kimliği: automation_id → name → class_name (ilk boş olmayan, strip)."""
+    for candidate in (root.automation_id, root.name, root.class_name):
+        stripped = candidate.strip()
+        if stripped:
+            return stripped
+    return ""
+
+
+def _is_valid_rect(rect: tuple[int, int, int, int]) -> bool:
+    return rect[2] > rect[0] and rect[3] > rect[1]
+
+
+def _intersects(a: tuple[int, int, int, int], b: tuple[int, int, int, int]) -> bool:
+    return a[2] > b[0] and b[2] > a[0] and a[3] > b[1] and b[3] > a[1]
+
+
+def _to_ui_element(node: RawNode, path: str) -> UIElement:
+    ct_name = control_type_name(node.control_type)
+    el_type = element_type(node)
+    raw_text = ("" if node.password else node.value or "") if el_type is ElementType.INPUT else node.name
+    truncated = len(raw_text) > TEXT_LIMIT
+    text = raw_text[:TEXT_LIMIT] if truncated else raw_text
+    clickable = node.enabled and (
+        bool(node.patterns & _CLICKABLE_PATTERNS)
+        or el_type in {ElementType.BUTTON, ElementType.SWITCH, ElementType.CHECKBOX}
+    )
+    editable = el_type is ElementType.INPUT and "value" in node.patterns and not node.value_readonly
+    scrollable = "scroll" in node.patterns and (node.scroll_h or node.scroll_v)
+    checkable = "toggle" in node.patterns or ct_name == "RadioButton"
+    checked = node.toggle_state == TOGGLE_ON or (ct_name == "RadioButton" and node.selected is True)
+    x1, y1, x2, y2 = node.rect
+    bounds = Bounds(x1=x1, y1=y1, x2=x2, y2=y2)
+    locator = Locator(
+        resource_id=node.automation_id or None,
+        content_desc=node.name or None,
+        text=text or None,
+        class_name=ct_name,
+        structural_path=path,
+        bounds=bounds,
+    )
+    attributes: dict[str, Any] = {
+        "automation_id": node.automation_id,
+        "class": node.class_name,
+        "control_type": ct_name,
+        "framework_id": node.framework_id,
+        "pid": node.pid,
+        "patterns": sorted(node.patterns),
+    }
+    if node.hwnd:
+        attributes["hwnd"] = node.hwnd
+    if ct_name == "ProgressBar":
+        attributes["progress"] = True
+    if truncated:
+        attributes["text_truncated"] = True
+    return UIElement(
+        element_id=element_id_for(locator),
+        element_type=el_type,
+        text=text,
+        hint=node.help_text,
+        content_desc=node.name,
+        bounds=bounds,
+        clickable=clickable,
+        long_clickable=False,
+        editable=editable,
+        scrollable=scrollable,
+        checkable=checkable,
+        checked=checked,
+        enabled=node.enabled,
+        focused=node.focused,
+        password=node.password,
+        locator=locator,
+        attributes=attributes,
+    )
+
+
+def to_elements(tree: RawTree, *, max_depth: int, max_elements: int) -> TreeResult:
+    """`RawTree`'yi ön sıralı gezerek `UIElement` listesine dönüştürür."""
+    elements: list[UIElement] = []
+    reason: str | None = tree.partial_reason
+    root_rect = tree.root.rect
+    root_rect_valid = _is_valid_rect(root_rect)
+
+    def record_reason(candidate: str) -> None:
+        nonlocal reason
+        if reason is None:
+            reason = candidate
+
+    def walk(node: RawNode, depth: int, path: str) -> bool:
+        if depth > max_depth:
+            record_reason("max_depth")
+            return True
+        ct_name = control_type_name(node.control_type)
+        if ct_name in _DROPPED_CONTROL_TYPES or node.offscreen:
+            return True
+        valid_rect = _is_valid_rect(node.rect)
+        if valid_rect and root_rect_valid and not _intersects(node.rect, root_rect):
+            return True
+        if valid_rect:
+            if len(elements) >= max_elements:
+                record_reason("max_elements")
+                return False
+            elements.append(_to_ui_element(node, path))
+            if len(elements) >= max_elements:
+                record_reason("max_elements")
+                return False
+        for idx, child in enumerate(node.children):
+            if not walk(child, depth + 1, f"{path}/{idx}" if path else str(idx)):
+                return False
+        return True
+
+    for idx, child in enumerate(tree.root.children):
+        if not walk(child, 1, str(idx)):
+            break
+
+    return TreeResult(elements=tuple(elements), partial_reason=reason)
