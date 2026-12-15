@@ -44,7 +44,7 @@ from aegis.core.clock import Clock
 from aegis.core.config import RunConfig, config_sha256
 from aegis.core.errors import AegisError, DriverError, ScopeViolation
 from aegis.core.events import EventWriter, RunEvent
-from aegis.core.findings import Finding
+from aegis.core.findings import Finding, FindingCandidate
 from aegis.core.fingerprint import FINGERPRINT_VERSION
 from aegis.core.hints import DynamicHints
 from aegis.core.models import (
@@ -1405,30 +1405,45 @@ class Orchestrator:
     def _dispatch(self, event: RunEvent) -> None:
         for oracle in self.oracles:
             for candidate in oracle.on_event(self._oracle_ctx, event):
-                window = self.config.run.correlation_window_s + self._lookback(event)
-                anchor = self._anchor(event)
-                related = [a.action_id for t, a in self.action_log if anchor - window <= t <= anchor]
-                direct = event.kind == "authz_check"  # isteği araç gönderdi: aksiyon zinciri yok
-                # Bileşen/deep link bulgusu tek başına tekrarlanır: zincir yalnızca o başlatmadır.
-                component = event.data.get("component")
-                chain = [component["action_id"]] if component else list(self._since_reset)
-                finding = (
-                    self.findings.submit(candidate, event.seq, static=True)
-                    if direct
-                    else self.findings.submit(candidate, event.seq, related, chain)
+                self._submit(candidate, event)
+
+    def _finalize_oracles(self, event: RunEvent) -> None:
+        """Koşu sonunda trend kararları (ör. süreç ömrü boyunca tutulan Activity'ler, ADR 0039)."""
+        for oracle in self.oracles:
+            try:
+                candidates = oracle.finalize(self._oracle_ctx)
+            except Exception as exc:  # tek oracle'ın hatası raporu engellemesin
+                self._emit(
+                    "technical",
+                    {"name": "oracle_finalize_failed", "oracle": type(oracle).__name__, "error": str(exc)},
                 )
-                if finding is not None:
-                    self.budget.record_finding()
-                    if self.evidence is not None:
-                        flows = [
-                            e
-                            for seq in candidate.related_seqs
-                            for e in self.recent
-                            if e.seq == seq and e.kind == "network_flow" and e is not event
-                        ]
-                        self.evidence.on_finding(
-                            finding, candidate.evidence_requests, event, self._current, flows
-                        )
+                continue
+            for candidate in candidates:
+                self._submit(candidate, event)
+
+    def _submit(self, candidate: FindingCandidate, event: RunEvent) -> None:
+        window = self.config.run.correlation_window_s + self._lookback(event)
+        anchor = self._anchor(event)
+        related = [a.action_id for t, a in self.action_log if anchor - window <= t <= anchor]
+        direct = event.kind == "authz_check"  # isteği araç gönderdi: aksiyon zinciri yok
+        # Bileşen/deep link bulgusu tek başına tekrarlanır: zincir yalnızca o başlatmadır.
+        component = event.data.get("component")
+        chain = [component["action_id"]] if component else list(self._since_reset)
+        finding = (
+            self.findings.submit(candidate, event.seq, static=True)
+            if direct
+            else self.findings.submit(candidate, event.seq, related, chain)
+        )
+        if finding is not None:
+            self.budget.record_finding()
+            if self.evidence is not None:
+                flows = [
+                    e
+                    for seq in candidate.related_seqs
+                    for e in self.recent
+                    if e.seq == seq and e.kind == "network_flow" and e is not event
+                ]
+                self.evidence.on_finding(finding, candidate.evidence_requests, event, self._current, flows)
 
     @staticmethod
     def _lookback(event: RunEvent) -> float:
@@ -1461,6 +1476,8 @@ class Orchestrator:
     def _teardown(self, reason: str) -> None:
         if self.sm.can(RunState.TEARDOWN):
             self._go(RunState.TEARDOWN, reason=reason)
+            if self._stop_requests < 2:
+                self._finalize_oracles(self.recent[-1])
         if self._can_scan and self.app is not None and self._stop_requests < 2:
             try:
                 self._drain(context=None)

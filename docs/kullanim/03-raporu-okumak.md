@@ -79,7 +79,7 @@ da görürsünüz.
 | `STAB-CRASH-001` / `-002` | Java/Kotlin çökmesi / native çökme |
 | `STAB-ANR-001` | Uygulama yanıt vermiyor (ana thread bloklandı) |
 | `STAB-DEATH-001` | Süreç açıklamasız öldü |
-| `PERF-MEM-001` / `-002` | Bellek trendi / Activity sızıntısı |
+| `PERF-MEM-001` / `-002` | Bellek trendi (açılıştan sonraki ilk 2 dk sayılmaz) / kapatılan Activity'ler süreç bitene kadar bellekte kalıyor (koşu sonunda raporlanır) |
 | `PRIV-LOG-001` / `-002` | Parola / kullanıcı girdisi sistem loguna yazılıyor |
 | `PRIV-STORE-001` / `-002` | Parola / girdi uygulama depolamasında düz metin |
 | `INP-LEN-001` | Alan 10.000 karakteri kesmeden kabul ediyor (bilgi) |

@@ -147,6 +147,16 @@ def test_webview_rules() -> None:
         "return-void",
     )
     assert rules(ssl) == ["STATIC-AND-CODE-005"]
+    # Cordova: yalnızca uygulama debuggable ise proceed(); release'te bu dal çalışmaz (A17 geniş tur).
+    debug_only = method(
+        "onReceivedSslError",
+        "(Landroid/webkit/WebView;Landroid/webkit/SslErrorHandler;Landroid/net/http/SslError;)V",
+        "iget v4, v3, Landroid/content/pm/ApplicationInfo;->flags:I",
+        "and-int/lit8 v4, v4, 2",
+        "invoke-virtual v2, Landroid/webkit/SslErrorHandler;->proceed()V",
+        "return-void",
+    )
+    assert rules(debug_only) == []
     cancel = method(
         "onReceivedSslError", "()V", "invoke-virtual v2, Landroid/webkit/SslErrorHandler;->cancel()V"
     )
@@ -222,6 +232,10 @@ def test_sql_concat_of_constants_and_numbers_is_not_injection() -> None:
     assert rules(method("e", "()V", escape, concat, exec_sql)) == []
     fmt = "invoke-static v2, v3, Ljava/lang/String;->format(Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/String;"
     assert rules(method("f", "()V", fmt, exec_sql)) == ["STATIC-AND-CODE-011"]
+    # SQLiteOpenHelper şema metotları: girdi veritabanı + sürüm numarası (A17 geniş tur).
+    helper = "(Landroid/database/sqlite/SQLiteDatabase;II)V"
+    assert rules(method("onUpgrade", helper, concat, exec_sql)) == []
+    assert rules(method("onUpgrade", "(Ljava/lang/String;)V", concat, exec_sql)) == ["STATIC-AND-CODE-011"]
 
 
 def test_log_with_sensitive_key_or_field() -> None:
@@ -230,6 +244,17 @@ def test_log_with_sensitive_key_or_field() -> None:
     assert rules(method("l", "()V", field, log)) == ["STATIC-AND-CODE-012"]
     assert rules(method("l", "()V", 'const-string v3, "auth_token"', log)) == ["STATIC-AND-CODE-012"]
     assert rules(method("l", "()V", 'const-string v1, "hello"', log)) == []
+
+
+def test_tokens_that_are_not_credentials() -> None:
+    """A17 geniş tur: sözlük uygulamasının arama terimi ve medya oturumunun Token nesnesi."""
+    log = "invoke-static v0, v1, Landroid/util/Log;->d(Ljava/lang/String;Ljava/lang/String;)I"
+    search = "iget-object v1, v2, Lcom/x/Dict;->searchToken Ljava/lang/String;"
+    media = 'const-string v3, "data_media_session_token"'
+    assert rules(method("l", "()V", search, log)) == []
+    assert rules(method("l", "()V", media, log)) == []
+    session = 'const-string v3, "session_token"'  # oturum belirteci kimlik bilgisidir
+    assert rules(method("l", "()V", session, log)) == ["STATIC-AND-CODE-012"]
 
 
 def test_log_message_tag_and_resource_id_are_not_sensitive_values() -> None:

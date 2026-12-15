@@ -36,6 +36,8 @@ TARGET_IN_FOREGROUND = "TARGET_IN_FOREGROUND"  # kill_background: hedef önde �
 RECENTS_SETTLE_S = 1.0
 RESTORE_WAIT_S = 4.0
 KILL_WAIT_S = 2.0
+# Başlatıcının gönderdiği intent: eylem + kategori (-n ile birlikte bileşen yine açıkça seçilir).
+LAUNCHER_INTENT = ("-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER")
 _PROC_START = re.compile(
     r"am_proc_start: \[\d+,(?P<pid>\d+),\d+,(?P<pkg>[^,]+),(?P<why>[^,]*),\{(?P<comp>[^}]*)\}"
 )
@@ -605,14 +607,22 @@ class InputPerformer:
         if result.rc != 0 or "No activities found" in result.output:
             if not self.app.launcher:
                 raise DriverError(f"öne getirilemedi: {result.output[-200:]}")
-            self.adb.shell("am", "start", "-n", f"{self.app.package}/{self.app.launcher}")
+            self.adb.shell("am", "start", *LAUNCHER_INTENT, "-n", f"{self.app.package}/{self.app.launcher}")
         return {"achieved": {"method": method}}
 
     def launch(self) -> dict[str, Any]:
-        """`am start -W` → TotalTime (ms); launcher yoksa monkey."""
+        """`am start -W` → TotalTime (ms); launcher yoksa monkey. Intent, başlatıcınınki gibi MAIN +
+        LAUNCHER taşır: eylemsiz intent'te `getIntent().getAction()` null döner ve bunu karşılaştıran
+        uygulamalar açılışta çöker (A17: iki uygulamada sahte çökme döngüsü)."""
         if self.app.launcher:
             out = self.adb.shell(
-                "am", "start", "-W", "-n", f"{self.app.package}/{self.app.launcher}", timeout_s=60
+                "am",
+                "start",
+                "-W",
+                *LAUNCHER_INTENT,
+                "-n",
+                f"{self.app.package}/{self.app.launcher}",
+                timeout_s=60,
             )
             if "Error" in out.stdout:
                 raise DriverError(f"başlatılamadı: {out.stdout.strip()[-300:]}")

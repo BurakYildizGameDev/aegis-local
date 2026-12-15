@@ -1,0 +1,76 @@
+# 0039 — Geniş turun düzeltmeleri: başlatıcı intent'i, süreç ömrü sonunda sızıntı kararı, ağaçsız ekranda donukluk
+
+| Alan | Değer |
+|---|---|
+| **Durum** | Kabul edildi |
+| **Tarih** | 2026-12-15 |
+| **Faz** | A-Faz 17 (gerçek uygulama turu → v1.0.1) |
+| **İlgili** | Doküman 4 A-Faz 17; ADR 0038 (ilk 10 uygulamanın düzeltmeleri), ADR 0023 (GC'li Activity sayımı) |
+
+## Bağlam
+
+ADR 0038'in düzeltmelerinden sonra (tur 2: yanlış pozitif %12) araç, F-Droid'den seçilen 50 yeni uygulamada
+koşuldu (GitHub Actions run 49449872554, 100 koşu: her uygulama çevrimdışı ve çevrimiçi). Seçim ölçütleri
+`scripts/ci/gercek/genis.yaml`'ın başında. Sağlamlık (100/100 koşu raporla bitti) ve etik ölçütleri geçti.
+Bilgi düzeyi dışındaki bulgular elle incelendi: örnek bazında 402 gerçek, 84 yanlış, 66 belirsiz (yanlış pozitif
+%17); tekil bulgu (uygulama + kural + konum) bazında %23. Ölçüt ≤ %10. Yanlışların kaynağı:
+
+| Kural | Yanlış | Neden |
+|---|---|---|
+| PERF-MEM-001 | 35 | Eşik, açılıştan sonraki ilk dakikadaki 12 örnekte aşılıyordu: önbellekler dolarken PSS doğal olarak artar |
+| PERF-MEM-002 | 12 | Pencere başına "düşmeden en az 2 artış": gecikmeli mesajın birkaç saniye tuttuğu Activity sayıldı |
+| STAB-CRASH-003 / -001 | 8 | Uygulama `am start -n` ile **eylemsiz** başlatılıyordu; `getIntent().getAction()` null, iki uygulama açılışta çöktü (kapsam sıfır) |
+| UX-STUCK-001 | 6 | UI ağacı olmayan oyun ekranları: ızgara dokunuşları küçük düğmeleri ıskalıyor, 8×8 algısal hash oyun içi değişikliği görmüyor, oyun BACK'i kendisi işliyor |
+| STATIC-AND-004-SENSITIVE | 6 | Widget ayar ekranları (`APPWIDGET_CONFIGURE`): başlatıcı açar, dışa açık olmak zorunda |
+| STATIC-AND-CODE-012 | 5 | "token" adlı ama kimlik bilgisi olmayan değerler: sözlükte arama terimi, `MediaSession.Token` |
+| STATIC-AND-005 | 4 | Medya servisleri (`MediaBrowserService`, `MediaLibraryService`): sistem arayüzü ve Android Auto bağlanır |
+| STATIC-AND-CODE-011 | 3 | `SQLiteOpenHelper.onCreate/onUpgrade/onDowngrade`'de sabitlerden kurulan DDL |
+| STATIC-AND-008 | 2 | `MANAGE_DOCUMENTS` korumalı DocumentsProvider: `grantUriPermissions` platformun şartı |
+| STATIC-SECRET-GENERIC | 2 | Android Yedekleme Hizmeti anahtarı (`backup_api_key`): manifest'te herkese açık dağıtılır |
+| STATIC-AND-CODE-005 | 1 | Cordova `proceed()`'u yalnızca uygulama debuggable ise çağırıyor |
+
+Ayrıca 17 uygulamada tutulan Activity sayısı koşu boyunca kalıcı olarak arttı (ör. 1 → 77, 0 → 31): bunlar
+LeakCanary'nin tanımıyla (kapatılmış, GC'den sonra hâlâ erişilebilir) sızıntıdır ve gerçek sayıldı. Uygulamaların
+kendi kodundaki çökmeler (15), dışa açık bileşen çökmeleri (11), log'a yazılan kullanıcı girdisi (11) ve manifest
+bulguları da gerçek. Belirsiz kalanlar: güvenlik dışı amaçla MD5/SHA-1 (CODE-007), başka metotta kaçışlanıp
+kaçışlanmadığı görülemeyen SQL birleştirmeleri, eklentiler için bilerek açılmış provider'lar, oyunda ANR ve kayıtsız
+süreç ölümü (ikisi de emülatörün yavaş olduğu koşularda).
+
+## Karar
+
+1. **Başlatıcı intent'i.** `launch` ve `FOREGROUND` geri dönüşü `am start -a android.intent.action.MAIN -c
+   android.intent.category.LAUNCHER -n <bileşen>` gönderir; bileşen yine açıkça seçilir.
+2. **PERF-MEM-002 süreç ömrünün sonunda.** Tutulan sayı = GC'li canlı Activity − görev yığını kaydı (ADR 0038).
+   Seri süreç başına tutulur; karar süreç değişince ya da koşu biterken verilir: son 2 ölçümün en düşüğü, sürecin
+   en düşük değerinden en az 2 yüksekse sızıntı. Ara sıçrama (sonra toplanan) bulgu değildir. Başlık, tutulan
+   sayının en çok hangi ekrandan sonra arttığını söyler. 1, 2 ve 3 ölçüm denendi; 50 uygulamada 2 ve 3 aynı
+   sonucu verdi, 1 iki geçici sıçramayı bulgu saydı.
+3. **Oracle'ların `finalize`'ı çağrılıyor.** Arayüzde vardı ama orkestratör hiç çağırmıyordu. Artık TEARDOWN'a
+   geçişte, cihaz bağlantısı kapanmadan çağrılır; bulgu o geçiş olayına bağlanır. Bir oracle'ın hatası
+   `oracle_finalize_failed` teknik olayı olur, raporu engellemez.
+4. **PERF-MEM-001 ısınmayı saymaz.** Sürecin ilk 120 sn'si pencereye girmez ve pencere en az 300 sn kapsamalıdır
+   (ayar değil sabit: eşik ayarları değişmedi). 50 uygulamada bulgu 47 koşudan 12'ye indi; kalan 12'nin 11'inde aynı
+   koşuda Activity sızıntısı da var.
+5. **UX-STUCK-001 ağaçsız ekranda karar vermez** (ekran kimliği `img:`). Rapor, ağaçsız ekran sınırlamasında
+   bunu da yazar.
+6. **Statik kurallar:** `APPWIDGET_CONFIGURE` sistem giriş eylemlerine eklendi; yalnızca medya servis eylemleriyle
+   açılan servis STATIC-AND-005 değil; `_BENIGN_TOKEN` (arama, sayfa, iptal, medya oturumu… belirteçleri) CODE-012'de
+   hassas ad sayılmaz, `session_token` sayılır; `SQLiteOpenHelper` şema metotlarında CODE-011 yok;
+   `MANAGE_DOCUMENTS` korumalı provider'da STATIC-AND-008 yok; `backup_api_key` sır taramasına girmez;
+   `onReceivedSslError` `ApplicationInfo.flags`'e bakıyorsa (debuggable kapısı) CODE-005 yok.
+7. **Çökme başlığı:** crash buffer'da yalnızca "FATAL EXCEPTION" ve "Process:" satırları kaldıysa (kendi hata
+   işleyicisi olan uygulama), istisna sınıfı ve mesajı eşleşen `am_crash` kaydından alınır. Önceden bulgu
+   "Uygulama çöktü: unknown" başlığıyla çıkıyordu.
+
+## Sonuçlar
+
+- Activity sızıntısı bulgusu artık koşu ilerlerken değil, süreç bittiğinde ya da koşu sonunda görünür. Konsolda
+  canlı görülmez; raporda vardır. Süreç sızıntıdan hemen sonra ölürse (2 ölçüm geçmeden) bulgu çıkmaz.
+- AegisTarget T05'in yeni kuralla bulunduğu GitHub'daki sürüm matrisiyle (T01–T18, 3 tohum) doğrulanır. Eski
+  AegisTarget koşularıyla simülasyon yapılamadı: onlarda görev yığını kaydı (`activity_records`) yoktu.
+- Kalıcı sızıntıların gerçek olduğu yığın dökümüyle doğrulanmadı. Sayı kapatılmış ve GC'den sonra erişilebilir
+  Activity'yi gösterdiği için tanım gereği sızıntıdır, ama hangi referansın tuttuğunu söylemez. Yığın dökümü
+  (`am dumpheap`) ve referans yolu sonraki bir iyileştirme.
+- Düzeltmelerden sonraki yanlış pozitif oranı yeni bir turla ölçülür (Doküman 4 A-Faz 17). %0 tahmini, yanlışların
+  hepsinin düzeltilen kaynaklardan geldiği varsayımına dayanır; yeni tur yeni yanlışlar gösterebilir.
+- `config.schema.json` değişmedi.

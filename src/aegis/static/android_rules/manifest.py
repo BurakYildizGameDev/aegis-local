@@ -205,16 +205,29 @@ SYSTEM_ENTRY_ACTIONS = frozenset(
         "android.intent.action.MAIN",
         "android.service.quicksettings.action.QS_TILE_PREFERENCES",
         "android.settings.NOTIFICATION_POLICY_ACCESS_SETTINGS",
+        # Ana ekrana widget eklenirken başlatıcı açar: dışa açık olması zorunlu (A17 geniş tur).
+        "android.appwidget.action.APPWIDGET_CONFIGURE",
+    }
+)
+
+# Medya oynatıcılarının servisi: sistem arayüzü, Android Auto, saat ve kulaklıklar ona bağlanır, bu yüzden
+# dışa açık olmak zorundadır; erişimi servis `onGetRoot`/`onConnect`'te kendisi denetler (A17 geniş tur:
+# müzik ve sesli kitap uygulamaları). Yalnızca bu eylemlerle açılan servis STATIC-AND-005 sayılmaz.
+MEDIA_SERVICE_ACTIONS = frozenset(
+    {
+        "android.media.browse.MediaBrowserService",
+        "androidx.media3.session.MediaSessionService",
+        "androidx.media3.session.MediaLibraryService",
     }
 )
 
 
-def system_entry_only(el: ET.Element) -> bool:
+def system_entry_only(el: ET.Element, allowed: frozenset[str] = SYSTEM_ENTRY_ACTIONS) -> bool:
     """Bileşenin bütün intent filtreleri yalnızca sistemin giriş eylemlerinden oluşuyor."""
     filters = el.findall("intent-filter")
     if not filters:
         return False
-    return all({attr(a, "name") for a in flt.findall("action")} <= SYSTEM_ENTRY_ACTIONS for flt in filters)
+    return all({attr(a, "name") for a in flt.findall("action")} <= allowed for flt in filters)
 
 
 def intent_filters(el: ET.Element) -> tuple[IntentFilterHint, ...]:
@@ -360,7 +373,8 @@ def _component_rules(manifest: Manifest) -> list[StaticFinding]:
                 else:
                     plain_activities.append(name)
             elif kind == "service":
-                out.append(_exported("STATIC-AND-005", "Service", name, loc))
+                if not system_entry_only(el, MEDIA_SERVICE_ACTIONS):
+                    out.append(_exported("STATIC-AND-005", "Service", name, loc))
             elif kind == "receiver":
                 out.append(_exported("STATIC-AND-006", "BroadcastReceiver", name, loc))
             elif kind == "provider":
@@ -428,7 +442,10 @@ def _provider_rules(
         or (attr(el, "name") or "") in _FILE_PROVIDERS
         or any(attr(m, "name") == _FILE_PROVIDER_META for m in el.findall("meta-data"))
     )
-    if flag(el, "grantUriPermissions") and not file_provider:
+    # DocumentsProvider: sistem belge seçicisi kullanıcının seçtiği belgeye izin verir; grantUriPermissions ve
+    # MANAGE_DOCUMENTS izni platformun şartıdır (A17 geniş tur).
+    documents = attr(el, "permission") == "android.permission.MANAGE_DOCUMENTS"
+    if flag(el, "grantUriPermissions") and not file_provider and not documents:
         grants = el.findall("grant-uri-permission")
         broad = not grants or any(
             attr(g, "path") == "/"
