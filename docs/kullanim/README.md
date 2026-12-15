@@ -11,6 +11,7 @@ Bu belgeler bir Android uygulamasını AegisLocal ile ilk kez test etmek isteyen
 7. [Ağ kaosu ve çevrimdışı oynatma](07-ag-kaosu.md) — `--enable-proxy-chaos`, kendi kurallarınız, `--offline-mock`.
 8. [Yetkilendirme testi](08-yetkilendirme.md) — kapsam dosyası, ikinci kullanıcı, `aegis authz`.
 9. [CI'da kullanmak](09-ci.md) — çıkış kodları, JUnit, SARIF, bilinen bulguları bastırmak.
+10. [Docker ve GitHub Actions](10-docker.md) — kurulum yapmadan başsız koşu, örnek iş akışı.
 
 Hedef: kurulum bittikten sonra 30 dakika içinde ilk raporu almak.
 

@@ -439,7 +439,7 @@ def _android_device(config: RunConfig, run_dir: RunDir) -> tuple[AdbClient, Emul
         device = adb.for_serial(handle.serial)
         try:
             wait_boot(device, cfg.boot_timeout_s, handle=handle)
-        except AegisError:
+        except BaseException:  # Ctrl+C dahil: aracın başlattığı emülatör açık kalmasın
             kill(device, handle)
             raise
         return device, handle

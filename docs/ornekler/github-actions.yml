@@ -1,0 +1,54 @@
+# AegisLocal ile her pull request'te kısa bir koşu. Kendi deponuzda .github/workflows/aegis.yml olarak kaydedin.
+# Anlatım: docs/kullanim/10-docker.md
+name: AegisLocal
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+  security-events: write   # yalnızca son adım (kod taraması) için
+
+env:
+  AEGIS_REF: main          # bir sürüm etiketine ya da commit'e sabitleyin
+  APK: app/build/outputs/apk/debug/app-debug.apk
+
+jobs:
+  aegis:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-java@v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+      - run: ./gradlew --no-daemon assembleDebug
+
+      - name: KVM'i aç
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: AegisLocal imajını derle
+        run: docker build -t aegis-local -f docker/Dockerfile "https://github.com/BurakYildizGameDev/aegis-local.git#$AEGIS_REF"
+
+      # Eşik üstü bulgu varsa çıkış kodu 1 olur ve iş düşer.
+      - name: koşu
+        run: |
+          docker run --rm --device /dev/kvm -v "$PWD:/work" aegis-local \
+            run --platform android --artifact "$APK" --mode quick --fail-on high --format html,sarif,junit
+
+      - if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: aegis-raporu
+          path: reports
+
+      # Kod taraması herkese açık depolarda ücretsizdir; kapalıysa bu adımı silin. Fork'tan gelen PR'larda
+      # yazma izni olmadığı için atlanır.
+      - if: always() && github.event.pull_request.head.repo.full_name == github.repository
+        uses: github/codeql-action/upload-sarif@v4.39.7
+        with:
+          sarif_file: reports

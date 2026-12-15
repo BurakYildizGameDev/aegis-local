@@ -31,6 +31,7 @@ uv run aegis run --platform fake --artifact tests/fixtures/fake_apps/notes.yaml 
 uv run aegis run --platform android --artifact app-debug.apk --enable-proxy   # ağ yakalamalı koşu
 uv run aegis net wireguard --app app-debug.apk           # proxy ayarını yok sayan uygulamalar için tünel
 uv run aegis authz --run reports/<koşu_dizini> --dry-run  # yetkilendirme testinin planı (istek göndermez)
+docker build -t aegis-local -f docker/Dockerfile .       # kurulumsuz: emülatörlü imaj (docs/kullanim/10-docker.md)
 uv run aegis net record                                  # yalnızca ağ kaydı + OpenAPI (--extra network gerekir)
 ```
 
