@@ -6,7 +6,7 @@ görülebilmesine dayanır.
 ## Ağ kaosu
 
 ```bash
-aegis run app-debug.apk --platform android --mode standard --enable-proxy-chaos
+aegis run --platform android --artifact app-debug.apk --mode standard --enable-proxy-chaos
 ```
 
 Araç, koşunun son bölümünde (standart modda sürenin %10'u, kısa koşularda en az 60 saniye) sunucunuzun yanıtlarını bilerek bozar: alan siler, tip
@@ -48,7 +48,7 @@ rules:
 Önceki bir koşunun kaydı sunucunun yerine geçebilir:
 
 ```bash
-aegis run app-debug.apk --platform android --offline-mock reports/<koşu>/network/flows.mitm
+aegis run --platform android --artifact app-debug.apk --offline-mock reports/<koşu>/network/flows.mitm
 ```
 
 Birebir aynı istek kayıtta yoksa en yakın yanıt verilir: önce gövde, sonra sorgu, sonra yoldaki kimlik (`/notes/7` →

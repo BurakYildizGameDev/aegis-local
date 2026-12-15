@@ -139,7 +139,7 @@ Koşu dizininin `network/` klasöründe:
 | `endpoint_map.json` | Uç noktalar: çağrı sayısı, durum kodları, sorgu anahtarları, ortalama süre |
 | `openapi.json` | Gözlenen trafikten çıkarılan OpenAPI 3.1 belgesi |
 | `sessions.json` | Görülen kimlik bilgilerinin adları ve maskeli özetleri |
-| `flows.mitm` | Ham kayıt; `mitmweb -r flows.mitm` ile açılır |
+| `flows.mitm` | Ham kayıt; `mitmweb -r flows.mitm` ile açılır. 200 MB'ta bölünür (`flows.1.mitm`…), en eskiler silinir |
 | `proxy.log` | Proxy'nin uyarı ve hataları |
 
 > **`flows.mitm` maskelenmez:** gerçek parola ve token içerir, paylaşmayın. İstemiyorsanız yapılandırmada

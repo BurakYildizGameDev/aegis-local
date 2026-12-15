@@ -5,7 +5,16 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-15
+
+Android için ilk kararlı sürüm (Doküman 4, A-Faz 12–16 → v1.0). v0.2.0'ın üstüne: dışa açık bileşenlerin ve deep
+link'lerin fuzz'ı, ağ trafiğinin yakalanması ve ağ bulguları, ağ kaosu, iki kullanıcıyla yetkilendirme (IDOR) testi,
+CI çıktıları (JUnit, SARIF, bulgu bastırma, çıkış kodları) ve Docker imajı. Kurulumdan ilk rapora:
+[5 dakikada demo](docs/kullanim/demo.md).
+
 ### Eklendi
+- **Belgeler:** [5 dakikada demo](docs/kullanim/demo.md), genişletilmiş sorun giderme, yetkilendirme testinden önce
+  yapılacaklar. Belgelerdeki bağlantılar ve komutlar artık testle denetlenir.
 - **A-Faz 16.4 — sertleştirme** (ADR 0037)
   - `run.json`'da süreler ve aracın bellek kullanımı; yavaş işlemler koşu sonunda, önceki koşuya göre yavaşlayanlar
     `aegis diff`'te yazar.
@@ -157,6 +166,16 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 - `report`: `Finding.origins`, `Finding.merged`, `Finding.linked`, `Report.components`.
 - `config.network.upstream_insecure`: sunucu sertifikasını doğrulama (varsayılan `false`).
 - `config.platform.android.components`: `extras_file`, `settle_ms`, `max_same_crash`.
+- SCHEMA_VERSION: 1.0 (değişmedi) · FINGERPRINT_VERSION: 2 (değişmedi) · olay biçimi v1 · yapılandırma şeması 1.
+  Kaldırılan üç ayar (yukarıda) eski ayar dosyalarında hata verir.
+
+### Tespit matrisi
+- Android, T01–T18, standard mod 15 dk + ağ kaosu + yetkilendirme, 3 tohum (kriter: ≥ %85, 3 tohumun 2'si; negatif
+  yok): %100, %100, %100. Kaçırılan: yok. Yanlış pozitif: yok. Önceki turda tohum 3 %94'tü (T17: ikinci kullanıcının
+  girişinde adb zaman aşımı); düzeltildi.
+- 2 saatlik koşu (ağ kaosu açık): en yüksek bellek 280,9 MB (sınır 1 GB), son yarıda saatte 26,1 MB büyüme
+  (sınır 30); kanıt kotası ve ham kayıt bölme devreye girdi, sınırlar aşılmadı.
+- Bilinen sınır: keşif hızı 0,69–0,85 aksiyon/sn; TDD-2 §17 hedefi ≥ 1.
 
 ## [0.2.0] - 2026-12-12
 

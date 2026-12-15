@@ -542,11 +542,11 @@ Bitirirken: kabul kriterlerinin her birini nasıl doğruladığını göster; bi
 - [x] Docker imajı: Python 3.12 + SDK cmdline-tools + emulator + `android-34;google_apis;x86_64` + aegis; giriş betiği: emülatörü headless başlat → boot bekle → `aegis run ...`; `--device /dev/kvm` gereksinimi belgelenir.
 - [x] Örnek GitHub Actions iş akışı (KVM etkinleştirme, emülatör, `--mode quick --fail-on high`, artifact + SARIF yükleme).
 - [x] Uzun koşu testi (2 saat): RSS sabit, kanıt kotası, `flows.mitm` döndürme, log döndürme.
-- [ ] Performans: `run.json.timings`; TDD-2 §17 bütçe karşılaştırması; gerileme uyarısı.
-- [ ] `aegis doctor` bilinen tüm ortam sorunları için ipucu (KVM yok, adb sürümü eski, emülatör dili, guard kirli, port dolu, Ollama yok — LLM kapalıysa sessiz).
-- [ ] Yapılandırma referansı otomatik üretimi (config modelinden Markdown).
-- [ ] Belgeler: kullanıcı kılavuzu, AegisTarget ile "5 dakikada demo", debug-overrides rehberi, IDOR etik ve kapsam rehberi, sorun giderme.
-- [ ] Tam tespit matrisi E2E (TDD-2 §16.4): 3 seed × standard 15 dk + authz.
+- [x] Performans: `run.json.timings`; TDD-2 §17 bütçe karşılaştırması; gerileme uyarısı.
+- [x] `aegis doctor` bilinen tüm ortam sorunları için ipucu (KVM yok, adb sürümü eski, emülatör dili, guard kirli, port dolu, Ollama yok — LLM kapalıysa sessiz).
+- [x] Yapılandırma referansı otomatik üretimi (config modelinden Markdown).
+- [x] Belgeler: kullanıcı kılavuzu, AegisTarget ile "5 dakikada demo", debug-overrides rehberi, IDOR etik ve kapsam rehberi, sorun giderme.
+- [x] Tam tespit matrisi E2E (TDD-2 §16.4): 3 seed × standard 15 dk + authz.
 - [ ] `v1.0.0` sürümü.
 
 **Kabul kriterleri:**
