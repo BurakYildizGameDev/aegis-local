@@ -11,7 +11,6 @@ run:
   max_findings: 200
   max_recoveries: 15
   settle_ms: 300
-  adaptive_settle: true          # UI ağacı iki ardışık okumada aynıysa beklemeyi kısalt
   correlation_window_s: 5
   output_dir: reports
 explore:
@@ -94,7 +93,8 @@ network:
     reopen_app: true             # kaos fazında uygulama yeniden açılır: açılış istekleri de denenir
     min_duration_s: 60           # kısa koşuda kaos fazı buna uzatılır (koşunun en çok beşte biri)
   upstream_insecure: false        # sunucu sertifikasını doğrulama (yalnızca kendi imzalı geliştirme sunucusu)
-  record_offline_mock: true
+  record_offline_mock: true      # ham kayıt (network/flows.mitm): sunucusuz yeniden oynatma için
+  raw_log_max_mb: 200            # ham kayıt bu boyutta bölünür; en çok 2 eski parça saklanır
   offline_mock:                  # yanıtları önceki bir koşunun kaydından ver (sunucu gerekmez)
     file: null                   # reports/<koşu>/network/flows.mitm
     match: template              # body | query | path | template: birebir eşleşme yoksa en çok bu kadar gevşet
@@ -141,7 +141,6 @@ platform:
     headless: false
     boot_timeout_s: 180
     use_snapshot: false          # true → kurtarmada SNAPSHOT (emülatör; ~RAM boyutunda disk). WHPX'te kararsız (ADR 0020)
-    snapshot_name: auto          # aegis_<pkg>_<port>_<apkhash8>
     disable_animations: true
     grant_runtime_permissions: true   # install -g
     allow_uninstall_existing: false
@@ -157,7 +156,6 @@ platform:
       long_text_chunk: 1000
       hide_keyboard_after_input: true
     telemetry:
-      meminfo_every_n_actions: 5
       fd_metrics: auto           # debuggable ise açık
     storage:
       scan: auto                 # debuggable ise açık (run-as)
@@ -166,7 +164,7 @@ platform:
     components:
       enabled: true
       budget_ratio: 0.10         # toplam sürenin en çok bu kadarı (STATIC ipuçları gerekir)
-      include: [activity, service, receiver, provider]   # şimdilik yalnızca activity deneniyor
+      include: [activity, service, receiver, provider]
       deep_links: true
       extras_file: payloads/intent_extras.yaml   # genel extra anahtarları + tip mutasyonları
       settle_ms: 1500            # her başlatmadan sonra bekleme

@@ -334,6 +334,7 @@ def _facts(**overrides: Any) -> DoctorFacts:
         "adb_version": (36, 0, 2),
         "devices": tuple(parse_devices(fixture("adb_devices_l_emulator.txt"))),
         "device": read_device_info(DeviceAdb()),
+        "locale": "en-us",
     }
     base.update(overrides)
     return DoctorFacts(**base)

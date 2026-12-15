@@ -503,6 +503,17 @@ Kabul turları (GitHub Actions, 300 sn). Ölçüt, iki tohum grubunun her birind
 - T04 ilk kez kabul koşularında bulundu; v0.1 matrisi dört koşuda %100.
 - T05 2. turda iki koşuda (84, 85), T12 bir koşuda (93) kaçtı; ikisi de 1. turda altı koşuda bulunmuştu. Nedenleri araştırılmadı.
 
+### A16.4 — Uzun koşu
+Ölçüt (koşudan önce): en yüksek bellek < 1 GB; son yarıda büyüme saatte < 30 MB; kanıt kotası devreye giriyor ve aşılmıyor; ham ağ kaydı bölünüyor ve parça sınırı aşmıyor; günlükler < 20 MB. 2 saat, ağ kaosu açık (GitHub Actions):
+
+| Tur | En yüksek bellek | Son yarıda büyüme | Kanıt (kota 10 MB) | Ham kayıt (sınır 15 MB) | Sonuç |
+|---|---|---|---|---|---|
+| 1 (49370073194) | 288 MB | 6,5 MB/saat | 7,3 MB, kota dolmadı | en büyük parça 11,9 MB (o turun sınırı 5 MB) | **kaldı** |
+| 2 (son hâl, 49406795872) | 280,9 MB | 26,1 MB/saat | 9,8 MB, kota devreye girdi | 3 parça, en büyüğü 9,8 MB | geçti |
+
+- 1. turdaki parça aşımı ürün hatasıydı (düzeltildi); kotanın dolmaması işin ayarından kaynaklanıyordu (ADR 0037).
+- 2. turda son yarıdaki büyüme sınıra yakın ve 1. turun dört katı; kaynağı incelenmedi.
+
 ## Test durumu
 
 | Takım | Sonuç |

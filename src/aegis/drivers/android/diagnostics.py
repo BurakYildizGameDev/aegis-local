@@ -20,6 +20,7 @@ from aegis.drivers.android.sdk import SdkTools, find_sdk_tools
 
 MIN_ADB_MAJOR = 34
 MIN_API = 30
+SUPPORTED_LOCALES = ("en", "tr")
 STANDARD_AVDS = ("aegis34", "aegis30")
 SETUP_HINT = "Windows: scripts/setup-android-sdk.ps1 · diğer: docs/dev-setup-android.md"
 
@@ -35,6 +36,7 @@ class DoctorFacts:
     avds: tuple[str, ...] = ()
     unrestored_runs: tuple[Path, ...] = ()
     errors: tuple[str, ...] = field(default_factory=tuple)
+    locale: str | None = None
 
 
 def _check(
@@ -95,7 +97,7 @@ def diagnose(facts: DoctorFacts) -> list[PreflightCheck]:
                 ok,
                 "warning",
                 detail,
-                "Windows: WHPX (Windows Hypervisor Platform özelliği) · Linux: KVM (/dev/kvm) · macOS: HVF",
+                _accel_hint(detail),
             )
         )
     if tools.emulator is not None:
@@ -124,6 +126,15 @@ def diagnose(facts: DoctorFacts) -> list[PreflightCheck]:
     for error in facts.errors:
         checks.append(_check("probe", False, "warning", error, "Komutu --verbose ile yeniden çalıştırın"))
     return checks
+
+
+def _accel_hint(detail: str) -> str:
+    text = detail.lower()
+    if "kvm" in text and "permission" in text:
+        return "Kullanıcınızı kvm grubuna ekleyin: sudo usermod -aG kvm $USER (oturumu kapatıp açın)"
+    if "kvm" in text:
+        return "BIOS/UEFI'de VT-x/AMD-V'yi açın; /dev/kvm yoksa: sudo modprobe kvm_intel (ya da kvm_amd)"
+    return "Windows: WHPX (Windows Hypervisor Platform özelliği) · Linux: KVM (/dev/kvm) · macOS: HVF"
 
 
 def _device_checks(facts: DoctorFacts) -> list[PreflightCheck]:
@@ -194,6 +205,16 @@ def _device_checks(facts: DoctorFacts) -> list[PreflightCheck]:
                 "Fiziksel cihazlar garanti dışıdır",
             )
         )
+    if facts.locale is not None:
+        checks.append(
+            _check(
+                "locale",
+                facts.locale.startswith(SUPPORTED_LOCALES),
+                "warning",
+                f"cihaz dili {facts.locale}",
+                "Sistem pencereleri (izin, çökme) yalnızca İngilizce ve Türkçe tanınır: Ayarlar → Diller",
+            )
+        )
     return checks
 
 
@@ -208,10 +229,14 @@ def collect(
     version = adb.version()
     devices = tuple(adb.list_devices())
     online = [d for d in devices if d.online and (serial is None or d.serial == serial)]
-    device = None
+    device = locale = None
     if len(online) == 1:
+        selected = adb.for_serial(online[0].serial)
         try:
-            device = read_device_info(adb.for_serial(online[0].serial))
+            device = read_device_info(selected)
+            locale = (
+                selected.getprop("persist.sys.locale") or selected.getprop("ro.product.locale") or "?"
+            ).lower()
         except AegisError as exc:
             errors.append(f"cihaz bilgisi okunamadı: {exc}")
     accel = accel_check(tools.emulator) if (tools.emulator and check_accel) else None
@@ -226,4 +251,5 @@ def collect(
         avds=avds,
         unrestored_runs=tuple(unrestored_runs),
         errors=tuple(errors),
+        locale=locale,
     )
