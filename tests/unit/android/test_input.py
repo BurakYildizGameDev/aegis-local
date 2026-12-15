@@ -7,6 +7,7 @@ import pytest
 
 from aegis.core.clock import FakeClock
 from aegis.core.config import AndroidInputConfig
+from aegis.core.errors import DriverError, NotLaunchable
 from aegis.core.models import Action, ActionType, Bounds, Locator, ScreenState
 from aegis.drivers.android.device_state import DeviceStateGuard
 from aegis.drivers.android.input import (
@@ -322,6 +323,17 @@ def test_launch_without_launcher_and_reset_wait() -> None:
     assert adb.calls[-1][1].startswith("monkey")
     adb.shell_handler = lambda argv: done("No activities found") if argv[0] == "monkey" else None
     assert not performer.perform(action(ActionType.FOREGROUND), screen()).ok
+    # A17 körlemesine tur: başlatıcısız uygulama (yalnızca hızlı ayar kutucuğu) araç hatası değil.
+    adb.shell_handler = lambda argv: (
+        done("** No activities found to run, monkey aborted.", rc=252) if argv[0] == "monkey" else None
+    )
+    with pytest.raises(NotLaunchable):
+        performer.launch()
+    adb.shell_handler = lambda argv: done("Error: monkey çöktü", rc=1) if argv[0] == "monkey" else None
+    with pytest.raises(DriverError) as raised:
+        performer.launch()
+    assert not isinstance(raised.value, NotLaunchable)
+    adb.shell_handler = None
     assert not performer.perform(action(ActionType.RESET), screen()).ok
     seen: list[str] = []
     performer.on_reset = lambda a: seen.append(a.params["level"])
