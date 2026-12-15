@@ -102,6 +102,27 @@ def parse_line(line: str) -> LogLine | None:
     )
 
 
+def _enrich(event: DeviceEvent, am: AmEvent) -> None:
+    """Crash buffer'da yalnızca başlık kaldıysa ("FATAL EXCEPTION", "Process:") istisna sınıfı ve mesajı
+    am_crash'ten alınır. A17 geniş turunda kendi hata işleyicisi olan bir uygulamanın çökmesi böyle
+    "unknown" başlıkla raporlandı. Olay değişmez: metadata işaretlenir, `_with_am_line` kopyasını üretir."""
+    if am.tag != "am_crash" or event.type is not DeviceEventType.CRASH_MANAGED:
+        return
+    exception = am.fields.get("exception", "").strip()
+    if not exception or exception == "Native crash" or event.metadata.get("exception"):
+        return
+    event.metadata["exception"] = event.metadata["root_exception"] = exception
+    event.metadata["am_line"] = f"{exception}: {am.fields.get('message', '').strip()}".strip(": ")
+
+
+def _with_am_line(event: DeviceEvent) -> DeviceEvent:
+    line = event.metadata.pop("am_line", None)
+    if not line:
+        return event
+    raw = f"{event.raw}\n{line}" if event.raw else line
+    return event.model_copy(update={"summary": line[:300], "raw": _cap(raw)})
+
+
 @dataclass(frozen=True)
 class AmEvent:
     """Events buffer kaydı (`am_crash: [...]`)."""
@@ -424,6 +445,7 @@ class EventAssembler:
             return
         if self._duplicate(event):
             return
+        event = _with_am_line(event)
         self._ready.append(event)
         process = str(event.metadata.get("process", ""))
         self._emitted.append(_Emitted(event.type, event.pid, process, float(event.metadata["device_ts"])))
@@ -536,9 +558,11 @@ class EventAssembler:
     def _confirm_emitted(self, am: AmEvent) -> bool:
         for emitted in self._emitted:
             if self._matches(emitted.type, emitted.pid, emitted.process, emitted.ts, am):
-                for event in self._ready:  # henüz teslim edilmediyse doğrulamayı ekle
+                for i, event in enumerate(self._ready):  # henüz teslim edilmediyse doğrulamayı ekle
                     if event.metadata.get("device_ts") == emitted.ts and event.type is emitted.type:
                         event.metadata["confirmed_by"].append(am.tag)
+                        _enrich(event, am)
+                        self._ready[i] = _with_am_line(event)
                 return True
         return False
 
@@ -550,6 +574,7 @@ class EventAssembler:
             if self._matches(event.type, event.pid, process, ts, am):
                 self._am_pending.remove(am)
                 event.metadata["confirmed_by"].append(am.tag)
+                _enrich(event, am)
         for emitted in self._emitted:
             same_pid = emitted.pid == event.pid or (
                 event.type is DeviceEventType.CRASH_NATIVE and emitted.process == process

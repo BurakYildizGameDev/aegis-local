@@ -283,6 +283,12 @@ def _hosts(urls: set[str]) -> list[str]:
 
 
 # ---------------------------------------------------------------- kaynaklar
+# Uygulamaya özgü ama gizli olmayan anahtarlar: Android Yedekleme Hizmeti anahtarı manifest meta-data'sıyla
+# (`com.google.android.backup.api_key`) herkese açık dağıtılır ve yalnızca paket adıyla birlikte geçerlidir
+# (A17 geniş tur).
+PUBLIC_STRING_KEYS = frozenset({"backup_api_key"})
+
+
 class _Resources:
     def __init__(self, apk: Any) -> None:
         self.apk = apk
@@ -335,7 +341,7 @@ class _Resources:
                 for el in root.iter("string"):
                     name = el.get("name") or ""
                     value = "".join(el.itertext())
-                    if value:
+                    if value and name not in PUBLIC_STRING_KEYS:
                         yield SecretSource("res/values/strings.xml", f"string {name}", f"{name} = {value}")
         total = 0
         for name in files:

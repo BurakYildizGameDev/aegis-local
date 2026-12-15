@@ -262,9 +262,11 @@ def test_detect_T05_activity_leak(driver: AndroidDriver) -> None:
             ctx,
             RunEvent(seq=seq, ts=0, kind="telemetry", data={"snapshot": snapshot.model_dump(mode="json")}),
         )
-    [finding] = findings
+    assert findings == []  # karar süreç bitince ya da koşu sonunda (ADR 0039)
+    [finding] = oracle.finalize(ctx)
     assert finding.rule_id == "PERF-MEM-002"
     assert finding.fingerprint_key == "activity_leak|.MainActivity"
+    assert finding.extra["held"] - finding.extra["base"] >= 2
 
 
 def test_tool_force_stop_is_not_death_but_kill9_is(driver: AndroidDriver, adb: AdbClient) -> None:

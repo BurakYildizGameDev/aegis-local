@@ -228,6 +228,28 @@ def test_crash_block_after_am_crash_still_single() -> None:
     assert assembler.poll(1796848175.0) == []
 
 
+def test_header_only_crash_block_takes_exception_from_am_crash() -> None:
+    """A17 geniş tur: kendi hata işleyicisi olan uygulamada crash buffer'da yalnızca başlık kaldı."""
+    header = [
+        "         1796848166.529  4125  4125 E AndroidRuntime: FATAL EXCEPTION: main",
+        "         1796848166.529  4125  4125 E AndroidRuntime: Process: com.aegis.target, PID: 4125",
+    ]
+    crash_line = next(r for r in lc("am_events").splitlines() if "am_crash: [4125" in r)
+    for am_first in (True, False):
+        assembler = EventAssembler(PKG)
+        if am_first:
+            assembler.feed("events", crash_line)
+        assembler.feed_many("crash", header)
+        if not am_first:
+            assembler.feed("events", crash_line)
+        [event] = assembler.poll(1796848170.0) + assembler.poll(1796848300.0, force=True)
+        assert event.metadata["exception"] == "java.lang.IllegalArgumentException"
+        assert event.metadata["root_exception"] == "java.lang.IllegalArgumentException"
+        assert event.summary == "java.lang.IllegalArgumentException: title too long: 5001"
+        assert event.raw.endswith("java.lang.IllegalArgumentException: title too long: 5001")
+        assert "am_line" not in event.metadata
+
+
 def test_libc_fallback_without_tombstone() -> None:
     assembler = EventAssembler(PKG)
     assembler.pids.started(4441)

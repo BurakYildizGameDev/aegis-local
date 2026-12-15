@@ -1,0 +1,15 @@
+# A-Faz 17, çevrimiçi pasif koşu. Ağ açık ve trafik yalnızca kaydedilir (--enable-proxy, kaos yok).
+# Başkalarının sunucularına fuzz yükü gitmesin diye bütün fuzz kapalı: yalnızca keşif ve stres.
+run:
+  phase_ratios: {explore: 0.7, fuzz: 0.0, stress: 0.3, net_chaos: 0.0}
+fuzz:
+  inline_cases_per_screen: 0
+  max_dictionary_per_field: 0
+platform:
+  android:
+    components:
+      enabled: false
+network:
+  # Release APK'lar kullanıcı CA'sına güvenmez (tur 1: 10 uygulamanın 3'ü TLS'i reddetti, trafik görülmedi).
+  # `auto` bu yolu bilerek seçmez (ADR 0031); CI emülatörü root'lu olduğu için burada açıkça istenir.
+  ca_strategy: system_store_root

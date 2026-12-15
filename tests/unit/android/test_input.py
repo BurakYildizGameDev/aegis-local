@@ -276,6 +276,11 @@ def test_launch_foreground_deeplink_component() -> None:
         done("Status: ok\nTotalTime: 412\nWaitTime: 420\n") if argv[:2] == ["am", "start"] else None
     )
     assert performer.perform(action(ActionType.LAUNCH), state).achieved["total_time_ms"] == 412
+    # Başlatıcı gibi MAIN + LAUNCHER: eylemsiz intent'te getAction() null döner (A17 sahte çökmeler).
+    assert adb.calls[-1][1] == (
+        "am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER "
+        "-n com.aegis.target/.LoginActivity"
+    )
     link = performer.perform(action(ActionType.OPEN_DEEP_LINK, payload="notes://open/1?x=';reboot;'"), state)
     assert link.ok
     assert adb.calls[-1][1] == (
@@ -300,7 +305,10 @@ def test_launch_foreground_deeplink_component() -> None:
     assert adb.calls[-1][1].startswith("monkey -p com.aegis.target")
     adb.shell_handler = lambda argv: done("No activities found to run") if argv[0] == "monkey" else None
     assert performer.perform(action(ActionType.FOREGROUND), state).ok
-    assert adb.calls[-1][1] == "am start -n com.aegis.target/.LoginActivity"
+    assert adb.calls[-1][1] == (
+        "am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER "
+        "-n com.aegis.target/.LoginActivity"
+    )
     adb.shell_handler = lambda argv: (
         done("Error: Activity not started") if argv[:2] == ["am", "start"] else None
     )

@@ -121,7 +121,7 @@ static:
   depth: manifest                # manifest | full (DEX kod kuralları, zaman sınırlı)
   timeout_s: 300
   required_target_sdk: 36        # STATIC-AND-011 eşiği (Play zorunlu seviyesi, 2026-12)
-  ignore_packages: ["androidx.", "android.support.", "com.google.", "kotlin.", "kotlinx.", "okhttp3.", "okio.", "retrofit2.", "com.squareup."]
+  ignore_packages: ["androidx.", "android.support.", "com.google.", "kotlin.", "kotlinx.", "okhttp3.", "okio.", "retrofit2.", "com.squareup.", "org.bouncycastle.", "org.spongycastle.", "org.apache.commons."]
 # Ön koşul akışları (TDD-1 §11.2): login gibi adımlar, keşiften önce ve sıfırlamalardan sonra çalışır.
 # Değerleri `${env:VAR}` ile verin; `secret: true` değerler olaylara maskelenerek yazılır. Örnek:
 #   setup_flows:
