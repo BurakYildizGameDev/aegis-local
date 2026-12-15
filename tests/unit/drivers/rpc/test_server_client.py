@@ -535,3 +535,25 @@ def test_configure_sends_the_artifact_once(tmp_path: Path, monkeypatch: pytest.M
         client.close()
         server.shutdown()
         thread.join(timeout=1)
+
+
+def test_shut_down_agent_accepts_no_new_connection(
+    rpc_pair: tuple[RpcDriverServer, RpcDriverClient],
+) -> None:
+    """Kapanan ajan dinlemeyi bırakır: yeni bağlantı kurulamaz ya da hemen kapanır. Kabul edilip bekletilirse
+    (Linux'ta accept() uyanmadıysa) recv zaman aşımına düşer ve test başarısız olur."""
+    server, client = rpc_pair
+    client.connect()
+    port = server.port
+    server.shutdown()
+    try:
+        conn = socket.create_connection(("127.0.0.1", port), timeout=1)
+    except OSError:
+        return
+    with conn:
+        conn.settimeout(1)
+        try:
+            data = conn.recv(1)
+        except ConnectionError:
+            return
+        assert data == b""
