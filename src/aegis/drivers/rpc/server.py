@@ -164,6 +164,10 @@ class RpcDriverServer:
                 if self._stop.is_set():
                     break
                 raise
+            if self._stop.is_set():  # kapanırken gelen bağlantıya hizmet verilmez
+                with contextlib.suppress(OSError):
+                    conn.close()
+                break
             if not self._active.acquire(timeout=self.takeover_wait_s):
                 with contextlib.suppress(OSError):
                     conn.settimeout(1)
@@ -184,6 +188,10 @@ class RpcDriverServer:
             return
         self._stop.set()
         if self._listener is not None:
+            # Linux'ta close() başka thread'deki accept()'i uyandırmaz, shutdown() uyandırır (CI ubuntu'da
+            # kapanan ajan yeni bağlantı kabul etmeye devam ediyordu).
+            with contextlib.suppress(OSError):
+                self._listener.shutdown(socket.SHUT_RDWR)
             self._listener.close()
             self._listener = None
         client = self._client

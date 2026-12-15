@@ -112,8 +112,12 @@ def test_agent_dies_mid_run_ends_with_report(tmp_path: Path, remote: Any) -> Non
     server, client, driver, _ = remote
     _after_actions(driver, 15, lambda: threading.Thread(target=server.shutdown).start())
     result, events, _ = _run(tmp_path, client, driver)
-    [rec] = [e.data for e in events if e.kind == "recovery" and e.data["reason"] == "driver_error"]
-    assert (rec["step"], rec["ok"]) == ("reconnect", False)
+    # Kapanma ayrı thread'de sürerken ilk yeniden bağlanma tutabilir (dinleyen soket henüz açık);
+    # belirleyici olan son denemenin başarısız olması ve koşunun düzgün bitmesi (CI ubuntu'da yarış).
+    recs = [e.data for e in events if e.kind == "recovery" and e.data["reason"] == "driver_error"]
+    assert recs
+    assert all(r["step"] == "reconnect" for r in recs)
+    assert recs[-1]["ok"] is False
     assert result.reason == "driver_unresponsive"
     assert any(e.kind == "phase_changed" and e.data.get("to") == "teardown" for e in events)
     assert events[-1].kind == "run_finished"
