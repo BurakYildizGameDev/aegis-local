@@ -5,6 +5,34 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 
 ## [Unreleased]
 
+### Düzeltildi
+- **A-Faz 17 — gerçek uygulama turu** (ADR 0038): F-Droid'den 10 uygulamada görülen yanlış pozitifler.
+  - Activity sızıntısı (PERF-MEM-002) yalnızca GC zorlanabildiğinde aranır; release APK'da root'lu emülatörde GC
+    `su` ile zorlanır, değilse rapor sınırlama yazar.
+  - Log'a hassas değer (CODE-012): sabit log mesajı, etiket, karşılaştırılan ipucu adı ve görünüm kimliği artık
+    değer sayılmaz.
+  - SQL birleştirme (CODE-011): sabit ve sayı birleştirme, kaçışlanmış değer bulgu değil.
+  - Sistemin ayar bağlantısıyla açılan `SettingsActivity` hassas sayılmaz; özel anahtar kalıbı gövde ister;
+    BouncyCastle ve Apache Commons varsayılan olarak analiz dışı.
+  - "Tüm dosyalara erişim" izni kurulumda verilir: keşif artık izin ekranında takılmıyor.
+  - Hata metni bulgusu ağ/TLS hatasıysa bunu açıklamasında söyler.
+- **A-Faz 17 — geniş tur** (ADR 0039): F-Droid'den 50 uygulamada görülen yanlış pozitifler.
+  - Uygulama başlatıcı gibi `MAIN` + `LAUNCHER` intent'iyle açılır. Önceden eylemsiz açılıyordu; intent'in
+    eylemine bakan uygulamalar açılışta çöküyor ve sahte "çökme döngüsü" raporlanıyordu.
+  - Activity sızıntısı (PERF-MEM-002) sürecin sonunda karar verir: kapatılan Activity'ler son ölçümlerde hâlâ
+    bellekteyse. Bir süre tutulup sonra toplananlar artık bulgu değil. Bulgu koşu sırasında değil, süreç bitince ya
+    da koşu sonunda görünür.
+  - Bellek artışı (PERF-MEM-001) uygulama açıldıktan sonraki ilk 2 dakikayı saymaz ve en az 5 dakikalık artış ister.
+  - Donuk ekran (UX-STUCK-001) UI ağacı olmayan ekranlarda (oyunlar) aranmaz.
+  - Statik: widget ayar ekranları, medya servisleri, DocumentsProvider, yedekleme hizmeti anahtarı, veritabanı şema
+    metotlarındaki SQL, kimlik bilgisi olmayan "token" adları ve yalnızca debug derlemede TLS hatasını yok sayan
+    kod (Cordova) artık bulgu değil.
+  - Uygulamanın kendi hata işleyicisi stack trace'i yuttuğunda çökme "unknown" yerine istisna adıyla raporlanır.
+  - Başka bir uygulamanın (ör. başlatıcının) "yanıt vermiyor" diyaloğu hedefin ANR'si sayılmaz.
+  - Donuk ekran (UX-STUCK-001) yalnızca koşu boyunca hiçbir aksiyona tepki vermemiş ekranda raporlanır: geri tuşunu
+    yok sayan tanıtım ekranları ve keşfin etkisiz öğeleri denediği ekranlar artık bulgu değil.
+  - Cordova'nın yalnızca debug derlemede TLS hatasını yok sayan kodu gerçek APK'larda da tanınıyor.
+
 ## [1.0.0] - 2026-12-15
 
 Android için ilk kararlı sürüm (Doküman 4, A-Faz 12–16 → v1.0). v0.2.0'ın üstüne: dışa açık bileşenlerin ve deep

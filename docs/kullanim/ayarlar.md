@@ -167,7 +167,7 @@ Giriş adımları (`setup_flows`) için: [İlk koşu](02-ilk-kosu.md).
 | `static.depth` | `manifest` | `manifest`, `full` | manifest \| full (DEX kod kuralları, zaman sınırlı) |
 | `static.timeout_s` | `300.0` | sayı (> 0) | `depth: full` analizinin süre sınırı |
 | `static.required_target_sdk` | `36` | tamsayı (> 0) | STATIC-AND-011 (Play zorunlu seviyesi, 2026-12) |
-| `static.ignore_packages` | `["androidx.", "android.support.", "com.google.", "kotlin.…` | liste (metin) | Kod kurallarında atlanan kitaplık paketleri |
+| `static.ignore_packages` | `["androidx.", "android.support.", "com.google.", "kotlin.…` | liste (metin) | Kod kurallarında atlanan kitaplık paketleri A17: kripto/yardımcı kütüphanelerin kendi şifre kipi ve EST istemcisi uygulamanın kararı değil |
 
 ## report
 
@@ -195,7 +195,7 @@ Giriş adımları (`setup_flows`) için: [İlk koşu](02-ilk-kosu.md).
 | `platform.android.input.long_text_chunk` | `1000` | tamsayı (> 0) | Uzun metin bu boyda parçalarla yazılır |
 | `platform.android.input.hide_keyboard_after_input` | `true` | `true`, `false` | Metin yazıldıktan sonra klavye kapatılır |
 | `platform.android.telemetry.fd_metrics` | `auto` | `true`, `false` ya da `auto` | auto → debuggable ise açık |
-| `platform.android.telemetry.gc_before_meminfo` | `auto` | `true`, `false` ya da `auto` | meminfo'dan önce `run-as <paket> kill -10 <pid>` (ART: SIGUSR1 → GC). Toplanmamış Activity'ler "Activities" sayısını oynatır; GC sonrası sayı yalnızca tutulanları gösterir. auto → debuggable ise açık |
+| `platform.android.telemetry.gc_before_meminfo` | `auto` | `true`, `false` ya da `auto` | meminfo'dan önce `run-as <paket> kill -10 <pid>` (ART: SIGUSR1 → GC). Toplanmamış Activity'ler "Activities" sayısını oynatır; GC sonrası sayı yalnızca tutulanları gösterir. auto → debuggable ya da root'lu emülatör |
 | `platform.android.telemetry.gc_settle_ms` | `100` | tamsayı (≥ 0) | Çöp toplamadan sonra ölçüme kadar beklenen süre |
 | `platform.android.storage.scan` | `auto` | `true`, `false` ya da `auto` | auto → debuggable ise açık (run-as) |
 | `platform.android.storage.max_file_kb` | `1024` | tamsayı (> 0) | prefs/files: daha büyük dosya atlanır |

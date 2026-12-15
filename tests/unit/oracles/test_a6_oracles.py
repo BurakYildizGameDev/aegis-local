@@ -45,6 +45,32 @@ def test_ui_stuck_only_when_back_is_ineffective() -> None:
     assert "8 aksiyonda" in finding.description
 
 
+def test_ui_stuck_not_judged_on_treeless_screens() -> None:
+    """A17: oyun/canvas ekranında ızgara dokunuşu ve 8×8 hash donukluğu ayırt edemiyor."""
+    oracle = UiStuckOracle()
+    ctx = Ctx()
+    oracle.on_event(
+        ctx, ev("screen_observed", screen_hash="img:00ff", window_name=".Game", is_target_app=True)
+    )
+    event = ev("recovery", 5, reason="ui_stuck", step="back", back_effective=False, screen_hash="img:00ff")
+    assert oracle.on_event(ctx, event) == []
+
+
+def test_ui_stuck_not_judged_when_only_back_was_tried() -> None:
+    """A17 3. tur (Markor): tanıtım sihirbazı BACK'i yok sayar; "İleri" çalışırken ekran donuk değildir."""
+    oracle = UiStuckOracle()
+    ctx = Ctx()
+    data = {"reason": "ui_stuck", "step": "back", "back_effective": False, "actions": 8}
+    data["screen_hash"] = "s1:k"
+    assert oracle.on_event(ctx, ev("recovery", 5, **data, other_actions=0, clickable=4)) == []
+    # Dokunulacak öğe yoksa yalnızca BACK denenmiş olsa da donuktur; öğeler de denendiyse yine donuktur.
+    assert len(oracle.on_event(ctx, ev("recovery", 6, **data, other_actions=0, clickable=0))) == 1
+    other = UiStuckOracle()
+    assert len(other.on_event(ctx, ev("recovery", 7, **data, other_actions=5, clickable=4))) == 1
+    # A17 4. tur: ekran daha önce bir aksiyona tepki verdiyse (sayfalı tanıtım ekranı) donuk değildir.
+    assert other.on_event(ctx, ev("recovery", 8, **data, other_actions=5, clickable=4, responsive=True)) == []
+
+
 def test_ui_stuck_suppressed_by_recent_anr() -> None:
     anr = ev("device_event", event={"type": "anr"})
     assert UiStuckOracle().on_event(RecentCtx([anr]), stuck(False)) == []
@@ -82,6 +108,20 @@ def test_error_dialog_one_finding_per_pattern_and_target_only() -> None:
         "screen_observed", window_name=".Browser", is_target_app=False, texts=["Something went wrong"]
     )
     assert oracle.on_event(ctx, foreign) == []
+
+
+def test_error_dialog_marks_network_and_tls_text() -> None:
+    """A17: proxy sertifikası reddi ya da kapalı ağ ham metin gösterdi; bulgu kalır, bağlam eklenir."""
+    tls = "java.security.cert.CertPathValidatorException: Trust anchor for certification path not found."
+    [found] = ErrorDialogOracle().on_event(
+        Ctx(), ev("screen_observed", window_name=".Main", is_target_app=True, texts=[tls])
+    )
+    assert found.extra["network_related"] is True
+    assert "ağ/TLS" in found.description
+    [plain] = ErrorDialogOracle().on_event(
+        Ctx(), ev("screen_observed", window_name=".Main", is_target_app=True, texts=["Something went wrong"])
+    )
+    assert plain.extra["network_related"] is False
 
 
 def test_crash_loop_is_separate_stab_crash_003() -> None:

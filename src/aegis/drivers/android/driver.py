@@ -84,8 +84,15 @@ from aegis.drivers.android.install import (
 from aegis.drivers.android.logcat import HOLD_S, EventAssembler, LogcatHub, parse_line
 from aegis.drivers.android.storage import AppStorage
 from aegis.drivers.android.system_ca import SystemCa
-from aegis.drivers.android.system_dialogs import DialogState, classify, decide
-from aegis.drivers.android.telemetry import CpuSampler, median, parse_epoch_ns, parse_meminfo, parse_proc_stat
+from aegis.drivers.android.system_dialogs import DialogKind, DialogState, SystemDialog, classify, decide
+from aegis.drivers.android.telemetry import (
+    CpuSampler,
+    median,
+    parse_activity_records,
+    parse_epoch_ns,
+    parse_meminfo,
+    parse_proc_stat,
+)
 from aegis.drivers.android.ui import UiReader, connect_u2, l1_screen_hash, parse_screen, short_activity
 from aegis.drivers.android.wireguard import WireGuardTunnel
 from aegis.drivers.base import BaseDriver
@@ -168,6 +175,7 @@ class AndroidDriver(BaseDriver):
         self._secure_windows: set[str] = set()
         self._watch: tuple[str, ...] = ()
         self._torn_down = False
+        self._root_cache: bool | None = None  # _emulator_root()
         self._ime_tracked = False
         self._hub_factory = hub_factory
         self._wall = wall
@@ -299,6 +307,8 @@ class AndroidDriver(BaseDriver):
         )
         if not verify_installed(self.adb, meta.package, meta.version_code):
             raise InstallFailed(f"{meta.package} kuruldu ama doğrulanamadı (pm path / versionCode)")
+        if self.cfg.grant_runtime_permissions:
+            self._grant_special_access(meta.package)
         self.guard = DeviceStateGuard.create(
             self.adb,
             self.guard_path,
@@ -648,10 +658,22 @@ class AndroidDriver(BaseDriver):
                     "package": dialog.package,
                     "button": decision.button.locator.resource_id if decision.button else None,
                     "message": dialog.message,
+                    "other_app": self._other_app(dialog),
                 },
             )
         )
         return True
+
+    def _other_app(self, dialog: SystemDialog) -> bool:
+        """Çökme/ANR diyaloğu başka bir uygulama için mi ("Pixel Launcher isn't responding")? Diyalog
+        metni uygulamanın adıyla başlar; hedefin adı bilinmiyorsa ya da metinde geçiyorsa hedefe ait sayılır
+        (A17)."""
+        if dialog.kind not in (DialogKind.APP_ANR, DialogKind.APP_CRASH):
+            return False
+        label = self.apk_meta.label if self.apk_meta is not None else None
+        if not label or not dialog.message:
+            return False
+        return label.casefold() not in dialog.message.casefold()
 
     def capture_screenshot(self, dest: Path) -> Path:
         dest.parent.mkdir(parents=True, exist_ok=True)
@@ -686,6 +708,12 @@ class AndroidDriver(BaseDriver):
                 metrics.update(mem.metrics())
                 if gc_forced:
                     metrics["gc_forced"] = 1.0
+                    records = parse_activity_records(
+                        self.adb.query("dumpsys", "activity", "activities", check=False, timeout_s=20).stdout,
+                        app.app_id,
+                    )
+                    if records is not None:
+                        metrics["activity_records"] = float(records)
             cpu_percent = self._sample_cpu(pid, metrics)
             if self._auto(self.cfg.telemetry.fd_metrics, app):
                 fds = self.adb.shell("run-as", app.app_id, "ls", f"/proc/{pid}/fd", check=False, timeout_s=10)
@@ -707,15 +735,44 @@ class AndroidDriver(BaseDriver):
         return bool(app.debuggable) and (setting == "auto" or setting is True)
 
     def _force_gc(self, app: AppInfo, pid: int) -> bool:
-        """ART'ta SIGUSR1 GC tetikler; run-as ile yalnızca debuggable uygulamada gönderilebilir."""
-        if not self._auto(self.cfg.telemetry.gc_before_meminfo, app):
+        """ART'ta SIGUSR1 GC tetikler (ADR 0023). Debuggable uygulamada `run-as`; değilse root'lu
+        emülatörde `su 0` (ADR 0038). Gerçek cihazda `su` denenmez: root yöneticisi ekrana izin
+        penceresi açar ve koşuyu bozar."""
+        setting = self.cfg.telemetry.gc_before_meminfo
+        if setting is False:
             return False
-        out = self.adb.shell("run-as", app.app_id, "kill", "-10", str(pid), check=False, timeout_s=10)
+        if app.debuggable:
+            prefix: tuple[str, ...] = ("run-as", app.app_id)
+        elif self._emulator_root():
+            prefix = ("su", "0")
+        else:
+            return False
+        out = self.adb.shell(*prefix, "kill", "-10", str(pid), check=False, timeout_s=10)
         if out.rc != 0:
             return False
         if self.cfg.telemetry.gc_settle_ms:
             self.clock.sleep(self.cfg.telemetry.gc_settle_ms / 1000)
         return True
+
+    def _grant_special_access(self, package: str) -> None:
+        """`install -g` yalnızca çalışma zamanı izinlerini verir. "Tüm dosyalara erişim" (API 30+) bir
+        appop'tur: isteyen uygulama (ör. not/dosya uygulamaları) ilk açılışta Ayarlar'a yönlendirir ve
+        keşif o ekranda takılır (A17). İzni beyan etmeyen uygulamada etkisizdir; kaldırınca silinir."""
+        api = self.device_info().api_level
+        if api is not None and api >= 30:
+            self.adb.shell(
+                "appops", "set", package, "MANAGE_EXTERNAL_STORAGE", "allow", check=False, timeout_s=10
+            )
+
+    def _emulator_root(self) -> bool:
+        """Emülatörde `su 0` çalışıyor mu (bir kez sorulur)."""
+        if self._root_cache is None:
+            ok = False
+            if self.device_info().is_emulator:
+                out = self.adb.shell("su", "0", "id", "-u", check=False, timeout_s=10)
+                ok = out.rc == 0 and out.stdout.strip() == "0"
+            self._root_cache = ok
+        return self._root_cache
 
     def _sample_cpu(self, pid: int, metrics: dict[str, float]) -> float | None:
         out = self.adb.shell(

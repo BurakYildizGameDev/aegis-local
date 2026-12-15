@@ -47,6 +47,15 @@ PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
 )
 
 
+# Ağ/TLS kaynaklı metin: bulgu yine geçerli (kullanıcıya ham metin gösteriliyor), ama tetikleyen koşunun ağ
+# koşulu olabilir (proxy CA'sı reddedildi, ağ kapalı, ağ kaosu). Rapor okuyucusu bunu bilmeli (A17).
+NETWORK_TEXT = re.compile(
+    r"(?i)CertPathValidator|SSLHandshake|SSLPeerUnverified|Trust anchor|UnknownHost|"
+    r"Unable to resolve host|getaddrinfo|ConnectException|SocketTimeout|timed? ?out|"
+    r"Failed to connect|No address associated"
+)
+
+
 def match_error(text: str) -> str | None:
     for ident, pattern in PATTERNS:
         if pattern.search(text):
@@ -68,6 +77,13 @@ class ErrorDialogOracle(Oracle):
             if ident is None or ident in seen:
                 continue
             seen.add(ident)
+            network = bool(NETWORK_TEXT.search(str(text)))
+            note = (
+                " Metin bir ağ/TLS hatası: koşunun ağ koşulu (proxy sertifikası, kapalı ağ, ağ kaosu) "
+                "tetiklemiş olabilir; ham metni kullanıcıya göstermek yine de sorundur."
+                if network
+                else ""
+            )
             out.append(
                 FindingCandidate(
                     rule_id=RULE,
@@ -77,11 +93,16 @@ class ErrorDialogOracle(Oracle):
                     fingerprint_key=f"errdlg|{window}|{ident}",
                     description=(
                         f"Ekranda genel/ham bir hata metni görüldü: {str(text)[:300]!r}. Hata yakalanmış ama "
-                        "kullanıcıya anlamlı bir mesaj ya da kurtarma yolu sunulmamış olabilir."
+                        f"kullanıcıya anlamlı bir mesaj ya da kurtarma yolu sunulmamış olabilir.{note}"
                     ),
                     related_seqs=(event.seq,),
                     evidence_requests=EVIDENCE,
-                    extra={"pattern": ident, "text": str(text)[:300], "window_name": window},
+                    extra={
+                        "pattern": ident,
+                        "text": str(text)[:300],
+                        "window_name": window,
+                        "network_related": network,
+                    },
                 )
             )
         return out

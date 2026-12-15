@@ -3,7 +3,7 @@
 AegisLocal'ın Android sürümünde bugüne kadar tamamlanan işler. Plan: [Doküman 4 — Android yol haritası](tdd/4_AegisLocal_Yol_Haritasi_Android.md).
 Her faz tek bir PR olarak `main`'e birleşiyor. Ayrıntılı değişiklik listesi için [CHANGELOG](../CHANGELOG.md).
 
-Son güncelleme: 15 Aralık 2026 (v0.1.0, v0.2.0 ve **v1.0.0** etiketlendi; A-Faz 0–16 birleşti).
+Son güncelleme: 15 Aralık 2026 (v0.1.0, v0.2.0 ve **v1.0.0** etiketlendi; A-Faz 0–16 birleşti, A-Faz 17 inceleniyor).
 
 ## Durum özeti
 
@@ -35,6 +35,7 @@ Son güncelleme: 15 Aralık 2026 (v0.1.0, v0.2.0 ve **v1.0.0** etiketlendi; A-Fa
 | A16.3 | Docker imajı, örnek GitHub Actions iş akışı | #28 | birleşti |
 | A16.4 | Süre ve bellek ölçümü, uzun koşu, `doctor` ipuçları, üretilen ayar referansı | #29 | birleşti |
 | A16.5 | v1.0 belgeleri, sürüm matrisi (T01–T18) → v1.0.0 | #30 | birleşti |
+| A17 | Gerçek uygulama turu: F-Droid'den 60 uygulama, yanlış pozitif düzeltmeleri (ADR 0038, 0039) | — | inceleniyor |
 
 ## Şu an çalışanlar
 
@@ -538,11 +539,46 @@ Kabul turları (GitHub Actions, 300 sn). Ölçüt, iki tohum grubunun her birind
 - Tam cihaz turu (49424413264, A16.4 birleştikten sonra): cihaz testleri 117 geçti, 2 atlandı; v0.1 matrisi %100, %100, %100 ve %88, %100, %100 (tohum 91: T01 yok); T04, T12 ve T17 + T18 6/6; Docker işi geçti; negatif yok.
 - TDD-2 §17 bütçesinde tek aşım keşif hızı: hedef ≥ 1 aksiyon/sn, ölçülen 0,61–0,85. Ekran okuma, dokunma, ekran görüntüsü ve telemetri hedefin içinde.
 
+### A17 — Gerçek uygulama turu
+Ölçütler 1. turdan önce Doküman 4'te yazıldı. Her uygulama iki biçimde 600 sn koştu: `cevrimdisi` (ağ kapalı, bütün
+fuzz açık) ve `cevrimici` (ağ açık, proxy yalnızca kaydeder, fuzz kapalı). 10 uygulamalık liste farklı arayüz
+teknolojilerini kapsıyor; geniş tur aynı ölçütle 50 başka uygulamada koştu (GitHub Actions).
+
+Yanlış pozitif oranı = yanlış / (gerçek + yanlış), `info` hariç; "örnek" her bulgu kaydını, "tekil" uygulama + kural
++ başlık birleşimini sayar. Belirsizler (uygulamanın niyeti bilinmeden karar verilemeyenler) orana girmez.
+
+| Tur | Koşu | Kod | Koşu sayısı | Raporla biten | Gerçek / yanlış / belirsiz (örnek) | Yanlış pozitif (örnek / tekil) |
+|---|---|---|---|---|---|---|
+| 1 | 49440086442 | A16 sonrası | 10 × 2 | 20/20 | — | %40 |
+| 2 | 49445832415 | ADR 0038 | 10 × 2 | 20/20 | — | %12 |
+| Geniş | 49449872554 | ADR 0038 | 50 × 2 | 100/100 | 402 / 84 / 66 | %17 / %23 |
+| 3 | 49552071719 | ADR 0039 (`415f62e`) | 10 × 2 | 20/20 | 116 / 3 / 42 | %2,5 / %3,0 |
+| Geniş tekrar | 49552065159 | ADR 0039 (`415f62e`) | 50 × 2 | 100/100 | 405 / 1 / 71 | %0,2 / %0,4 |
+| 4 | 49563201497 | ADR 0039 (`3997e6e`) | 10 × 2 | 20/20 | 117 / 1 / 44 | %0,8 / %1,5 |
+
+- **Sonuç: 3. turdan itibaren bütün ölçütler geçti.** Sağlamlık 20/20 (geniş turda 100/100), etik denetim temiz
+  (çevrimiçi koşularda fuzz yükü ve bileşen vakası yok, çevrimdışı koşularda ağ akışı yok), ağaç veren her uygulamada
+  ≥ 5 ekran.
+- Son turlarda kalan üç yanlışın üçü de düzeltildi: başlatıcının ANR diyaloğu (3. tur), androguard'ın alan biçimi
+  yüzünden tanınmayan Cordova debug kapısı (geniş tekrar), etkisi bilinen aksiyonu tekrar seçmeyen keşfin ürettiği
+  donukluk (3. ve 4. tur). Son ikisi bu turlardan sonra yazıldı; 4 turun kayıtları üzerinde simüle edildi, yeni bir
+  cihaz turuyla ölçülmedi.
+- Belirsizlerin çoğu statik kurallardan: SQL birleştirme (CODE-011), dışa açık provider (STATIC-AND-007/008),
+  WebView dosya erişimi (CODE-004/007). Kodun kullanıcı girdisine açık olup olmadığı uygulamayı bilmeden
+  anlaşılamıyor.
+- Geniş tekrarda gerçek sayılan bulgular arasında 23 uygulamada kalıcı Activity sızıntısı (kapatılan Activity GC'den
+  sonra süreç bitene kadar bellekte; tanım gereği sızıntı, yığın dökümüyle doğrulanmadı), 8 uygulamada çökme, 9
+  uygulamada dışarıdan tetiklenen bileşen çökmesi var. Üçüncü taraf uygulamaların bulguları burada yalnızca sayı olarak
+  yazılıyor.
+- Keşif hızı (bilgi): 4. turda medyan 0,81 aksiyon/sn (0,48–1,04), geniş tekrarda 0,73 (0,23–1,12). Hedef ≥ 1.
+- Değişiklikten sonra sürüm matrisi (49552078004, T01–T18, 3 tohum): %94, %100, %100, negatif yok; Activity sızıntısı
+  (T05) yeni kuralla üç tohumda da bulundu. Cihaz takımı (49552083681): 117 geçti, 2 atlandı; kabul matrisi geçti.
+
 ## Test durumu
 
 | Takım | Sonuç |
 |---|---|
-| Birim + entegrasyon (`pytest -m "not device and not e2e"`) | 1409 geçti — A16.4 (kapsam son olarak A16.2'de ölçüldü: %94) |
+| Birim + entegrasyon (`pytest -m "not device and not e2e"`) | 1462 geçti, 1 atlandı — A17 (kapsam son olarak A16.2'de ölçüldü: %94) |
 | Cihaz (`pytest -m device`) | A16.5 tam takım, GitHub Actions (API 34), 49424413264: 117 geçti, 2 atlandı (aynı ikisi).<br>A16.3 tam takım, GitHub Actions (API 34): 117 geçti, 2 atlandı (aynı ikisi).<br>A16.1 tam takım, GitHub Actions (API 34), iki turda da: 117 geçti, 2 atlandı (aynı ikisi).<br>A15 tam takım, GitHub Actions (API 34), iki turda da: 117 geçti, 2 atlandı (snapshot, ADR 0020; WireGuard).<br>A14 tam takım, GitHub Actions (API 34), 3. kabul turu: 116 geçti, 2 atlandı (snapshot, ADR 0020; WireGuard).<br>A13.4 tam takım, GitHub Actions (API 34): 114 geçti, 2 atlandı (snapshot, ADR 0020; WireGuard). `test_crash_and_password_log_get_real_evidence` iki GitHub turunda düştü: giriş ekranı çizilmeden bakılınca giriş atlanıyordu, düzeltildi.<br>A13.4 tam takım, yerel, soğuk başlatılmış emülatörde: 114 geçti, 1 atlandı (snapshot), 1 düştü. Düşen test performans bütçesi (0,506 sn, sınır 0,5 sn); GitHub'daki iki turda geçti.<br>A13.3 tam takım, soğuk başlatılmış emülatörde: 113 geçti, 1 atlandı (snapshot, ADR 0020) — aegis34 (API 34), AegisTarget 0.0.9.<br>A13.2 tam takım: 111 geçti, 1 atlandı (snapshot, ADR 0020), 1 düştü — aegis34 (API 34), AegisTarget 0.0.8. Düşen test performans bütçesi (0,545 sn, sınır 0,5 sn); emülatör uzun süredir açıktı, soğuk başlatınca geçti.<br>A12.3 sonrası tam takım, soğuk başlatılmış emülatörde: 104 geçti, 1 atlandı (snapshot, ADR 0020) — aegis34 (API 34), AegisTarget 0.0.7.<br>A11 sonrası tam takım, yeni açılmış emülatörde: 45 geçti, 1 atlandı (snapshot, ADR 0020) — aegis34 (API 34), AegisTarget 0.0.5. Uzun süre açık emülatörde koşulan ilk turda iki test düştü:<br>• Performans bütçesi: 0,511 sn, sınır 0,5 sn (bilinen sınır durumu).<br>• T16 geri yükleme testi: son görevlerden dönüşte yeni süreç, am_proc_start satırları sayılarak aranıyordu; dolu events tamponunda sayı değişmiyordu. PID ile tanıyacak şekilde düzeltildi, birim testi eklendi. |
 | Sözleşme testleri | fake ve Android sürücüsü aynı testleri geçiyor |
 
@@ -595,6 +631,11 @@ Kabul turları (GitHub Actions, 300 sn). Ölçüt, iki tohum grubunun her birind
 - Rapid tap cihazda hedef aralığın ~5 katında; daha dar zamanlama gerektiren yarış hataları kaçabilir.
 - Son görevlerden dönüş, görev kartının ekranın ortasında durduğu başlatıcılarda çalışıyor; diğerlerinde başlatıcı yoluyla açılıyor ve bu rapora `launcher_fallback` olarak yazılıyor.
 - Activity sızıntısı (PERF-MEM-002) ancak keşif sızıntılı ekrana aynı süreç ömrü içinde en az iki kez girerse bulunuyor. Çökmesi bol uygulamada süreç sık yeniden başladığı için bu tohuma bağlı (A9 kabulünde 4 koşunun 3'ünde bulundu). Zorunlu GC yalnızca debuggable APK'da; release APK'da sayı gürültülü kalıyor.
+- Aynı ekran kimliğini taşıyan sayfalı ekranlarda (ör. tanıtım sihirbazı) keşif etkisi bilinen "İleri"yi yeniden
+  seçmiyor ve o ekranda döngüye girebiliyor. Kapsam etkilenmiyor ama süre boşa gidiyor (ADR 0039).
+- Donuk ekran (`UX-STUCK-001`) yalnızca koşu boyunca hiçbir aksiyona tepki vermemiş ekranda aranıyor: önce çalışıp
+  sonra UI ağacı değişmeden donan ekran bulunmuyor.
+- Kalıcı Activity sızıntısı sayıyla gösteriliyor; hangi referansın tuttuğu (yığın dökümü) raporda yok.
 - Belirli bir girdiyle tetiklenen hata, girdi uygulama paketinde düz metin durmuyorsa (şifreli, parçalı, sunucudan gelen) bulunmuyor (ADR 0034).
 - "Yeni kullanıcı belgelerle 30 dakikada ilk raporu alabiliyor" kriteri henüz bir başkasıyla denenmedi.
 - Replay en iyi çabadır: zamanlamaya bağlı hatalar her denemede çıkmayabilir (`--attempts` oranı gösterir). `clear_data` ile silinmeyen durum (harici depolama, sunucu) özgün koşudan farklı olabilir.

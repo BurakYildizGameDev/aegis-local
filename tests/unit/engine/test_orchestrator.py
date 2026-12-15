@@ -9,6 +9,7 @@ import pytest
 
 from aegis.core.clock import FakeClock
 from aegis.core.events import RunEvent
+from aegis.core.findings import Confidence, FindingCandidate, FindingCategory
 from aegis.core.models import (
     Action,
     ActionResult,
@@ -23,6 +24,7 @@ from aegis.core.models import (
 from aegis.drivers.fake.app_model import FakeAppModel
 from aegis.drivers.fake.driver import FakeDriver
 from aegis.engine.strategies.base import BudgetView, ExplorationStrategy, ScreenGraphView
+from aegis.oracles.base import Oracle, OracleContext
 
 from .helpers import config, run_fake
 
@@ -484,3 +486,40 @@ def test_action_log_uses_start_time_and_anr_lookback(tmp_path: Path) -> None:
     assert orch._lookback(device("anr")) == 10.0
     assert orch._lookback(device("crash_managed")) == 0.0
     assert orch._lookback(RunEvent(seq=1, ts=0.0, kind="telemetry", data={})) == 0.0
+
+
+class EndOfRunOracle(Oracle):
+    """Yalnızca koşu sonunda karar veren oracle (bellek sızıntısı gibi, ADR 0039)."""
+
+    rule_ids = ("STAB-CRASH-END",)
+
+    def on_event(self, ctx: OracleContext, event: RunEvent) -> list[FindingCandidate]:
+        return []
+
+    def finalize(self, ctx: OracleContext) -> list[FindingCandidate]:
+        return [
+            FindingCandidate(
+                rule_id="STAB-CRASH-END",
+                title="sonda",
+                category=FindingCategory.PERFORMANCE,
+                confidence=Confidence.LIKELY,
+                fingerprint_key="end",
+                description="koşu sonunda",
+                related_seqs=(),
+            )
+        ]
+
+
+class BrokenFinalize(EndOfRunOracle):
+    def finalize(self, ctx: OracleContext) -> list[FindingCandidate]:
+        raise RuntimeError("bozuk")
+
+
+def test_oracle_finalize_runs_at_teardown(tmp_path: Path) -> None:
+    _, events, orch = run_fake(tmp_path, CALM, oracles=[BrokenFinalize(), EndOfRunOracle()])
+    [finding] = orch.findings.findings
+    assert finding.rule_id == "STAB-CRASH-END"
+    teardown = next(e for e in events if e.kind == "phase_changed" and e.data["to"] == "teardown")
+    assert finding.first_seen_seq == teardown.seq
+    [failed] = [e for e in events if e.kind == "technical" and e.data["name"] == "oracle_finalize_failed"]
+    assert failed.data["oracle"] == "BrokenFinalize"

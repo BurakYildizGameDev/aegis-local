@@ -48,6 +48,7 @@ class DeviceAdb(FakeAdb):
         self.exit_info = fixture("dumpsys_exit_info_api34.txt")
         self.meminfo = fixture("meminfo_api34.txt")
         self.stat_ticks = 350
+        self.su = False  # root'lu emülatör (su 0)
         self.responses[("install",)] = [done("Success\n")] * 10
         self.shell_handler = self._answer
 
@@ -83,6 +84,13 @@ class DeviceAdb(FakeAdb):
             return done("4\n")
         if argv[:2] == ["dumpsys", "meminfo"]:
             return done(self.meminfo)
+        if argv[:3] == ["dumpsys", "activity", "activities"]:
+            return done(
+                "  Task id #12\n"
+                f"    * Hist  #1: ActivityRecord{{1a2b u0 {PKG}/.SettingsActivity t12}}\n"
+                f"    * Hist  #0: ActivityRecord{{3c4d u0 {PKG}/.MainActivity t12}}\n"
+                "    * Hist  #0: ActivityRecord{5e6f u0 com.android.launcher3/.Launcher t1}\n"
+            )
         if argv[:3] == ["dumpsys", "activity", "exit-info"]:
             return done(self.exit_info) if self.exit_info else done("", rc=1)
         if argv[:1] == ["cat"] and argv[1].startswith("/proc/"):
@@ -91,6 +99,10 @@ class DeviceAdb(FakeAdb):
             return done(f"{stat}\n{stat}\n")
         if argv[:1] == ["run-as"]:
             return done("0\n1\n2\n3\n")
+        if argv[:2] == ["su", "0"]:
+            if not self.su:
+                return done("", rc=1)
+            return done("0\n" if argv[2:] == ["id", "-u"] else "")
         return None
 
 
@@ -418,6 +430,15 @@ def test_setup_starts_logcat_and_teardown_stops(tmp_path: Path) -> None:
     assert hub.stopped
 
 
+def test_setup_grants_all_files_access_only_with_runtime_grants(tmp_path: Path) -> None:
+    """A17: "tüm dosyalara erişim" appop'u `install -g` ile verilmiyor; keşif izin ekranında takılıyordu."""
+    _driver, adb, _hub = _setup(tmp_path)
+    assert f"appops set {PKG} MANAGE_EXTERNAL_STORAGE allow" in _shells(adb)
+    (tmp_path / "off").mkdir()
+    _off, adb_off, _ = _setup(tmp_path / "off", grant_runtime_permissions=False)
+    assert not any(c.startswith("appops") for c in _shells(adb_off))
+
+
 def test_crash_drained_as_single_event_after_process_death(tmp_path: Path) -> None:
     driver, adb, hub = _setup(tmp_path)
     driver.clock.advance(6.0)  # cihaz zamanı ≈ 1796848166 (fixture)
@@ -527,13 +548,39 @@ def test_telemetry_forces_gc_before_meminfo_on_debuggable_app(tmp_path: Path) ->
     gc = shells.index(f"run-as {PKG} kill -10 4242")
     assert gc < next(i for i, c in enumerate(shells) if c.startswith("dumpsys meminfo"))
     assert snapshot.metrics["gc_forced"] == 1.0
+    assert snapshot.metrics["activity_records"] == 2.0  # yalnızca hedef paketin yığın kayıtları
     assert driver.clock.now() - before == pytest.approx(0.1)  # gc_settle_ms
 
     (tmp_path / "off").mkdir()
     off, adb_off, _ = _setup(tmp_path / "off", telemetry={"gc_before_meminfo": False, "fd_metrics": False})
     adb_off.calls.clear()
-    assert "gc_forced" not in off.collect_telemetry().metrics
+    off_metrics = off.collect_telemetry().metrics
+    assert "gc_forced" not in off_metrics
+    assert "activity_records" not in off_metrics  # GC'siz sayı zaten kullanılmıyor
     assert not any(c.startswith("run-as") for c in _shells(adb_off))
+
+
+def test_telemetry_forces_gc_with_root_on_emulator_for_release_app(tmp_path: Path) -> None:
+    """ADR 0038: release APK'da run-as yok; root'lu emülatörde `su 0 kill -10` (bir kez root sorulur)."""
+    driver, adb, _hub = _setup(tmp_path)
+    assert driver._app is not None
+    driver._app = driver._app.model_copy(update={"debuggable": False})
+    adb.su = True
+    adb.calls.clear()
+    assert driver.collect_telemetry().metrics["gc_forced"] == 1.0
+    assert driver.collect_telemetry().metrics["gc_forced"] == 1.0
+    shells = _shells(adb)
+    assert shells.count("su 0 id -u") == 1
+    assert shells.count("su 0 kill -10 4242") == 2
+    assert not any(c.startswith("run-as") and "kill" in c for c in shells)
+
+    (tmp_path / "noroot").mkdir()
+    plain, adb_plain, _ = _setup(tmp_path / "noroot")
+    assert plain._app is not None
+    plain._app = plain._app.model_copy(update={"debuggable": False})
+    adb_plain.calls.clear()
+    assert "gc_forced" not in plain.collect_telemetry().metrics
+    assert not any("kill" in c for c in _shells(adb_plain))
 
 
 def test_drain_log_lines_keeps_only_target_pids_in_host_time(tmp_path: Path) -> None:
@@ -669,3 +716,21 @@ def test_app_always_starts_in_natural_orientation(tmp_path: Path) -> None:
     device.fail.add("orientation")
     driver.launch()  # yön kurulamasa da koşu sürer
     assert "orientation_not_reset" in [n["name"] for n in driver.drain_notices()]
+
+
+def test_system_dialog_of_another_app_is_marked() -> None:
+    """A17 3. tur: başlatıcının ANR diyaloğu hedef uygulamaya yazılmaz (metin uygulama adıyla başlar)."""
+    from dataclasses import replace
+    from types import SimpleNamespace
+
+    from aegis.drivers.android.system_dialogs import DialogKind, SystemDialog
+
+    host = SimpleNamespace(apk_meta=replace(META, label="AegisTarget"))
+    other = SystemDialog(DialogKind.APP_ANR, "android", "Pixel Launcher isn't responding")
+    own = SystemDialog(DialogKind.APP_ANR, "android", "AegisTarget isn't responding")
+    permission = SystemDialog(DialogKind.PERMISSION, "com.android.permissioncontroller", "Allow?")
+    assert AndroidDriver._other_app(host, other) is True  # type: ignore[arg-type]
+    assert AndroidDriver._other_app(host, own) is False  # type: ignore[arg-type]
+    assert AndroidDriver._other_app(host, permission) is False  # type: ignore[arg-type]
+    unknown = SimpleNamespace(apk_meta=META)  # ad okunamadı: hedefe ait sayılır
+    assert AndroidDriver._other_app(unknown, other) is False  # type: ignore[arg-type]
