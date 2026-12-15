@@ -1,0 +1,14 @@
+# AegisTargetNative tespit matrisi — Doküman 5 (W-Faz 3, Ek A).
+#
+# status: injected → uygulamada var, araç henüz doğrulamıyor
+#         verified → ilgili fazın testi hatayı buluyor
+# match: aynı kurala düşen hataları ayırır — bulgu başlığında/açıklamasında geçmesi gereken metin
+# inject / verify: Doküman 5, Ek A
+version: 1
+app: AegisTargetNative
+expected:
+  - {id: WN01a, rule_id: STAB-CRASH-002, hint: "'Yığın taşması' düğmesi sonsuz özyineleme (4 KB yerel dizi) → 0xC00000FD", match: "0xC00000FD", via: explore, status: injected, inject: W3, verify: [W5]}
+  - {id: WN01b, rule_id: STAB-CRASH-002, hint: "'Tampon taşması' düğmesi 16 baytlık diziye sınırsız strcpy; >64 karakterde /GS çerezi bozulur → 0xC0000409", match: "0xC0000409", via: fuzz, status: injected, inject: W3, verify: [W5]}
+  - {id: WN02, rule_id: null, hint: "insecure derlemede /GS-, /DYNAMICBASE:NO, /NXCOMPAT:NO, /FIXED (CFG yok); statik PE kuralı W7'de adlandırılacak", via: static, status: injected, inject: W3, verify: [W7]}
+negative:
+  - {rule_id: null, match: "AegisTargetNative", reason: "secure derlemede ASLR, DEP, CFG ve /GS açık (WN02 negatif kontrolü; kural kimliği W7'de adlandırılacak)", status: injected, inject: W3, verify: [W7]}
