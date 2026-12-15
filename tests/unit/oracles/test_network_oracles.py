@@ -11,7 +11,7 @@ import pytest
 from aegis.core.events import RunEvent
 from aegis.core.findings import Confidence
 from aegis.core.models import Action, ActionType
-from aegis.core.network import FlowSummary
+from aegis.core.network import FlowSummary, is_local_host
 from aegis.core.redaction import redaction_token
 from aegis.engine.canary import CanaryFactory, CanaryRegistry
 from aegis.network.flow_model import RawFlow, RawMessage, build_record
@@ -133,6 +133,7 @@ def test_plain_http_rules(registry: CanaryRegistry) -> None:
     assert (first.confidence, second.confidence) == (Confidence.LIKELY, Confidence.CONFIRMED)
     for quiet in (
         event(flow(host="127.0.0.1")),
+        event(flow(host="aegis")),  # A17: keşfin adres çubuğuna yazdığı sözcük; noktasız ad internette yok
         event(flow(scheme="https", headers=(("Authorization", "Bearer abcdef123456"),))),
         event(flow(), owner="foreign_app"),
     ):
@@ -297,3 +298,10 @@ def test_scope_decides_third_party(registry: CanaryRegistry) -> None:
     [found] = oracle.on_event(ctx, event(other))
     assert found.extra["kind"] == "password"
     assert secret not in found.model_dump_json()
+
+
+def test_local_host_names() -> None:
+    for host in ("localhost", "aegis", "nas.", "10.0.2.2", "192.168.1.5"):
+        assert is_local_host(host), host
+    for host in ("example.com", "8.8.8.8", "", "2001:4860::8888"):
+        assert not is_local_host(host), host
