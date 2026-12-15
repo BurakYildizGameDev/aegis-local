@@ -32,14 +32,29 @@ makinesinde kalmalı. Home sürümünde Sandbox yok: orada izolasyon ayrı bir b
    `DriverTimeout` → kurtarma politikası. Tanınmayan istisna `INTERNAL_ERROR` olur; karşı tarafa yalnızca türü gider,
    stack trace gitmez.
 5. **Tek istemci, sıralı çağrı.** Orkestratör sürücüyü tek thread'den çağırır (ADR 0004); sunucu da aynı anda tek
-   bağlantı kabul eder, ikincisine `BUSY` döner. Bağlantı koparsa sürücü durumu sunucuda kalır: istemci bir kez
-   yeniden bağlanıp el sıkışmayı yineler, olmazsa `DeviceUnavailable`.
+   bağlantıya hizmet eder. Yeni bağlantı geldiğinde önceki hâlâ açıksa 2 sn beklenir (az önce kapanan istemcinin yeri
+   boşalsın), sonra `BUSY`. El sıkışma 10 sn içinde bitmeli; 300 sn sessiz kalan bağlantı kopmuş sayılır ve yer
+   boşalır. Bağlantı koparsa sürücü durumu sunucuda kalır ve istemci bir sonraki çağrıda yeniden bağlanır. Yalnızca
+   durum değiştirmeyen çağrılar (ekran, telemetri, cihaz bilgisi, ön kontrol) aynı çağrı içinde yinelenir. Dokunma,
+   kurulum ya da olay boşaltmada isteğin ajanda çalışıp çalışmadığı bilinemez: yinelemek aksiyonu iki kez yapabilir
+   ya da olayları yutabilir. Onlarda `DeviceUnavailable` döner ve motorun kurtarması `reconnect()` çağırır. İstemci
+   RPC bağlantısını yeniden kurabildiyse bu True'dur, ajandaki sürücü yenilenecek bir şey bulmasa da.
 6. **Dosyalar iletide taşınmaz.** Paylaşılan klasör varsa yalnızca göreli yol gider. Yoksa (ayrı bilgisayar) `file_*`
    yöntemleriyle 1 MiB'lık parçalar halinde aktarılır ve SHA-256 ile denetlenir. Sunucu yalnızca kendi ürettiği
    `file_id`'leri tanır; istemcinin verdiği bir yolu hiçbir zaman açmaz. Ekran görüntüsü isteğinde istemci yalnızca
    dosya adı verir (`[A-Za-z0-9._-]`), klasör değil.
 7. **TLS yok.** Sunucu varsayılan olarak `127.0.0.1`'e bağlanır; geniş adres (`0.0.0.0`) açık bir bayrak ister.
    Uzak ajan yalnızca güvenilir ağda ya da SSH tüneliyle kullanılır (belgede yazar). Token ağdan açık geçer.
+8. **Zaman tabanı.** `SystemClock` monotoniktir; başlangıcı makinenin açılışıdır, iki makinede ortak değildir.
+   İstemci `hello`'da kendi saatini (`clock`) gönderir; ajan sürücüsüne verdiği saati (`AgentClock`) buna eşitler.
+   Böylece sürücünün ürettiği bütün zaman damgaları (olaylar, ekran, telemetri, log) alan alan dönüştürülmeden
+   motorun zaman tabanında olur. Hata tek yönlü gecikme kadardır (yerel ağda milisaniyeler); iki saatin kayması bir
+   saatlik koşuda da milisaniye düzeyinde. Yeniden bağlanmada eşitleme yinelenir. Uzak koşuda motor gerçek saatle
+   (`SystemClock`) çalışır; aynı süreçteki testlerde sürücü motorun `FakeClock`'unu doğrudan kullanır.
+9. **Çağrı süreleri.** Ajan sürücü çağrısını tek bir işçi thread'inde, yönteme göre üst süreyle çalıştırır: varsayılan
+   120 sn, `setup` 900 sn, `teardown` ve `reset_app_state` 300 sn. Süreyi aşan çağrı `DriverTimeout` olur; arka planda
+   süren çağrı bitene kadar gelen yeni çağrı da `DriverTimeout` alır. İstemcinin soket süresi bunun 30 sn üstüdür:
+   zaman aşımını önce ajan bildirir. Yükleme bildirilen boyutu aşamaz; yarım kalan yüklemeler bağlantıyla silinir.
 
 ## Sonuçlar
 
