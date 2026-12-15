@@ -9,3 +9,7 @@ platform:
   android:
     components:
       enabled: false
+network:
+  # Release APK'lar kullanıcı CA'sına güvenmez (tur 1: 10 uygulamanın 3'ü TLS'i reddetti, trafik görülmedi).
+  # `auto` bu yolu bilerek seçmez (ADR 0031); CI emülatörü root'lu olduğu için burada açıkça istenir.
+  ca_strategy: system_store_root

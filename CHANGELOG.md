@@ -5,6 +5,18 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 
 ## [Unreleased]
 
+### Düzeltildi
+- **A-Faz 17 — gerçek uygulama turu** (ADR 0038): F-Droid'den 10 uygulamada görülen yanlış pozitifler.
+  - Activity sızıntısı (PERF-MEM-002) yalnızca GC zorlanabildiğinde aranır; release APK'da root'lu emülatörde GC
+    `su` ile zorlanır, değilse rapor sınırlama yazar.
+  - Log'a hassas değer (CODE-012): sabit log mesajı, etiket, karşılaştırılan ipucu adı ve görünüm kimliği artık
+    değer sayılmaz.
+  - SQL birleştirme (CODE-011): sabit ve sayı birleştirme, kaçışlanmış değer bulgu değil.
+  - Sistemin ayar bağlantısıyla açılan `SettingsActivity` hassas sayılmaz; özel anahtar kalıbı gövde ister;
+    BouncyCastle ve Apache Commons varsayılan olarak analiz dışı.
+  - "Tüm dosyalara erişim" izni kurulumda verilir: keşif artık izin ekranında takılmıyor.
+  - Hata metni bulgusu ağ/TLS hatasıysa bunu açıklamasında söyler.
+
 ## [1.0.0] - 2026-12-15
 
 Android için ilk kararlı sürüm (Doküman 4, A-Faz 12–16 → v1.0). v0.2.0'ın üstüne: dışa açık bileşenlerin ve deep

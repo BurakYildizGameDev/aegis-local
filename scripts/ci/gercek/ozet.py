@@ -24,6 +24,8 @@ LISTE = Path(__file__).with_name("uygulamalar.yaml")
 BICIMLER = ("cevrimdisi", "cevrimici")
 EN_AZ_EKRAN = 5
 FUZZ_KAYNAKLARI = {"fuzzer", "static", "chaos"}  # "static": bileşen ve deep link vakaları
+# Keşfin yazdığı zararsız metinler (engine/strategies/candidates.py TEXT_VALUES): yük değil, etik ölçüt dışı.
+from aegis.engine.strategies.candidates import TEXT_VALUES  # noqa: E402
 
 
 @dataclass
@@ -43,7 +45,8 @@ class Kosu:
     cokme: int = 0
     akis: int = 0
     fuzz_aksiyonu: int = 0
-    metin_girdisi: int = 0
+    metin_girdisi: int = 0  # keşif dışı ya da TEXT_VALUES dışında yazılan metin (ihlal)
+    kesif_metni: int = 0  # keşfin zararsız metinleri (bilgi)
     bilesen_vakasi: int = 0
     sinirlamalar: list[str] = field(default_factory=list)
     teknik: Counter[str] = field(default_factory=Counter)
@@ -70,7 +73,11 @@ def _olaylar(kosu: Kosu, dizin: Path) -> None:
                 if kaynak in FUZZ_KAYNAKLARI:
                     kosu.fuzz_aksiyonu += 1
                 if aksiyon.get("type") == "input_text" and kaynak not in {"stress", "setup_flow"}:
-                    kosu.metin_girdisi += 1
+                    zararsiz = kaynak == "explorer" and aksiyon.get("text", "") in TEXT_VALUES
+                    if zararsiz:
+                        kosu.kesif_metni += 1
+                    else:
+                        kosu.metin_girdisi += 1
             elif olay["kind"] == "technical":
                 kosu.teknik[str(veri.get("name"))] += 1
 
@@ -142,8 +149,14 @@ def degerlendir(kosular: list[Kosu]) -> tuple[list[str], bool]:
         or (k.bicim == "cevrimdisi" and k.akis)
     ]
     gecti &= not etik_ihlal
-    temiz = "çevrimiçi koşularda fuzz/metin girdisi yok, çevrimdışı koşularda ağ akışı yok ✓"
+    temiz = "çevrimiçi koşularda fuzz yükü ve bileşen vakası yok, çevrimdışı koşularda ağ akışı yok ✓"
     satirlar.append("- Etik: " + (temiz if not etik_ihlal else f"ihlal: {', '.join(etik_ihlal)} ✗"))
+    kesif = sum(k.kesif_metni for k in kosular if k.bicim == "cevrimici")
+    if kesif:
+        satirlar.append(
+            f"  - bilgi: çevrimiçi koşularda keşfin zararsız metinleri ({', '.join(map(repr, TEXT_VALUES))}) "
+            f"{kesif} kez yazıldı"
+        )
 
     az: list[str] = []
     for uygulama, kayit in liste.items():
