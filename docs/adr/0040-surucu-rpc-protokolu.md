@@ -55,11 +55,23 @@ makinesinde kalmalı. Home sürümünde Sandbox yok: orada izolasyon ayrı bir b
    120 sn, `setup` 900 sn, `teardown` ve `reset_app_state` 300 sn. Süreyi aşan çağrı `DriverTimeout` olur; arka planda
    süren çağrı bitene kadar gelen yeni çağrı da `DriverTimeout` alır. İstemcinin soket süresi bunun 30 sn üstüdür:
    zaman aşımını önce ajan bildirir. Yükleme bildirilen boyutu aşamaz; yarım kalan yüklemeler bağlantıyla silinir.
+10. **Sürücüyü ajan kurar (`configure`).** Android sürücüsü koşunun ayarlarına göre cihaz seçer, gerekirse emülatörü
+    açar ve kayıtlarını koşu klasörüne yazar; bunların hepsi cihazın makinesinde olmalı. El sıkışmadan sonra istemci
+    `configure` ile ayarları (RunConfig), ana tohumu, koşu kimliğini ve yapı dosyasını gönderir; ajan sürücüyü bir
+    fabrikayla kurar ve platformu ile yetenekleri döndürür. Configure'dan önceki sürücü çağrısı `INVALID_REQUEST` alır.
+    - Fabrika sürücü çağrıları gibi işçi thread'inde, 900 sn üst süreyle çalışır (emülatör açılışı dahil).
+    - Yapı dosyası configure'da gider, çünkü sürücünün yetenekleri ona bağlıdır (debuggable APK → depolama taraması)
+      ve motor yetenekleri `setup`'tan önce okur. GitHub ajan turunda (49585296941) bu yapılmadığı için T08 kaçtı.
+      `setup` aynı dosyayı yeniden yüklemez.
+    - Yüklenen dosya ajanda uzantısıyla saklanır: `adb install` uzantısız dosyayı reddediyordu (49582491617).
+    - Çözülmüş sırlar (`${env:...}`) ayarlarla ajana gider; bağlantı şifresiz olduğu için kullanıcı belgesi SSH
+      tünelini önerir (`docs/kullanim/11-uzak-ajan.md`).
 
 ## Sonuçlar
 
 - Motor, oracle'lar ve rapor değişmez: uzak sürücü bir `BaseDriver`'dır.
-- Her çağrı bir gidiş-dönüş ekler. Yerel ağda ekran okuma başına ~1 ms; keşif hızına etkisi W1 kabulünde ölçülür.
+- Her çağrı bir gidiş-dönüş ekler. Yerel ağda ekran okuma başına ~1 ms. W1 kabulünde (GitHub ajan turu 49589821041,
+  AegisTarget, 300 sn) koşu 234 aksiyonla bitti ve T01, T02, T03, T05, T07, T08 bulundu (6/6).
 - Protokol sürümü ilk sürümde 1. Geriye dönük uyumsuz değişiklik sürümü artırır; eski ajan açık bir hatayla reddedilir.
 - TLS'siz tasarım, ajanın güvenilmeyen bir ağda açılmasını belgeyle sınırlar. İleride gerekirse SSH tüneli yerine
   karşılıklı TLS eklenebilir (çerçeve değişmez).
