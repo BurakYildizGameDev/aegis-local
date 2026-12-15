@@ -253,9 +253,12 @@ def _from_cache(
                 if count[0] >= max_elements:
                     partial = "max_elements"
                     break
-                child, child_reason, _ = _from_cache(
-                    collection.GetElement(index), depth + 1, max_depth, max_elements, count, module
-                )
+                try:
+                    child, child_reason, _ = _from_cache(
+                        collection.GetElement(index), depth + 1, max_depth, max_elements, count, module
+                    )
+                except Exception:
+                    continue  # tek bir öğenin okunamaması kardeşlerini silmesin
                 children.append(child)
                 partial = partial or child_reason
         except Exception:
@@ -292,11 +295,7 @@ def _make_node(element: Any, children: list[RawNode], module: Any, value_cached:
         name for name, key in pattern_names if prop(f"UIA_Is{key}PatternAvailablePropertyId", False)
     )
     rect = prop("UIA_BoundingRectanglePropertyId", (0, 0, 0, 0))
-    try:
-        values = tuple(round(v) for v in rect)
-        bounds = (values[0], values[1], values[2], values[3])
-    except Exception:
-        bounds = (0, 0, 0, 0)
+    bounds = rect_from_uia(rect)
     password = bool(prop("UIA_IsPasswordPropertyId", False))
     value = None if password else prop("UIA_ValueValuePropertyId")
     return RawNode(
@@ -316,7 +315,7 @@ def _make_node(element: Any, children: list[RawNode], module: Any, value_cached:
         patterns=patterns,
         value=str(value) if value is not None else None,
         value_readonly=bool(prop("UIA_ValueIsReadOnlyPropertyId", True)),
-        toggle_state=int(prop("UIA_ToggleToggleStatePropertyId")) if "toggle" in patterns else None,
+        toggle_state=int(prop("UIA_ToggleToggleStatePropertyId", 0) or 0) if "toggle" in patterns else None,
         selected=(
             bool(prop("UIA_SelectionItemIsSelectedPropertyId")) if "selection_item" in patterns else None
         ),
@@ -324,6 +323,15 @@ def _make_node(element: Any, children: list[RawNode], module: Any, value_cached:
         scroll_v=bool(prop("UIA_ScrollVerticallyScrollablePropertyId", False)),
         children=tuple(children),
     )
+
+
+def rect_from_uia(value: Any) -> tuple[int, int, int, int]:
+    """UIA BoundingRectangle özelliği (sol, üst, genişlik, yükseklik) dizisidir → (x1, y1, x2, y2)."""
+    try:
+        left, top, width, height = (round(float(v)) for v in value)
+    except (TypeError, ValueError):
+        return (0, 0, 0, 0)
+    return (left, top, left + width, top + height)
 
 
 def _hresult(exc: BaseException) -> int:
