@@ -50,7 +50,6 @@ ve 0039.
   - Uygulamanın log ekranındaki satırlar hata mesajı sayılmaz.
 
 ### Şema
-- `config.platform.android.telemetry.gc_before_meminfo` (`auto`: debuggable APK ya da root'lu emülatör).
 - Yeni bitiş nedeni `not_launchable` (başlatıcı etkinliği olmayan uygulama).
 - SCHEMA_VERSION: 1.0 (değişmedi) · FINGERPRINT_VERSION: 2 (değişmedi) · olay biçimi v1 · yapılandırma şeması 1.
 
