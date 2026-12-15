@@ -1,0 +1,695 @@
+# AegisLocal — Faz Faz Geliştirme Planı (Windows Sürümü)
+
+| Alan | Değer |
+|---|---|
+| **Doküman** | 5 — Windows yol haritası |
+| **Sürüm** | 1.1 (destek matrisi eklendi) |
+| **Tarih** | 15 Aralık 2026 |
+| **Dayandığı tasarım** | Doküman 1: Tam proje TDD (atıflar "TDD-1 §12.3" biçimindedir); Doküman 3, Faz 15–17 |
+| **Hedef** | Windows v2.0: Windows masaüstü uygulamaları için statik analiz + keşif + fuzz + stres + çökme/donma/sızıntı + gizlilik + Windows'a özgü saldırı yüzeyi + ağ; izolasyonlu çalışma |
+| **Teslim biçimi** | Her faz = bir PR (`phase/wN-...` dalı → `main`) |
+| **Önceki sürüm** | Android v1.0.0 (Doküman 4, A0–A16) |
+
+> **Araştırma ve ölçüm notları (15 Aralık 2026).** TDD-1 §12.3 ve Doküman 3'teki Windows varsayımları güncel sürümlerle
+> ve GitHub'daki dört denemeyle karşılaştırıldı (ölçümler Ek D'de). Değişenler (gerekçeler ADR 0011'de):
+> 1. **UIA katmanı pywinauto değil, doğrudan UI Automation (comtypes).** pywinauto'nun son sürümü 0.6.9 (Ocak 2025);
+>    comtypes etkin (1.5.0, Kasım 2026). Önbellekli tek çağrıyla bütün ağaç okunuyor (Notepad: 15–56 ms).
+> 2. **GitHub'ın üç Windows makinesinde masaüstü testleri çalışıyor:** `windows-2022` (Server 2022), `windows-2025`
+>    (Server 2025) ve `windows-11-arm` (Windows 11 Enterprise 25H2, ARM64). Üçünde de etkileşimli oturum, UIA ağacı,
+>    ValuePattern, klavye/fare girdisi, ekran görüntüsü ve `IsHungAppWindow` denendi.
+> 3. **GitHub'ın standart makinelerinde iç içe sanallaştırma yok** (üçünde de SLAT kapalı). Windows Sandbox ve Hyper-V
+>    testleri orada koşamaz (§0.7, K-1).
+> 4. **GitHub'da x64 Windows 10 ya da Windows 11 istemci makinesi yok.** İstemci Windows'u yalnızca ARM64'te var (K-2).
+> 5. **Windows Sandbox'ın komut satırı aracı (`wsb`)** Windows 11 24H2'den beri var; `.wsb` + `LogonCommand` yedek yol.
+>    Sandbox Home sürümünde yok, ARM64'te (22H2+) var.
+> 6. **Kullanıcıların bir kısmında Sandbox/Hyper-V olmayacak** (Home). Bunlar için yeni bir mod: **uzak ajan**
+>    (`isolation: remote`). Ajan kullanıcının kendi sanal makinesinde (VirtualBox, VMware, Hyper-V) ya da ayrı bir
+>    bilgisayarda çalışır; motor ona ağdan bağlanır.
+> 7. **Uygulama başlatıcıları.** Windows 11'in yeni Notepad'i gibi uygulamalarda başlatılan süreç pencereyi açan süreç
+>    olmayabilir; paketli (MSIX) uygulamalar dosya yoluyla değil uygulama kimliğiyle (AUMID) başlar. Sürücü hedefi
+>    pencere sahibi süreç ve süreç ağacıyla izler.
+> 8. **Yönetici yetkisi isteyen parçalar:** WER LocalDumps (`HKLM`), mitmproxy `local` modu (WinDivert). Ayrıca UIPI:
+>    yönetici olarak çalışan bir hedefe, yönetici olmayan araç girdi gönderemez.
+> 9. **Smart App Control** imzasız ve tanınmayan uygulamaları engelliyor; uygulama başına istisna tanımlanamıyor (K-3).
+> 10. **ARM64'te ağ yakalama:** `mitmproxy-rs`'nin yalnızca `win_amd64` paketi var. ARM64'te ağ yakalama ancak x64 Python
+>     ile (emülasyonda) ya da hiç çalışmayabilir; W13'te ölçülecek.
+> 11. **Windows sürüm tespiti** kayıt defterindeki ürün adından yapılamaz: `windows-11-arm`'da ürün adı "Windows 10
+>     Enterprise" yazıyor. Build numarası kullanılır (22000+ = Windows 11).
+
+---
+
+## 0. Bu Planı Nasıl Kullanmalı
+
+### 0.1 Genel bakış
+
+**15 faz (W0 – W14), 3 kilometre taşı.** Motor, oracle'lar, kanıt deposu ve rapor Android'deki gibi kullanılır;
+Windows'a özgü kod `drivers/windows/`, `static/windows_*.py` ve `drivers/rpc/` altındadır. Motor değişikliği yalnızca
+W2'de yapılır; sonraki fazlarda motor değişikliği gerekirse bu bir W2 kaçağıdır ve ADR ile kaydedilir.
+
+| Kilometre taşı | Fazlar | Sonuç | Tahmini süre* |
+|---|---|---|---|
+| **M0 — Hazırlık** | W0–W2 | Sürücü ayrı süreçte/makinede çalışabiliyor; motor platformdan bağımsız | 2–3 hafta |
+| **M1 — Windows çekirdeği → v1.1** | W3–W10 | Test uygulamaları, sürücü, çökme/donma/sızıntı, statik analiz, Windows saldırı yüzeyi, uygulama türleri, gerçek uygulama turu; izolasyonsuz ve uzak ajan modları | 7–9 hafta |
+| **M2 — İzolasyon, kurulum ve ağ → v2.0** | W11–W14 | Sandbox ve Hyper-V, kurucuların izole kurulumu, Windows ağı, sürüm | 4–6 hafta |
+
+\* Tek geliştirici + Claude; kaba tahmin, taahhüt değil.
+
+### 0.2 Doküman 3 ile eşleme
+
+| Windows fazı (bu doküman) | Tam proje fazı (Doküman 3) |
+|---|---|
+| W0 | — (plan, destek matrisi, ADR 0011) |
+| W1, W2 | Faz 15 |
+| W3–W10 | Faz 16 → v1.1 (W8, W9 ve uzak ajan Doküman 3'te yoktu) |
+| W11–W14 | Faz 17 → v2.0 |
+
+### 0.3 Bağımlılık grafiği
+
+```text
+W0 ─► W1 (RPC, uzak ajan) ─► W2 (platform bağımsızlığı) ─► W4 (sürücü) ─► W5 (çökme/donma) ─► W6 (telemetri/gizlilik) ─► W8 (saldırı yüzeyi, stres) ─► W9 (uygulama türleri, gerçek uygulamalar) ─► W10 (v1.1)
+                                   W3 (test uygulamaları) ─┘                        W7 (statik analiz) ─┘
+W10 ─► W11 (ajan paketi, Sandbox, kurucular) ─► W12 (Hyper-V, VM sıfırlama) ─► W13 (Windows ağı) ─► W14 (v2.0)
+```
+
+W3 W1'den bağımsızdır; Android'deki gibi **hedef araçtan önce hazır olsun** diye W4'ten önce biter. W7 yalnızca W2'ye
+bağlıdır, W4–W6 ile paralel yürüyebilir.
+
+### 0.4 Her faz için "Tamamlandı" tanımı
+
+Doküman 3 §0.3 ve Android'de uygulanan kurallar aynen geçerli:
+
+- Faz bir PR'dır; açıklaması Türkçe; kabul ölçütleri ve tohumlar **koşudan önce** yazılır, başarısız turlar da kayda geçer.
+- `ruff`, `mypy`, `lint-imports`, birim testleri Linux ve Windows'ta yeşil.
+- Yeni davranışın Fake sürücüde testi var (K10). Yeni `rule_id` `severity_rules.yaml`'da ve rapor şablonunda.
+- Windows'ta değiştirilen her ayar guard'lıdır ve teardown sonrası özgün hâline döner (K5, W-K2).
+- Destek matrisi (§1) ve işlev matrisi (§2) fazın sonucuna göre güncellenir: "planlandı" → "test edildi" ya da
+  "en iyi çabayla", ölçülen sınırlarla.
+- `docs/yapilanlar.md`, CHANGELOG ve gerekiyorsa ADR güncel.
+
+### 0.5 Test stratejisi
+
+| Test | Nerede | Ne zaman |
+|---|---|---|
+| Birim + entegrasyon (Fake, RPC) | Yerel + GitHub (Linux, Windows) | Her push |
+| PE/.NET/MSIX statik analizi | Yerel + GitHub (Linux, Windows) | Her push |
+| Windows sürücüsü, test uygulamaları, tespit matrisi (`isolation: none`) | GitHub `windows-2025` | PR'da |
+| Aynısı, uyumluluk | GitHub `windows-2022` ve `windows-11-arm` | PR'da etiketle ya da elle; sürüm öncesi zorunlu |
+| Gerçek uygulama turu | GitHub `windows-2025` (+ `windows-11-arm`'da paketli uygulamalar) | W9 ve sürüm öncesi |
+| x64 Windows 11 / Windows 10 istemci | **Karar bekliyor (K-2)** | Sürüm öncesi |
+| Windows Sandbox, Hyper-V, izolasyonlu kabul | **Karar bekliyor (K-1)** | W11, W12, W14 |
+
+GitHub makineleri her işte sıfırdan gelir ve iş bitince silinir; izolasyonsuz mod orada güvenlidir ve geliştirme
+bilgisayarına hiçbir şey olmaz.
+
+### 0.6 Windows'a özgü altın kurallar
+
+Doküman 3 §0.4'teki K1–K10'a ek olarak:
+
+| # | Kural | Neden |
+|---|---|---|
+| W-K1 | Hedef uygulama ana sistemde yalnızca `isolation: none` + açık onayla çalışır; kurucular (MSI, MSIX, setup.exe) ana sistemde **hiç** çalıştırılmaz | TDD-1 §19 |
+| W-K2 | Kayıt defteri, ortam, güç ve sistem ayarı değişiklikleri guard'lıdır; teardown öncesi/sonrası karşılaştırılır | K5'in Windows karşılığı |
+| W-K3 | UIA, Win32 ve COM çağrıları yalnızca `drivers/windows/` altındaki adaptörlerde | K9; `comtypes`/`pywin32` başka yerde import edilmez (`lint-imports`) |
+| W-K4 | Yönetici yetkisi isteyen her parça yetki yokken koşuyu durdurmaz; devre dışı kalır ve rapora sınırlama yazar | Kullanıcıların çoğu aracı yönetici olarak çalıştırmaz |
+| W-K5 | RPC ajanı yalnızca loopback'te, Sandbox/VM'nin sanal ağında ya da kullanıcının açıkça verdiği adreste dinler; her koşuda yeni token | TDD-1 §19 |
+| W-K6 | Sürüm, dil ve mimari varsayımı yok: Windows sürümü build numarasından, düğme adları yapılandırılabilir listelerden, mimari süreçten okunur | Windows çeşitliliği (§1) |
+| W-K7 | `CLEAR_DATA` yalnızca yapılandırmada açıkça verilen yolları siler; kurulu bir uygulamada (kopyalanmamış) silme ayrıca onay ister | Kullanıcının gerçek verisini silmemek |
+
+### 0.7 Karar bekleyen konular
+
+| # | Konu | Ne zamana | Seçenekler |
+|---|---|---|---|
+| K-1 | Sandbox ve Hyper-V testleri nerede koşacak | W11 | Geliştirme bilgisayarında kısa ve seyrek koşular (Sandbox özelliği bir kez açılır); GitHub'ın ücretli büyük makineleri (Windows'ta iç içe sanallaştırma desteği doğrulanmalı); bilgisayarda kendi barındırılan koşucu (açık depoda güvenlik riski) |
+| K-2 | x64 Windows 11 ve Windows 10 istemcide test | W10 | Geliştirme bilgisayarı (Windows 11 Pro 26H2) sürüm öncesi kısa koşu; Windows 10 için Hyper-V sanal makinesi (değerlendirme imajının bulunabilirliği doğrulanmalı); gönüllü kullanıcı geri bildirimi |
+| K-3 | Test uygulamalarının imzalanması | W3 | İmzasız bırakıp Smart App Control'ün kapalı olması gerektiğini belgelemek; ücretli kod imzalama (sertifika ya da bulut imzalama hizmeti) |
+| K-4 | Gerçek uygulama turunun son listesi | W9 | Ek B'deki adaylar; lisans, boyut ve kararlılığa göre seçilir |
+
+---
+
+## 1. Destek Matrisi
+
+### 1.1 Destek seviyeleri
+
+| Seviye | Anlamı |
+|---|---|
+| **Test edildi** | Otomatik testlerle düzenli doğrulanıyor; yeri tabloda yazar |
+| **En iyi çabayla** | Çalışması beklenir, düzenli test edilmez; hata raporları kabul edilir, `doctor` bilgi verir |
+| **Desteklenmiyor** | Denenmedi; `doctor` uyarır, koşu engellenmez |
+| **Çalışmaz** | Teknik olarak mümkün değil; araç açık bir mesajla durur |
+
+Aşağıdaki tablolar **hedef** durumu gösterir; sütundaki faz bitene kadar her satır "planlandı"dır. Fazlar bittikçe
+gerçek sonuçla güncellenir (§0.4).
+
+### 1.2 Windows sürümleri
+
+| Windows | Microsoft desteği | AegisLocal | Nerede test edilir |
+|---|---|---|---|
+| Windows 11 25H2, 26H2 (Home, Pro, Enterprise, Education) | Var (25H2 Home/Pro: Ekim 2027'ye kadar) | Test edildi | `windows-11-arm` (25H2 Enterprise, ARM64); x64: K-2 |
+| Windows 11 26H1 | Var (yalnızca yeni cihazlarla gelir) | En iyi çabayla | — |
+| Windows 11 24H2 | Home/Pro'da bitti (Ekim 2026); Enterprise/Education Ekim 2027'ye kadar | En iyi çabayla | Aynı çekirdek: `windows-2025` (build 26100) |
+| Windows 11 23H2 ve öncesi | Bitti | Desteklenmiyor | — |
+| Windows 10 22H2 | Yalnızca ESU ile (tüketici ESU Ekim 2027'ye uzatıldı) | En iyi çabayla | K-2; Windows 10 dönemi çekirdek: `windows-2022` (build 20348) |
+| Windows 10 21H2 ve öncesi | Bitti | Desteklenmiyor | — |
+| Windows 10/11 Enterprise LTSC 2021, 2024 | Var | En iyi çabayla | — (Store ve bazı paketli uygulamalar yok) |
+| Windows Server 2025 | Var | Test edildi (izolasyonsuz, uzak ajan) | `windows-2025`, her PR |
+| Windows Server 2022 | Var | Test edildi (izolasyonsuz, uzak ajan) | `windows-2022` |
+| Windows Server 2019 ve öncesi | Kısmen | Desteklenmiyor | — |
+| Windows 11 SE, S modu | — | Çalışmaz | Yalnızca Store uygulamaları çalışır; Python ve imzasız hedefler çalışmaz |
+| Windows 7, 8.1 | Bitti | Çalışmaz | — |
+
+### 1.3 Sürüm türleri ve izolasyon modları
+
+| Sürüm türü | `none` (onaylı) | `remote` (uzak ajan) | `sandbox` | `hyperv` |
+|---|---|---|---|---|
+| Home | ✓ | ✓ (VirtualBox/VMware sanal makinesi ya da ayrı bilgisayar) | ✗ (Home'da yok) | ✗ (Home'da yok) |
+| Pro, Pro Education | ✓ | ✓ | ✓ | ✓ |
+| Enterprise, Education | ✓ | ✓ | ✓ | ✓ |
+| Enterprise LTSC | ✓ | ✓ | En iyi çabayla | ✓ |
+| Server | ✓ (CI) | ✓ | ✗ | ✓ (rol; fiziksel ya da iç içe sanallaştırmalı makinede) |
+
+- `sandbox` ve `hyperv` ayrıca BIOS'ta sanallaştırma, en az 4 GB RAM ve 2 çekirdek ister; `doctor` denetler.
+- `wsb` komutu Windows 11 24H2+ ile gelir; Windows 10'da ve eski Sandbox sürümlerinde `.wsb` yolu kullanılır.
+
+### 1.4 İşlemci mimarisi
+
+**Aracın çalıştığı makine:**
+
+| Mimari | Durum | Not |
+|---|---|---|
+| x64 | Test edildi | `windows-2022`, `windows-2025` |
+| ARM64 | Test edildi (ağ yakalama hariç) | `windows-11-arm`. Ağ yakalama: `mitmproxy-rs`'nin ARM64 paketi yok; W13'te x64 Python (emülasyon) denenecek |
+| x86 (32 bit Windows) | Çalışmaz | Windows 11'de yok; Windows 10 32 bit desteklenmiyor |
+
+**Test edilen uygulama:**
+
+| İkili | Durum | Not |
+|---|---|---|
+| x64 | Test edildi | |
+| x86 (32 bit, WOW64) | Test edildi | `STATIC-WIN-005` (SafeSEH) yalnızca bunlarda |
+| ARM64 | Test edildi | `windows-11-arm` |
+| x64 uygulama ARM64 Windows'ta (emülasyon) | En iyi çabayla | |
+| ARM64EC / ARM64X | Statik analizde tanınır; dinamik en iyi çabayla | |
+| .NET AnyCPU | Test edildi | |
+
+### 1.5 Uygulama türleri
+
+Aracın ekranı "görebilmesi" uygulamanın erişilebilirlik (UI Automation) desteğine bağlıdır.
+
+| Uygulama türü | Ekran okuma | Not | Doğrulama |
+|---|---|---|---|
+| Win32 (C/C++ standart kontroller), MFC | İyi | Özel çizilmiş kontroller görünmez | AegisTargetNative (W3), gerçek uygulama (W9) |
+| WinForms (.NET Framework 4.8, .NET 8+) | İyi | | AegisTargetWin (W3) |
+| WPF | İyi | Büyük DataGrid'lerde ağaç yavaş (sınırlar) | Gerçek uygulama (W9) |
+| WinUI 3, UWP, .NET MAUI (Windows) | İyi | Paketli; AUMID ile başlatılır | `windows-11-arm`'daki Hesap Makinesi, gerçek uygulama (W9) |
+| Electron, CEF, WebView2 | Kısmen → iyi | Chromium 138+ UIA'yı kendisi sunar; web içeriği ağacı bazen yalnızca erişilebilirlik istemcisi algılanınca açılır, gerekirse `--force-renderer-accessibility` ile başlatılır | Gerçek uygulama (W9) |
+| Qt 5.11+, Qt 6 | Kısmen → iyi | Qt 5.11'den beri UIA; özel widget'lar zayıf | Gerçek uygulama (W9) |
+| Qt 5.10 ve öncesi | Sınırlı | Eski MSAA köprüsü | — |
+| JavaFX | Kısmen | | Gerçek uygulama (W9) |
+| Java Swing/AWT | Sınırlı | Java Access Bridge açık olmalı (`jabswitch -enable`); yoksa tek bir boş pencere görünür | Gerçek uygulama (W9) |
+| SWT (Eclipse tabanlı) | Kısmen | Yerel Win32 kontrolleri | — |
+| Delphi VCL | Kısmen | Standart kontroller görünür, özel bileşenler görünmeyebilir | — |
+| Avalonia | Kısmen | Doğrulanacak | Gerçek uygulama (W9) |
+| Flutter (Windows) | Sınırlı | Semantik ağaç; UIA desteği motor sürümüne bağlı, doğrulanacak | Gerçek uygulama (W9) |
+| Oyunlar, DirectX/OpenGL/Vulkan, Unity, Unreal | Yok | **Kör mod** (W9): ekran okunmadan koordinat tabanlı stres; çökme, donma ve sızıntı yine yakalanır | — |
+| Komut satırı uygulamaları | Yok (arayüz yok) | Yalnızca argüman ve dosya fuzz'ı (W8) | — |
+| Yönetici olarak çalışan uygulamalar | İyi, koşulla | UIPI: araç da yönetici olmalı; UAC onayı otomatikleştirilmez | W4 |
+
+### 1.6 Kurulum biçimleri
+
+| Biçim | `none` | `sandbox` / `hyperv` / `remote` | Statik analiz |
+|---|---|---|---|
+| Taşınabilir `.exe` / klasör | ✓ (çalışma dizinine kopyalanır) | ✓ | ✓ (W7) |
+| Zaten kurulu uygulama (yol) | ✓ (onaylı; `CLEAR_DATA` ayrıca onay, W-K7) | ✓ | ✓ |
+| Paketli uygulama (AUMID, Store dahil) | ✓ (kurulu olmalı) | ✓ | Sınırlı (kurulu paket dizini korumalı) |
+| MSIX / APPX | ✗ (ana sisteme kurulmaz) | ✓ (Sandbox/VM içinde; imza sertifikası yalnızca içeriye güvenilir eklenir) | ✓ (manifest, W7) |
+| MSI | ✗ | ✓ (`msiexec /qn`) | Temel (W7) |
+| EXE kurucular (Inno Setup, NSIS, WiX Burn, InstallShield) | ✗ | En iyi çabayla (bilinen sessiz parametreler) | Kurucu türü tanınır |
+| ClickOnce | ✗ | Desteklenmiyor | — |
+| winget ile kurulum | ✗ | En iyi çabayla (Sandbox'ta winget varsayılan olarak yok) | — |
+
+### 1.7 Ortam koşulları
+
+| Koşul | Durum | Davranış |
+|---|---|---|
+| Ekran ölçekleme %100–%200, monitör başına farklı DPI | Test edildi (CI'da %100; diğerleri stres varyantı, W8) | Araç DPI farkında süreçtir; koordinatlar fiziksel piksel |
+| Çoklu monitör | En iyi çabayla | Hedef penceresi birincil monitöre taşınır |
+| Düşük çözünürlük (1024×768, CI) | Test edildi | |
+| Dil: en-US, tr-TR | Test edildi | Düğme adları (İptal/Cancel/Kapat…) yapılandırılabilir; Türkçe `İ/ı` büyük-küçük harf dönüşümü dile duyarsız |
+| Diğer diller, sağdan sola diller | En iyi çabayla | |
+| Koyu/açık tema, yüksek karşıtlık, büyük metin | Stres varyantı (W8) | |
+| Kilitli ekran, ekran koruyucu | Çalışmaz | `doctor` uyarır; koşu sırasında kilitlenirse koşu teknik olayla durur ve rapor yazılır |
+| Küçültülmüş RDP oturumu | Çalışmaz | Ekran çizilmez; `doctor` uyarır |
+| Kullanıcı aynı anda fare/klavye kullanıyor (`none`) | Desteklenmiyor | Araç gerçek fareyi kullanır; uyarı verilir. Sandbox/VM/uzak modda sorun yok |
+| Bildirimler, odak çalan pencereler | Test edildi (W4) | Sistem diyaloğu gibi tanınır, atlanır |
+| Uyku, Windows Update yeniden başlatması | En iyi çabayla | Koşu boyunca uyku guard'lı engellenir; bekleyen yeniden başlatma `doctor`'da |
+
+### 1.8 Güvenlik yazılımları ve politikalar
+
+| Konu | Etki | Davranış |
+|---|---|---|
+| Smart App Control | İmzasız/tanınmayan hedef engellenir | `doctor` durumu söyler; istisna mümkün değil (K-3); Sandbox içinde ayrıca ölçülür (W11) |
+| SmartScreen, internetten indirilmiş dosya işareti (MOTW) | Açılışta uyarı penceresi | Sistem diyaloğu olarak tanınır, preflight'ta bildirilir; işareti kaldırmak kullanıcının kararıdır |
+| Microsoft Defender gerçek zamanlı tarama | Yavaşlama; ağ yakalama sürücüsü (WinDivert) ya da proxy sertifikası işaretlenebilir | Belgelenir; istisna eklemek kullanıcının kararıdır |
+| Denetimli klasör erişimi | Hedefin Belgeler'e yazması engellenir, hedef hatası gibi görünebilir | `doctor` uyarır; rapor sınırlaması |
+| AppLocker / WDAC (kurumsal) | Hedef ya da Python engellenebilir | `doctor` uyarır |
+| UAC, UIPI | Yönetici hedefe girdi gönderilemez; onay penceresi otomatikleştirilmez | Preflight'ta `requireAdministrator` uyarısı; araç yönetici değilse koşu açıklamayla durur |
+| Üçüncü taraf antivirüs | Değişken | En iyi çabayla |
+
+### 1.9 Aracın çalıştığı makine
+
+| Host | Android hedefi | Windows hedefi |
+|---|---|---|
+| Windows 10/11 x64 | ✓ (v1.0) | `none`, `remote`, `sandbox`, `hyperv` |
+| Windows 11 ARM64 | En iyi çabayla (emülatör ARM imajı) | `none`, `remote`, `sandbox`; ağ yakalama sınırlı |
+| Linux | ✓ (v1.0) | Yalnızca `remote` (ajan bir Windows makinesinde) ve statik analiz |
+| macOS | Denenmedi | Yalnızca `remote` ve statik analiz (denenmedi) |
+
+---
+
+## 2. İşlev Matrisi (Android v1.0 → Windows)
+
+| Android'deki işlev | Windows karşılığı | Faz | Not |
+|---|---|---|---|
+| APK statik analizi (manifest, DEX, NSC, imza, native) | PE başlık bayrakları (ASLR, DEP, CFG, SafeSEH), Authenticode imzası, .NET (debug yapılandırması, tek dosya paketleri), MSIX manifest (yetkiler, `runFullTrust`), Electron `app.asar`, MSI (temel), tehlikeli içe aktarmalar | W7 | `STATIC-WIN-*` |
+| Sır tarayıcı | ASCII + UTF-16LE string'ler, .NET kullanıcı string'leri, `app.asar` içindeki JavaScript, yapılandırma dosyaları | W7 | Aynı desenler, değer maskeli |
+| Kapsam taslağı (`--suggest-scope`) | İkililerdeki hostlar | W7 | |
+| Kurulum, sıfırlama seviyeleri | Kopyalama, AUMID, Sandbox/VM içinde kurulum; RESTART, CLEAR_DATA (AppData), REINSTALL (yeniden kopyala/kur), SNAPSHOT (Hyper-V, uzak VM komutu) | W4, W11, W12 | |
+| Keşif, ekran soyutlama, kurtarma | UIA ağacı; BACK = Esc / İptal / pencere kapatma (ayarlanabilir); beklenmeyen pencereler | W4 | |
+| Setup flow'ları (giriş) | Aynı YAML akışları, Windows locator'larıyla (`AutomationId`, `Name`) | W4 | |
+| Fuzz (form girdileri, payload'lar, canary) | Aynı; ValuePattern ya da klavye | W4 | |
+| Fuzz sözlüğü (DEX sabitleri) | PE ve .NET string'leri | W7 | |
+| Gizlilik: logcat, uygulama depolaması | Event Log, `OutputDebugString`, `%APPDATA%`, `%LOCALAPPDATA%`, `LocalLow`, `%PROGRAMDATA%`, `%TEMP%`, `HKCU\Software\<uygulama>`, uygulama klasörü, çökme dökümleri | W6 | `PRIV-LOG-001`, `PRIV-STORE-001` |
+| Stres: döndürme | Yok | — | ROTATE yeteneği yok |
+| Stres: arka plan/ön plan | Küçült/geri yükle, başka pencereye geçiş | W8 | |
+| Stres: süreç ölümü + geri dönüş | Süreci öldür + yeniden başlat; kayıtlı durumun geri yüklenmesi | W8 | |
+| Stres: bellek baskısı | İş nesnesiyle (Job Object) bellek sınırı | W8 | |
+| Stres: hızlı dokunma | `SendInput` ile hızlı tıklama | W4 | |
+| — (yeni) | Pencere yeniden boyutlandırma, DPI ve tema değişimi, ikinci örnek açma | W8 | |
+| Çökme, ANR, çıkış nedeni | Çıkış kodu/NTSTATUS, WER (Event Log 1000/1026/1002, dökümler), `IsHungAppWindow` | W5 | |
+| Bellek sızıntısı | `PERF-MEM-001` (Private Bytes) | W6 | |
+| — (yeni) | Handle/GDI/USER nesnesi sızıntısı `PERF-HANDLE-001` | W6 | |
+| Bileşen fuzz (Activity, Service, Receiver, Provider) | Komut satırı argümanları; dosya ilişkilendirmeleri (bozuk dosya açtırma); pano ve sürükle-bırak | W8 | COM sunucuları ve adlandırılmış kanallar kapsam dışı |
+| Deep link fuzz | URI protokol işleyicileri (`HKCR\<şema>`) | W8 | |
+| Ağ yakalama | mitmproxy `local` modu (süreç bazlı); Sandbox/VM içinde WinINET + WinHTTP proxy + CA yalnızca içeride | W13 | |
+| Ağ oracle'ları, kaos, çevrimdışı oynatma | Aynı | W13 | Kendi sertifika deposunu kullanan uygulamalar (Java, Firefox tabanlı) ve sertifika sabitleme: sınırlama |
+| Yetkilendirme (IDOR) | Aynı (ağ katmanı; ikinci kullanıcı girişi akışı) | W13 | |
+| Kanıt deposu, HTML/JSON/SARIF/JUnit, bastırma, çıkış kodları | Aynı | W4+ | Değişiklik yok |
+| Replay, minimizasyon, `aegis diff` | Aynı | W10 | |
+| Süre ve bellek ölçümü, uzun koşu | Aynı + Windows'ta 2 saatlik koşu | W10 | |
+| `aegis doctor` | Windows denetimleri: sürüm/build, sürüm türü, mimari, yönetici, Sandbox/Hyper-V/`wsb`, Smart App Control, kilitli ekran/RDP, DPI, AppLocker/WDAC, denetimli klasör erişimi | W2, W10, W11 | |
+| Docker imajı | Yok (grafik arayüzlü Windows konteyneri yok); yerine ajan paketi | W11 | |
+| Örnek GitHub Actions iş akışı | `windows-latest` örneği | W10 | |
+| Ayar referansı | `platform.windows` bölümü | W2 | |
+| — (yeni) | Uzak ajan (`isolation: remote`) | W1, W10 | |
+| — (yeni) | Kör mod (UIA olmayan uygulamalar) | W9 | |
+| Yerel LLM danışmanı | Kapsam dışı (Doküman 3 Faz 18) | — | |
+
+---
+
+## 3. Fazlar
+
+## M0 — HAZIRLIK
+
+### W-Faz 0 — Plan, Destek Matrisi ve Mimari Kararı
+
+**Görevler:**
+- [x] Bu doküman; `docs/sonraki-platformlar.md` güncellemesi.
+- [x] GitHub'ın üç Windows makinesinde UIA, girdi, ekran görüntüsü ve sanallaştırma denemesi (Ek D).
+- [x] ADR 0011: Windows ajan mimarisi, izolasyon modları, UIA katmanı.
+
+**Kabul kriterleri:**
+- Plan ve ADR inceleme sonrası birleşti.
+
+---
+
+### W-Faz 1 — Sürücü RPC Protokolü, Ajan ve Uzak Ajan
+
+**Amaç:** Herhangi bir `BaseDriver`'ı ayrı bir süreçte ya da makinede çalıştırabilmek (TDD-1 §12.3.1).
+
+**Görevler:**
+- [ ] `drivers/rpc/protocol.py`: JSON-RPC 2.0 mesaj modelleri; her `BaseDriver` metodu için istek/yanıt; hata kodları ↔
+      `AegisError` alt sınıfları; sürüm el sıkışması (`protocol_version`, `SCHEMA_VERSION`, araç sürümü, ajanın
+      platform bilgisi: Windows build, mimari, sürüm türü).
+- [ ] `drivers/rpc/server.py`: bir `BaseDriver`'ı TCP üzerinden sunar; token doğrulama (sabit zamanlı karşılaştırma);
+      tek istemci; çağrı zaman aşımı; ileti boyutu sınırı.
+- [ ] `drivers/rpc/client.py`: `RpcDriverClient(BaseDriver)`; yeniden bağlanma; kopan bağlantı → `DeviceUnavailable`.
+- [ ] Büyük dosyalar: paylaşılan klasör varsa oradan; yoksa (uzak ajan, ayrı bilgisayar) RPC üzerinden parçalı aktarım.
+      Yol geçişi denetlenir.
+- [ ] `aegis agent serve --driver fake|android|windows --host 127.0.0.1 --port 0 --token-file x [--share-dir y]`;
+      seçilen port dosyaya yazılır. `0.0.0.0` gibi geniş adresler açık bayrak ister (W-K5).
+- [ ] `aegis run --driver-endpoint host:port --token-file x` (`isolation: remote`).
+- [ ] TLS yok, bu yüzden uzak ajan belgesi: yalnızca güvenilir ağda ya da SSH tüneliyle.
+- [ ] Sürücü sözleşme testleri ve motor entegrasyon testleri ikinci kez, Fake sürücü RPC arkasındayken koşar.
+
+**Kabul kriterleri:**
+- Fake sürücü RPC üzerinden bütün motor entegrasyon testlerini geçiyor; aynı tohumla `events.jsonl` doğrudan çağrıyla
+  bayt bayt aynı (determinizm).
+- Bağlantı koşu ortasında koparılınca motor `DeviceUnavailable` → kurtarma → başarısızsa düzgün teardown + rapor.
+- Yanlış token, eski protokol sürümü ve boyut sınırını aşan ileti reddediliyor (negatif testler).
+- Android sürücüsü RPC arkasında bir cihaz turunu geçiyor (GitHub, Linux emülatörü).
+
+---
+
+### W-Faz 2 — Platform Bağımsızlığı Denetimi ve Windows Ortam Algılama
+
+**Amaç:** Windows sürücüsü eklenirken motorda değişiklik gerekmesin. Bu bir **temizlik** fazıdır.
+
+**Görevler:**
+- [ ] `engine/`, `oracles/` (platforma özel adlandırılmış olanlar hariç), `reporting/` ve `evidence/` içinde Android'e özgü
+      kavram araması (`adb`, `logcat`, `Activity`, `APK`, paket adı varsayımları). Bulunanlar yeteneklere, sürücü
+      metadata'sına ya da platforma özel adlandırılmış modüllere taşınır.
+- [ ] `scripts/check_platform_neutral.py`: CI'da yasaklı kavram listesiyle denetim (izinli istisnalar dosyada, gerekçeli).
+- [ ] Rapor ve konsol metinleri platformdan bağımsız ("uygulama kimliği", "yapı dosyası"); Android'e özgü bölümler
+      yalnızca ilgili veri varsa görünür.
+- [ ] `core/config.py`: `platform.windows` bölümü (`isolation`, `ui` sınırları, `back_strategy`, düğme adı listeleri,
+      `app_data_paths`, `launch` biçimi); ayar referansı yeniden üretilir.
+- [ ] `aegis run --platform windows --artifact <exe | klasör | kurucu>` ve `--app-id <AUMID | yol>`.
+- [ ] Windows ortam algılama modülü (`drivers/windows/environment.py`): build → Windows sürümü, sürüm türü, mimari,
+      yönetici, Sandbox/Hyper-V/`wsb`, Smart App Control, oturum türü (konsol/RDP), kilitli ekran, DPI. `doctor` ve
+      `run.json` bunu kullanır.
+- [ ] `config.schema.json` ve gerekiyorsa `report` şeması; şema değişikliği ADR'si.
+
+**Kabul kriterleri:**
+- Denetim betiği CI'da sıfır bulguyla geçiyor.
+- Android tam cihaz turu ve tespit matrisi değişmedi (GitHub, v1.0 ile aynı ölçüt).
+- Fake sürücüyle Windows benzeri bir yetenek kümesi (ROTATE, COMPONENT_LAUNCH yok; HANDLE_METRICS var) motor
+  entegrasyon testlerini geçiyor.
+- Ortam algılama üç GitHub makinesinde doğru sonucu veriyor (`windows-11-arm`'da "Windows 11", ürün adına rağmen).
+
+---
+
+## M1 — WINDOWS ÇEKİRDEĞİ → v1.1
+
+### W-Faz 3 — Test Uygulamaları
+
+**Amaç:** Bilinen hataları olan Windows test uygulamaları; araçtan önce hazır.
+
+**Görevler:**
+- [ ] `test-targets/windows/AegisTargetWin`: .NET 10 WinForms, `self-contained` taşınabilir klasör; `win-x64` ve
+      `win-arm64`. Giriş ekranı (demo hesap), liste, form, ayarlar.
+- [ ] `test-targets/windows/AegisTargetNative`: küçük bir C/Win32 uygulaması (MSVC, GitHub'da derlenir); x86, x64,
+      ARM64; güvenlik bayrakları açık ve kapalı iki derleme (PE kurallarının testi için).
+- [ ] Bilinen hatalar ve negatif kontroller (`expected_findings_win.yaml`, Ek A).
+- [ ] Hatası düzeltilmiş derleme seçeneği (replay/diff için).
+- [ ] Bir MSIX paketi ve bir MSI kurucusu (W7 statik analizi ve W11 izole kurulum için).
+- [ ] CI: üç Windows makinesinde derleme, artifact olarak yükleme.
+
+**Kabul kriterleri:**
+- Her hata elle (ya da küçük bir betikle) tetiklendiğinde beklenen Windows sinyalini üretiyor: çıkış kodu, Event Log
+  kaydı, `IsHungAppWindow`, artan GDI sayacı, dosya/kayıt defteri içeriği, `DBWIN` çıktısı.
+- Negatif kontroller hiçbir kanalda düz metin bırakmıyor.
+
+---
+
+### W-Faz 4 — Windows Sürücüsü: Süreç, UI ve Aksiyonlar
+
+**Amaç:** Keşif ve fuzz'ın Windows'ta çalışması (TDD-1 §12.3.3).
+
+**Görevler:**
+- [ ] `drivers/windows/uia.py`: comtypes ile UI Automation; önbellekli ağaç okuma; `ControlType` → `ElementType`;
+      `AutomationId` → `resource_id`, `Name` → `content_desc`/`text`; derinlik, öğe ve **zaman** sınırları (aşılırsa
+      kısmi ağaç + teknik olay).
+- [ ] `drivers/windows/process.py`: başlatma biçimleri (taşınabilir klasörü kopyalama, kurulu yol, AUMID), süreç ağacı
+      ve pencere sahibi süreç takibi, tek örnekli uygulamalar, psutil canlılık, çıkış kodu.
+- [ ] `drivers/windows/input.py`: araç süreci DPI farkında; `SendInput` ile tıklama, sağ tık, sürükleme, tekerlek, tuş;
+      INPUT_TEXT önce ValuePattern, yoksa kaçışlı klavye girdisi (Türkçe karakterler dahil); CLEAR_TEXT; RAPID_TAP.
+- [ ] Aksiyon eşleme: TAP (Invoke pattern tercih), SCROLL, KEY, BACK (dile göre düğme adları), BACKGROUND/FOREGROUND.
+- [ ] Sistem pencereleri: bildirimler, "Yanıt vermiyor", SmartScreen/MOTW uyarısı, dosya aç/kaydet diyalogları
+      (iptal edilir ya da yapılandırılmış yolla doldurulur).
+- [ ] Ekran görüntüsü: hedef pencerenin alanı.
+- [ ] Sıfırlama: RESTART, CLEAR_DATA (W-K7), REINSTALL (klasörü yeniden kopyalama).
+- [ ] `isolation: none`: açık onay (`--allow-unisolated`) + preflight uyarısı (kullanıcı fareyi kullanmamalı);
+      yönetici hedefte UIPI denetimi.
+- [ ] Windows CI işi: sürücü sözleşme testleri ve test uygulamaları üzerinde cihaz testleri (`pytest -m windows`),
+      `windows-2025`'te her PR'da, `windows-2022` ve `windows-11-arm`'da etiketle.
+
+**Kabul kriterleri:**
+- Sürücü sözleşme testleri üç Windows makinesinde geçiyor.
+- Kısa bir keşif koşusu AegisTargetWin'in ekranlarının ≥ %80'ine ulaşıyor (giriş akışıyla); AUMID ile başlatılan bir
+  paketli uygulama (`windows-11-arm`'da Hesap Makinesi) okunup gezilebiliyor.
+- Türkçe karakterli girdi alanlara bozulmadan yazılıyor.
+- Motor kodunda değişiklik gerekmedi.
+- Teardown sonrası çalışma dizini, kopyalanan klasör ve açılan pencereler temizlendi.
+
+---
+
+### W-Faz 5 — Çökme, Donma ve Çıkış Nedeni
+
+**Görevler:**
+- [ ] Çıkış kodu ve NTSTATUS çözümleme (`0xC0000005`, `0xC0000409`, `0xC00000FD`, .NET istisnası…) → EXIT_REASON.
+- [ ] Event Log, Application kanalı: 1000 (Application Error), 1026 (.NET Runtime, yığın izi), 1002 (Application Hang);
+      koşu başındaki kayıt numarasından sonrası okunur. Alt süreç çökmeleri (Electron renderer, yardımcı süreçler).
+- [ ] WER LocalDumps: guard'lı kayıt defteri anahtarı, döküm klasörü izleme; yönetici yoksa devre dışı + sınırlama.
+- [ ] Donma: `IsHungAppWindow` + `SendMessageTimeout(WM_NULL)` → ANR karşılığı; WER "çalışmayı durdurdu" penceresi
+      sistem diyaloğu olarak tanınır, kapatılır.
+- [ ] Parmak izi: .NET yığın izi ve native "hatalı modül + ofset" normalizasyonu; gerekiyorsa `FINGERPRINT_VERSION` ADR'si.
+- [ ] UAC: `requireAdministrator` isteyen uygulama için preflight uyarısı.
+
+**Kabul kriterleri:**
+- WT01, WT02, WT03, WN01 hedefli testlerde bulunuyor; aynı çökmenin tekrarları tek bulguda birleşiyor.
+- Teardown sonrası LocalDumps anahtarı yok (ya da özgün değerinde).
+
+---
+
+### W-Faz 6 — Telemetri, Sızıntı ve Gizlilik
+
+**Görevler:**
+- [ ] Telemetri: Private Bytes, RSS, handle sayısı, GDI ve USER nesneleri (`GetGuiResources`), thread sayısı, CPU.
+- [ ] `PERF-HANDLE-001` ve `PERF-MEM-001`'in Windows ölçüleriyle çalışması.
+- [ ] Canary kanalları: AppData (Roaming, Local, LocalLow), ProgramData, TEMP, uygulama klasörü, `HKCU\Software`,
+      Event Log, `OutputDebugString` (`DBWIN_BUFFER` yakalayıcı, oturum içi), çökme dökümleri.
+- [ ] Gizlilik oracle'larının Windows kanallarıyla çalışması; Credential Manager ve DPAPI kullanımı negatif kontrol.
+
+**Kabul kriterleri:**
+- WT04, WT05, WT06, WT07 bulunuyor; negatif kontroller bulgu üretmiyor.
+
+---
+
+### W-Faz 7 — Statik Analiz: PE, .NET, MSIX, Electron, MSI
+
+**Amaç:** `aegis static --artifact <exe | klasör | msix | msi>` (TDD-1 §13.3); cihaz gerekmez, Linux'ta da çalışır.
+
+**Görevler:**
+- [ ] `static/windows_pe.py`: `pefile` ile `STATIC-WIN-001`…`010` (x86, x64, ARM64, ARM64EC); Authenticode imzasının
+      varlığı ve süresi.
+- [ ] .NET: `dnfile` ile debug yapılandırması, kullanıcı string'leri; tek dosya paketlerinin (single-file bundle) içi.
+- [ ] MSIX/APPX: `AppxManifest.xml` kuralları (geniş yetkiler, `runFullTrust`, protokol ve dosya ilişkilendirmeleri →
+      W8 için ipucu).
+- [ ] Electron: `app.asar` içindeki JavaScript'te sırlar; güvenlik ayarları (`nodeIntegration`, `contextIsolation`)
+      en iyi çabayla.
+- [ ] MSI: temel bilgiler (ürün, özel eylemler, kurulacak dosyalar) ve içerideki ikililerin analizi.
+- [ ] String çıkarma (ASCII + UTF-16LE) → sır tarayıcı (`STATIC-SECRET-*`); fuzz sözlüğü.
+- [ ] Taşınabilir klasörde uygulamanın kendi ikilileri ile çalışma zamanı DLL'leri ayrılır (gürültü yapmaz).
+- [ ] SARIF konumları; `aegis run` (Windows) için STATIC fazı ve ipuçları (protokoller, dosya türleri, hostlar).
+- [ ] Güvenli dosya sınırları (boyut, bölüm sayısı, bozuk PE, ZIP/CAB bombası).
+
+**Kabul kriterleri:**
+- Kurallar AegisTargetNative'in bayraklı ve bayraksız derlemelerinde doğru (yanlış pozitif yok); WT08, WT09, WN02
+  bulunuyor.
+- Linux ve Windows'ta aynı sonuç.
+
+---
+
+### W-Faz 8 — Windows Saldırı Yüzeyi ve Stres
+
+**Amaç:** Android'deki bileşen ve deep link fuzz'ının Windows karşılığı; Windows'a özgü stres.
+
+**Görevler:**
+- [ ] Komut satırı argüman fuzz'ı (statikten çıkarılan bayraklar + payload'lar).
+- [ ] URI protokol işleyicileri: kayıtlı şemalar bulunur (`HKCR`, MSIX manifest), bozuk adreslerle açılır.
+- [ ] Dosya ilişkilendirmeleri: uygulamanın açtığı dosya türleri için bozuk/uç örnek dosyalar.
+- [ ] Pano yapıştırma ve sürükle-bırak ile uzun/bozuk girdi (en iyi çabayla).
+- [ ] Stres: küçült/geri yükle, yeniden boyutlandırma, DPI ve tema değişimi, süreç öldürme + yeniden başlatma, iş
+      nesnesiyle bellek sınırı, ikinci örnek, hızlı tıklama.
+- [ ] Kayıt defterine yapılan her değişiklik guard'lı (protokol işleyicisi testleri için geçici kayıt gerekirse).
+
+**Kabul kriterleri:**
+- WT10 (bozuk URI), WT11 (bozuk dosya), WT12 (yeniden başlatmada bozuk durum dosyası) bulunuyor.
+- Teardown sonrası `HKCR` ve `HKCU` değişmedi (karşılaştırma betiği).
+
+---
+
+### W-Faz 9 — Uygulama Türleri ve Gerçek Uygulama Turu
+
+**Amaç:** Destek matrisindeki (§1.5) iddiaları gerçek uygulamalarla doğrulamak. Android v1.0'daki en büyük açık,
+doğrulamanın büyük ölçüde kendi test uygulamamıza karşı yapılmasıydı; Windows'ta bu sürümden önce kapatılır.
+
+**Görevler:**
+- [ ] Electron/WebView2: erişilebilirlik ağacının açılması (gerekirse başlatma argümanı), alt süreç takibi.
+- [ ] Qt, JavaFX, Java Swing (Java Access Bridge denetimi ve uyarısı), Flutter, Avalonia: ağacın kalitesi ölçülür.
+- [ ] **Kör mod:** UIA ağacı boş ya da anlamsızsa koordinat tabanlı stres; çökme, donma ve sızıntı yine yakalanır;
+      rapor "ekran okunamadı" sınırlamasını yazar.
+- [ ] Gerçek uygulama turu: Ek B'deki adaylardan her uygulama türünden en az biri, 8–10 uygulama (K-4). Her biri için:
+      ulaşılan ekran oranı, aksiyon hızı, bulgular ve **yanlış pozitif triyajı**.
+- [ ] Destek matrisinin ölçülen sonuçlarla güncellenmesi.
+
+**Kabul kriterleri:**
+- Gerçek uygulamaların her birinde koşu raporla bitiyor (araç çökmüyor, takılmıyor).
+- "İyi" olarak işaretlenen türlerde ekranların ≥ %60'ına ulaşılıyor; tutmayan türün seviyesi düşürülür.
+- Triyajı yapılmış yanlış pozitif oranı yazılı; bilinen yanlış pozitifler düzeltildi ya da sınırlama olarak belgelendi.
+
+---
+
+### W-Faz 10 — Windows Kabulü → **v1.1.0**
+
+**Görevler:**
+- [ ] Tam tespit matrisi (`expected_findings_win.yaml`): 3 tohum × standard mod; `windows-2025`, `windows-2022`,
+      `windows-11-arm`.
+- [ ] Uzak ajan modu: Linux'taki motor ↔ Windows ajanı (GitHub'da iki iş arasında değil, aynı Windows makinesinde
+      loopback ile; ayrıca belgeli el ile kurulum).
+- [ ] Replay, minimizasyon ve `aegis diff`'in Windows koşularıyla çalışması (düzeltilmiş derlemeyle).
+- [ ] Windows'ta 2 saatlik koşu (bellek, kota, günlük döndürme).
+- [ ] `doctor`: §1.7–1.8'deki bütün denetimler.
+- [ ] Belgeler: Windows hızlı başlangıç, destek matrisi (kullanıcı sürümü), `isolation: none` uyarısı, uzak ajan
+      kurulumu, bilinen sınırlar; örnek GitHub Actions iş akışı (`windows-latest`).
+- [ ] K-2'ye göre x64 istemci Windows'ta doğrulama.
+- [ ] Sürüm `v1.1.0`.
+
+**Kabul kriterleri:**
+- Tespit matrisi WT01–WT12 + WN01–WN02 ≥ %80, 3 tohumun 2'sinde, üç makinede de; negatif kontroller temiz.
+- 2 saatlik koşuda araç belleği < 1 GB ve sabit.
+- Android tespit matrisi ve cihaz turu değişmedi.
+
+---
+
+## M2 — İZOLASYON, KURULUM VE AĞ → v2.0
+
+### W-Faz 11 — Ajan Paketi, Windows Sandbox ve İzole Kurulum
+
+**Görevler:**
+- [ ] `drivers/windows/agent_main.py`: Sandbox/VM içinde `aegis agent serve --driver windows`.
+- [ ] Ajan paketi `aegis-agent-win.zip` (x64, ARM64): gömülü Python dağıtımı + bağımlılıklar; CI'da üretilir; sürüm
+      el sıkışması.
+- [ ] `drivers/windows/sandbox.py`: `wsb start` (ağ, paylaşılan klasörler: ajan, hedef, çıktı), `wsb exec` ile ajanı
+      kullanıcı oturumunda başlatma, `wsb ip`, hazır bekleme, `wsb stop`; `wsb` yoksa `.wsb` + `LogonCommand`.
+- [ ] Sandbox içinde kurulum: MSIX (imza sertifikası yalnızca Sandbox'a güvenilir eklenir), MSI (`msiexec /qn`),
+      bilinen EXE kurucular (sessiz parametreler, en iyi çabayla).
+- [ ] RESET_REINSTALL = Sandbox'ı kapatıp yeniden açmak (yavaş; stres fazında sınırlı).
+- [ ] Sandbox içinde Smart App Control ve Defender davranışının ölçülmesi.
+- [ ] Belgeler: Sandbox gereksinimleri ve özelliğin açılması.
+
+**Kabul kriterleri:**
+- Sandbox açılış + ajan hazır < 60 sn.
+- Sandbox modunda koşu raporla bitiyor; host'ta hedef uygulamanın ya da kurucunun hiçbir süreci çalışmadı.
+- MSI ve MSIX test paketleri Sandbox içinde kurulup test ediliyor.
+
+---
+
+### W-Faz 12 — Hyper-V ve Sanal Makine Sıfırlama
+
+**Görevler:**
+- [ ] Hyper-V: VM başlatma/durdurma, checkpoint'e dönme (`Restore-VMSnapshot`), RESET_SNAPSHOT yeteneği.
+- [ ] Uzak ajan için genel sıfırlama kancası: kullanıcının verdiği komut (ör. VirtualBox/VMware anlık görüntüye dönme)
+      RESET_SNAPSHOT olarak çalıştırılır; Home kullanıcıları da temiz ortamdan başlayabilir.
+- [ ] VM imajı hazırlama belgesi (ajan kurulumu, otomatik oturum açma, ağ).
+
+**Kabul kriterleri:**
+- Checkpoint'e dönüşle sıfırlama çalışıyor; stres fazında RESET_SNAPSHOT kullanılıyor.
+
+**Not:** En pahalı kurulum bu fazda. Kabul ölçütleri v2.0 kabulüne bağlı değildir (Android'deki A13.4 gibi); süre
+yetmezse v2.x'e kalabilir.
+
+---
+
+### W-Faz 13 — Windows Ağı
+
+**Görevler:**
+- [ ] mitmproxy `local` modu (WinDivert) ile yalnızca hedef sürecin (ve alt süreçlerinin) trafiği; yönetici yoksa devre
+      dışı (W-K4). ARM64'te x64 Python ile denenir, sonuç destek matrisine yazılır.
+- [ ] Sandbox/VM içinde WinINET ve WinHTTP proxy + mitmproxy CA'sı yalnızca **Sandbox/VM'nin** kök deposuna.
+- [ ] Kendi sertifika deposunu kullanan uygulamalar (Java, Firefox tabanlı) ve sertifika sabitleme: tespit ve sınırlama.
+- [ ] Host'un sertifika deposu ve kayıt defteri koşudan önce/sonra aynı (otomatik karşılaştırma betiği).
+- [ ] Ağ oracle'ları, ağ kaosu, çevrimdışı oynatma ve yetkilendirme testinin Windows akışlarıyla çalışması.
+
+**Kabul kriterleri:**
+- WT13 (düz HTTP ile parola) ve WT14 (bozuk yanıtta çökme) bulunuyor.
+- Host'un sertifika deposu ve kayıt defteri değişmedi (betik çıktısı PR'da).
+
+---
+
+### W-Faz 14 — Sürüm **v2.0.0**
+
+**Görevler:**
+- [ ] İzolasyonlu tespit matrisi (K-1'e göre).
+- [ ] Gerçek uygulama turunun Sandbox'ta tekrarı (kurucuyla gelen uygulamalar dahil).
+- [ ] Belgeler: Windows gereksinimleri, Sandbox ve Hyper-V kurulumu, kurucular, ağ, sorun giderme; destek matrisinin
+      son hâli.
+- [ ] CHANGELOG, sürüm `v2.0.0`; ajan paketi ve test uygulamaları sürüm sayfasında.
+
+**Kabul kriterleri:**
+- Sandbox modunda tespit matrisi izolasyonsuz moddakiyle aynı (± 1 madde).
+- Sandbox açılış + ajan hazır < 60 sn.
+- Android ve Windows (izolasyonsuz) matrisleri değişmedi.
+
+---
+
+## Ek A — Test Uygulamalarının Hata Takvimi
+
+| Kimlik | Hata | Uygulama | Kanal | Eklendiği | Doğrulandığı |
+|---|---|---|---|---|---|
+| WT01 | Uzun girdide yakalanmamış istisna | AegisTargetWin | Çıkış kodu, Event Log 1026 | W3 | W5 |
+| WT02 | Erişim ihlali (P/Invoke) | AegisTargetWin | NTSTATUS `0xC0000005`, Event Log 1000, döküm | W3 | W5 |
+| WT03 | Donma düğmesi | AegisTargetWin | `IsHungAppWindow`, Event Log 1002 | W3 | W5 |
+| WT04 | GDI/handle sızıntısı | AegisTargetWin | `GetGuiResources`, handle sayısı | W3 | W6 |
+| WT05 | `%APPDATA%`'da düz parola | AegisTargetWin | Depolama taraması | W3 | W6 |
+| WT06 | Kayıt defterinde (`HKCU`) düz parola | AegisTargetWin | Kayıt defteri taraması | W3 | W6 |
+| WT07 | `OutputDebugString`'de parola | AegisTargetWin | `DBWIN_BUFFER` | W3 | W6 |
+| WT08 | Gömülü sahte API anahtarı | AegisTargetWin | PE / .NET string'leri | W3 | W7 |
+| WT09 | .NET debug derlemesi | AegisTargetWin | `DebuggableAttribute` | W3 | W7 |
+| WT10 | Bozuk URI'de çökme | AegisTargetWin (protokol işleyicisi) | Çıkış kodu | W3 | W8 |
+| WT11 | Bozuk dosyada çökme | AegisTargetWin (dosya ilişkilendirmesi) | Çıkış kodu | W3 | W8 |
+| WT12 | Yeniden başlatmada bozuk durum dosyası | AegisTargetWin | Çökme | W3 | W8 |
+| WT13 | Düz HTTP ile parola | AegisTargetWin | Ağ | W3 | W13 |
+| WT14 | Bozuk sunucu yanıtında çökme | AegisTargetWin | Ağ kaosu | W3 | W13 |
+| WN01 | Yığın taşması / tampon taşması | AegisTargetNative | `0xC00000FD` / `0xC0000409` | W3 | W5 |
+| WN02 | ASLR, DEP, CFG kapalı derleme | AegisTargetNative | PE başlığı | W3 | W7 |
+| Negatif | DPAPI ile korunan sır; Credential Manager'daki parola; bayrakları açık derleme | İkisi | Bütün kanallar | W3 | W6, W7 |
+
+## Ek B — Gerçek Uygulama Turu Adayları
+
+Son liste W9'da (K-4) lisans, boyut ve kararlılığa göre seçilir. Hepsi açık kaynaklıdır; yalnızca kendi bilgisayarımızda
+test edilir ve bulgular sorumlu bildirim kurallarıyla ele alınır.
+
+| Uygulama türü | Aday | Not |
+|---|---|---|
+| Win32 | Notepad++ | Scintilla tabanlı özel düzenleyici kontrolü |
+| WinForms | ShareX | Çok pencereli |
+| WPF | ScreenToGif | |
+| WinUI 3 | Files | Paketli (MSIX) |
+| Electron | Joplin | |
+| Qt | KeePassXC | Parola yöneticisi: gizlilik oracle'ları için iyi negatif kontrol |
+| JavaFX / Swing | JabRef (JavaFX), jEdit (Swing) | |
+| Flutter | AppFlowy | |
+| Avalonia | Doğrulanacak | |
+| Sistem uygulaması | Hesap Makinesi (`windows-11-arm`) | Yalnızca okuma/gezinme testi |
+
+## Ek C — Riskler
+
+| # | Risk | Etki | Azaltma |
+|---|---|---|---|
+| WR1 | UIA ağacı büyük uygulamalarda yavaş | Keşif hızı düşer | Önbellekli okuma, derinlik/öğe/zaman sınırları |
+| WR2 | GitHub'ın Windows makinelerinde iç içe sanallaştırma yok | Sandbox/Hyper-V testleri CI'da koşmaz | K-1 |
+| WR3 | GitHub'da x64 istemci Windows yok | Windows 10/11 istemciye özgü sorunlar CI'da görünmez | `windows-11-arm` istemci davranışlarını kısmen kapsar; K-2 |
+| WR4 | Yönetici isteyen parçalar | İzolasyonsuz modda bazı sinyaller eksik | W-K4; Sandbox içinde ajan yönetici |
+| WR5 | Başlatıcı süreçler, tek örnekli ve paketli uygulamalar | Yanlış süreç izlenir | Pencere sahibi + süreç ağacı + AUMID (W4) |
+| WR6 | Uygulama türlerinin erişilebilirlik kalitesi | Bazı uygulamalarda araç kör | Destek matrisi, kör mod, gerçek uygulama turu (W9) |
+| WR7 | Smart App Control, Defender, kurumsal politikalar | Hedef ya da araç engellenir | `doctor`, belgeler, K-3 |
+| WR8 | `wsb` belgeleri tutarsız | Sandbox başlatma kırılgan | Sürüm denetimi, `.wsb` yedek yolu |
+| WR9 | Uzak ajan ağda açık port | Yetkisiz erişim | Token, varsayılan loopback, geniş adres için açık bayrak, SSH tüneli belgesi |
+| WR10 | Kapsam genişliği | Süre uzar | W12 isteğe bağlı; destek matrisinde "en iyi çabayla" seviyesi |
+
+## Ek D — Ölçümler (15 Aralık 2026)
+
+GitHub makinelerinde comtypes ile Notepad üzerinde (geçici deneme dalları, silindi):
+
+| Makine | Windows | Mimari | Oturum | UIA ağacı (önbellekli) | ValuePattern | Ekran görüntüsü | SLAT |
+|---|---|---|---|---|---|---|---|
+| `windows-2022` | Server 2022 Datacenter, build 20348 | x64 | Etkileşimli | 27 öğe, 56 ms | ✓ | 1024×768, gerçek içerik | Yok |
+| `windows-2025` | Server 2025 Datacenter, build 26100 | x64 | Etkileşimli | 27 öğe, 15–25 ms | ✓ | 1024×768, gerçek içerik | Yok |
+| `windows-11-arm` | Windows 11 Enterprise 25H2, build 26200 | ARM64 | Etkileşimli | 30 öğe, 53 ms | ✓ | 1024×768, gerçek içerik | Yok |
+
+- `windows-2025`'te ayrıca `SendInput` ile tıklama ve klavye denendi, çalıştı; pencere ön plandaydı.
+- Üç makinede de yönetici hesabı, %100 ölçek (96 DPI), en-US dil; `windows-11-arm`'da Smart App Control kapalı,
+  Hesap Makinesi ve yeni Notepad kurulu, Sandbox özelliği var ama kapalı.
+- Geliştirme bilgisayarı: Windows 11 Pro 26H2 x64, hipervizör açık, Windows Sandbox kurulu değil, `wsb` yok;
+  `notepad.exe` yeni Notepad'i başka bir süreçte açıyor.

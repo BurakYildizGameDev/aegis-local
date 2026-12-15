@@ -7,7 +7,7 @@ Tarih: 13 Aralık 2026. Android v1.0'dan sonraki sıra ve alınan kararlar. Ayr�
 
 | Konu | Karar |
 |---|---|
-| Sıra | Android v1.0 → Windows → iOS |
+| Sıra | Android v1.0 (yayımlandı: v1.0.0) → Windows → iOS |
 | iOS uygulamasını derleme | GitHub Actions, macOS makinesi |
 
 ## Öneriler ve açık konular
@@ -22,15 +22,26 @@ Bunlar henüz karara bağlanmadı; ilgili platforma gelince konuşulacak.
 
 ## Windows
 
+Android v1.0.0 15 Aralık 2026'da yayımlandı; sıradaki platform Windows. Ayrıntılı plan
+[Doküman 5](tdd/5_AegisLocal_Yol_Haritasi_Windows.md)'te (W-Faz 0–14, destek matrisiyle), mimari kararı [ADR 0011](adr/0011-windows-ajan-mimarisi.md)'de.
+
 | Adım | İçerik |
 |---|---|
-| Faz 15 | Sürücünün ayrı bir süreçte ya da makinede çalışabilmesi (RPC); motorda Android'e özgü kod kalmadığının denetimi |
-| Faz 16 | Windows sürücüsü, çökme ve donma tespiti, EXE/DLL statik analizi, bilinen hatalı test uygulaması (AegisTargetWin) |
-| Faz 17 | Test edilen uygulamayı izole çalıştırma (Windows Sandbox ya da Hyper-V), Windows ağ trafiği → v2.0 |
+| W0–W2 (Faz 15) | Plan ve destek matrisi; sürücünün ayrı bir süreçte ya da makinede çalışabilmesi (RPC, uzak ajan); motorda Android'e özgü kod kalmadığının denetimi |
+| W3–W10 (Faz 16) → v1.1 | Test uygulamaları, Windows sürücüsü, çökme/donma/sızıntı, statik analiz (EXE, DLL, .NET, MSIX, Electron, MSI), Windows'a özgü saldırı yüzeyi, uygulama türleri ve gerçek uygulama turu |
+| W11–W14 (Faz 17) → v2.0 | Windows Sandbox ve Hyper-V, kurucuların izole kurulumu, Windows ağ trafiği |
 
-- Geliştirme ve testler geliştirme bilgisayarında yapılır (Windows 11 Pro; Sandbox bu sürümde var).
-- Test edilen uygulama son hâlde Sandbox'ta ya da sanal makinede çalışır. İzolasyonsuz mod yalnızca geliştirme
-  içindir ve açık onay ister.
+Doküman 5'in başındaki destek matrisi hangi Windows sürümlerinin (10, 11, Server), sürüm türlerinin (Home, Pro…),
+mimarilerin (x64, ARM64) ve uygulama türlerinin (Win32, WinForms, WPF, WinUI, Electron, Qt, Java…) hangi seviyede
+destekleneceğini ve nerede test edileceğini gösterir.
+
+- Windows sürücüsünün testleri GitHub'ın Windows makinelerinde koşar (`windows-2022`, `windows-2025`,
+  `windows-11-arm`): 15 Aralık 2026'daki denemede üçünde de UIA, girdi ve ekran görüntüsü çalıştı.
+- GitHub'ın standart makinelerinde iç içe sanallaştırma ve x64 istemci Windows (10/11) yok. Sandbox/Hyper-V testlerinin
+  ve istemci Windows doğrulamasının nerede yapılacağı Doküman 5 §0.7'de karar bekliyor.
+- Home kullanıcıları için uzak ajan modu: ajan kendi sanal makinelerinde (VirtualBox, VMware) çalışır.
+- Test edilen uygulama son hâlde Sandbox'ta ya da sanal makinede çalışır. İzolasyonsuz mod geliştirme ve CI içindir ve
+  açık onay ister.
 
 ## iOS
 
