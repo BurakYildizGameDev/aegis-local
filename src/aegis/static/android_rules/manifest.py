@@ -194,6 +194,29 @@ def is_launcher(el: ET.Element) -> bool:
     return False
 
 
+# Sistemin uygulamaya giriş noktaları: Ayarlar'daki "uygulama ayarları" bağlantısı, veri kullanımı,
+# bildirim ayarları, hızlı ayar kutucuğu, klavye/hesap ayarları (MAIN, LAUNCHER'sız). Bu yollarla dışa açılan
+# bir "Settings" ekranı tasarım gereğidir; adı yüzünden "hassas" sayılmaz (A17: Feeder, Fossify Notes, Markor,
+# KeePassDX).
+SYSTEM_ENTRY_ACTIONS = frozenset(
+    {
+        "android.intent.action.APPLICATION_PREFERENCES",
+        "android.intent.action.MANAGE_NETWORK_USAGE",
+        "android.intent.action.MAIN",
+        "android.service.quicksettings.action.QS_TILE_PREFERENCES",
+        "android.settings.NOTIFICATION_POLICY_ACCESS_SETTINGS",
+    }
+)
+
+
+def system_entry_only(el: ET.Element) -> bool:
+    """Bileşenin bütün intent filtreleri yalnızca sistemin giriş eylemlerinden oluşuyor."""
+    filters = el.findall("intent-filter")
+    if not filters:
+        return False
+    return all({attr(a, "name") for a in flt.findall("action")} <= SYSTEM_ENTRY_ACTIONS for flt in filters)
+
+
 def intent_filters(el: ET.Element) -> tuple[IntentFilterHint, ...]:
     out = []
     for flt in el.findall("intent-filter"):
@@ -321,7 +344,7 @@ def _component_rules(manifest: Manifest) -> list[StaticFinding]:
         if exported and not protected:
             if kind == "activity" and not is_launcher(el):
                 simple = name.rsplit(".", 1)[-1]
-                if SENSITIVE_NAME.search(simple):
+                if SENSITIVE_NAME.search(simple) and not system_entry_only(el):
                     out.append(
                         finding(
                             "STATIC-AND-004-SENSITIVE",

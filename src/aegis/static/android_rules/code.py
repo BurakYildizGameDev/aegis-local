@@ -150,6 +150,11 @@ def _unsafe_concat(m: MethodIR, upto: int) -> bool:
     Sabit parçalar (`"ALTER TABLE " + TABLO`, derleyici sabitleri satır içine alır) ve sayılar
     (`append(J)`) enjeksiyon taşımaz; gerçek uygulamalarda veritabanı yükseltme kodu böyledir (A17).
     `String.format` ve `makeConcatWithConstants`'ın argümanları çözülemez: temkinli olarak sayılır."""
+    if any(
+        x.op.startswith("invoke") and "Landroid/database/DatabaseUtils;->" in x.out and "Escape" in x.out
+        for x in m.instrs[:upto]
+    ):
+        return False  # sqlEscapeString / appendEscapedSQLString: birleştirilen değer kaçışlanmış
     for j, x in enumerate(m.instrs[:upto]):
         if not x.op.startswith("invoke"):
             continue
@@ -163,6 +168,24 @@ def _unsafe_concat(m: MethodIR, upto: int) -> bool:
     return False
 
 
+_COMPARISONS = re.compile(
+    r"->(?:equals|equalsIgnoreCase|contains|startsWith|endsWith|hashCode|compareTo|matches|areEqual|"
+    r"contentEquals|regionMatches)\("
+)
+
+
+def _compared_only(m: MethodIR, index: int, reg: str) -> bool:
+    """`index`'te yüklenen sabit, ilk kullanımında bir karşılaştırmaya mı gidiyor (yazmaç yeniden
+    yazılmadan önce)? `hint == "password"` bir ipucu adıdır, değer anahtarı değil (A17, KeePassDX)."""
+    for x in m.instrs[index + 1 :]:
+        if x.op.startswith("invoke") and reg in x.regs:
+            return bool(_COMPARISONS.search(x.out))
+        first = x.out.split(",", 1)[0].strip()
+        if first == reg and not x.op.startswith(_NOT_WRITES):
+            return False
+    return False
+
+
 def _sensitive_names(m: MethodIR, exclude: set[str]) -> list[str]:
     """Metotta kullanılan parola/token/secret adlı anahtarlar ve alanlar (STATIC-AND-CODE-012).
 
@@ -171,11 +194,16 @@ def _sensitive_names(m: MethodIR, exclude: set[str]) -> list[str]:
     aynı metot bir görünümün metnini de okuyorsa sayılır: `findViewById(R.id.password).text`."""
     out: list[str] = []
     reads_text = any("->getText()" in x.out for x in m.instrs if x.op.startswith("invoke"))
-    for x in m.instrs:
+    for j, x in enumerate(m.instrs):
         if x.op.startswith("const-string"):
             s = _STRING.match(x.out)
             value = s.group(1) if s else ""
-            if value not in exclude and _IDENT.fullmatch(value) and _SENSITIVE.search(value):
+            if (
+                value not in exclude
+                and _IDENT.fullmatch(value)
+                and _SENSITIVE.search(value)
+                and not _compared_only(m, j, x.out.split(",", 1)[0].strip())
+            ):
                 out.append(value)
         elif x.op.startswith(("sget", "iget")) and "->" in x.out:
             ref = x.out.rsplit(", ", 1)[-1]
@@ -393,7 +421,13 @@ def evaluate(methods: Iterable[MethodIR]) -> list[StaticFinding]:
                     )
             elif re.search(r"Landroid/util/Log;->[dvi]\(", out):
                 tag = _arg(m, i, ins, 0)
-                names = _sensitive_names(m, exclude={tag} if isinstance(tag, str) else set())
+                # Mesajı sabit metin olan çağrı bir değer sızdıramaz ("Autofill password hint").
+                constant_message = isinstance(_arg(m, i, ins, 1), str)
+                names = (
+                    []
+                    if constant_message
+                    else _sensitive_names(m, exclude={tag} if isinstance(tag, str) else set())
+                )
                 if names:
                     ctx.add(
                         "STATIC-AND-CODE-012",

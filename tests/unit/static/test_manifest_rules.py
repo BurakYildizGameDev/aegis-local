@@ -127,6 +127,19 @@ def test_exported_activities_launcher_and_sensitive() -> None:
     assert "STATIC-AND-010" not in found
 
 
+def test_settings_opened_by_the_system_is_not_sensitive() -> None:
+    """A17: "uygulama ayarları" ve veri kullanımı bağlantıları için dışa açık Settings ekranı tasarım gereğidir."""
+    prefs = '<intent-filter><action android:name="android.intent.action.APPLICATION_PREFERENCES"/></intent-filter>'
+    custom = '<intent-filter><action android:name="com.x.OPEN"/></intent-filter>'
+    body = (
+        f'<activity android:name=".SettingsActivity" android:exported="true">{prefs}</activity>'
+        f'<activity android:name=".DebugSettings" android:exported="true">{prefs}{custom}</activity>'
+    )
+    found = rules(manifest(body))
+    assert found["STATIC-AND-004-SENSITIVE"] == ["activity com.x.DebugSettings"]
+    assert found["STATIC-AND-004"] == ["activities"]
+
+
 def test_service_receiver_provider() -> None:
     body = (
         '<service android:name=".Sync" android:exported="true"/>'
