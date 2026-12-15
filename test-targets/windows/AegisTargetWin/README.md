@@ -44,6 +44,18 @@ powershell -File test-targets/windows/AegisTargetWin/build.ps1 -Rid win-arm64 -V
 
 Buggy derleme Debug yapılandırmasını, fixed derleme Release ve `AegisFixed=true` seçeneğini kullanır. Fixed sürüm belirtilen tetikleyicileri güvenli biçimde işler. Her iki sürümde `--self-check` pencere açmadan sıfır kodla çıkar; `--crash title` ise buggy derlemede WT01'i UI açmadan tetikler, fixed derlemede sıfır kodla çıkar.
 
+## Paketleme (MSIX ve MSI)
+
+`package.ps1` `buggy` derlemesinden imzalı MSIX ve kullanıcı başına (`%LOCALAPPDATA%\AegisTargetWin`) MSI paketi üretir. Windows SDK (`makeappx.exe`, `signtool.exe`) ve **WiX 5.0.2** gerekir (MS-RL lisansı için 5.0.2'ye sabitlenmiştir; WiX 6+ OSMF sözleşmesi istediğinden kullanılmaz):
+
+```powershell
+dotnet tool install --global wix --version 5.0.2
+powershell -File test-targets/windows/AegisTargetWin/build.ps1 -Variant buggy
+powershell -File test-targets/windows/AegisTargetWin/package.ps1 -Rid win-x64
+```
+
+Çıktılar `test-targets/windows/AegisTargetWin/out/<rid>/` altında `AegisTargetWin.msix` ve `AegisTargetWin.msi` olarak oluşur.
+
 ## Protokol ve arka uç
 
 `AegisTargetWin.exe --register` kullanıcı için `aegisnotes://` ve `.aegisnote` ilişkilendirmelerini kaydeder; `--unregister` kaldırır. Kayıt kendiliğinden yapılmaz.
