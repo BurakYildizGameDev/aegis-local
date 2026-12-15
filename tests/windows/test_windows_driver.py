@@ -58,7 +58,8 @@ def test_windows_target_login_reset_and_screenshot(target_dir: Path, tmp_path: P
         screen = driver.get_screen()
         assert screen.window_name == "loginForm"
         dump = [(e.locator.class_name, e.locator.resource_id, e.content_desc) for e in screen.elements]
-        assert any(e.locator.resource_id == "emailBox" for e in screen.elements), (dump, driver.drain_notices())
+        found = any(e.locator.resource_id == "emailBox" for e in screen.elements)
+        assert found, (dump, driver.drain_notices())
         password = next(e for e in screen.elements if e.locator.resource_id == "passwordBox")
         assert password.password
         email = next(e for e in screen.elements if e.locator.resource_id == "emailBox")
