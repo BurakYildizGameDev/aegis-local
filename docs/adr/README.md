@@ -40,3 +40,4 @@ hiçbir ADR değişmezse CI başarısız olur (`scripts/check_schema_adr.py`).
 | [0032](0032-wireguard-yakalama.md) | WireGuard tüneli: proxy ayarını yok sayan uygulamalar, tünelin yalnızca hedef uygulamayı kapsadığının doğrulanması, `10.0.2.2` | Kabul edildi | A13 |
 | [0033](0033-ag-kaosu-ve-cevrimdisi-oynatma.md) | Ağ kaosu: uç nokta başına tohumlu kural sırası, çökmenin bozuk yanıta bağlanması, bozulmanın replay'de sabitlenmesi; kayıttan çevrimdışı oynatma | Kabul edildi | A14 |
 | [0034](0034-fuzz-sozlugu.md) | Fuzz sözlüğü: uygulamanın DEX karşılaştırmalarındaki ve native kütüphanelerindeki sabitler girdi olarak denenir; adı tanınmayan gönder düğmesi | Kabul edildi | A16 |
+| [0035](0035-junit-bastirma-cikis-kodlari.md) | CI çıktıları: JUnit (denenmeyen alan geçmiş sayılmaz), gerekçeli ve süreli bastırma, çıkış kodları | Kabul edildi | A16 |

@@ -1,5 +1,5 @@
-"""`aegis static --artifact X [--depth full] [--format json,html,sarif] [--suggest-scope]` — yalnızca statik
-analiz (TDD-2 §8, §14). Cihaz gerekmez. Çıktı sıradan bir koşu dizinidir (`mode: static`): rapor, HTML,
+"""`aegis static --artifact X [--depth full] [--format json,html,sarif,junit] [--suggest-scope]` — yalnızca
+statik analiz (TDD-2 §8, §14). Cihaz gerekmez. Çıktı sıradan bir koşu dizinidir (`mode: static`): rapor, HTML,
 SARIF ve `aegis diff` aynen çalışır; ipuçları `static/hints.json`'a yazılır."""
 
 from __future__ import annotations
@@ -11,6 +11,15 @@ from typing import Annotated
 import typer
 
 from aegis.cli.commands.run import FailOn, over_threshold, static_lines, write_hints, write_run_manifest
+from aegis.cli.output import (
+    FORMAT_HELP,
+    SUPPRESSIONS_HELP,
+    parse_formats,
+    print_suppressed,
+    read_suppressions,
+    save_suppressions,
+    write_reports,
+)
 from aegis.core.clock import SystemClock
 from aegis.core.config import default_config_dir, load_config
 from aegis.core.errors import AegisError, ConfigError, ExitCode, exit_code_for
@@ -20,14 +29,9 @@ from aegis.core.rundir import create_run_dir
 from aegis.core.severity import load_severity_rules
 from aegis.engine.static_phase import run_static_only, static_summary
 from aegis.reporting.builder import build_report
-from aegis.reporting.html_report import write_html_report
-from aegis.reporting.json_report import write_json_report
-from aegis.reporting.sarif import write_sarif_report
 from aegis.static.android_apk import AndroidApkAnalyzer
 from aegis.static.base import StaticContext, UnsafeArchive
 from aegis.static.scope import suggest_scope
-
-FORMATS = ("json", "html", "sarif")
 
 
 def static(
@@ -35,9 +39,8 @@ def static(
     depth: Annotated[
         str | None, typer.Option("--depth", help="manifest (saniyeler) | full (DEX kod kuralları).")
     ] = None,
-    fmt: Annotated[
-        str, typer.Option("--format", "-f", help="Virgülle ayrılmış: json, html, sarif.")
-    ] = "json,html",
+    fmt: Annotated[str, typer.Option("--format", "-f", help=FORMAT_HELP)] = "json,html",
+    suppressions: Annotated[Path | None, typer.Option("--suppressions", help=SUPPRESSIONS_HELP)] = None,
     timeout: Annotated[
         float | None, typer.Option("--timeout", help="full derinlik zaman sınırı (sn, static.timeout_s).")
     ] = None,
@@ -55,13 +58,9 @@ def static(
     ] = FailOn.HIGH,
 ) -> None:
     """Uygulamayı çalıştırmadan APK'yı analiz eder."""
-    wanted = [f.strip().lower() for f in fmt.split(",") if f.strip()]
-    unknown = [f for f in wanted if f not in FORMATS]
-    if unknown:
-        typer.echo(f"bilinmeyen biçim: {', '.join(unknown)}; geçerli: {', '.join(FORMATS)}", err=True)
-        raise typer.Exit(2)
     try:
-        code = _static(artifact, depth, wanted, timeout, suggest, config_file, out, fail_on)
+        wanted = parse_formats(fmt)
+        code = _static(artifact, depth, wanted, timeout, suggest, config_file, out, fail_on, suppressions)
     except UnsafeArchive as exc:
         typer.echo(f"hata: güvenli olmayan arşiv: {exc}", err=True)
         raise typer.Exit(int(ExitCode.CONFIG_ERROR)) from exc
@@ -74,12 +73,13 @@ def static(
 def _static(
     artifact: Path,
     depth: str | None,
-    wanted: list[str],
+    wanted: tuple[str, ...],
     timeout: float | None,
     suggest: bool,
     config_file: Path | None,
     out: Path | None,
     fail_on: FailOn,
+    suppressions: Path | None,
 ) -> int:
     if depth not in (None, "manifest", "full"):
         raise ConfigError(f"--depth {depth}: manifest ya da full olmalı")
@@ -87,6 +87,7 @@ def _static(
         {"static.depth": depth, "static.timeout_s": timeout, "run.output_dir": str(out) if out else None},
         config_file,
     )
+    rules = read_suppressions(suppressions, config.report.suppressions_file)
     if not artifact.exists():
         raise ConfigError(f"uygulama dosyası bulunamadı: {artifact}")
     analyzer = AndroidApkAnalyzer()
@@ -94,6 +95,7 @@ def _static(
     result = analyzer.analyze(artifact, ctx)  # dizin oluşturmadan önce: APK değilse iz bırakmaz
     run_dir = create_run_dir(Path(config.run.output_dir), result.app.app_id, datetime.now(UTC))
     write_run_manifest(run_dir, config, artifact, Platform.ANDROID, 0, {"mode": "static"})
+    save_suppressions(run_dir, rules)
     clock = SystemClock()
     severity = load_severity_rules(default_config_dir() / "severity_rules.yaml")
     with EventWriter(run_dir.events_path, clock) as writer:
@@ -102,12 +104,7 @@ def _static(
         )
     write_hints(run_dir, result.hints)
     report = build_report(run_dir)
-    if "json" in wanted:
-        write_json_report(report, run_dir)
-    if "html" in wanted:
-        write_html_report(report, run_dir)
-    if "sarif" in wanted:
-        write_sarif_report(report, run_dir, artifact.name)
+    write_reports(report, run_dir, wanted, fail_on.severity, artifact.name)
     typer.echo(f"statik analiz bitti: {result.app.app_id} {result.app.version_name or ''}".rstrip())
     for line in static_lines(static_summary(result)):
         typer.echo(line)
@@ -115,6 +112,7 @@ def _static(
     typer.echo(f"  süre: manifest {stats.get('manifest_s')} sn, toplam {stats.get('total_s')} sn")
     for finding in report.findings:
         typer.echo(f"  [{finding.severity.value}] {finding.finding_id} {finding.rule_id}: {finding.title}")
+    print_suppressed(report)
     if suggest:
         path = run_dir.root / "scope.suggested.yaml"
         path.write_text(suggest_scope(result), encoding="utf-8")

@@ -1,5 +1,5 @@
-"""`aegis report <koşu dizini> [--format html,json,sarif]` — raporu `events.jsonl`'dan yeniden üretir
-(ADR 0003)."""
+"""`aegis report <koşu dizini> [--format html,json,sarif,junit] [--suppressions f.yaml]` — raporu
+`events.jsonl`'dan yeniden üretir (ADR 0003). Bastırma dosyası verilirse koşununkinin yerini alır."""
 
 from __future__ import annotations
 
@@ -8,37 +8,40 @@ from typing import Annotated
 
 import typer
 
+from aegis.cli.commands.run import FailOn
+from aegis.cli.output import (
+    FORMAT_HELP,
+    SUPPRESSIONS_HELP,
+    parse_formats,
+    print_suppressed,
+    read_suppressions,
+    save_suppressions,
+    write_reports,
+)
+from aegis.core.errors import AegisError, ConfigError, exit_code_for
 from aegis.core.rundir import RunDir
 from aegis.reporting.builder import build_report
-from aegis.reporting.html_report import write_html_report
-from aegis.reporting.json_report import write_json_report
-from aegis.reporting.sarif import write_sarif_report
-
-FORMATS = ("html", "json", "sarif")
 
 
 def report(
     run_dir: Annotated[Path, typer.Argument(help="Koşu dizini (events.jsonl içeren).")],
-    fmt: Annotated[
-        str, typer.Option("--format", "-f", help="Virgülle ayrılmış biçimler: html, json, sarif.")
-    ] = "html,json",
+    fmt: Annotated[str, typer.Option("--format", "-f", help=FORMAT_HELP)] = "html,json",
+    suppressions: Annotated[Path | None, typer.Option("--suppressions", help=SUPPRESSIONS_HELP)] = None,
+    fail_on: Annotated[
+        FailOn, typer.Option("--fail-on", help="JUnit'te bu şiddet ve üstü bulgu testi düşürür.")
+    ] = FailOn.HIGH,
 ) -> None:
     """Koşu dizinindeki olaylardan raporu (yeniden) üretir."""
-    wanted = [f.strip().lower() for f in fmt.split(",") if f.strip()]
-    unknown = [f for f in wanted if f not in FORMATS]
-    if unknown or not wanted:
-        typer.echo(
-            f"bilinmeyen biçim: {', '.join(unknown) or '(boş)'}; geçerli: {', '.join(FORMATS)}", err=True
-        )
-        raise typer.Exit(2)
     rd = RunDir(run_dir)
-    if not rd.events_path.is_file():
-        typer.echo(f"events.jsonl bulunamadı: {rd.events_path}", err=True)
-        raise typer.Exit(2)
-    built = build_report(rd)
-    if "json" in wanted:
-        typer.echo(f"yazıldı: {write_json_report(built, rd)}")
-    if "html" in wanted:
-        typer.echo(f"yazıldı: {write_html_report(built, rd)}")
-    if "sarif" in wanted:
-        typer.echo(f"yazıldı: {write_sarif_report(built, rd)}")
+    try:
+        formats = parse_formats(fmt)
+        if not rd.events_path.is_file():
+            raise ConfigError(f"events.jsonl bulunamadı: {rd.events_path}")
+        save_suppressions(rd, read_suppressions(suppressions, ""))
+        built = build_report(rd)
+    except AegisError as exc:
+        typer.echo(f"hata: {exc}", err=True)
+        raise typer.Exit(exit_code_for(exc)) from exc
+    for path in write_reports(built, rd, formats, fail_on.severity):
+        typer.echo(f"yazıldı: {path}")
+    print_suppressed(built)

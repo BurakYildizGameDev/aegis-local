@@ -25,6 +25,15 @@ import typer
 from aegis import __version__
 from aegis.cli.authz import NO_USER_B, authz_scope, build_tester, has_user_b
 from aegis.cli.network import build_capture, capture_wanted, first_party_hosts, network_oracles
+from aegis.cli.output import (
+    FORMAT_HELP,
+    SUPPRESSIONS_HELP,
+    parse_formats,
+    print_suppressed,
+    read_suppressions,
+    save_suppressions,
+    write_reports,
+)
 from aegis.core.clock import Clock, FakeClock, SystemClock
 from aegis.core.config import RunConfig, config_sha256, default_config_dir, load_config
 from aegis.core.errors import AegisError, ConfigError, ExitCode, exit_code_for
@@ -33,6 +42,7 @@ from aegis.core.findings import Finding, Severity
 from aegis.core.hints import DynamicHints, StaticResult
 from aegis.core.models import Platform, TargetSpec
 from aegis.core.redaction import Redactor
+from aegis.core.report import Report
 from aegis.core.rundir import RunDir, create_run_dir, find_unfinished_runs
 from aegis.core.scope import ScopeConfig
 from aegis.core.seeds import RunContext, new_master_seed
@@ -66,8 +76,6 @@ from aegis.oracles.provider import ProviderLeakOracle
 from aegis.oracles.storage_plaintext import StoragePlaintextOracle
 from aegis.oracles.ui_stuck import UiStuckOracle
 from aegis.reporting.builder import SEVERITY_ORDER, build_report
-from aegis.reporting.html_report import write_html_report
-from aegis.reporting.json_report import write_json_report
 from aegis.static.android_apk import AndroidApkAnalyzer
 from aegis.static.base import StaticContext
 
@@ -118,6 +126,10 @@ class FailOn(StrEnum):
     LOW = "low"
     INFO = "info"
     NONE = "none"
+
+    @property
+    def severity(self) -> Severity | None:
+        return None if self is FailOn.NONE else Severity(self.value)
 
 
 def run(
@@ -172,6 +184,8 @@ def run(
             "--enable-proxy'yi de açar.",
         ),
     ] = None,
+    fmt: Annotated[str, typer.Option("--format", "-f", help=FORMAT_HELP)] = "json,html",
+    suppressions: Annotated[Path | None, typer.Option("--suppressions", help=SUPPRESSIONS_HELP)] = None,
 ) -> None:
     """Uygulamayı keşfeder, hataları arar ve rapor üretir."""
     try:
@@ -192,6 +206,8 @@ def run(
             enable_proxy_chaos,
             chaos_rules,
             offline_mock,
+            fmt,
+            suppressions,
         )
     except AegisError as exc:
         typer.echo(f"hata: {exc}", err=True)
@@ -216,7 +232,10 @@ def _run(
     enable_proxy_chaos: bool | None = None,
     chaos_rules: Path | None = None,
     offline_mock: Path | None = None,
+    fmt: str = "json,html",
+    suppressions: Path | None = None,
 ) -> int:
+    formats = parse_formats(fmt)
     if platform not in {Platform.FAKE, Platform.ANDROID}:
         raise ConfigError(f"--platform {platform.value} desteklenmiyor (yalnızca android ve fake)")
     config = load_config(
@@ -238,6 +257,7 @@ def _run(
         config_file,
         mode,
     )
+    rules = read_suppressions(suppressions, config.report.suppressions_file)
     wants_capture = capture_wanted(config, platform)
     scope = authz_scope(config)
     if scope is not None and not has_user_b(config, scope):
@@ -274,6 +294,7 @@ def _run(
             adb, config, ctx, run_dir, meta, [r.root for r in unfinished if unrestored_guard(r.guard_path)]
         )
     write_run_manifest(run_dir, config, artifact, platform, master_seed, manifest_extra)
+    save_suppressions(run_dir, rules)
     try:
         return _orchestrate(
             driver,
@@ -287,6 +308,7 @@ def _run(
             fail_on,
             wants_capture,
             scope,
+            formats,
         )
     finally:
         if emulator is not None and emulator.owned:
@@ -306,7 +328,9 @@ def _orchestrate(
     fail_on: FailOn,
     wants_capture: bool = False,
     scope: ScopeConfig | None = None,
+    formats: tuple[str, ...] = ("json", "html"),
 ) -> int:
+    built: list[Report] = []
     run_info: dict[str, Any] = {"artifact": artifact.as_posix()}
     requested = config.explore.strategy
     if requested in STRATEGIES:
@@ -360,7 +384,7 @@ def _orchestrate(
             config=config,
             severity=severity,
             target=TargetSpec(artifact_path=artifact, platform=platform, app_id=app_id),
-            report_hook=lambda: _report(run_dir, orchestrator),
+            report_hook=lambda: built.append(_report(run_dir, orchestrator, formats, fail_on)),
             run_info=run_info,
             scratch_dir=run_dir.scratch_dir,
             payloads=payloads,
@@ -373,14 +397,16 @@ def _orchestrate(
         with _sigint(orchestrator):
             result = orchestrator.run()
 
-    _print_summary(result, run_dir)
+    report = built[0] if built else None
+    _print_summary(result, run_dir, report)
     if result.preflight_blocked:
         return int(ExitCode.PREFLIGHT_BLOCKED)
     if result.reason == "interrupted":
         return int(ExitCode.INTERRUPTED)
     if result.reason == "error":
         return int(ExitCode.TOOL_ERROR)
-    return int(ExitCode.FINDINGS) if _over_threshold(result, fail_on) else int(ExitCode.OK)
+    findings = report.findings if report is not None else result.findings
+    return int(ExitCode.FINDINGS) if over_threshold(findings, fail_on) else int(ExitCode.OK)
 
 
 def _adb_path() -> Path:
@@ -442,7 +468,12 @@ def _android_driver(
     )
 
 
-def _report(run_dir: RunDir, orchestrator: Orchestrator) -> None:
+def _report(
+    run_dir: RunDir,
+    orchestrator: Orchestrator,
+    formats: tuple[str, ...] = ("json", "html"),
+    fail_on: FailOn = FailOn.HIGH,
+) -> Report:
     # Keşif haritası raporla birlikte yazılır (rapor kapsam bölümü olaylardan türetilir).
     run_dir.screen_graph_path.write_text(
         json.dumps(orchestrator.graph.to_json(), ensure_ascii=False, indent=1), encoding="utf-8"
@@ -451,18 +482,15 @@ def _report(run_dir: RunDir, orchestrator: Orchestrator) -> None:
         write_hints(run_dir, orchestrator.hints)
     # Yazıcı her satırdan sonra flush eder; rapor aynı süreçte dosyadan güvenle okunur.
     built = build_report(run_dir)
-    write_json_report(built, run_dir)
-    write_html_report(built, run_dir)
-
-
-def _over_threshold(result: RunResult, fail_on: FailOn) -> bool:
-    return over_threshold(result.findings, fail_on)
+    # report.json her zaman yazılır: `aegis diff` ve konsoldaki yol onu kullanır.
+    write_reports(built, run_dir, ("json", *formats), fail_on.severity)
+    return built
 
 
 def over_threshold(findings: Sequence[Finding], fail_on: FailOn) -> bool:
-    if fail_on is FailOn.NONE:
+    if fail_on.severity is None:
         return False
-    limit = SEVERITY_ORDER.index(Severity(fail_on.value))
+    limit = SEVERITY_ORDER.index(fail_on.severity)
     return any(SEVERITY_ORDER.index(f.severity) <= limit for f in findings)
 
 
@@ -492,16 +520,19 @@ def write_run_manifest(
     )
 
 
-def _print_summary(result: RunResult, run_dir: RunDir) -> None:
+def _print_summary(result: RunResult, run_dir: RunDir, report: Report | None) -> None:
+    findings = report.findings if report is not None else result.findings
     typer.echo(
-        f"koşu bitti ({result.reason}): {result.actions} aksiyon, {len(result.findings)} bulgu, "
+        f"koşu bitti ({result.reason}): {result.actions} aksiyon, {len(findings)} bulgu, "
         f"seed {result.master_seed}"
     )
-    for finding in result.findings:
+    for finding in findings:
         typer.echo(
             f"  [{finding.severity.value}] {finding.finding_id} {finding.rule_id} ×{finding.occurrences}"
             f" — {finding.title}"
         )
+    if report is not None:
+        print_suppressed(report)
     for line in static_lines(result.static):
         typer.echo(line)
     for line in component_lines(result.components):

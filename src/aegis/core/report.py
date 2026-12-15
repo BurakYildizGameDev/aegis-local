@@ -14,6 +14,7 @@ from pydantic import Field
 from aegis.core.findings import Finding, Severity
 from aegis.core.fingerprint import FINGERPRINT_VERSION
 from aegis.core.models import SCHEMA_VERSION, AppInfo, ContractModel, DeviceInfo
+from aegis.core.suppressions import SuppressedFinding
 
 
 class ReportRun(ContractModel):
@@ -26,6 +27,7 @@ class ReportRun(ContractModel):
     master_seed: int
     tool_version: str
     config_sha256: str | None = None
+    reason: str = ""  # (A16) koşunun bitiş nedeni (`run_finished`); boş: koşu yarıda kesilmiş
 
 
 class ReportSummary(ContractModel):
@@ -46,7 +48,8 @@ class Report(ContractModel):
     fingerprint_version: int = FINGERPRINT_VERSION  # aegis diff yalnızca aynı sürümleri karşılaştırır
     run: ReportRun
     summary: ReportSummary = Field(default_factory=ReportSummary)
-    findings: tuple[Finding, ...] = ()
+    findings: tuple[Finding, ...] = ()  # bastırılanlar hariç
+    suppressed: tuple[SuppressedFinding, ...] = ()  # (A16) gerekçesiyle (ADR 0035)
     static: dict[str, Any] = Field(default_factory=dict)
     network: dict[str, Any] = Field(default_factory=dict)
     coverage: dict[str, Any] = Field(default_factory=dict)

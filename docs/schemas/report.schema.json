@@ -467,6 +467,11 @@
           "title": "Mode",
           "type": "string"
         },
+        "reason": {
+          "default": "",
+          "title": "Reason",
+          "type": "string"
+        },
         "run_id": {
           "title": "Run Id",
           "type": "string"
@@ -617,6 +622,37 @@
       ],
       "title": "Severity",
       "type": "string"
+    },
+    "SuppressedFinding": {
+      "additionalProperties": false,
+      "properties": {
+        "expires": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expires"
+        },
+        "finding": {
+          "$ref": "#/$defs/Finding"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "finding",
+        "reason"
+      ],
+      "title": "SuppressedFinding",
+      "type": "object"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -682,6 +718,14 @@
     },
     "summary": {
       "$ref": "#/$defs/ReportSummary"
+    },
+    "suppressed": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/SuppressedFinding"
+      },
+      "title": "Suppressed",
+      "type": "array"
     }
   },
   "required": [
