@@ -30,7 +30,7 @@ def coverage(run_dir: Path) -> tuple[float, set[str]]:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run_dir", type=Path)
-    parser.add_argument("--min", type=float, default=.8, dest="minimum")
+    parser.add_argument("--min", type=float, default=0.8, dest="minimum")
     args = parser.parse_args()
     ratio, seen = coverage(args.run_dir)
     print(f"Windows ekran kapsamı: {ratio:.1%} ({len(seen & EXPECTED)}/{len(EXPECTED)})")
