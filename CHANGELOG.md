@@ -5,6 +5,13 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-15
+
+Gerçek uygulamalarda yanlış pozitif düzeltmeleri (Doküman 4, A-Faz 17). v1.0.0 F-Droid'den 10, sonra 50 açık kaynak
+uygulamada denendi; görülen yanlış pozitiflerin kaynakları düzeltildi. Ardından daha önce görülmemiş 50 uygulamada,
+düzeltme yapılmadan ölçülen yanlış pozitif oranı %4,9 (ilk geniş turda %17). Ayrıntılar: `docs/yapilanlar.md`, ADR 0038
+ve 0039.
+
 ### Düzeltildi
 - **A-Faz 17 — gerçek uygulama turu** (ADR 0038): F-Droid'den 10 uygulamada görülen yanlış pozitifler.
   - Activity sızıntısı (PERF-MEM-002) yalnızca GC zorlanabildiğinde aranır; release APK'da root'lu emülatörde GC
@@ -41,6 +48,16 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
   - Tarayıcının verilen adresi açması açık yönlendirme sayılmaz.
   - Noktasız adres (`http://aegis/`) yerel ağ adıdır: şifresiz HTTP bulgusu değil.
   - Uygulamanın log ekranındaki satırlar hata mesajı sayılmaz.
+
+### Şema
+- Yeni bitiş nedeni `not_launchable` (başlatıcı etkinliği olmayan uygulama).
+- SCHEMA_VERSION: 1.0 (değişmedi) · FINGERPRINT_VERSION: 2 (değişmedi) · olay biçimi v1 · yapılandırma şeması 1.
+
+### Tespit matrisi
+- Android, T01–T18, 3 tohum (kriter: ≥ %85, 3 tohumun 2'si; negatif yok): %100, %100, %100 (49607125759). Kaçırılan:
+  yok. Yanlış pozitif: yok.
+- Gerçek uygulamalar: daha önce görülmemiş 50 F-Droid uygulamasında yanlış pozitif %4,9 (düzeltmeden önce ölçüldü),
+  100 koşunun 98'i raporla bitti (kalan ikisi artık `not_launchable` ile biter).
 
 ## [1.0.0] - 2026-12-15
 
