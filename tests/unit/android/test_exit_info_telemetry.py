@@ -5,7 +5,13 @@ from __future__ import annotations
 import pytest
 
 from aegis.core.models import DeviceEvent, DeviceEventType
-from aegis.drivers.android.exit_info import enrich_process_death, fetch, parse_exit_info, record_for
+from aegis.drivers.android.exit_info import (
+    ExitRecord,
+    enrich_process_death,
+    fetch,
+    parse_exit_info,
+    record_for,
+)
 from aegis.drivers.android.telemetry import (
     CpuSampler,
     median,
@@ -119,6 +125,10 @@ def test_enrich_benign_and_low_memory() -> None:
     anr = enrich_process_death(_death(7204), api33)
     assert anr is not None
     assert anr.type is DeviceEventType.ANR
+    trimmed = ExitRecord(pid=4665, reason="OTHER", reason_code=13, description="too many empty")
+    assert enrich_process_death(_death(4665), [trimmed]) is None
+    other = ExitRecord(pid=4665, reason="OTHER", reason_code=13, description="depends on provider x")
+    assert enrich_process_death(_death(4665), [other]) is not None
 
 
 def test_meminfo() -> None:

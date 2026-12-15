@@ -90,6 +90,11 @@ def test_ui_stuck_suppressed_by_recent_anr() -> None:
         ("Kaydedildi", None),
         ("Hata ayıklama modu", None),
         ("nullable alanlar", None),
+        # A17 körlemesine tur: uygulamanın log ekranı (zaman damgası + düzey) hata mesajı değildir
+        ("2026-12-15 16:21:14.112 ERROR: java.net.UnknownHostException: Unable to resolve host", None),
+        ("12-15 16:21:14.112 E/Sync: An error occurred", None),
+        ("16:21:28 [main] WARN Something went wrong", None),
+        ("Error at 16:21: Something went wrong", "generic_en"),
     ],
 )
 def test_error_patterns(text: str, ident: str | None) -> None:

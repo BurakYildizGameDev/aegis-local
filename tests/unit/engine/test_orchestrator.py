@@ -8,6 +8,7 @@ from typing import Any
 import pytest
 
 from aegis.core.clock import FakeClock
+from aegis.core.errors import NotLaunchable
 from aegis.core.events import RunEvent
 from aegis.core.findings import Confidence, FindingCandidate, FindingCategory
 from aegis.core.models import (
@@ -132,7 +133,8 @@ def test_event_order_and_phases(tmp_path: Path) -> None:
     assert ("fuzz", "stress") in transitions
     assert transitions[-1] == ("stress", "teardown")
     assert events[-1].ts >= 30
-    assert orch.driver.torn_down  # type: ignore[attr-defined]
+    served = getattr(orch.driver, "served_driver", orch.driver)  # AEGIS_TEST_RPC=1: ajandaki sürücü
+    assert served.torn_down
     planned = [e.data["action"]["action_id"] for e in events if e.kind == "action_planned"]
     assert planned == [f"A{i:06d}" for i in range(1, len(planned) + 1)]
     assert result.actions == len(planned)
@@ -309,6 +311,26 @@ def test_engine_error_still_tears_down(tmp_path: Path) -> None:
     assert driver.torn_down
     assert events[-1].kind == "run_finished"
     assert any(e.kind == "technical" and e.data["name"] == "engine_error" for e in events)
+
+
+def test_app_without_launcher_finishes_without_tool_error(tmp_path: Path) -> None:
+    """A17 körlemesine tur: başlatıcısız uygulama keşfedilemez; koşu araç hatası olmadan, nedeni ve
+    sınırlaması yazılarak biter (statik analiz yine yapılmıştır)."""
+
+    class NoLauncher(FakeDriver):
+        def launch(self) -> None:
+            raise NotLaunchable("başlatıcı etkinliği yok")
+
+    model = FakeAppModel.model_validate(CALM)
+    driver = NoLauncher(model, FakeClock())
+    result, events, _ = run_fake(tmp_path, model, driver=driver)
+    assert result.reason == "not_launchable"
+    assert result.error is None
+    assert result.actions == 0
+    assert driver.torn_down
+    assert not any(e.kind == "technical" and e.data["name"] == "engine_error" for e in events)
+    assert any(e.kind == "technical" and e.data["name"] == "not_launchable" for e in events)
+    assert events[-1].kind == "run_finished"
 
 
 def test_teardown_failure_is_recorded(tmp_path: Path) -> None:
