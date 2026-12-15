@@ -238,13 +238,14 @@ def _schema_hook(m: MethodIR) -> bool:
     return m.name in _SCHEMA_HOOKS and m.descriptor.startswith("(Landroid/database/sqlite/SQLiteDatabase;")
 
 
+_APP_FLAGS = "Landroid/content/pm/ApplicationInfo;->flags I"
+
+
 def _debug_gated(m: MethodIR) -> bool:
     """Metot uygulamanın debuggable bayrağına bakıyor (`ApplicationInfo.flags & FLAG_DEBUGGABLE`):
     Cordova gibi çatılar TLS hatasını yalnızca debug derlemede yok sayar, release'te bu dal çalışmaz
-    (A17 geniş tur)."""
-    return any(
-        x.op.startswith("iget") and "Landroid/content/pm/ApplicationInfo;->flags:I" in x.out for x in m.instrs
-    )
+    (A17 geniş tur). Alan referansı androguard çıktısındaki biçimle aranır: `ApplicationInfo;->flags I`."""
+    return any(x.op.startswith("iget") and _APP_FLAGS in x.out for x in m.instrs)
 
 
 def _body(m: MethodIR) -> list[str]:

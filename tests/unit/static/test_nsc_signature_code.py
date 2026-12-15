@@ -148,12 +148,17 @@ def test_webview_rules() -> None:
     )
     assert rules(ssl) == ["STATIC-AND-CODE-005"]
     # Cordova: yalnızca uygulama debuggable ise proceed(); release'te bu dal çalışmaz (A17 geniş tur).
+    # Satırlar androguard'ın gerçek çıktısı (Waistline 31101, SystemWebViewClient): alan "flags I" biçiminde.
     debug_only = method(
         "onReceivedSslError",
-        "(Landroid/webkit/WebView;Landroid/webkit/SslErrorHandler;Landroid/net/http/SslError;)V",
-        "iget v4, v3, Landroid/content/pm/ApplicationInfo;->flags:I",
-        "and-int/lit8 v4, v4, 2",
-        "invoke-virtual v2, Landroid/webkit/SslErrorHandler;->proceed()V",
+        "(Landroid/webkit/WebView; Landroid/webkit/SslErrorHandler; Landroid/net/http/SslError;)V",
+        "invoke-virtual v1, v0, v2, Landroid/content/pm/PackageManager;->getApplicationInfo(Ljava/lang/String; I)"
+        "Landroid/content/pm/ApplicationInfo;",
+        "move-result-object v0",
+        "iget v0, v0, Landroid/content/pm/ApplicationInfo;->flags I",
+        "and-int/lit8 v0, v0, 2",
+        "if-eqz v0, +006h",
+        "invoke-virtual v5, Landroid/webkit/SslErrorHandler;->proceed()V",
         "return-void",
     )
     assert rules(debug_only) == []
