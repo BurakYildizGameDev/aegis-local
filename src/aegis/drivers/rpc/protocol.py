@@ -65,6 +65,19 @@ DEFAULT_MAX_MESSAGE_BYTES: Final = 16 * 1024 * 1024
 FILE_CHUNK_BYTES: Final = 1024 * 1024
 TOKEN_MIN_LENGTH: Final = 32
 
+# Sürücü çağrısının ajandaki üst süresi. Kurulum (APK, CA, VPN) ve sıfırlama uzun sürebilir. İstemci
+# soket süresini bunun üstüne `CLIENT_MARGIN_S` ekleyerek kurar: zaman aşımını önce ajan bildirir.
+DEFAULT_CALL_TIMEOUT_S: Final = 120.0
+SLOW_CALL_TIMEOUTS_S: Final[dict[str, float]] = {"setup": 900.0, "teardown": 300.0, "reset_app_state": 300.0}
+CLIENT_MARGIN_S: Final = 30.0
+# El sıkışma bu sürede bitmeli; sonra bağlantı bu kadar sessiz kalırsa kopmuş sayılır ve yeri boşalır.
+HANDSHAKE_TIMEOUT_S: Final = 10.0
+IDLE_TIMEOUT_S: Final = 300.0
+
+
+def call_timeout_s(method: str, default: float = DEFAULT_CALL_TIMEOUT_S) -> float:
+    return max(default, SLOW_CALL_TIMEOUTS_S.get(method, 0.0))
+
 
 # ---------------------------------------------------------------- hata kodları
 class ErrorCode(IntEnum):
@@ -194,6 +207,9 @@ class Hello(ContractModel):
     protocol_version: int
     schema_version: str
     tool_version: str
+    # İstemcinin saati (`Clock.now()`, gönderilmeden hemen önce). Ajan sürücüsünün saatini buna eşitler:
+    # sürücünün zaman damgaları motorun zaman tabanında olur (ADR 0040, karar 8). Yoksa eşitleme yapılmaz.
+    clock: float | None = None
 
 
 class Welcome(ContractModel):

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 from typing import Any
 
@@ -268,6 +269,10 @@ def test_open_redirect_in_webview(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(("load_s", "found"), [(2.5, True), (60.0, False)])
+@pytest.mark.skipif(
+    os.environ.get("AEGIS_TEST_RPC") == "1",
+    reason="RPC kipinde yerel FakeDriver metotları test içinde değiştirilemez.",
+)
 def test_slow_web_view_is_observed_again(tmp_path: Path, load_s: float, found: bool) -> None:
     """Web görünümü ekranda ama sayfası henüz çizilmemiş (cihazda seed 61): vaka hemen kapatılmaz."""
     page = [
