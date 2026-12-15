@@ -68,6 +68,12 @@ süreç ölümü (ikisi de emülatörün yavaş olduğu koşularda).
    aynı ekran kimliğini taşıdığı için strateji art arda BACK seçip UX-STUCK-001 üretiyordu. Etkisiz seri yalnızca
    BACK'ten oluşuyorsa ve ekranda dokunulabilir öğe varsa karar verilmez. Kurtarma olayına `other_actions` ve
    `clickable` eklendi; bu alanlar olmayan eski kayıtlarda kural eskisi gibi çalışır.
+10. **Tepki vermiş ekran donuk sayılmaz** (4. tur ve geniş tur tekrarı). Keşif, bir ekranda etkisi bilinen
+    aksiyonu (Markor'da "İleri") tekrar seçmeyip etkisiz öğeleri denediğinde ekran donuk görünüyordu; 9. karar
+    yalnızca BACK serisini kapsıyordu. Koşu içinde aynı ekran kimliğinde bir aksiyon içeriği değiştirdiyse kurtarma
+    olayı `responsive` taşır ve UX-STUCK-001 üretilmez. Dört turun kayıtları üzerinde simüle edildi: 10 bulgudan 9'u
+    düşüyor (Markor 3, belirsiz saydıklarım 6); hiç tepki vermeyen ekran (Waistline) ve AegisTarget'ın kiosk ekranı
+    bulunmaya devam ediyor. Bedeli: önce çalışıp sonra UI ağacı değişmeden donan ekran bulunmaz.
 
 ## Sonuçlar
 
@@ -86,4 +92,7 @@ süreç ölümü (ikisi de emülatörün yavaş olduğu koşularda).
   yakalamadı. Test artık gerçek APK'dan alınmış satırları kullanıyor; düzeltme gerçek APK üzerinde `aegis static`
   ile doğrulandı. Diğer statik düzeltmelerin (medya servisi, DocumentsProvider, şema metotları, token adları,
   yedekleme anahtarı) tekrar turunda bulgu üretmediği görüldü.
+- Markor'un tanıtım sayfaları aynı ekran kimliğini taşıdığı için keşif orada döngüye giriyor (4. turda koşu başına
+  ~35 donukluk kurtarması). Kapsam ölçütü yine geçiyor; ama keşif süresi boşa gidiyor. Etkisi bilinen aksiyonu
+  yeniden seçen bir strateji değişikliği keşfin belirlenimciliğini etkilediği için bu faza alınmadı.
 - `config.schema.json` değişmedi.

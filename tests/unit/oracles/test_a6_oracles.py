@@ -67,6 +67,8 @@ def test_ui_stuck_not_judged_when_only_back_was_tried() -> None:
     assert len(oracle.on_event(ctx, ev("recovery", 6, **data, other_actions=0, clickable=0))) == 1
     other = UiStuckOracle()
     assert len(other.on_event(ctx, ev("recovery", 7, **data, other_actions=5, clickable=4))) == 1
+    # A17 4. tur: ekran daha önce bir aksiyona tepki verdiyse (sayfalı tanıtım ekranı) donuk değildir.
+    assert other.on_event(ctx, ev("recovery", 8, **data, other_actions=5, clickable=4, responsive=True)) == []
 
 
 def test_ui_stuck_suppressed_by_recent_anr() -> None:
