@@ -85,7 +85,14 @@ from aegis.drivers.android.logcat import HOLD_S, EventAssembler, LogcatHub, pars
 from aegis.drivers.android.storage import AppStorage
 from aegis.drivers.android.system_ca import SystemCa
 from aegis.drivers.android.system_dialogs import DialogState, classify, decide
-from aegis.drivers.android.telemetry import CpuSampler, median, parse_epoch_ns, parse_meminfo, parse_proc_stat
+from aegis.drivers.android.telemetry import (
+    CpuSampler,
+    median,
+    parse_activity_records,
+    parse_epoch_ns,
+    parse_meminfo,
+    parse_proc_stat,
+)
 from aegis.drivers.android.ui import UiReader, connect_u2, l1_screen_hash, parse_screen, short_activity
 from aegis.drivers.android.wireguard import WireGuardTunnel
 from aegis.drivers.base import BaseDriver
@@ -689,6 +696,12 @@ class AndroidDriver(BaseDriver):
                 metrics.update(mem.metrics())
                 if gc_forced:
                     metrics["gc_forced"] = 1.0
+                    records = parse_activity_records(
+                        self.adb.query("dumpsys", "activity", "activities", check=False, timeout_s=20).stdout,
+                        app.app_id,
+                    )
+                    if records is not None:
+                        metrics["activity_records"] = float(records)
             cpu_percent = self._sample_cpu(pid, metrics)
             if self._auto(self.cfg.telemetry.fd_metrics, app):
                 fds = self.adb.shell("run-as", app.app_id, "ls", f"/proc/{pid}/fd", check=False, timeout_s=10)

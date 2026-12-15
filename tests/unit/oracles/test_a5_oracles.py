@@ -212,6 +212,27 @@ def test_activity_leak_same_window() -> None:
     assert oracle.on_event(ctx, tele(4.0, activities=9)) == []
 
 
+def test_activities_in_the_back_stack_are_not_a_leak() -> None:
+    """A17: X → Y → X gezintisi yığında üç Activity bırakır; GC'den sonra da canlıdırlar ama tutulmuyorlar."""
+    oracle = MemoryTrendOracle()
+    ctx = Ctx()
+    oracle.on_event(ctx, screen(".MainActivity"))
+    stack = [(1, 1), (2, 2), (3, 3), (4, 4)]
+    assert not [
+        c
+        for live, records in stack
+        for c in oracle.on_event(ctx, tele(1.0, activities=live, activity_records=records, gc_forced=1.0))
+    ]
+    leak = MemoryTrendOracle()
+    leak.on_event(ctx, screen(".MainActivity"))
+    out = [
+        c
+        for live in (1, 2, 3)
+        for c in leak.on_event(ctx, tele(1.0, activities=live, activity_records=1, gc_forced=1.0))
+    ]
+    assert [c.extra["activities"] for c in out] == [[0, 1, 2]]
+
+
 def test_activity_count_without_forced_gc_is_not_a_finding() -> None:
     """A17: GC'siz sayı döndürme/geri gezinmeyle art arda artar (toplanmamış Activity'ler)."""
     oracle = MemoryTrendOracle()
