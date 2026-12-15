@@ -87,7 +87,12 @@ def target_pids(
     app_dir: str | None,
     package_family: str | None,
 ) -> set[int]:
-    """Kökleri, alt süreçleri ve aynı uygulama klasörü/paketi kullananları bulur."""
+    """Kökleri, alt süreçleri ve aynı uygulama klasörü/paketi kullananları bulur.
+
+    Yalnızca `procs` içinde (yaşayan) süreçler döner: çıkmış bir kökün pid'i başka bir sürece verilebilir ve
+    araç o yabancı süreci hedef sanmamalı. Çıkmış kökün alt süreçleri yine bulunur (başlatıcı devri).
+    """
+    alive = {proc.pid for proc in procs}
     found = set(root_pids)
     changed = True
     while changed:
@@ -108,7 +113,7 @@ def target_pids(
             and proc.package_family.casefold() == package_family.casefold()
         ):
             found.add(proc.pid)
-    return found
+    return found & alive
 
 
 def window_owned(window: WindowInfo, pids: set[int]) -> bool:
