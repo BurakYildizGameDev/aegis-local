@@ -218,6 +218,8 @@ def test_sql_concat_of_constants_and_numbers_is_not_injection() -> None:
     assert rules(method("ids", "()V", append_j, exec_sql)) == []
     concat = "invoke-virtual v4, v2, Ljava/lang/String;->concat(Ljava/lang/String;)Ljava/lang/String;"
     assert rules(method("c", "()V", concat, exec_sql)) == ["STATIC-AND-CODE-011"]
+    escape = "invoke-static v4, Landroid/database/DatabaseUtils;->sqlEscapeString(Ljava/lang/String;)Ljava/lang/String;"
+    assert rules(method("e", "()V", escape, concat, exec_sql)) == []
     fmt = "invoke-static v2, v3, Ljava/lang/String;->format(Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/String;"
     assert rules(method("f", "()V", fmt, exec_sql)) == ["STATIC-AND-CODE-011"]
 
@@ -241,6 +243,19 @@ def test_log_message_tag_and_resource_id_are_not_sensitive_values() -> None:
     assert rules(method("l", "()V", tag, log)) == []
     assert rules(method("l", "()V", res_id, log)) == []
     assert rules(method("l", "()V", res_obj, log)) == []
+
+
+def test_log_constant_message_and_compared_hint_are_not_leaks() -> None:
+    """A17 (KeePassDX autofill): `hint == "password"` karşılaştırması ve sabit mesajlı Log."""
+    log_dyn = "invoke-static v0, v4, Landroid/util/Log;->d(Ljava/lang/String;Ljava/lang/String;)I"
+    hint = 'const-string v7, "password"'
+    compare = "invoke-virtual v6, v7, Ljava/lang/String;->equals(Ljava/lang/Object;)Z"
+    assert rules(method("h", "()V", hint, compare, log_dyn)) == []
+    lookup = "invoke-virtual v6, v7, Landroid/os/Bundle;->getString(Ljava/lang/String;)Ljava/lang/String;"
+    assert rules(method("h", "()V", hint, lookup, log_dyn)) == ["STATIC-AND-CODE-012"]
+    field = "iget-object v1, v2, Lcom/x/Login;->password Ljava/lang/String;"
+    msg = 'const-string v4, "Autofill hint"'
+    assert rules(method("h", "()V", field, msg, log_dyn)) == []  # mesaj sabit
 
 
 def test_log_of_text_read_from_sensitive_view() -> None:
