@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import os
 from pathlib import Path
 from typing import Any
 
@@ -332,10 +331,6 @@ def test_short_budget_still_fits_cheap_kinds(tmp_path: Path) -> None:
     assert summary["launched"].get("com.x.History", 0) + summary["launched"].get("com.x.Notes", 0) > 0
 
 
-@pytest.mark.skipif(
-    os.environ.get("AEGIS_TEST_RPC") == "1",
-    reason="RPC kipinde yerel FakeDriver metotları test içinde değiştirilemez.",
-)
 def test_crash_dialog_is_cleared_before_the_next_case(tmp_path: Path) -> None:
     """Sistem çöken süreci diyalog kapanana kadar donuk tutar: ekran okunmadan sonraki istek takılır."""
     frozen: list[bool] = []
@@ -366,10 +361,6 @@ def test_crash_dialog_is_cleared_before_the_next_case(tmp_path: Path) -> None:
     assert stuck == []
 
 
-@pytest.mark.skipif(
-    os.environ.get("AEGIS_TEST_RPC") == "1",
-    reason="RPC kipinde yerel FakeDriver metotları test içinde değiştirilemez.",
-)
 def test_cold_first_launch_does_not_shrink_the_phase(tmp_path: Path) -> None:
     """Soğuk cihazda ilk başlatma uzun sürer, faz sonundaki yeniden başlatma sürmez: pay ona göre büyümez."""
     ran = []
