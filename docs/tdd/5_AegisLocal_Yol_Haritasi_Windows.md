@@ -358,19 +358,19 @@ Aracın ekranı "görebilmesi" uygulamanın erişilebilirlik (UI Automation) des
 **Amaç:** Windows sürücüsü eklenirken motorda değişiklik gerekmesin. Bu bir **temizlik** fazıdır.
 
 **Görevler:**
-- [ ] `engine/`, `oracles/` (platforma özel adlandırılmış olanlar hariç), `reporting/` ve `evidence/` içinde Android'e özgü
+- [x] `engine/`, `oracles/` (platforma özel adlandırılmış olanlar hariç), `reporting/` ve `evidence/` içinde Android'e özgü
       kavram araması (`adb`, `logcat`, `Activity`, `APK`, paket adı varsayımları). Bulunanlar yeteneklere, sürücü
       metadata'sına ya da platforma özel adlandırılmış modüllere taşınır.
-- [ ] `scripts/check_platform_neutral.py`: CI'da yasaklı kavram listesiyle denetim (izinli istisnalar dosyada, gerekçeli).
-- [ ] Rapor ve konsol metinleri platformdan bağımsız ("uygulama kimliği", "yapı dosyası"); Android'e özgü bölümler
+- [x] `scripts/check_platform_neutral.py`: CI'da yasaklı kavram listesiyle denetim (izinli istisnalar dosyada, gerekçeli).
+- [x] Rapor ve konsol metinleri platformdan bağımsız ("uygulama kimliği", "yapı dosyası"); Android'e özgü bölümler
       yalnızca ilgili veri varsa görünür.
-- [ ] `core/config.py`: `platform.windows` bölümü (`isolation`, `ui` sınırları, `back_strategy`, düğme adı listeleri,
+- [x] `core/config.py`: `platform.windows` bölümü (`isolation`, `ui` sınırları, `back_strategy`, düğme adı listeleri,
       `app_data_paths`, `launch` biçimi); ayar referansı yeniden üretilir.
-- [ ] `aegis run --platform windows --artifact <exe | klasör | kurucu>` ve `--app-id <AUMID | yol>`.
-- [ ] Windows ortam algılama modülü (`drivers/windows/environment.py`): build → Windows sürümü, sürüm türü, mimari,
+- [x] `aegis run --platform windows --artifact <exe | klasör | kurucu>` ve `--app-id <AUMID | yol>`.
+- [x] Windows ortam algılama modülü (`drivers/windows/environment.py`): build → Windows sürümü, sürüm türü, mimari,
       yönetici, Sandbox/Hyper-V/`wsb`, Smart App Control, oturum türü (konsol/RDP), kilitli ekran, DPI. `doctor` ve
       `run.json` bunu kullanır.
-- [ ] `config.schema.json` ve gerekiyorsa `report` şeması; şema değişikliği ADR'si.
+- [x] `config.schema.json` ve gerekiyorsa `report` şeması; şema değişikliği ADR'si.
 
 **Kabul kriterleri:**
 - Denetim betiği CI'da sıfır bulguyla geçiyor.
