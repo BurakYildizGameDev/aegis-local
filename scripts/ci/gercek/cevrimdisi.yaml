@@ -1,0 +1,4 @@
+# A-Faz 17, çevrimdışı tam koşu. Cihaz uçak modunda: fuzz yükleri hiçbir sunucuya gitmez.
+# Her şey varsayılan (form fuzz'ı, sözlük, bileşen ve deep link fuzz'ı, stres); statik analiz tam derinlikte.
+static:
+  depth: full
