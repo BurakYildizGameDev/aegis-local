@@ -8,6 +8,9 @@ on:
       duration:
         description: "Kabul koşusunun süresi (sn)"
         default: "300"
+      only:
+        description: "Yalnızca bu iş (docker); boş: hepsi"
+        default: ""
   pull_request:
     types: [labeled, synchronize, reopened]
   push:
@@ -62,6 +65,7 @@ jobs:
   suite:
     name: cihaz testleri
     needs: build
+    if: inputs.only != 'docker'
     runs-on: ubuntu-latest
     timeout-minutes: 75
     steps:
@@ -80,6 +84,7 @@ jobs:
   run:
     name: ${{ matrix.chaos && 'ağ kaosu' || 'kabul' }} · tohum ${{ matrix.seed }}
     needs: build
+    if: inputs.only != 'docker'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     strategy:
@@ -115,6 +120,28 @@ jobs:
         with:
           name: ${{ matrix.chaos && 'kaos' || 'kosu' }}-${{ matrix.seed }}
           path: kosu
+          retention-days: 14
+
+  docker:
+    name: Docker imajı
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/cache/restore@v6.1.0
+        with:
+          path: |
+            ~/.aegis/mitm-ca
+            test-targets/android/AegisTarget/app/build/outputs/apk
+          key: apk-${{ github.run_id }}
+          fail-on-cache-miss: true
+      - run: bash scripts/ci/docker.sh
+      - if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: docker
+          path: docker-deneme/*/reports
           retention-days: 14
 
   matrix:

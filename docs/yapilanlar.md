@@ -31,7 +31,8 @@ Son güncelleme: 14 Aralık 2026 (v0.1.0 ve v0.2.0 etiketlendi; A-Faz 12 tamamla
 | A14 | Ağ kaosu (`NET-CHAOS-001/002`), kayıttan çevrimdışı oynatma, AegisTarget T12 ve X13 | #24 | birleşti |
 | A15 | Yetkilendirme testi (`AUTHZ-IDOR-001/002`, `AUTHZ-NOAUTH-001`), kapsam korumalı istemci, `aegis authz`, AegisTarget 0.0.10 (T17, T18) | #25 | birleşti |
 | A16.1 | Fuzz sözlüğü (uygulamanın kodundaki sabitler) ve adı tanınmayan gönder düğmesi; T04 artık bulunuyor | #26 | birleşti |
-| A16.2 | CI çıktıları: JUnit, gerekçeli bastırma, çıkış kodları | — | PR incelemede |
+| A16.2 | CI çıktıları: JUnit, gerekçeli bastırma, çıkış kodları | #27 | PR incelemede |
+| A16.3 | Docker imajı, örnek GitHub Actions iş akışı | #28 | PR incelemede |
 
 ## Şu an çalışanlar
 

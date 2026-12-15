@@ -6,6 +6,10 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 ## [Unreleased]
 
 ### Eklendi
+- **A-Faz 16.3 — Docker ve örnek iş akışı** (ADR 0036)
+  - `docker/Dockerfile`: emülatörüyle birlikte başsız çalışan imaj (x86_64 Linux + KVM). `docker stop` raporu yazdırır.
+  - `docs/ornekler/github-actions.yml`: PR'da kısa koşu, rapor ve SARIF yüklemesi.
+- **Düzeltildi:** emülatör açılırken Ctrl+C'ye basılınca aracın başlattığı emülatör açık kalıyordu.
 - **A-Faz 16.2 — CI çıktıları** (ADR 0035)
   - `--format junit`: eşik üstündeki her bulgu başarısız bir test; denenmeyen alanlar "geçti" değil "atlandı" görünür.
     `--format` artık `aegis run` ve `aegis authz`'de de var.
