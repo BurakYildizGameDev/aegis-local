@@ -280,7 +280,9 @@ class RpcDriverServer:
             if len(self._uploads) >= MAX_PENDING_UPLOADS:
                 raise RpcError(ErrorCode.INVALID_PARAMS, "yarım kalan yükleme sayısı sınırda")
             file_id = secrets.token_hex(16)
-            path = self.work_dir / file_id
+            # Uzantı korunur: adb yalnızca .apk/.apex uzantılı dosyayı kurar (GitHub ajan turu). Ad desenle
+            # doğrulandı (klasör ayırıcı yok); yine de yalnızca son uzantı alınır.
+            path = self.work_dir / f"{file_id}{Path(params.name).suffix[:16]}"
             self._uploads[file_id] = _Upload(path, path.open("wb"), params.size, params.sha256)
             return FileRef(file_id=file_id, size=params.size, sha256=params.sha256)
         if method == "file_write_chunk":

@@ -483,3 +483,18 @@ def test_agent_clock_follows_the_client_time_base(tmp_path: Path) -> None:
         client.close()
         server.shutdown()
         thread.join(timeout=1)
+
+
+def test_uploaded_artifact_keeps_its_extension(
+    rpc_pair: tuple[RpcDriverServer, RpcDriverClient], tmp_path: Path
+) -> None:
+    """adb install uzantısız dosyayı reddeder: yüklenen yapı dosyası ajanda .apk uzantısıyla durur."""
+    server, client = rpc_pair
+    client.connect()
+    apk = tmp_path / "app-debug.apk"
+    apk.write_bytes(b"apk")
+    file_id = client._put_artifact(apk)
+    stored = server._files[file_id]
+    assert stored.suffix == ".apk"
+    assert stored.parent == server.work_dir
+    assert stored.read_bytes() == b"apk"
