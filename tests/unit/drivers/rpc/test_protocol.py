@@ -145,11 +145,12 @@ def test_methods_cover_all_public_base_driver_methods() -> None:
 
 
 def test_protocol_only_methods_have_none_driver_method() -> None:
-    """driver_method değeri None olanlar yalnızca hello ve file_* yöntemleridir."""
+    """driver_method değeri None olanlar protokol yöntemleridir."""
     protocol_only = {name for name, spec in METHODS.items() if spec.driver_method is None}
     assert "hello" in protocol_only
+    assert "configure" in protocol_only
     assert any(name.startswith("file_") for name in protocol_only)
-    assert all(name == "hello" or name.startswith("file_") for name in protocol_only)
+    assert all(name in {"hello", "configure"} or name.startswith("file_") for name in protocol_only)
 
 
 def test_check_versions_accepts_matching_and_minor_schema() -> None:
