@@ -43,12 +43,12 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 
 from aegis.core.config import AndroidComponentsConfig
 from aegis.core.errors import ConfigError
-from aegis.core.hints import ComponentHint, DynamicHints, IntentFilterHint
+from aegis.core.hints import BROWSABLE, ComponentHint, DynamicHints, IntentFilterHint
 from aegis.core.intents import ExtraType, ExtraValue, IntentExtra, padded_uri
 from aegis.core.models import Action, ActionResult, ActionType, AppInfo
 from aegis.core.provider_probe import provider_leak
 from aegis.core.seeds import derive_seed
-from aegis.engine.link_targets import BROWSABLE, LinkBase, expand_redirect, link_bases
+from aegis.engine.link_targets import LinkBase, expand_redirect, link_bases
 
 MAX_AUTHORITIES = 2  # provider başına
 MAX_FILTER_CASES = 4  # bileşen başına
@@ -56,7 +56,6 @@ MAX_EXTRA_CASES = 60  # bileşen başına
 MAX_LINK_BASES = 4  # bileşen başına deep link tabanı (şema × host × yol)
 MAX_BUNDLE_CHARS = 8_000  # tek başlatmada bütün extra'ların toplam uzunluğu
 BASE_VALUE = "1"  # "diğerleri geçerli" vakalarında kullanılan zararsız değer
-_LAUNCHER_CATEGORY = "android.intent.category.LAUNCHER"
 # Aynı gruptaki diğer vakaların da aynı nedenle açılamayacağını gösteren sonuçlar.
 _HOPELESS = frozenset(
     {
@@ -539,7 +538,7 @@ def _link(
 def _filter_cases(target: ComponentHint) -> list[ComponentCase]:
     cases: list[ComponentCase] = []
     for flt in target.intent_filters:
-        if flt.schemes or _LAUNCHER_CATEGORY in flt.categories:
+        if flt.schemes or flt.is_launcher:
             continue
         for action in flt.actions:
             case = ComponentCase(

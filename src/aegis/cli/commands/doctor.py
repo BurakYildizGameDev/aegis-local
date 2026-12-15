@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import shutil
+import sys
 from pathlib import Path
 from typing import Annotated
 
@@ -16,6 +17,7 @@ from aegis.drivers.android.adb import AdbClient
 from aegis.drivers.android.device_state import DeviceStateGuard, unrestored_guard
 from aegis.drivers.android.diagnostics import collect, diagnose
 from aegis.drivers.android.sdk import find_sdk_tools
+from aegis.drivers.windows.environment import detect as detect_windows_environment
 from aegis.network.proxy_manager import network_available, port_is_free, udp_port_is_free
 
 MIN_FREE_GB = 5
@@ -45,6 +47,8 @@ def doctor(
         raise typer.Exit(_restore(restore))
     if check_clean is not None:
         raise typer.Exit(_check_clean(check_clean))
+    if sys.platform == "win32":
+        _windows_section()
     if platform is not Platform.ANDROID:
         typer.echo(f"{platform.value} platformu için ortam kontrolü yok.")
         raise typer.Exit(0)
@@ -177,3 +181,24 @@ def _check_clean(run_dir: Path) -> int:
     clean = guard.is_clean()
     typer.echo("cihaz temiz" if clean else "cihaz TEMİZ DEĞİL: `aegis doctor --restore " + str(run_dir) + "`")
     return int(ExitCode.OK) if clean else int(ExitCode.FINDINGS)
+
+
+def _windows_section() -> None:
+    """Windows makinesinin bilgileri (ADR 0041); algılama hata verirse doctor yine biter."""
+    try:
+        environment = detect_windows_environment()
+    except Exception as exc:  # ortam bilgisi tanı içindir; doctor'u durdurmamalı
+        typer.echo(f"Windows ortamı okunamadı: {type(exc).__name__}: {exc}")
+        return
+    typer.echo("Windows ortamı")
+    typer.echo(f"  sürüm: {environment.version_name} (build {environment.build})")
+    typer.echo(f"  sürüm türü: {environment.installation_type}; mimari: {environment.arch}")
+    typer.echo(f"  yönetici: {'evet' if environment.is_admin else 'hayır'}")
+    typer.echo(
+        "  Sandbox: "
+        f"{'var' if environment.sandbox_installed else 'yok'}; "
+        f"wsb: {'var' if environment.wsb_available else 'yok'}; "
+        f"Hyper-V: {'var' if environment.hyperv_installed else 'yok'}"
+    )
+    typer.echo(f"  Smart App Control: {environment.smart_app_control}")
+    typer.echo(f"  oturum: {environment.session}; DPI: {environment.dpi or 'bilinmiyor'}")

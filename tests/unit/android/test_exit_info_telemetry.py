@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
 from aegis.core.models import DeviceEvent, DeviceEventType
@@ -110,6 +112,16 @@ def test_enrich_process_death(pid: int, expected: DeviceEventType) -> None:
         assert event.summary == "exit-info: CRASH_NATIVE (crash)"
     if pid == 9999:
         assert event == _death(9999)
+
+
+def test_exit_info_marks_background_start_refusal() -> None:
+    records = parse_exit_info(fixture("dumpsys_exit_info_api34.txt"), PKG)
+    crash = replace(records[-1], raw="Caused by: android.app.BackgroundServiceStartNotAllowedException")
+    event = enrich_process_death(_death(crash.pid or 0), [crash])
+
+    assert event is not None
+    assert event.type is DeviceEventType.CRASH_MANAGED
+    assert event.metadata["background_start_refused"] is True
 
 
 def test_enrich_benign_and_low_memory() -> None:

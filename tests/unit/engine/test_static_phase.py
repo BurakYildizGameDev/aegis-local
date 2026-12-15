@@ -99,7 +99,7 @@ def test_static_phase_in_orchestrator(tmp_path: Path) -> None:
     html = render_html(report, RunDir(tmp_path))
     assert "Statik analiz" in html
     assert "x://open/*" in html
-    assert "Konum (APK)" in html
+    assert "Konum (yapı dosyası)" in html
 
 
 def test_static_failure_does_not_stop_run(tmp_path: Path) -> None:

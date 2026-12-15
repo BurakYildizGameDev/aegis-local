@@ -18,7 +18,6 @@ döngüsü sayacını yönetir. Ardışık kurtarma sınırı (`max_recoveries`)
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any, Protocol
@@ -83,18 +82,9 @@ def crash_key(device_event: dict[str, Any], app_id: str | None) -> str:
     return key
 
 
-_REFUSED = re.compile(
-    r"^(?:Caused by: )?(?:"
-    r"android\.app\.(?:Background|Foreground)ServiceStartNotAllowedException\b"  # API 31+
-    r"|java\.lang\.IllegalStateException: Not allowed to start service Intent"  # API 26-30
-    r")",
-    re.MULTILINE,
-)
-
-
 def background_start_refused(device_event: dict[str, Any]) -> bool:
     """Çökme, sistemin arka planda servis başlatmayı reddetmesinden mi (TDD-2 §9.2; ADR 0028)?"""
-    return bool(_REFUSED.search(str(device_event.get("raw", ""))))
+    return bool((device_event.get("metadata") or {}).get("background_start_refused"))
 
 
 class RecoveryLadder:

@@ -52,7 +52,7 @@ def run_fake(
     capture: NetworkCapture | None = None,
     static: Any = None,
 ) -> tuple[RunResult, list[RunEvent], Orchestrator]:
-    clock = FakeClock()
+    clock = driver.clock if isinstance(driver, FakeDriver) else FakeClock()
     app = model if isinstance(model, FakeAppModel) else FakeAppModel.model_validate(model)
     drv = driver or FakeDriver(app, clock)
     rpc_server: RpcDriverServer | None = None
