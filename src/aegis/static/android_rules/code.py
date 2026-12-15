@@ -40,6 +40,15 @@ _NOT_WRITES = (
 )
 URL = re.compile(r"\bhttps?://[A-Za-z0-9.-]+(?::\d+)?(?:/[^\s\"'<>]*)?")
 _SENSITIVE = re.compile(r"(?i)passw(or)?d|\bpwd\b|token|secret")
+# Anahtar/alan adı biçimi ("password", "KEY_TOKEN", "auth.token"); boşluklu metin bir log mesajıdır (A17).
+_IDENT = re.compile(r"[A-Za-z_][A-Za-z0-9_.\-]*")
+# StringBuilder.append / String.concat argümanı metin olan imzalar; sayı, char, boolean enjeksiyon taşımaz.
+_TEXT_ARGS = (
+    "Ljava/lang/String;",
+    "Ljava/lang/CharSequence;",
+    "Ljava/lang/Object;",
+    "Ljava/lang/StringBuffer;",
+)
 _EXTRA_GETTERS = re.compile(
     r"Landroid/content/Intent;->get(?:String|Int|Long|Boolean|Float|Double|Parcelable|Serializable|"
     r"StringArray|IntArray|Bundle|CharSequence)(?:Array)?(?:List)?Extra\(Ljava/lang/String;"
@@ -133,6 +142,52 @@ def _ecb(algo: str) -> bool:
     if parts[0] not in _SYMMETRIC:
         return False
     return len(parts) == 1 or parts[1] == "ECB"
+
+
+def _unsafe_concat(m: MethodIR, upto: int) -> bool:
+    """SQL çağrısından önce sabit OLMAYAN bir metin birleştiriliyor mu (STATIC-AND-CODE-011).
+
+    Sabit parçalar (`"ALTER TABLE " + TABLO`, derleyici sabitleri satır içine alır) ve sayılar
+    (`append(J)`) enjeksiyon taşımaz; gerçek uygulamalarda veritabanı yükseltme kodu böyledir (A17).
+    `String.format` ve `makeConcatWithConstants`'ın argümanları çözülemez: temkinli olarak sayılır."""
+    for j, x in enumerate(m.instrs[:upto]):
+        if not x.op.startswith("invoke"):
+            continue
+        if "Ljava/lang/StringBuilder;->append(" in x.out or "Ljava/lang/String;->concat(" in x.out:
+            sig = x.out.split("->", 1)[1].split("(", 1)[1]
+            regs = x.regs
+            if sig.startswith(_TEXT_ARGS) and len(regs) > 1 and const_before(m, j, regs[1]) is None:
+                return True
+        elif "makeConcatWithConstants" in x.out or "Ljava/lang/String;->format(" in x.out:
+            return True
+    return False
+
+
+def _sensitive_names(m: MethodIR, exclude: set[str]) -> list[str]:
+    """Metotta kullanılan parola/token/secret adlı anahtarlar ve alanlar (STATIC-AND-CODE-012).
+
+    Sayılmayanlar (A17, gerçek uygulamalarda yanlış pozitif): boşluklu sabitler (log mesajının
+    kendisi: "Autofill password hint") ve log etiketi. Kaynak kimliği (`R$id.password`) yalnızca
+    aynı metot bir görünümün metnini de okuyorsa sayılır: `findViewById(R.id.password).text`."""
+    out: list[str] = []
+    reads_text = any("->getText()" in x.out for x in m.instrs if x.op.startswith("invoke"))
+    for x in m.instrs:
+        if x.op.startswith("const-string"):
+            s = _STRING.match(x.out)
+            value = s.group(1) if s else ""
+            if value not in exclude and _IDENT.fullmatch(value) and _SENSITIVE.search(value):
+                out.append(value)
+        elif x.op.startswith(("sget", "iget")) and "->" in x.out:
+            ref = x.out.rsplit(", ", 1)[-1]
+            owner, member = ref.split("->", 1)
+            resource = "/R$" in owner or owner.endswith("/R;")
+            if resource and not (reads_text and owner.endswith("R$id;")):
+                continue
+            if not resource and not x.op.startswith(("sget-object", "iget-object")):
+                continue  # sayı/boolean alanı değer taşımaz
+            if _SENSITIVE.search(member.split(" ", 1)[0]):
+                out.append(ref)
+    return out
 
 
 def _body(m: MethodIR) -> list[str]:
@@ -324,14 +379,7 @@ def evaluate(methods: Iterable[MethodIR]) -> list[StaticFinding]:
                     "MASVS-CODE-4",
                 )
             elif re.search(r"Landroid/database/sqlite/SQLiteDatabase;->(?:rawQuery|execSQL)\(", out):
-                concat = any(
-                    "StringBuilder;->append" in x.out
-                    or "makeConcatWithConstants" in x.out
-                    or "Ljava/lang/String;->concat" in x.out
-                    or "Ljava/lang/String;->format" in x.out
-                    for x in m.instrs[:i]
-                )
-                if concat:
+                if _unsafe_concat(m, i):
                     ctx.add(
                         "STATIC-AND-CODE-011",
                         "SQL sorgusu string birleştirmeyle kuruluyor",
@@ -344,12 +392,8 @@ def evaluate(methods: Iterable[MethodIR]) -> list[StaticFinding]:
                         "MASVS-CODE-4",
                     )
             elif re.search(r"Landroid/util/Log;->[dvi]\(", out):
-                names = [
-                    x.out
-                    for x in m.instrs
-                    if (x.op.startswith("const-string") or x.op.startswith(("sget", "iget")))
-                    and _SENSITIVE.search(x.out.split("->")[-1] if "->" in x.out else x.out)
-                ]
+                tag = _arg(m, i, ins, 0)
+                names = _sensitive_names(m, exclude={tag} if isinstance(tag, str) else set())
                 if names:
                     ctx.add(
                         "STATIC-AND-CODE-012",

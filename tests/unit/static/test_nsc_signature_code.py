@@ -204,9 +204,51 @@ def test_world_readable_exec_sql_log() -> None:
     concat = "invoke-virtual v3, v4, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;"
     assert rules(method("q", "()V", concat, raw)) == ["STATIC-AND-CODE-011"]
     assert rules(method("q", "()V", 'const-string v1, "SELECT 1"', raw)) == []
+
+
+def test_sql_concat_of_constants_and_numbers_is_not_injection() -> None:
+    """A17: veritabanı yükseltme kodu sabit tablo/sütun adlarını birleştirir; sayısal kimlikler enjeksiyon taşımaz."""
+    exec_sql = "invoke-virtual v0, v1, Landroid/database/sqlite/SQLiteDatabase;->execSQL(Ljava/lang/String;)V"
+    append_s = "invoke-virtual v3, v4, Ljava/lang/StringBuilder;->append(Ljava/lang/String;)Ljava/lang/StringBuilder;"
+    append_j = "invoke-virtual v3, v4, v5, Ljava/lang/StringBuilder;->append(J)Ljava/lang/StringBuilder;"
+    assert (
+        rules(method("up", "()V", 'const-string v4, "ALTER TABLE Feeds ADD COLUMN x"', append_s, exec_sql))
+        == []
+    )
+    assert rules(method("ids", "()V", append_j, exec_sql)) == []
+    concat = "invoke-virtual v4, v2, Ljava/lang/String;->concat(Ljava/lang/String;)Ljava/lang/String;"
+    assert rules(method("c", "()V", concat, exec_sql)) == ["STATIC-AND-CODE-011"]
+    fmt = "invoke-static v2, v3, Ljava/lang/String;->format(Ljava/lang/String;[Ljava/lang/Object;)Ljava/lang/String;"
+    assert rules(method("f", "()V", fmt, exec_sql)) == ["STATIC-AND-CODE-011"]
+
+
+def test_log_with_sensitive_key_or_field() -> None:
     log = "invoke-static v0, v1, Landroid/util/Log;->d(Ljava/lang/String;Ljava/lang/String;)I"
-    assert rules(method("l", "()V", "sget v2, Lcom/x/R$id;->password I", log)) == ["STATIC-AND-CODE-012"]
+    field = "iget-object v1, v2, Lcom/x/Login;->password Ljava/lang/String;"
+    assert rules(method("l", "()V", field, log)) == ["STATIC-AND-CODE-012"]
+    assert rules(method("l", "()V", 'const-string v3, "auth_token"', log)) == ["STATIC-AND-CODE-012"]
     assert rules(method("l", "()V", 'const-string v1, "hello"', log)) == []
+
+
+def test_log_message_tag_and_resource_id_are_not_sensitive_values() -> None:
+    """A17 (KeePassDX, F-Droid): log mesajının kendisi, etiket ve görünüm kimliği hassas değer değildir."""
+    log = "invoke-static v0, v1, Landroid/util/Log;->d(Ljava/lang/String;Ljava/lang/String;)I"
+    message = 'const-string v1, "Autofill password hint"'
+    tag = 'const-string v0, "PasswordActivity"'
+    res_id = "sget v2, Lcom/x/R$id;->password I"
+    res_obj = "sget-object v2, Lcom/x/R$string;->token Ljava/lang/String;"
+    assert rules(method("l", "()V", message, log)) == []
+    assert rules(method("l", "()V", tag, log)) == []
+    assert rules(method("l", "()V", res_id, log)) == []
+    assert rules(method("l", "()V", res_obj, log)) == []
+
+
+def test_log_of_text_read_from_sensitive_view() -> None:
+    """AegisTarget T07: `findViewById(R.id.password).text` log'a yazılıyor; Kotlin yereli DEX'te adsızdır."""
+    log = "invoke-static v0, v1, Landroid/util/Log;->d(Ljava/lang/String;Ljava/lang/String;)I"
+    res_id = "sget v2, Lcom/x/R$id;->password I"
+    get_text = "invoke-virtual v3, Landroid/widget/EditText;->getText()Landroid/text/Editable;"
+    assert rules(method("l", "()V", res_id, get_text, log)) == ["STATIC-AND-CODE-012"]
 
 
 def test_const_before_and_range_registers() -> None:
