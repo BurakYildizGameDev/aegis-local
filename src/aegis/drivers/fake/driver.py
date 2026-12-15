@@ -641,14 +641,25 @@ class FakeDriver(BaseDriver):
         else:
             self._crashed_services.add(name)
         text = f"{spec.exception}: {spec.message}".rstrip(": ")
+        raw = f"{text}\n\tat {name}.onReceive(Fake.kt:1)\n"
+        metadata: dict[str, Any] = {"action_id": action.action_id}
+        if any(
+            marker in raw
+            for marker in (
+                "android.app.BackgroundServiceStartNotAllowedException",
+                "android.app.ForegroundServiceStartNotAllowedException",
+                "java.lang.IllegalStateException: Not allowed to start service Intent",
+            )
+        ):
+            metadata["background_start_refused"] = True
         self._events.append(
             DeviceEvent(
                 type=DeviceEventType.CRASH_MANAGED,
                 timestamp=self.clock.now(),
                 pid=self._pid,
                 summary=text,
-                raw=f"{text}\n\tat {name}.onReceive(Fake.kt:1)\n",
-                metadata={"action_id": action.action_id},
+                raw=raw,
+                metadata=metadata,
             )
         )
         self._kill()

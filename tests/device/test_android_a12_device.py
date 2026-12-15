@@ -42,7 +42,6 @@ from aegis.drivers.android.components import (
 from aegis.drivers.android.driver import AndroidDriver
 from aegis.drivers.android.install import apk_paths, install, read_apk_meta
 from aegis.drivers.android.ui import connect_u2
-from aegis.engine.link_targets import BROWSABLE
 from aegis.engine.orchestrator import Orchestrator, RunResult
 from aegis.engine.replay import ReplayPlan, load_script
 from aegis.engine.strategies.random_walk import RandomWalk
@@ -121,7 +120,9 @@ def test_hostile_extra_reaches_app_literally(adb: AdbClient, ui, payload: str) -
 def test_hostile_uri_runs_nothing(adb: AdbClient, ui, payload: str) -> None:  # type: ignore[no-untyped-def]
     adb.shell("rm", "-f", CREATED, check=False)
     adb.shell("am", "force-stop", PKG)
-    achieved = ComponentLauncher(adb, PKG).open_uri(f"notes://open/{payload}", (BROWSABLE,))
+    achieved = ComponentLauncher(adb, PKG).open_uri(
+        f"notes://open/{payload}", ("android.intent.category.BROWSABLE",)
+    )
     assert achieved["rc"] == 0
     time.sleep(0.5)
     assert adb.shell("ls", CREATED, check=False).rc != 0

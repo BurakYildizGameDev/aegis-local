@@ -24,4 +24,7 @@ forbidden:
   - pattern: '\b(com|org|net|io)\.[a-z0-9_]+\.[a-z0-9_.]+'
     why: paket adı varsayımı (uygulama kimliği platforma göre AUMID ya da yol olabilir)
 exempt: []
-allow: []
+allow:
+  - path: oracles/memory_trend.py
+    pattern: '\bActivit(y|ies)\b'
+    why: "PERF-MEM-002 yalnızca sürücü `activities` ölçümü verdiğinde çalışır (Android); bulgu metni o kavramı adlandırır."
