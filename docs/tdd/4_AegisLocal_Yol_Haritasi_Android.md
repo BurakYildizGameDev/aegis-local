@@ -588,11 +588,11 @@ arayüz teknolojileriyle yazılmış gerçek açık kaynak uygulamalarda dener, 
 Koşular 600 sn, standard mod, tohum 1; GitHub Actions (`device.yml`, `only: gercek`).
 
 **Görevler:**
-- [ ] `scripts/ci/gercek/`: uygulama listesi, iki biçimin ayarları, indirme ve SHA-256 denetimi, özet betiği.
-- [ ] `device.yml`: `only: gercek` (10 uygulama × 2 biçim) ve özet işi.
-- [ ] 1. tur (ölçüm), sonuçlar ve her bulgunun triyajı (gerçek / yanlış pozitif / belirsiz) `docs/yapilanlar.md`'de.
-- [ ] Turda bulunan eksiklerin düzeltilmesi; 2. tur.
-- [ ] Belgeler: hangi uygulama türlerinde aracın nasıl çalıştığı (kullanıcı belgesinde "bilinen sınırlar").
+- [x] `scripts/ci/gercek/`: uygulama listesi, iki biçimin ayarları, indirme ve SHA-256 denetimi, özet betiği.
+- [x] `device.yml`: `only: gercek` (10 uygulama × 2 biçim) ve özet işi.
+- [x] 1. tur (ölçüm), sonuçlar ve her bulgunun triyajı (gerçek / yanlış pozitif / belirsiz) `docs/yapilanlar.md`'de.
+- [x] Turda bulunan eksiklerin düzeltilmesi; 2. tur. Ek olarak 50 uygulamalık geniş tur ve düzeltmelerden sonra 3. ve 4. tur (ADR 0038, 0039).
+- [x] Belgeler: hangi uygulama türlerinde aracın nasıl çalıştığı (kullanıcı belgesinde "bilinen sınırlar").
 - [ ] Sürüm `v1.0.1`.
 
 **Kabul kriterleri** (1. turdan önce yazıldı):
