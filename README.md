@@ -54,7 +54,7 @@ Android SDK + emülatör (bkz. [docs/dev-setup-android.md](docs/dev-setup-androi
 ```bash
 uv sync --extra dev --extra android --extra network   # geliştirme ortamı
 uv run aegis --version
-uv run pytest -m "not device and not e2e"   # birim + entegrasyon testleri
+uv run pytest -m "not device and not e2e and not windows"   # birim + entegrasyon testleri
 uv run pytest -m device                 # gerçek emülatör testleri (AegisTarget derlenmiş olmalı)
 uv run ruff check . && uv run ruff format --check .
 uv run mypy
