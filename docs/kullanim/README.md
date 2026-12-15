@@ -13,6 +13,8 @@ Bu belgeler bir Android uygulamasını AegisLocal ile ilk kez test etmek isteyen
 9. [CI'da kullanmak](09-ci.md) — çıkış kodları, JUnit, SARIF, bilinen bulguları bastırmak.
 10. [Docker ve GitHub Actions](10-docker.md) — kurulum yapmadan başsız koşu, örnek iş akışı.
 
+Bütün ayarlar: [ayarlar.md](ayarlar.md).
+
 Hedef: kurulum bittikten sonra 30 dakika içinde ilk raporu almak.
 
 > **Yalnızca kendi uygulamanızı** ya da yazılı test yetkiniz olan uygulamaları test edin. AegisLocal veri

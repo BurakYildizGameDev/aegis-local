@@ -144,7 +144,17 @@ def test_device_is_queried_before_the_event_log_opens(
     driver = Device(load_app_model(NOTES), ctx.clock)
     with pytest.raises(Stop):
         run._orchestrate(
-            driver, cfg(), ctx, run_dir, NOTES, Platform.ANDROID, "com.t", "random", run.FailOn.NONE, True
+            driver,
+            cfg(),
+            ctx,
+            run_dir,
+            NOTES,
+            Platform.ANDROID,
+            "com.t",
+            "random",
+            run.FailOn.NONE,
+            run.Metrics(ctx.clock),
+            True,
         )
     assert opened == [False]
 

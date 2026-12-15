@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from aegis.core.models import DeviceInfo, Platform
 from aegis.drivers.android.adb import parse_devices
 from aegis.drivers.android.diagnostics import DoctorFacts, diagnose
@@ -132,3 +134,22 @@ def test_sdk_search_order(tmp_path: Path) -> None:
     assert tools.emulator is None
     nothing = find_sdk_tools({"HOME": str(tmp_path), "USERPROFILE": str(tmp_path), "PATH": str(tmp_path)})
     assert nothing.adb is None or nothing.sdk_root is not None  # makinede C:\android-sdk olabilir
+
+
+@pytest.mark.parametrize(("locale", "ok"), [("en-us", True), ("tr-tr", True), ("de-de", False), ("?", False)])
+def test_device_language(locale: str, ok: bool) -> None:
+    check = by_name(healthy(locale=locale))["locale"]
+    assert check.ok is ok  # type: ignore[attr-defined]
+
+
+@pytest.mark.parametrize(
+    ("detail", "hint"),
+    [
+        ("This user doesn't have permissions to use KVM (/dev/kvm).", "usermod"),
+        ("KVM is not installed on this machine (/dev/kvm is missing).", "modprobe"),
+        ("Android Emulator hypervisor driver is not installed", "WHPX"),
+    ],
+)
+def test_acceleration_hint_matches_the_problem(detail: str, hint: str) -> None:
+    check = by_name(healthy(accel=(False, detail)))["acceleration"]
+    assert hint in check.fix_hint  # type: ignore[attr-defined]

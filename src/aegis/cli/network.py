@@ -97,6 +97,7 @@ def build_capture(
         port=config.network.port,
         epoch=time.time(),
         keep_raw=config.network.record_offline_mock,
+        raw_max_bytes=config.network.raw_log_max_mb * 1024 * 1024,
         upstream_insecure=config.network.upstream_insecure,
         redaction_patterns=config.redaction.patterns,
         secret_values=config.secret_values(),

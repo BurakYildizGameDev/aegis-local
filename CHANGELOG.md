@@ -6,6 +6,17 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 ## [Unreleased]
 
 ### Eklendi
+- **A-Faz 16.4 — sertleştirme** (ADR 0037)
+  - `run.json`'da süreler ve aracın bellek kullanımı; yavaş işlemler koşu sonunda, önceki koşuya göre yavaşlayanlar
+    `aegis diff`'te yazar.
+  - `aegis doctor`: cihaz dili, dolu portlar, disk alanı; KVM için sorunun nedenine göre ipucu.
+  - `docs/kullanim/ayarlar.md`: bütün ayarlar, koddan üretilir.
+  - `network.raw_log_max_mb`: ham ağ kaydının bölünme sınırı.
+- **Düzeltildi:** ham ağ kaydının bir parçası, son gelen büyük yanıt kadar sınırı aşabiliyordu.
+- **Düzeltildi:** yetkilendirme testinde ikinci kullanıcı girişi, tek bir cihaz komutu yanıt vermeyince iptal oluyordu.
+  Giriş bir kez daha deneniyor.
+- **Kaldırıldı:** hiçbir etkisi olmayan `run.adaptive_settle`, `platform.android.snapshot_name` ve
+  `platform.android.telemetry.meminfo_every_n_actions`. Ayar dosyanızda varsa silin.
 - **A-Faz 16.3 — Docker ve örnek iş akışı** (ADR 0036)
   - `docker/Dockerfile`: emülatörüyle birlikte başsız çalışan imaj (x86_64 Linux + KVM). `docker stop` raporu yazdırır.
   - `docs/ornekler/github-actions.yml`: PR'da kısa koşu, rapor ve SARIF yüklemesi.

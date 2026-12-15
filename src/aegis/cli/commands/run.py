@@ -24,6 +24,7 @@ import typer
 
 from aegis import __version__
 from aegis.cli.authz import NO_USER_B, authz_scope, build_tester, has_user_b
+from aegis.cli.metrics import Metrics
 from aegis.cli.network import build_capture, capture_wanted, first_party_hosts, network_oracles
 from aegis.cli.output import (
     FORMAT_HELP,
@@ -275,6 +276,7 @@ def _run(
     emulator: EmulatorHandle | None = None
     manifest_extra: dict[str, Any] = {}
     driver: BaseDriver
+    metrics = Metrics(clock)
     if platform is Platform.FAKE:
         model = load_app_model(artifact)
         app_id = model.app_id
@@ -284,7 +286,10 @@ def _run(
         meta = read_apk_meta(artifact)
         app_id = meta.package
         run_dir = create_run_dir(base, app_id, datetime.now(UTC))
+        started = clock.now()
         adb, emulator = _android_device(config, run_dir)
+        if emulator is not None and emulator.owned:
+            metrics.add("emulator_boot", clock.now() - started)
         manifest_extra = {
             "device": adb.serial,
             "emulator_owned": bool(emulator and emulator.owned),
@@ -306,6 +311,7 @@ def _run(
             app_id,
             strategy_name,
             fail_on,
+            metrics,
             wants_capture,
             scope,
             formats,
@@ -326,6 +332,7 @@ def _orchestrate(
     app_id: str,
     strategy_name: str | None,
     fail_on: FailOn,
+    metrics: Metrics,
     wants_capture: bool = False,
     scope: ScopeConfig | None = None,
     formats: tuple[str, ...] = ("json", "html"),
@@ -351,7 +358,8 @@ def _orchestrate(
     if platform is Platform.ANDROID and config.static.enabled:
 
         def static_runner() -> StaticResult:
-            return AndroidApkAnalyzer().analyze(artifact, StaticContext(config.static))
+            with metrics.measure(f"static_{config.static.depth}"):
+                return AndroidApkAnalyzer().analyze(artifact, StaticContext(config.static))
 
     hosts = first_party_hosts(config) if wants_capture else ()
     if wants_capture:
@@ -359,8 +367,12 @@ def _orchestrate(
     emulator = (
         wants_capture and driver.device_info().is_emulator
     )  # günlük açılmadan önce: cihaz sorgusu sürer
+    metrics.instrument(driver)
+    began = ctx.clock.now()
     with EventWriter(run_dir.events_path, ctx.clock) as writer:
         capture = build_capture(config, run_dir, app_id, emulator, ctx.master_seed) if wants_capture else None
+        if capture is not None:
+            metrics.proxy_pid = lambda: capture.pid
         tester = (
             build_tester(
                 config,
@@ -375,6 +387,11 @@ def _orchestrate(
             if capture is not None and scope is not None
             else None
         )
+
+        def report_hook() -> None:
+            with metrics.measure("report"):
+                built.append(_report(run_dir, orchestrator, formats, fail_on))
+
         orchestrator = Orchestrator(
             driver=driver,
             oracles=default_oracles(wants_capture, hosts),
@@ -384,7 +401,7 @@ def _orchestrate(
             config=config,
             severity=severity,
             target=TargetSpec(artifact_path=artifact, platform=platform, app_id=app_id),
-            report_hook=lambda: built.append(_report(run_dir, orchestrator, formats, fail_on)),
+            report_hook=report_hook,
             run_info=run_info,
             scratch_dir=run_dir.scratch_dir,
             payloads=payloads,
@@ -397,8 +414,14 @@ def _orchestrate(
         with _sigint(orchestrator):
             result = orchestrator.run()
 
+    if result.reason == "budget_exhausted" and tester is None:  # yetkilendirme testi süreye eklenir
+        metrics.add("overhead", ctx.clock.now() - began - config.run.duration_s)
+    measured = metrics.summary(run_dir.events_path)
+    run_dir.update_manifest(measured)
     report = built[0] if built else None
     _print_summary(result, run_dir, report)
+    for line in measured["over_budget"] if platform is not Platform.FAKE else ():
+        typer.echo(f"  yavaş: {line}")
     if result.preflight_blocked:
         return int(ExitCode.PREFLIGHT_BLOCKED)
     if result.reason == "interrupted":
