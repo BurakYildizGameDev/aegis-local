@@ -12,6 +12,11 @@ Hızlandırma olmadan emülatör kullanılamayacak kadar yavaştır.
   AegisLocal'ın emülatörü kendisi başlatması için `--avd aegis34` verin.
 - Ayrıntı için `aegis doctor` çalıştırın.
 
+**Koşu "not_launchable" ile bitti.**
+- Uygulamanın başlatıcı simgesi yok: yalnızca hızlı ayar kutucuğu, duvar kâğıdı, klavye ya da widget olarak
+  çalışıyor. AegisLocal onu kurar ve statik analizini yapar, ama açacak ekranı olmadığı için keşfedemez. Raporda
+  yalnızca statik bulgular vardır; çökme, bellek, gizlilik ve ağ bulguları aranmamıştır.
+
 **Uygulama giriş ekranında kalıyor, hiçbir ekran keşfedilmiyor.**
 - Setup flow gerekiyor; bkz. [İlk koşu](02-ilk-kosu.md#giriş-gerektiren-uygulamalar).
 - Akış başarısız olduysa raporun sınırlamalar bölümünde "Setup flow … başarısız oldu" yazar ve sebebi
