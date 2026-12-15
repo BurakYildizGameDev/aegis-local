@@ -716,3 +716,21 @@ def test_app_always_starts_in_natural_orientation(tmp_path: Path) -> None:
     device.fail.add("orientation")
     driver.launch()  # yön kurulamasa da koşu sürer
     assert "orientation_not_reset" in [n["name"] for n in driver.drain_notices()]
+
+
+def test_system_dialog_of_another_app_is_marked() -> None:
+    """A17 3. tur: başlatıcının ANR diyaloğu hedef uygulamaya yazılmaz (metin uygulama adıyla başlar)."""
+    from dataclasses import replace
+    from types import SimpleNamespace
+
+    from aegis.drivers.android.system_dialogs import DialogKind, SystemDialog
+
+    host = SimpleNamespace(apk_meta=replace(META, label="AegisTarget"))
+    other = SystemDialog(DialogKind.APP_ANR, "android", "Pixel Launcher isn't responding")
+    own = SystemDialog(DialogKind.APP_ANR, "android", "AegisTarget isn't responding")
+    permission = SystemDialog(DialogKind.PERMISSION, "com.android.permissioncontroller", "Allow?")
+    assert AndroidDriver._other_app(host, other) is True  # type: ignore[arg-type]
+    assert AndroidDriver._other_app(host, own) is False  # type: ignore[arg-type]
+    assert AndroidDriver._other_app(host, permission) is False  # type: ignore[arg-type]
+    unknown = SimpleNamespace(apk_meta=META)  # ad okunamadı: hedefe ait sayılır
+    assert AndroidDriver._other_app(unknown, other) is False  # type: ignore[arg-type]

@@ -2,7 +2,8 @@
 
 Kaynaklar: sürücünün `ANR` cihaz olayı (Android: `am_anr` + `ANR in` bloğu, tekilleştirilmiş) ve
 "yanıt vermiyor" sistem diyaloğu. Diyalog yalnızca **yedek** kaynaktır: aynı ANR'nin log olayı
-`DIALOG_GRACE_S` içinde gelirse diyalog ayrıca bulgu üretmez (bir ANR → bir bulgu).
+`DIALOG_GRACE_S` içinde gelirse diyalog ayrıca bulgu üretmez (bir ANR → bir bulgu). Başka bir uygulamanın
+diyaloğu (`metadata.other_app`, ör. başlatıcı yanıt vermiyor) hedefin bulgusu değildir (A17).
 Parmak izi: `normalize_anr` (sebep kategorisi + ana thread frame'leri, yoksa Activity).
 """
 
@@ -41,7 +42,8 @@ class AnrOracle(Oracle):
             self._pending_dialog = None  # diyalog bu ANR'nin parçası
             return [*out, self._from_event(event, device_event)]
         meta = device_event.get("metadata") or {}
-        if kind == DeviceEventType.SYSTEM_DIALOG and meta.get("dialog") == _ANR_DIALOG:
+        own_dialog = meta.get("dialog") == _ANR_DIALOG and not meta.get("other_app")
+        if kind == DeviceEventType.SYSTEM_DIALOG and own_dialog:
             recent = self._last_anr_ts is not None and event.ts - self._last_anr_ts <= DIALOG_GRACE_S
             if not recent and self._pending_dialog is None:
                 self._pending_dialog = event

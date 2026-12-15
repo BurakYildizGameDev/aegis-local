@@ -84,7 +84,7 @@ from aegis.drivers.android.install import (
 from aegis.drivers.android.logcat import HOLD_S, EventAssembler, LogcatHub, parse_line
 from aegis.drivers.android.storage import AppStorage
 from aegis.drivers.android.system_ca import SystemCa
-from aegis.drivers.android.system_dialogs import DialogState, classify, decide
+from aegis.drivers.android.system_dialogs import DialogKind, DialogState, SystemDialog, classify, decide
 from aegis.drivers.android.telemetry import (
     CpuSampler,
     median,
@@ -658,10 +658,22 @@ class AndroidDriver(BaseDriver):
                     "package": dialog.package,
                     "button": decision.button.locator.resource_id if decision.button else None,
                     "message": dialog.message,
+                    "other_app": self._other_app(dialog),
                 },
             )
         )
         return True
+
+    def _other_app(self, dialog: SystemDialog) -> bool:
+        """Çökme/ANR diyaloğu başka bir uygulama için mi ("Pixel Launcher isn't responding")? Diyalog
+        metni uygulamanın adıyla başlar; hedefin adı bilinmiyorsa ya da metinde geçiyorsa hedefe ait sayılır
+        (A17)."""
+        if dialog.kind not in (DialogKind.APP_ANR, DialogKind.APP_CRASH):
+            return False
+        label = self.apk_meta.label if self.apk_meta is not None else None
+        if not label or not dialog.message:
+            return False
+        return label.casefold() not in dialog.message.casefold()
 
     def capture_screenshot(self, dest: Path) -> Path:
         dest.parent.mkdir(parents=True, exist_ok=True)

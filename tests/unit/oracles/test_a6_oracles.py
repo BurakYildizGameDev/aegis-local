@@ -56,6 +56,19 @@ def test_ui_stuck_not_judged_on_treeless_screens() -> None:
     assert oracle.on_event(ctx, event) == []
 
 
+def test_ui_stuck_not_judged_when_only_back_was_tried() -> None:
+    """A17 3. tur (Markor): tanıtım sihirbazı BACK'i yok sayar; "İleri" çalışırken ekran donuk değildir."""
+    oracle = UiStuckOracle()
+    ctx = Ctx()
+    data = {"reason": "ui_stuck", "step": "back", "back_effective": False, "actions": 8}
+    data["screen_hash"] = "s1:k"
+    assert oracle.on_event(ctx, ev("recovery", 5, **data, other_actions=0, clickable=4)) == []
+    # Dokunulacak öğe yoksa yalnızca BACK denenmiş olsa da donuktur; öğeler de denendiyse yine donuktur.
+    assert len(oracle.on_event(ctx, ev("recovery", 6, **data, other_actions=0, clickable=0))) == 1
+    other = UiStuckOracle()
+    assert len(other.on_event(ctx, ev("recovery", 7, **data, other_actions=5, clickable=4))) == 1
+
+
 def test_ui_stuck_suppressed_by_recent_anr() -> None:
     anr = ev("device_event", event={"type": "anr"})
     assert UiStuckOracle().on_event(RecentCtx([anr]), stuck(False)) == []

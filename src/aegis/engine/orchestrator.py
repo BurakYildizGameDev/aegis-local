@@ -267,6 +267,7 @@ class Orchestrator:
         # (önceki ekran, içerik özeti, aksiyon, sonuç): sonraki gözlemde grafiğe ve stratejiye işlenir
         self._pending: tuple[ScreenState, str, Action, ActionResult] | None = None
         self._no_effect = 0  # içeriği değiştirmeyen ardışık aksiyon sayısı
+        self._no_effect_other = 0  # bunlardan BACK olmayanlar (yalnızca BACK serisi donukluk değil)
         self._foreign_actions = 0
         self._rerun_flows = False
         # Sırlar: `${env:}` ile çözülen değerler + setup flow'da `secret: true` işaretli değerler (düz
@@ -1031,7 +1032,13 @@ class Orchestrator:
             self._perform(wait, screen)
             return
         if self._no_effect >= self.config.explore.stuck_after_actions:
-            self._recover(Problem.STUCK, actions=self._no_effect, screen_hash=screen.screen_hash)
+            self._recover(
+                Problem.STUCK,
+                actions=self._no_effect,
+                other_actions=self._no_effect_other,
+                clickable=sum(1 for e in screen.elements if e.clickable or e.editable),
+                screen_hash=screen.screen_hash,
+            )
             return
         action = self._stress_action(screen) or self._fuzz_action(screen)
         if action is None and self.sm.state is RunState.NET_CHAOS:
@@ -1140,8 +1147,9 @@ class Orchestrator:
             return
         if content_digest(screen) == digest:
             self._no_effect += 1
+            self._no_effect_other += action.type is not ActionType.BACK
         else:
-            self._no_effect = 0
+            self._no_effect = self._no_effect_other = 0
 
     def _perform(self, planned: Action, screen: ScreenState, secret: bool = False) -> ActionResult:
         action = planned.model_copy(
@@ -1272,7 +1280,7 @@ class Orchestrator:
     def _after_start(self, triggers: tuple[str, ...]) -> list[str]:
         self._since_reset = []
         self._pending = None
-        self._no_effect = 0
+        self._no_effect = self._no_effect_other = 0
         self.strategy.reset_plan()
         if self.fuzzer is not None:
             self.fuzzer.reset_plan()
@@ -1286,7 +1294,7 @@ class Orchestrator:
         resume = self.sm.state if self.sm.state in TEST_PHASES else self.sm.resume_phase
         self._go(RunState.RECOVER)
         self._pending = None
-        self._no_effect = 0
+        self._no_effect = self._no_effect_other = 0
         self._foreign_actions = 0
         self.strategy.reset_plan()
         if self.fuzzer is not None:
