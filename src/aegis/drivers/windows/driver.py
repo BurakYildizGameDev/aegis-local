@@ -1,0 +1,510 @@
+"""Windows masaüstü sürücüsünün BaseDriver cephesi (ADR 0042)."""
+
+from __future__ import annotations
+
+import hashlib
+import os
+import time
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+import psutil
+
+from aegis.core.clock import Clock
+from aegis.core.config import RunConfig
+from aegis.core.errors import DriverError, InstallFailed
+from aegis.core.models import (
+    Action,
+    ActionResult,
+    AppInfo,
+    Capability,
+    DeviceEvent,
+    DeviceEventType,
+    DeviceInfo,
+    NetworkSpec,
+    Platform,
+    PreflightCheck,
+    PreflightReport,
+    ResetLevel,
+    ScreenState,
+    TargetSpec,
+    TelemetrySnapshot,
+)
+from aegis.drivers.base import BaseDriver
+from aegis.drivers.windows import dialogs, environment, screenshot, tree, win32
+from aegis.drivers.windows.input import WinInputPerformer
+from aegis.drivers.windows.process import (
+    AppProcess,
+    LaunchPlan,
+    expand_data_paths,
+    resolve_launch,
+    window_owned,
+)
+from aegis.drivers.windows.uia import UiaClient
+
+_CAPABILITIES = frozenset(
+    {
+        Capability.UI_TREE,
+        Capability.SCREENSHOT,
+        Capability.TAP,
+        Capability.LONG_PRESS,
+        Capability.INPUT_TEXT,
+        Capability.CLEAR_TEXT,
+        Capability.SWIPE,
+        Capability.SCROLL,
+        Capability.BACK,
+        Capability.KEY_EVENT,
+        Capability.BACKGROUND_FOREGROUND,
+        Capability.RAPID_TAP,
+        Capability.RESET_RESTART,
+        Capability.MEMORY_METRICS,
+        Capability.CPU_METRICS,
+    }
+)
+
+
+class WindowsDriver(BaseDriver):
+    platform = Platform.WINDOWS
+
+    def __init__(
+        self,
+        config: RunConfig,
+        clock: Clock,
+        run_dir: Path,
+        *,
+        allow_unisolated: bool,
+        allow_clear_data: bool = False,
+        uia_factory: Callable[[int], UiaClient] = UiaClient,
+    ) -> None:
+        self.config, self.clock, self.run_dir = config, clock, run_dir
+        self.cfg = config.platform.windows
+        self.allow_unisolated = allow_unisolated
+        self.allow_clear_data = allow_clear_data
+        self.uia_factory = uia_factory
+        self.target: TargetSpec | None = None
+        self.plan: LaunchPlan | None = None
+        self.proc: AppProcess | None = None
+        self.uia: UiaClient | None = None
+        self.performer: WinInputPerformer | None = None
+        self._app_info: AppInfo | None = None
+        self._last_screen: ScreenState | None = None
+        self._events: list[DeviceEvent] = []
+        self._notices: list[dict[str, Any]] = []
+        self._dialogs_seen: set[int] = set()
+        self._partial_reason: str | None = None
+        self._secure_windows: set[str] = set()
+        self._cpu_previous: tuple[float, float] | None = None
+        self._closing = False
+        self._closed_by_back = 0.0
+        self._death_reported = False
+        self._torn_down = False
+        self._can_manage_process = False
+
+    def capabilities(self) -> frozenset[Capability]:
+        caps = set(_CAPABILITIES)
+        if self.plan is not None and self.plan.kind == "portable":
+            caps.update(
+                {
+                    Capability.RESET_REINSTALL,
+                    Capability.RESET_CLEAR_DATA,
+                }
+            )
+        elif self.plan is not None and self.plan.kind == "installed" and self.allow_clear_data:
+            caps.add(Capability.RESET_CLEAR_DATA)
+        return frozenset(caps)
+
+    def preflight(self) -> PreflightReport:
+        checks: list[PreflightCheck] = []
+        if not win32.IS_WINDOWS:
+            checks.append(
+                PreflightCheck(
+                    name="windows",
+                    ok=False,
+                    severity="blocker",
+                    detail="Windows sürücüsü yalnızca Windows'ta çalışır",
+                )
+            )
+        if self.cfg.isolation == "none" and not self.allow_unisolated:
+            checks.append(
+                PreflightCheck(
+                    name="isolation",
+                    ok=False,
+                    severity="blocker",
+                    detail="Yalıtımsız Windows koşusu açık onay gerektirir",
+                    fix_hint="--allow-unisolated",
+                )
+            )
+        if self.cfg.isolation in {"sandbox", "hyperv"}:
+            checks.append(
+                PreflightCheck(
+                    name="isolation",
+                    ok=False,
+                    severity="blocker",
+                    detail=f"isolation: {self.cfg.isolation} W11/W12 kapsamında desteklenmiyor",
+                )
+            )
+        if self.cfg.isolation == "remote":
+            checks.append(
+                PreflightCheck(
+                    name="isolation",
+                    ok=False,
+                    severity="blocker",
+                    detail="remote yalıtımı yerel sürücüde kullanılamaz; --driver-endpoint kullanın",
+                )
+            )
+        if self.cfg.isolation == "none" and self.allow_unisolated:
+            checks.append(
+                PreflightCheck(
+                    name="desktop",
+                    ok=True,
+                    severity="warning",
+                    detail="Koşu boyunca fare ve klavyeyi kullanmayın; araç gerçek masaüstüne girdi gönderir",
+                )
+            )
+        try:
+            info = environment.detect()
+            summary = (
+                f"{info.version_name} build {info.build}; {info.arch}; "
+                f"yönetici={info.is_admin}; DPI={info.dpi}"
+            )
+        except Exception as exc:
+            summary = f"Windows ortamı okunamadı: {exc}"
+        checks.append(PreflightCheck(name="environment", ok=True, severity="info", detail=summary))
+        return PreflightReport(checks=tuple(checks))
+
+    def device_info(self) -> DeviceInfo:
+        info = environment.detect()
+        _, _, width, height = win32.virtual_screen()
+        return DeviceInfo(
+            platform=Platform.WINDOWS,
+            device_id="windows-local",
+            os_version=f"{info.version_name} ({info.build})",
+            api_level=info.build,
+            model=info.edition,
+            abi=info.arch,
+            screen_width=width,
+            screen_height=height,
+            is_emulator=False,
+        )
+
+    def setup(self, target: TargetSpec, network: NetworkSpec | None) -> AppInfo:
+        if network is not None:
+            raise DriverError("Windows ağ yakalama W13 kapsamında desteklenmiyor")
+        self.target = target
+        win32.set_dpi_awareness()
+        plan = resolve_launch(target.artifact_path, target.app_id, self.cfg.launch)
+        self.plan = plan
+        proc = AppProcess(plan, self.run_dir / "work")
+        self.proc = proc
+        existing = proc.preexisting()
+        if existing:
+            raise InstallFailed(
+                f"uygulamanın açık bir örneği var: pid {existing[0]}; kapatıp yeniden deneyin"
+            )
+        self._can_manage_process = True
+        proc.prepare()
+        uia = self.uia_factory(self.cfg.ui.read_timeout_ms)
+        self.uia = uia
+        self.performer = WinInputPerformer(
+            proc,
+            uia,
+            self.cfg,
+            self.clock,
+            self.launch,
+            self.reset_app_state,
+            self._note_back_close,
+        )
+        exe_name = plan.exe.name if plan.exe else plan.app_name
+        app_info = AppInfo(
+            app_id=plan.aumid or plan.app_name,
+            version_name=None,
+            launcher_entry=exe_name,
+        )
+        self._app_info = app_info
+        return app_info
+
+    def launch(self) -> None:
+        self._death_reported = False
+        proc = self._require_proc()
+        args = self.target.launch_args if self.target else ()
+        proc.launch(args)
+        window = proc.wait_window(15)
+        if window is None:
+            raise DriverError("Uygulama penceresi 15 saniye içinde açılmadı")
+        if win32.process_elevated(window.pid) and not win32.self_elevated():
+            raise DriverError("Yönetici olarak çalışan uygulamaya UIPI nedeniyle girdi gönderilemez")
+        win32.activate(window.hwnd)
+
+    def get_screen(self) -> ScreenState:
+        fg = win32.foreground_window()
+        info = win32.window_info(fg) if fg else None
+        proc = self._require_proc()
+        pids = proc.pids()
+        if info and window_owned(info, pids):
+            current = info
+            for _ in range(3):
+                raw = self._require_uia().read_window(
+                    current.hwnd,
+                    max_depth=self.cfg.ui.max_depth,
+                    max_elements=self.cfg.ui.max_elements,
+                )
+                result = tree.to_elements(
+                    raw, max_depth=self.cfg.ui.max_depth, max_elements=self.cfg.ui.max_elements
+                )
+                if result.partial_reason:
+                    if result.partial_reason != self._partial_reason:
+                        self._notices.append({"name": "ui_tree_partial", "reason": result.partial_reason})
+                    self._partial_reason = result.partial_reason
+                else:
+                    self._partial_reason = None
+                name = tree.window_name(raw.root)
+                dialog = dialogs.classify(current, is_target=True, root=raw.root)
+                if dialog and dialog.kind is dialogs.WinDialogKind.FILE_DIALOG:
+                    if current.hwnd not in self._dialogs_seen:
+                        self._dialogs_seen.add(current.hwnd)
+                        self._events.append(self._dialog_event(dialog, other_app=False))
+                    if not self._ensure_foreground():
+                        break
+                    from aegis.drivers.windows import keys
+
+                    win32.send_key_events(keys.combo_events("escape"))
+                    fg = win32.foreground_window()
+                    updated = win32.window_info(fg) if fg else None
+                    if updated is not None and window_owned(updated, pids):
+                        current = updated
+                    continue
+                elements = result.elements
+                parts = [current.process_name, name]
+                occurrences: dict[str, int] = {}
+                for element in elements:
+                    if not (element.clickable or element.editable):
+                        continue
+                    key = f"{element.locator.class_name}#{element.locator.resource_id or ''}"
+                    occurrences[key] = occurrences.get(key, 0) + 1
+                    parts.append(f"{key}x{min(occurrences[key], 3)}")
+                digest = hashlib.sha1("|".join(parts).encode("utf-8")).hexdigest()[:8]
+                screen = ScreenState(
+                    screen_hash=f"s:{digest}",
+                    abstraction_level=1,
+                    foreground_app=current.process_name,
+                    window_name=name,
+                    is_target_app=True,
+                    elements=elements,
+                    tree_available=bool(elements),
+                    secure_window=name in self._secure_windows,
+                    captured_at=self.clock.now(),
+                )
+                self._last_screen = screen
+                return screen
+        if info:
+            dialog = dialogs.classify(info, is_target=False)
+            if info.hwnd not in self._dialogs_seen:
+                self._dialogs_seen.add(info.hwnd)
+                if dialog:
+                    self._events.append(self._dialog_event(dialog, other_app=bool(proc.windows())))
+        name = info.class_name if info else ""
+        screen = ScreenState(
+            screen_hash="s:foreign",
+            abstraction_level=1,
+            foreground_app=info.process_name if info else "",
+            window_name=name,
+            is_target_app=False,
+            elements=(),
+            tree_available=False,
+            captured_at=self.clock.now(),
+        )
+        self._last_screen = screen
+        return screen
+
+    def _dialog_event(self, dialog: dialogs.WinDialog, other_app: bool) -> DeviceEvent:
+        return DeviceEvent(
+            type=DeviceEventType.SYSTEM_DIALOG,
+            timestamp=self.clock.now(),
+            summary=f"Windows penceresi: {dialog.kind.value}",
+            metadata={
+                "dialog": dialog.kind.value,
+                "process": dialog.process_name,
+                "title": dialog.title,
+                "other_app": other_app,
+            },
+        )
+
+    def _ensure_foreground(self) -> bool:
+        proc = self._require_proc()
+        fg = win32.foreground_window()
+        info = win32.window_info(fg) if fg else None
+        if info and window_owned(info, proc.pids()):
+            return True
+        windows = proc.windows()
+        if windows:
+            win32.activate(windows[0].hwnd)
+        fg = win32.foreground_window()
+        info = win32.window_info(fg) if fg else None
+        return bool(info and window_owned(info, proc.pids()))
+
+    def capture_screenshot(self, dest: Path) -> Path:
+        proc = self._require_proc()
+        fg = win32.foreground_window()
+        info = win32.window_info(fg) if fg else None
+        window = info if info and window_owned(info, proc.pids()) else next(iter(proc.windows()), None)
+        if window is None:
+            raise DriverError("Ekran görüntüsü için hedef penceresi bulunamadı")
+        path, black = screenshot.capture_window(window.hwnd, dest)
+        if black:
+            self._secure_windows.add(self._last_screen.window_name if self._last_screen else window.title)
+        return path
+
+    def collect_telemetry(self) -> TelemetrySnapshot:
+        proc = self._require_proc()
+        pids = proc.pids()
+        rows: list[psutil.Process] = []
+        cpu = 0.0
+        memory = 0
+        rss = 0
+        threads = 0
+        for process_id in sorted(pids):
+            try:
+                p = psutil.Process(process_id)
+                m = p.memory_info()
+                memory += int(getattr(m, "private", m.rss))
+                rss += m.rss
+                threads += p.num_threads()
+                cpu += sum(p.cpu_times()[:2])
+                rows.append(p)
+            except (psutil.NoSuchProcess, psutil.AccessDenied):
+                continue
+        now = time.perf_counter()
+        cpu_value: float | None = None
+        if self._cpu_previous:
+            old_time, old_cpu = self._cpu_previous
+            cpu_value = max(0, (cpu - old_cpu) / (now - old_time) * 100) if now > old_time else 0
+        self._cpu_previous = (now, cpu)
+        fg = win32.foreground_window()
+        window = win32.window_info(fg) if fg else None
+        owned = bool(window and window_owned(window, pids))
+        pid = self._started_pid() or (min(pids) if pids else None)
+        return TelemetrySnapshot(
+            timestamp=self.clock.now(),
+            process_alive=bool(pids),
+            pid=pid,
+            in_foreground=owned,
+            cpu_percent=cpu_value,
+            memory_kb=memory // 1024,
+            metrics={"rss_kb": rss / 1024, "threads": float(threads), "processes": float(len(rows))},
+        )
+
+    def _started_pid(self) -> int | None:
+        process = self.proc
+        return getattr(getattr(process, "_popen", None), "pid", None) if process else None
+
+    def drain_events(self) -> list[DeviceEvent]:
+        result, self._events = self._events, []
+        proc = self.proc
+        if proc and not self._closing and not proc.pids() and not self._death_reported:
+            code = proc.exit_code()
+            if self._closed_by_back and time.monotonic() - self._closed_by_back < 5 and code == 0:
+                self._notices.append({"name": "app_closed_by_back", "exit_code": 0})
+                self._closed_by_back = 0
+                self._death_reported = True
+            elif code is not None:
+                result.append(
+                    DeviceEvent(
+                        type=DeviceEventType.PROCESS_DIED,
+                        timestamp=self.clock.now(),
+                        pid=self._started_pid(),
+                        summary=f"Hedef süreç çıktı: {code}",
+                        metadata={
+                            "source": "exit_code",
+                            "exit_code": code,
+                            "exit_code_hex": f"0x{code & 0xFFFFFFFF:08X}",
+                        },
+                    )
+                )
+                self._death_reported = True
+        return sorted(result, key=lambda event: event.timestamp)
+
+    def drain_notices(self) -> list[dict[str, Any]]:
+        out, self._notices = self._notices, []
+        return out
+
+    def reset_app_state(self, level: ResetLevel) -> None:
+        proc = self._require_proc()
+        plan = self.plan
+        if level is ResetLevel.SNAPSHOT:
+            raise DriverError("Windows anlık görüntü sıfırlaması desteklenmiyor")
+        if level is ResetLevel.RESTART:
+            proc.kill()
+            self.launch()
+            return
+        if level is ResetLevel.CLEAR_DATA:
+            if not self.supports(Capability.RESET_CLEAR_DATA):
+                raise DriverError("CLEAR_DATA bu başlatma biçiminde kullanılamaz")
+            proc.kill()
+            assert plan is not None
+            paths = [
+                Path(str(path))
+                for path in expand_data_paths(self.cfg.app_data_paths, plan.app_name, os.environ)
+            ]
+            removed = proc.clear_data(paths)
+            self._notices.append({"name": "data_cleared", "paths": [str(path) for path in removed]})
+            self.launch()
+            return
+        if level is ResetLevel.REINSTALL:
+            if not self.supports(Capability.RESET_REINSTALL):
+                raise DriverError("REINSTALL yalnızca taşınabilir uygulamada kullanılabilir")
+            proc.reinstall()
+            self.launch()
+            return
+
+    def perform(self, action: Action) -> ActionResult:
+        if self.performer is None:
+            raise DriverError("Windows sürücüsü kurulmamış")
+        return self.performer.perform(action, self._last_screen or self.get_screen())
+
+    def reconnect(self) -> bool:
+        if self.uia:
+            self.uia.close()
+        uia = self.uia_factory(self.cfg.ui.read_timeout_ms)
+        self.uia = uia
+        if self.proc:
+            self.performer = WinInputPerformer(
+                self.proc,
+                uia,
+                self.cfg,
+                self.clock,
+                self.launch,
+                self.reset_app_state,
+                self._note_back_close,
+            )
+        return True
+
+    def teardown(self) -> None:
+        if self._torn_down:
+            return
+        self._closing = True
+        try:
+            if self.proc and self._can_manage_process:
+                self.proc.kill()
+            if self.uia:
+                self.uia.close()
+            if self.proc and self.proc.plan.kind == "portable":
+                self.proc.remove_copy()
+            if self.proc and (self.proc.pids() or self.proc.windows()):
+                self._notices.append({"name": "teardown_incomplete"})
+        finally:
+            self._closing = False
+            self._torn_down = True
+
+    def _require_proc(self) -> AppProcess:
+        if self.proc is None:
+            raise DriverError("Windows sürücüsü kurulmamış")
+        return self.proc
+
+    def _note_back_close(self) -> None:
+        self._closed_by_back = time.monotonic()
+
+    def _require_uia(self) -> UiaClient:
+        if self.uia is None:
+            raise DriverError("UI Automation istemcisi kurulmamış")
+        return self.uia

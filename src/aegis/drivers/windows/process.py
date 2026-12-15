@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import shutil
 import subprocess
-import sys
 import time
 from collections.abc import Mapping, Sequence
 from contextlib import suppress
@@ -16,7 +15,7 @@ import psutil
 
 from aegis.core.errors import ConfigError, DriverError, InstallFailed
 from aegis.drivers.windows.types import WindowInfo
-from aegis.drivers.windows.win32 import require_windows
+from aegis.drivers.windows.win32 import IS_WINDOWS, require_windows
 
 INSTALLER_SUFFIXES = frozenset({".msi", ".msix", ".msixbundle", ".appx", ".appxbundle"})
 
@@ -184,6 +183,7 @@ class AppProcess:
     def prepare(self) -> None:
         if self.plan.kind == "portable":
             dest = self.work_dir / "app"
+            self.work_dir.mkdir(parents=True, exist_ok=True)
             if dest.exists():
                 shutil.rmtree(dest)
             shutil.copytree(self.plan.source, dest)
@@ -347,7 +347,7 @@ def _processes(package_family: str | None = None, app_name: str | None = None) -
         try:
             info = proc.info
             package = None
-            if package_family and sys.platform == "win32" and info.get("name"):
+            if package_family and IS_WINDOWS and info.get("name"):
                 from aegis.drivers.windows.win32 import package_family_name
 
                 if app_name and app_name.casefold() in str(info["name"]).casefold():

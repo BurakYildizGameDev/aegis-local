@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import os
 import random
+import sys
 import tempfile
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -38,6 +39,7 @@ from aegis.drivers.android.sdk import find_sdk_tools
 from aegis.drivers.base import UNSUPPORTED, BaseDriver
 from aegis.drivers.fake.app_model import load_app_model
 from aegis.drivers.fake.driver import FakeDriver
+from aegis.drivers.windows.driver import WindowsDriver
 
 ROOT = Path(__file__).resolve().parents[2]
 NOTES = ROOT / "tests" / "fixtures" / "fake_apps" / "notes.yaml"
@@ -69,10 +71,31 @@ def _android() -> Subject:
     return driver, TargetSpec(artifact_path=AEGIS_APK, platform=Platform.ANDROID)
 
 
-FACTORIES: dict[str, Callable[[], Subject]] = {"fake": _fake, "android": _android}
+def _windows() -> Subject:
+    directory = os.environ.get("AEGIS_WIN_TARGET")
+    if sys.platform != "win32" or not directory or not Path(directory).is_dir():
+        pytest.skip("AEGIS_WIN_TARGET Windows derleme klasörü gerekli")
+    driver = WindowsDriver(
+        RunConfig(),
+        SystemClock(),
+        Path(tempfile.mkdtemp(prefix="aegis-win-contract-")),
+        allow_unisolated=True,
+    )
+    return driver, TargetSpec(
+        artifact_path=Path(directory), platform=Platform.WINDOWS, app_id="AegisTargetWin.exe"
+    )
 
 
-@pytest.fixture(params=[pytest.param("fake"), pytest.param("android", marks=pytest.mark.device)])
+FACTORIES: dict[str, Callable[[], Subject]] = {"fake": _fake, "android": _android, "windows": _windows}
+
+
+@pytest.fixture(
+    params=[
+        pytest.param("fake"),
+        pytest.param("android", marks=pytest.mark.device),
+        pytest.param("windows", marks=pytest.mark.windows),
+    ]
+)
 def subject(request: pytest.FixtureRequest) -> Iterator[Subject]:
     instance, target = FACTORIES[request.param]()
     yield instance, target
