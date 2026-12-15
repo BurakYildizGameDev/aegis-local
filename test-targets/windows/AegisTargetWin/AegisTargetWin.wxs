@@ -1,0 +1,19 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package
+    Name="AegisTargetWin"
+    Manufacturer="AegisLocal Test"
+    Version="1.0.0.0"
+    UpgradeCode="8B7A6F21-4C3E-4D19-9A2B-1E5F6A7B8C90"
+    Scope="perUser">
+    <MajorUpgrade DowngradeErrorMessage="Daha yeni bir AegisTargetWin surumu zaten yuklu." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="INSTALLFOLDER" Name="AegisTargetWin" />
+    </StandardDirectory>
+
+    <Feature Id="MainFeature" Title="AegisTargetWin" Level="1">
+      <ComponentGroupRef Id="AppFiles" />
+    </Feature>
+  </Package>
+</Wix>

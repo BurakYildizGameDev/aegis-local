@@ -15,43 +15,90 @@
 static volatile unsigned int g_stack_sink = 0;
 static volatile int g_overflow_sink = 0;
 
+/* Komut satırı çalışma kipleri. */
+typedef enum {
+    CMD_NORMAL = 0,
+    CMD_SELF_CHECK,
+    CMD_CRASH_STACK,
+    CMD_CRASH_BUFFER
+} CmdMode;
+
 /*
- * Komut satırında --self-check bağımsız değişkeninin bulunup bulunmadığını denetler.
- * Yalnızca C çalışma zamanı kullanılır; ek kütüphane gerektirmez.
+ * Komut satırı dizesinden bir sonraki belirteci okur; tırnakları ayıklar.
+ * Belirteç okunduysa 1, dize bittiyse 0 döner.
  */
-static int has_self_check(const wchar_t *cmd) {
-    const wchar_t *p = cmd;
-    if (p == NULL) {
+static int next_token(const wchar_t **cursor, wchar_t *out, size_t out_cap) {
+    const wchar_t *p = *cursor;
+    size_t len = 0;
+
+    if (p == NULL || out == NULL || out_cap == 0) {
         return 0;
     }
-    while (*p != L'\0') {
-        while (*p == L' ' || *p == L'\t') {
+
+    while (*p == L' ' || *p == L'\t') {
+        p++;
+    }
+    if (*p == L'\0') {
+        *cursor = p;
+        return 0;
+    }
+
+    if (*p == L'"') {
+        p++;
+        while (*p != L'\0' && *p != L'"') {
+            if (len + 1 < out_cap) {
+                out[len++] = *p;
+            }
             p++;
-        }
-        if (*p == L'\0') {
-            break;
         }
         if (*p == L'"') {
             p++;
-            while (*p != L'\0' && *p != L'"') {
-                p++;
+        }
+    } else {
+        while (*p != L'\0' && *p != L' ' && *p != L'\t') {
+            if (len + 1 < out_cap) {
+                out[len++] = *p;
             }
-            if (*p == L'"') {
-                p++;
+            p++;
+        }
+    }
+
+    out[len] = L'\0';
+    *cursor = p;
+    return 1;
+}
+
+/*
+ * Komut satırında --self-check veya --crash <stack|buffer> bağımsız değişkenlerini çözümler.
+ * Yalnızca C çalışma zamanı kullanılır; ek kütüphane gerektirmez.
+ */
+static CmdMode parse_cmd_mode(const wchar_t *cmd) {
+    const wchar_t *p = cmd;
+    wchar_t tok[64];
+
+    if (p == NULL) {
+        return CMD_NORMAL;
+    }
+
+    while (next_token(&p, tok, sizeof(tok) / sizeof(tok[0]))) {
+        if (wcscmp(tok, L"--self-check") == 0) {
+            return CMD_SELF_CHECK;
+        }
+        if (wcscmp(tok, L"--crash") == 0) {
+            wchar_t target[64];
+            if (!next_token(&p, target, sizeof(target) / sizeof(target[0]))) {
+                return CMD_NORMAL;
             }
-        } else {
-            const wchar_t *start = p;
-            size_t len;
-            while (*p != L'\0' && *p != L' ' && *p != L'\t') {
-                p++;
+            if (wcscmp(target, L"stack") == 0) {
+                return CMD_CRASH_STACK;
             }
-            len = (size_t)(p - start);
-            if (len == 12 && wcsncmp(start, L"--self-check", 12) == 0) {
-                return 1;
+            if (wcscmp(target, L"buffer") == 0) {
+                return CMD_CRASH_BUFFER;
             }
         }
     }
-    return 0;
+
+    return CMD_NORMAL;
 }
 
 /*
@@ -109,6 +156,18 @@ static void trigger_buffer_overflow(HWND hwnd_edit) {
             text[0] = '\0';
         }
     }
+    copy_to_small_buffer(text);
+}
+
+/* WN01b'yi pencere açmadan 100 karakterlik sabit metinle tetikler. */
+static void trigger_buffer_crash(void) {
+    char text[101];
+    size_t i;
+
+    for (i = 0; i < 100; i++) {
+        text[i] = 'A';
+    }
+    text[100] = '\0';
     copy_to_small_buffer(text);
 }
 
@@ -211,8 +270,18 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPWSTR lpCmdLi
 
     (void)hPrevInstance;
 
-    if (has_self_check(lpCmdLine)) {
+    switch (parse_cmd_mode(lpCmdLine)) {
+    case CMD_SELF_CHECK:
         return 0;
+    case CMD_CRASH_STACK:
+        g_stack_sink = trigger_stack_overflow(1u);
+        return 0;
+    case CMD_CRASH_BUFFER:
+        trigger_buffer_crash();
+        return 0;
+    case CMD_NORMAL:
+    default:
+        break;
     }
 
     ZeroMemory(&wc, sizeof(wc));

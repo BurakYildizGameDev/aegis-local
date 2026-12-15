@@ -385,14 +385,14 @@ Aracın ekranı "görebilmesi" uygulamanın erişilebilirlik (UI Automation) des
 **Amaç:** Bilinen hataları olan Windows test uygulamaları; araçtan önce hazır.
 
 **Görevler:**
-- [ ] `test-targets/windows/AegisTargetWin`: .NET 10 WinForms, `self-contained` taşınabilir klasör; `win-x64` ve
+- [x] `test-targets/windows/AegisTargetWin`: .NET 10 WinForms, `self-contained` taşınabilir klasör; `win-x64` ve
       `win-arm64`. Giriş ekranı (demo hesap), liste, form, ayarlar.
-- [ ] `test-targets/windows/AegisTargetNative`: küçük bir C/Win32 uygulaması (MSVC, GitHub'da derlenir); x86, x64,
+- [x] `test-targets/windows/AegisTargetNative`: küçük bir C/Win32 uygulaması (MSVC, GitHub'da derlenir); x86, x64,
       ARM64; güvenlik bayrakları açık ve kapalı iki derleme (PE kurallarının testi için).
-- [ ] Bilinen hatalar ve negatif kontroller (`expected_findings_win.yaml`, Ek A).
-- [ ] Hatası düzeltilmiş derleme seçeneği (replay/diff için).
-- [ ] Bir MSIX paketi ve bir MSI kurucusu (W7 statik analizi ve W11 izole kurulum için).
-- [ ] CI: üç Windows makinesinde derleme, artifact olarak yükleme.
+- [x] Bilinen hatalar ve negatif kontroller (`expected_findings_win.yaml`, Ek A).
+- [x] Hatası düzeltilmiş derleme seçeneği (replay/diff için).
+- [x] Bir MSIX paketi ve bir MSI kurucusu (W7 statik analizi ve W11 izole kurulum için).
+- [x] CI: üç Windows makinesinde derleme, artifact olarak yükleme.
 
 **Kabul kriterleri:**
 - Her hata elle (ya da küçük bir betikle) tetiklendiğinde beklenen Windows sinyalini üretiyor: çıkış kodu, Event Log
