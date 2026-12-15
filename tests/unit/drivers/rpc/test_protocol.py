@@ -14,6 +14,7 @@ from aegis.core.errors import (
     DriverError,
     DriverTimeout,
     InstallFailed,
+    NotLaunchable,
     PreflightFailed,
 )
 from aegis.core.models import SCHEMA_VERSION, Capability
@@ -86,7 +87,7 @@ def test_decode_body_invalid_request(raw: bytes) -> None:
 
 @pytest.mark.parametrize(
     "exc_cls",
-    [DeviceUnavailable, DriverTimeout, AppNotRunning, PreflightFailed, DriverError],
+    [DeviceUnavailable, DriverTimeout, AppNotRunning, NotLaunchable, PreflightFailed, DriverError],
 )
 def test_driver_exception_roundtrip_preserves_exact_type(exc_cls: type[Exception]) -> None:
     """Sürücü istisnaları alt sınıf sırası korunarak aynı türde geri döner."""

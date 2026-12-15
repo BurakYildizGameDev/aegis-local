@@ -38,6 +38,7 @@ from aegis.core.errors import (
     DriverError,
     DriverTimeout,
     InstallFailed,
+    NotLaunchable,
     PreflightFailed,
 )
 from aegis.core.models import (
@@ -106,6 +107,7 @@ class ErrorCode(IntEnum):
     INSTALL_FAILED = -32013
     APP_NOT_RUNNING = -32014
     PREFLIGHT_FAILED = -32015
+    NOT_LAUNCHABLE = -32016  # başlatıcı etkinliği yok: koşu not_launchable ile biter
     FILE_NOT_FOUND = -32020  # bilinmeyen ya da süresi geçmiş file_id
 
 
@@ -115,6 +117,7 @@ _ERROR_CLASSES: tuple[tuple[type[AegisError], ErrorCode], ...] = (
     (DriverTimeout, ErrorCode.DRIVER_TIMEOUT),
     (InstallFailed, ErrorCode.INSTALL_FAILED),
     (AppNotRunning, ErrorCode.APP_NOT_RUNNING),
+    (NotLaunchable, ErrorCode.NOT_LAUNCHABLE),
     (PreflightFailed, ErrorCode.PREFLIGHT_FAILED),
     (DriverError, ErrorCode.DRIVER_ERROR),
 )
