@@ -93,3 +93,30 @@ def test_doctor_shows_windows_environment(monkeypatch: pytest.MonkeyPatch, tmp_p
     assert result.exit_code == 0
     assert "Windows 11 (build 26200)" in result.output
     assert "Smart App Control: on" in result.output
+
+
+@pytest.mark.parametrize(("spec", "warns"), [(None, True), (object(), False)])
+def test_doctor_warns_when_comtypes_missing(
+    spec: object | None, warns: bool, monkeypatch: pytest.MonkeyPatch, tmp_path
+) -> None:
+    from aegis.core.models import ContractModel
+
+    class FakeEnvironment(ContractModel):
+        build: int = 26200
+        version_name: str = "Windows 11"
+        installation_type: str = "Client"
+        arch: str = "amd64"
+        is_admin: bool = False
+        sandbox_installed: bool = False
+        wsb_available: bool = False
+        hyperv_installed: bool = False
+        smart_app_control: str = "off"
+        session: str = "console"
+        dpi: int | None = 96
+
+    monkeypatch.setattr("aegis.cli.commands.doctor.sys.platform", "win32")
+    monkeypatch.setattr("aegis.cli.commands.doctor.detect_windows_environment", lambda: FakeEnvironment())
+    monkeypatch.setattr("aegis.cli.commands.doctor.importlib.util.find_spec", lambda name: spec)
+    result = CliRunner().invoke(app, ["doctor", "--platform", "fake", "--reports", str(tmp_path)])
+    assert result.exit_code == 0
+    assert ("uv sync --extra windows" in result.output) is warns
