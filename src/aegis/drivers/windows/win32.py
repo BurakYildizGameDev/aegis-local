@@ -6,7 +6,6 @@ import ctypes
 import sys
 import time
 from collections.abc import Sequence
-from contextlib import suppress
 from ctypes import wintypes
 from typing import Any, Protocol
 
@@ -119,8 +118,6 @@ def _user() -> Any:
     user.BringWindowToTop.restype = wintypes.BOOL
     user.AttachThreadInput.argtypes = [wintypes.DWORD, wintypes.DWORD, wintypes.BOOL]
     user.AttachThreadInput.restype = wintypes.BOOL
-    user.AllowSetForegroundWindow.argtypes = [wintypes.DWORD]
-    user.AllowSetForegroundWindow.restype = wintypes.BOOL
     user.SwitchToThisWindow.argtypes = [wintypes.HWND, wintypes.BOOL]
     user.SwitchToThisWindow.restype = None
     user.SetWindowPos.argtypes = [
@@ -340,16 +337,21 @@ def activate(hwnd: int) -> bool:
     """Pencereyi ön plana alır ve kök sahipliğini sınırlı süre doğrular."""
     require_windows("Pencere etkinleştirme yalnızca Windows'ta")
     user = _user()
+    target = root_owner(hwnd)
     if user.IsIconic(hwnd):
         restore(hwnd)
-    with suppress(AttributeError):
-        user.AllowSetForegroundWindow(0xFFFFFFFF)
-    # Alt tuşunun kısa bas/bırak olayı ön plan kilidini açar.
-    _send(
-        [INPUT(type=1, ki=KEYBDINPUT(0x12, 0, 0, 0, 0)), INPUT(type=1, ki=KEYBDINPUT(0x12, 0, 0x0002, 0, 0))]
-    )
-    target = root_owner(hwnd)
+    elif root_owner(foreground_window()) == target:
+        # Zaten önde: girdi gönderilmez (tek Alt, menü çubuğu olan uygulamada menü moduna geçirir).
+        return True
     for attempt in range(3):
+        if attempt == 1:
+            # İlk deneme kilide takıldıysa bir kez Alt bas/bırak: ön plan kilidini açar.
+            _send(
+                [
+                    INPUT(type=1, ki=KEYBDINPUT(0x12, 0, 0, 0, 0)),
+                    INPUT(type=1, ki=KEYBDINPUT(0x12, 0, 0x0002, 0, 0)),
+                ]
+            )
         user.SetForegroundWindow(hwnd)
         if root_owner(foreground_window()) == target:
             return True

@@ -56,10 +56,6 @@ class _FakeUser32:
             self.fg_hwnd = hwnd
         return True
 
-    def AllowSetForegroundWindow(self, pid: int) -> bool:
-        self.calls.append(("AllowSetForegroundWindow", pid))
-        return True
-
     def SwitchToThisWindow(self, hwnd: int, alt_tab: bool) -> None:
         self.calls.append(("SwitchToThisWindow", hwnd, alt_tab))
 
@@ -103,6 +99,33 @@ def test_activate_fast_path_skips_fallbacks(monkeypatch: pytest.MonkeyPatch) -> 
     assert not any(c[0] == "ShowWindow" for c in user.calls)
 
 
+def test_activate_already_foreground_sends_no_input(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Hedef zaten öndeyse Alt gönderilmez (menü çubuklu uygulamada menü moduna geçirirdi).
+    user = _FakeUser32(fg_hwnd=100, succeed_on="never")
+    monkeypatch.setattr(win32, "IS_WINDOWS", True)
+    monkeypatch.setattr(win32, "_user", lambda: user)
+    monkeypatch.setattr(win32, "_kernel", lambda: _FakeKernel32())
+    monkeypatch.setattr(win32.time, "sleep", lambda _: None)
+
+    assert win32.activate(100) is True
+    assert not any(c[0] in {"SendInput", "SetForegroundWindow"} for c in user.calls)
+
+
+def test_activate_alt_only_after_first_attempt_fails(monkeypatch: pytest.MonkeyPatch) -> None:
+    first = _FakeUser32(succeed_on="first")
+    monkeypatch.setattr(win32, "IS_WINDOWS", True)
+    monkeypatch.setattr(win32, "_user", lambda: first)
+    monkeypatch.setattr(win32, "_kernel", lambda: _FakeKernel32())
+    monkeypatch.setattr(win32.time, "sleep", lambda _: None)
+    assert win32.activate(100) is True
+    assert not any(c[0] == "SendInput" for c in first.calls)
+
+    failing = _FakeUser32(succeed_on="never")
+    monkeypatch.setattr(win32, "_user", lambda: failing)
+    assert win32.activate(100) is False
+    assert [c for c in failing.calls if c[0] == "SendInput"] == [("SendInput", 2)]
+
+
 def test_activate_attach_thread_input_order_and_always_detaches(monkeypatch: pytest.MonkeyPatch) -> None:
     user = _FakeUser32(succeed_on="attach")
     monkeypatch.setattr(win32, "IS_WINDOWS", True)
@@ -142,7 +165,6 @@ def test_activate_switch_to_this_window_and_zorder_fallback(monkeypatch: pytest.
     monkeypatch.setattr(win32.time, "sleep", lambda _: None)
 
     assert win32.activate(100) is True
-    assert ("AllowSetForegroundWindow", 0xFFFFFFFF) in user.calls
     swp_flags = 0x0001 | 0x0002 | 0x0040
     z_seq = [c for c in user.calls if c[0] in {"SetWindowPos", "SwitchToThisWindow", "SetForegroundWindow"}][
         4:
