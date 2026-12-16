@@ -463,8 +463,10 @@ de W5'tedir.
 - [x] WER LocalDumps: guard'lı kayıt defteri anahtarı, döküm klasörü (`run_dir/dumps`); yönetici yoksa devre dışı + teknik bildirim (`wer_local_dumps_disabled`).
 - [x] Donma: `IsHungAppWindow` + `SendMessageTimeout(WM_NULL)` → `ANR` karşılığı; WER "çalışmayı durdurdu" diyaloğu
       girdi göndermek yerine koşu boyunca guard'lı `DontShowUI=1` ile bastırılır ve teardown'da geri yüklenir.
-- [ ] Parmak izi: .NET yığın izi ve native "hatalı modül + ofset" normalizasyonu; gerekiyorsa `FINGERPRINT_VERSION` ADR'si
-      (gerçek CI fixture'ları üzerinde ölçüm tamamlandı; `core/` değişikliği ve sürüm artışı ADR 0043 `AS-1` olarak karara açık).
+- [x] Parmak izi: .NET yığın izi (kök istisna + mesaj dağıtım sınırı üstündeki uygulama frame'leri) ve native
+      `NTSTATUS|modül` (ofsetsiz) normalizasyonu; `FINGERPRINT_VERSION` 2 kalır (ADR 0043 §7).
+- [x] Yarıda kalan koşu: `windows_state_guard.json` → preflight engeli, `aegis doctor --restore/--check-clean`
+      (ADR 0043 §5, AS-5 W5'te yapıldı).
 - [x] UAC: `requireAdministrator` isteyen uygulama için preflight uyarısı (`LoadLibraryExW(LOAD_LIBRARY_AS_DATAFILE)` + `FindResourceW(RT_MANIFEST)`).
 
 **Sonuç (16 Aralık 2026, ADR 0043 taslak):** `windows-2025` koşusunda (`49858222226`) `tests/windows/test_w5_crash.py` içinde
@@ -475,6 +477,18 @@ dahil `14 passed, 1 skipped` geçti. Kabul koşularında (`oracles_disabled=['St
 3 bulgu) ve tohum 42 (156 aksiyon, `%100.0` 6/6, 2 bulgu) `budget_exhausted` ile tamamlandı (önceki `49854351916` koşusunda
 WT12 `STAB-CRASH-003` döngüsü tetiklendi). Uzak ajan duman testi (`1 rapor, 15 hedef ekran`) ve W5 teardown denetimi
 (`DontShowUI=__ABSENT__`, `LocalDumps` anahtarı yok, kalan süreç yok) geçti.
+
+**Düzeltmeler (17 Aralık 2026, koşu `49909984365`, üç makine yeşil):** Claude incelemesi sonrası: yarıda kalan
+koşunun kayıt defteri ayarları için preflight engeli ve `aegis doctor --restore` (GitHub'da koşu ortasında
+öldürülüp geri yüklendi); Event Log `wevtutil /uni:true` ile UTF-16 (düz çıktı ANSI best-fit ile Türkçe harfleri
+bozuyordu: `çğıöşü` → `çgiösü`, koşu `49894324206`); başlangıç imleci okunamazsa okuyucu kapanır; donma yoklaması
+en çok 250 ms; .NET parmak izi mesaj dağıtım sınırında durur (aynı çökme farklı gezinme yolundan iki bulgu
+veriyordu, koşu `49899117249`); hedef zaten öndeyse Alt gönderilmez. `windows-2025` 14 passed + kabul tohum 41/42
+%100 (6/6) + uzak ajan (17 hedef ekran) + teardown temiz; `windows-2022` 14 passed; `windows-11-arm` 15 passed
+(WN01 dahil). Bilinen: `windows-11-arm` koşucusu ara sıra UIA zaman aşımı veriyor (Alt değişikliğinden bağımsız
+olduğu A/B ile ölçüldü: değişiklikli ve değişikliksiz ikişer koşuda birer ARM hatası) ve bir kez `windows-2022`
+test adımı takıldı (tekrarlanmadı); test adımlarına 15 dk adım sınırı ve `faulthandler_timeout` eklendi, bir
+sonraki takılmada yığın günlükte kalır.
 
 **Kabul kriterleri:**
 - WT01, WT02, WT03, WN01 hedefli testlerde bulunuyor; aynı çökmenin tekrarları tek bulguda birleşiyor.

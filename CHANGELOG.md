@@ -9,8 +9,15 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 - **W-Faz 5 — Windows çökme, donma ve çıkış nedeni** (ADR 0043 taslak):
   - NTSTATUS/çıkış kodu çözümleme (`EXIT_INFO` → `CRASH_MANAGED` / `CRASH_NATIVE` / `PROCESS_DIED`), `CRASH_EVENTS` ve
     `EXIT_REASON` yetenekleri; `EventLogReader` ile `Application` kanalında artımlı 1000 (`Application Error`),
-    1026 (`.NET Runtime` yığın izi) ve 1002 (`Application Hang`) ayrıştırması.
-  - UIA zaman aşımından bağımsız `IsHungAppWindow` + `SendMessageTimeoutW(WM_NULL, 5000)` donma tespiti (`ANR`).
+    1026 (`.NET Runtime` yığın izi) ve 1002 (`Application Hang`) ayrıştırması (UTF-16, Türkçe metin kayıpsız).
+  - UIA zaman aşımından bağımsız `IsHungAppWindow` + en çok 250 ms bekleyen `SendMessageTimeoutW(WM_NULL)` donma
+    tespiti (`ANR`, 5 sn yanıtsızlıkta tek olay).
+  - Windows çökmeleri derlemeler ve gezinme yolları arasında kararlı tekilleşir: .NET'te kök istisna + uygulamanın
+    mesaj dağıtım sınırı üstündeki frame'leri, native'de `NTSTATUS|modül` (ofsetsiz). Android parmak izleri
+    değişmedi (`FINGERPRINT_VERSION` 2).
+  - Yarıda kalan koşu: Aegis çöker ya da kapatılırsa sonraki `aegis run` kayıt defteri ayarları geri yüklenene dek
+    başlamaz; `aegis doctor --platform windows` bunları listeler, `aegis doctor --restore <koşu>` geri yükler,
+    `--check-clean` doğrular.
   - Guard'lı kayıt defteri yönetimi (`windows_state_guard.json`): WER diyaloğunu bastırmak için `HKCU` `DontShowUI=1`
     (teardown'da geri yüklenir) ve yalnızca yönetici yetkisinde `HKLM\...\LocalDumps\<exe>` (`run_dir/dumps`,
     standart kullanıcıda `wer_local_dumps_disabled` teknik bildirimi).
