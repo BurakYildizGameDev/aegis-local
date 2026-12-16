@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -128,6 +129,75 @@ def test_launch_exe_requires_windows_sets_pid_and_handles_oserror(
     monkeypatch.setattr(proc_mod.subprocess, "Popen", fail_popen)
     with pytest.raises(InstallFailed, match="başlatılamadı"):
         proc.launch()
+
+
+def test_launch_aumid_uses_local_server_three_args_and_reports_hresult(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    plan = LaunchPlan("aumid", tmp_path, None, None, "Pkg_1!App", "Pkg", "Pkg_1")
+    proc = AppProcess(plan, tmp_path / "work")
+    calls: list[tuple[Any, ...]] = []
+
+    class FakeManager:
+        def __init__(self, *, error: Exception | None = None) -> None:
+            self._error = error
+
+        def ActivateApplication(self, aumid: str, arguments: str | None, options: int) -> int:
+            calls.append(("activate", aumid, arguments, options))
+            if self._error is not None:
+                raise self._error
+            return 7788
+
+    state: dict[str, Any] = {"manager": FakeManager()}
+
+    def fake_commethod(argflags: Any, restype: Any, name: str, *args: Any) -> tuple[Any, ...]:
+        return (argflags, restype, name, args)
+
+    class FakeIUnknown:
+        pass
+
+    def fake_co_create(clsid: Any, *, interface: Any, clsctx: int) -> Any:
+        calls.append(("create", str(clsid), interface._iid_, clsctx))
+        return state["manager"]
+
+    fake_comtypes = SimpleNamespace(
+        COINIT_MULTITHREADED=0,
+        CLSCTX_LOCAL_SERVER=4,
+        COMMETHOD=fake_commethod,
+        GUID=lambda s: s,
+        HRESULT=int,
+        POINTER=lambda t: t,
+        IUnknown=FakeIUnknown,
+        CoInitializeEx=lambda flag: calls.append(("init", flag)),
+        CoUninitialize=lambda: calls.append(("uninit",)),
+        CoCreateInstance=fake_co_create,
+    )
+    monkeypatch.setitem(sys.modules, "comtypes", fake_comtypes)
+    monkeypatch.setattr(win32, "IS_WINDOWS", True)
+
+    pid = proc.launch(["--hello"])
+    assert pid == 7788
+    assert proc._root_pids == {7788}
+    assert (
+        "create",
+        "{45BA127D-10A8-46EA-8AB7-56EA9078943C}",
+        "{2E941141-7F97-4756-BA1D-9DECDE894A3D}",
+        4,
+    ) in calls
+    assert ("activate", "Pkg_1!App", "--hello", 0) in calls
+    assert calls[0] == ("init", 0)
+    assert calls[-1] == ("uninit",)
+
+    class ComFailure(Exception):
+        def __init__(self, msg: str, hresult: int) -> None:
+            super().__init__(msg)
+            self.hresult = hresult
+
+    calls.clear()
+    state["manager"] = FakeManager(error=ComFailure("erisim", -2147024891))
+    with pytest.raises(InstallFailed, match=r"HRESULT 0x80070005"):
+        proc.launch()
+    assert calls[-1] == ("uninit",)
 
 
 def test_pids_alive_and_exit_code(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

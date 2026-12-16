@@ -151,7 +151,7 @@ def _kernel() -> Any:
     kernel.GetCurrentProcessId.restype = wintypes.DWORD
     kernel.GetCurrentThreadId.argtypes = []
     kernel.GetCurrentThreadId.restype = wintypes.DWORD
-    kernel.GetPackageFamilyName.argtypes = [wintypes.DWORD, ctypes.POINTER(wintypes.UINT), wintypes.LPWSTR]
+    kernel.GetPackageFamilyName.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.UINT), wintypes.LPWSTR]
     kernel.GetPackageFamilyName.restype = wintypes.LONG
     return kernel
 
@@ -515,14 +515,20 @@ def self_elevated() -> bool:
 def package_family_name(pid: int) -> str | None:
     require_windows("Paket sorgusu yalnızca Windows'ta")
     kernel = _kernel()
-    size = wintypes.UINT(0)
-    result = kernel.GetPackageFamilyName(pid, ctypes.byref(size), None)
-    if result == 15700:
+    handle = kernel.OpenProcess(0x1000, False, pid)
+    if not handle:
         return None
-    if result not in (122, 0):
-        return None
-    buf = ctypes.create_unicode_buffer(size.value)
-    return buf.value if kernel.GetPackageFamilyName(pid, ctypes.byref(size), buf) == 0 else None
+    try:
+        size = wintypes.UINT(0)
+        result = kernel.GetPackageFamilyName(handle, ctypes.byref(size), None)
+        if result == 15700:
+            return None
+        if result not in (122, 0):
+            return None
+        buf = ctypes.create_unicode_buffer(size.value)
+        return buf.value if kernel.GetPackageFamilyName(handle, ctypes.byref(size), buf) == 0 else None
+    finally:
+        kernel.CloseHandle(handle)
 
 
 def process_image_name(pid: int) -> str:

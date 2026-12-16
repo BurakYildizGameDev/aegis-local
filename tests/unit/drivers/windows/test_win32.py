@@ -133,3 +133,46 @@ def test_activate_minimize_restore_only_touches_target_window(monkeypatch: pytes
     user_fail = _FakeUser32(succeed_on="never")
     monkeypatch.setattr(win32, "_user", lambda: user_fail)
     assert win32.activate(100) is False
+
+
+def test_package_family_name_opens_process_handle_and_closes(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[tuple[Any, ...]] = []
+
+    class FakeKernel:
+        def __init__(self, family: str | None) -> None:
+            self.family = family
+
+        def OpenProcess(self, access: int, inherit: bool, pid: int) -> int:
+            calls.append(("OpenProcess", access, inherit, pid))
+            return 555 if pid != 999 else 0
+
+        def GetPackageFamilyName(self, handle: int, size_ptr: Any, buf: Any) -> int:
+            assert handle == 555  # pid değil süreç handle'ı geçilmeli
+            calls.append(("GetPackageFamilyName", handle, buf is not None))
+            if self.family is None:
+                return 15700
+            if buf is None:
+                size_ptr._obj.value = len(self.family) + 1
+                return 122
+            buf.value = self.family
+            return 0
+
+        def CloseHandle(self, handle: int) -> bool:
+            calls.append(("CloseHandle", handle))
+            return True
+
+    monkeypatch.setattr(win32, "IS_WINDOWS", True)
+    monkeypatch.setattr(win32, "_kernel", lambda: FakeKernel("Microsoft.WindowsCalculator_8wekyb3d8bbwe"))
+    assert win32.package_family_name(42) == "Microsoft.WindowsCalculator_8wekyb3d8bbwe"
+    assert calls == [
+        ("OpenProcess", 0x1000, False, 42),
+        ("GetPackageFamilyName", 555, False),
+        ("GetPackageFamilyName", 555, True),
+        ("CloseHandle", 555),
+    ]
+
+    calls.clear()
+    monkeypatch.setattr(win32, "_kernel", lambda: FakeKernel(None))
+    assert win32.package_family_name(42) is None
+    assert ("CloseHandle", 555) in calls
+    assert win32.package_family_name(999) is None
