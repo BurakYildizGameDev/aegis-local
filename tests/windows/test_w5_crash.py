@@ -1,14 +1,20 @@
 from __future__ import annotations
 
+import json
 import os
+import random
 import sys
 import time
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
 
+from aegis.cli.commands.run import default_oracles, write_run_manifest
+from aegis.cli.output import write_reports
 from aegis.core.clock import SystemClock
-from aegis.core.config import RunConfig
+from aegis.core.config import ExploreSection, RunConfig, RunSection, default_config_dir
+from aegis.core.events import EventWriter
 from aegis.core.models import (
     Action,
     ActionType,
@@ -20,7 +26,13 @@ from aegis.core.models import (
     TargetSpec,
     UIElement,
 )
+from aegis.core.rundir import create_run_dir
+from aegis.core.seeds import RunContext
+from aegis.core.severity import load_severity_rules
 from aegis.drivers.windows.driver import WindowsDriver
+from aegis.engine.orchestrator import Orchestrator
+from aegis.engine.strategies.base import BudgetView, ExplorationStrategy, ScreenGraphView
+from aegis.reporting.builder import build_report
 
 pytestmark = [pytest.mark.windows, pytest.mark.skipif(sys.platform != "win32", reason="yalnızca Windows")]
 
@@ -320,3 +332,149 @@ def test_wn01_native_target_crash(native_target_dir: Path, tmp_path: Path) -> No
         assert crash_ev.metadata["exit_code_hex"] == "0xC0000409"
     finally:
         driver.teardown()
+
+
+class _Wt01TwiceStrategy(ExplorationStrategy):
+    name = "wt01_twice"
+
+    def __init__(self) -> None:
+        self.orchestrator: Orchestrator | None = None
+        self._filled_email = False
+        self._filled_password = False
+        self._filled_title = False
+        self._seq = 0
+
+    def _next_id(self) -> str:
+        self._seq += 1
+        return f"wt01_{self._seq}"
+
+    def next_action(
+        self, screen: ScreenState, graph: ScreenGraphView, rng: random.Random, budget: BudgetView
+    ) -> Action | None:
+        if self.orchestrator is not None:
+            managed_hits = sum(
+                f.occurrences for f in self.orchestrator.findings.findings if f.rule_id == "STAB-CRASH-001"
+            )
+            if managed_hits >= 2:
+                self.orchestrator.request_stop()
+                return Action(
+                    action_id=self._next_id(),
+                    type=ActionType.WAIT,
+                    params={"ms": 10},
+                    origin="explorer",
+                )
+
+        if screen.window_name != "loginForm":
+            self._filled_email = False
+            self._filled_password = False
+        if screen.window_name != "editorForm":
+            self._filled_title = False
+
+        if screen.window_name == "loginForm":
+            if not self._filled_email:
+                self._filled_email = True
+                return Action(
+                    action_id=self._next_id(),
+                    type=ActionType.INPUT_TEXT,
+                    target=_find_el(screen, "emailBox").locator,
+                    payload="demo@aegis.test",
+                    origin="explorer",
+                )
+            if not self._filled_password:
+                self._filled_password = True
+                return Action(
+                    action_id=self._next_id(),
+                    type=ActionType.INPUT_TEXT,
+                    target=_find_el(screen, "passwordBox").locator,
+                    payload="Aegis-2026",
+                    origin="explorer",
+                )
+            return Action(
+                action_id=self._next_id(),
+                type=ActionType.TAP,
+                target=_find_el(screen, "loginButton").locator,
+                origin="explorer",
+            )
+
+        if screen.window_name == "mainForm":
+            return Action(
+                action_id=self._next_id(),
+                type=ActionType.TAP,
+                target=_find_el(screen, "newNoteButton").locator,
+                origin="explorer",
+            )
+
+        if screen.window_name == "editorForm":
+            if not self._filled_title:
+                self._filled_title = True
+                return Action(
+                    action_id=self._next_id(),
+                    type=ActionType.INPUT_TEXT,
+                    target=_find_el(screen, "titleBox").locator,
+                    payload="A" * 5001,
+                    origin="explorer",
+                )
+            self._filled_title = False
+            return Action(
+                action_id=self._next_id(),
+                type=ActionType.TAP,
+                target=_find_el(screen, "saveButton").locator,
+                origin="explorer",
+            )
+
+        return Action(action_id=self._next_id(), type=ActionType.WAIT, params={"ms": 200}, origin="explorer")
+
+
+def test_same_crash_deduplicates_to_single_finding(target_dir: Path, tmp_path: Path) -> None:
+    config = RunConfig(
+        run=RunSection(duration_s=120, phases=["explore"], settle_ms=300),
+        explore=ExploreSection(inline_fuzz=False),
+    )
+    clock = SystemClock()
+    ctx = RunContext(master_seed=45, clock=clock)
+    run_dir = create_run_dir(tmp_path / "reports", "AegisTargetWin.exe", datetime.now(UTC))
+    write_run_manifest(
+        run_dir,
+        config,
+        target_dir,
+        Platform.WINDOWS,
+        45,
+        {"device": "windows-local", "isolation": "none"},
+    )
+    driver = WindowsDriver(config, clock, run_dir.root, allow_unisolated=True)
+    severity = load_severity_rules(default_config_dir() / "severity_rules.yaml")
+    strategy = _Wt01TwiceStrategy()
+
+    with EventWriter(run_dir.events_path, clock) as writer:
+
+        def report_hook() -> None:
+            run_dir.screen_graph_path.write_text(
+                json.dumps(orchestrator.graph.to_json(), ensure_ascii=False, indent=1),
+                encoding="utf-8",
+            )
+            built = build_report(run_dir)
+            write_reports(built, run_dir, ("json",), None)
+
+        orchestrator = Orchestrator(
+            driver=driver,
+            oracles=default_oracles(),
+            strategy=strategy,
+            ctx=ctx,
+            writer=writer,
+            config=config,
+            severity=severity,
+            target=TargetSpec(
+                artifact_path=target_dir, platform=Platform.WINDOWS, app_id="AegisTargetWin.exe"
+            ),
+            report_hook=report_hook,
+            scratch_dir=run_dir.scratch_dir,
+            evidence_root=run_dir.root,
+        )
+        strategy.orchestrator = orchestrator
+        orchestrator.run()
+
+    assert run_dir.report_json_path.exists()
+    report = json.loads(run_dir.report_json_path.read_text(encoding="utf-8"))
+    managed = [f for f in report["findings"] if f["rule_id"] == "STAB-CRASH-001"]
+    assert len(managed) == 1
+    assert managed[0]["occurrences"] == 2
