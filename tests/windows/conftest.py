@@ -38,7 +38,7 @@ def pytest_runtest_makereport(item: pytest.Item, call: pytest.CallInfo[object]):
             return
         import psutil
 
-        err_lines = (rep.longreprtext or "").splitlines()[-3:]
+        err_lines = (rep.longreprtext or "").splitlines()[-8:]
         lines = [f"[windows-diag] FAILED {item.nodeid}"]
         lines.extend(f"  err: {line}" for line in err_lines)
         fg = win32.foreground_window()
