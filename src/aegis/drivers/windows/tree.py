@@ -191,9 +191,6 @@ def to_elements(tree: RawTree, *, max_depth: int, max_elements: int) -> TreeResu
                 record_reason("max_elements")
                 return False
             elements.append(_to_ui_element(node, path))
-            if len(elements) >= max_elements:
-                record_reason("max_elements")
-                return False
         for idx, child in enumerate(node.children):
             if not walk(child, depth + 1, f"{path}/{idx}" if path else str(idx)):
                 return False
