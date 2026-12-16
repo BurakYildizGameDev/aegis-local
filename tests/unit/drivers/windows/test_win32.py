@@ -365,8 +365,15 @@ def test_manifest_requires_admin_and_read_exe_manifest(
         b"</requestedPrivileges></security></trustInfo></assembly>"
     )
     invoker_xml = '<requestedExecutionLevel level="asInvoker" />'
+    commented_vs_template = (
+        "<assembly><trustInfo><security><requestedPrivileges>"
+        '<!-- <requestedExecutionLevel level="requireAdministrator" uiAccess="false" /> -->'
+        '<requestedExecutionLevel level="asInvoker" uiAccess="false" />'
+        "</requestedPrivileges></security></trustInfo></assembly>"
+    )
     assert win32.manifest_requires_admin(admin_xml) is True
     assert win32.manifest_requires_admin(invoker_xml) is False
+    assert win32.manifest_requires_admin(commented_vs_template) is False
     assert win32.manifest_requires_admin(admin_xml.decode("utf-8-sig").encode("utf-16")) is True
 
     buf = ctypes.create_string_buffer(admin_xml, len(admin_xml))

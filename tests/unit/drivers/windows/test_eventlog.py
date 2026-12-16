@@ -92,6 +92,20 @@ def test_parse_1002_and_edge_cases() -> None:
     assert hang[0].pid == 0x1234
     assert hang[0].app_path.endswith("AegisTargetWin.exe")
 
+    # Alakasız sağlayıcılardan gelen EventID 1026 ve 1002 kayıtları elenir.
+    foreign_xml = """<Event xmlns='http://schemas.microsoft.com/win/2004/08/events/event'>
+      <System>
+        <Provider Name='MsiInstaller'/><EventID>1026</EventID><EventRecordID>5002</EventRecordID>
+      </System>
+      <EventData><Data>unrelated 1026</Data></EventData>
+    </Event><Event xmlns='http://schemas.microsoft.com/win/2004/08/events/event'>
+      <System>
+        <Provider Name='ESENT'/><EventID>1002</EventID><EventRecordID>5003</EventRecordID>
+      </System>
+      <EventData><Data Name='AppName'>other.exe</Data></EventData>
+    </Event>"""
+    assert parse_events(foreign_xml) == []
+
 
 def test_event_log_reader_cursor_poll_and_filtering(monkeypatch: pytest.MonkeyPatch) -> None:
     calls: list[tuple[list[str], dict[str, Any]]] = []

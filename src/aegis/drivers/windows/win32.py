@@ -674,6 +674,7 @@ def is_screen_locked() -> bool | None:
 
 LOAD_LIBRARY_AS_DATAFILE = 0x00000002
 RT_MANIFEST = 24
+_XML_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
 _REQ_EXEC_RE = re.compile(r"<requestedExecutionLevel\b[^>]*>", re.IGNORECASE)
 _ADMIN_LEVEL_RE = re.compile(
     r"""\blevel\s*=\s*(?:"requireAdministrator"|'requireAdministrator')""",
@@ -690,7 +691,8 @@ def manifest_requires_admin(manifest_xml: bytes | str) -> bool:
             text = manifest_xml.decode("utf-8-sig", errors="replace")
     else:
         text = manifest_xml
-    return any(_ADMIN_LEVEL_RE.search(match.group(0)) for match in _REQ_EXEC_RE.finditer(text))
+    uncommented = _XML_COMMENT_RE.sub("", text)
+    return any(_ADMIN_LEVEL_RE.search(match.group(0)) for match in _REQ_EXEC_RE.finditer(uncommented))
 
 
 def read_exe_manifest(exe_path: Path) -> bytes | None:

@@ -963,6 +963,22 @@ def test_w5_wer_guard_setup_and_teardown_lifecycle(tmp_path: Path, monkeypatch: 
     drv.teardown()
     assert events_called == ["suppress", "dumps:demo.exe:False", "restore"]
 
+    # setup() yarıda hata verirse WER guard geri yüklenir ve taşınabilir kopya temizlenir.
+    events_called.clear()
+    run_fail = tmp_path / "run_fail"
+    drv_fail = driver_mod.WindowsDriver(
+        RunConfig(),
+        FakeClock(),
+        run_fail,
+        allow_unisolated=True,
+        uia_factory=lambda t: (_ for _ in ()).throw(DriverError("uia init failed")),  # type: ignore[arg-type,return-value]
+        wer_guard_factory=lambda p: FakeGuard(),  # type: ignore[arg-type,return-value]
+    )
+    with pytest.raises(DriverError, match="uia init failed"):
+        drv_fail.setup(target, None)
+    assert events_called == ["suppress", "dumps:demo.exe:False", "restore"]
+    assert not (run_fail / "work" / "app").exists()
+
 
 def test_w5_preflight_warns_when_exe_requires_admin(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     exe = tmp_path / "admin.exe"
