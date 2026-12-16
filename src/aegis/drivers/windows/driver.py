@@ -32,7 +32,8 @@ from aegis.core.models import (
     TelemetrySnapshot,
 )
 from aegis.drivers.base import BaseDriver
-from aegis.drivers.windows import dialogs, environment, screenshot, tree, win32
+from aegis.drivers.windows import dialogs, environment, ntstatus, screenshot, tree, win32
+from aegis.drivers.windows.eventlog import EventLogReader, WinEvent, extract_dotnet_exception
 from aegis.drivers.windows.input import WinInputPerformer
 from aegis.drivers.windows.process import (
     AppProcess,
@@ -80,17 +81,22 @@ class WindowsDriver(BaseDriver):
         allow_unisolated: bool,
         allow_clear_data: bool = False,
         uia_factory: Callable[[int], UiaClient] = UiaClient,
+        eventlog_factory: Callable[[], EventLogReader] | None = None,
+        eventlog_wait_s: float = 10.0,
     ) -> None:
         self.config, self.clock, self.run_dir = config, clock, run_dir
         self.cfg = config.platform.windows
         self.allow_unisolated = allow_unisolated
         self.allow_clear_data = allow_clear_data
         self.uia_factory = uia_factory
+        self._eventlog_factory = eventlog_factory
+        self._eventlog_wait_s = max(0.0, eventlog_wait_s)
         self.target: TargetSpec | None = None
         self.plan: LaunchPlan | None = None
         self.proc: AppProcess | None = None
         self.uia: UiaClient | None = None
         self.performer: WinInputPerformer | None = None
+        self._eventlog: EventLogReader | None = None
         self._app_info: AppInfo | None = None
         self._last_screen: ScreenState | None = None
         self._events: list[DeviceEvent] = []
@@ -98,6 +104,7 @@ class WindowsDriver(BaseDriver):
         self._dialogs_seen: set[int] = set()
         self._partial_key: tuple[str | None, bool] | None = None
         self._secure_windows: set[str] = set()
+        self._known_pids: set[int] = set()
         self._cpu_previous: tuple[float, float] | None = None
         self._closing = False
         self._closed_by_back = 0.0
@@ -231,6 +238,13 @@ class WindowsDriver(BaseDriver):
             )
         self._can_manage_process = True
         proc.prepare()
+        if win32.IS_WINDOWS or self._eventlog_factory is not None:
+            try:
+                reader = self._eventlog_factory() if self._eventlog_factory else EventLogReader()
+                reader.initialize()
+                self._eventlog = reader
+            except Exception as exc:
+                self._notices.append({"name": "eventlog_init_failed", "error": str(exc)[:300]})
         uia = self.uia_factory(self.cfg.ui.read_timeout_ms)
         self.uia = uia
         self.performer = WinInputPerformer(
@@ -255,12 +269,16 @@ class WindowsDriver(BaseDriver):
         self._death_reported = False
         proc = self._require_proc()
         args = self.target.launch_args if self.target else ()
-        proc.launch(args)
+        pid = proc.launch(args)
+        self._known_pids = {pid}
         window = proc.wait_window(15)
         if window is None:
             code = proc.exit_code()
             if code is not None:
-                raise DriverError(f"Uygulama pencere açmadan çıktı (çıkış kodu 0x{code & 0xFFFFFFFF:08X})")
+                info = ntstatus.describe(code)
+                if info.kind in {"managed_crash", "native_crash", "abort"}:
+                    return
+                raise DriverError(f"Uygulama pencere açmadan çıktı (çıkış kodu {info.code_hex})")
             raise DriverError("Uygulama penceresi 15 saniye içinde açılmadı")
         if win32.process_elevated(window.pid) and not win32.self_elevated():
             raise DriverError("Yönetici olarak çalışan uygulamaya UIPI nedeniyle girdi gönderilemez")
@@ -305,6 +323,7 @@ class WindowsDriver(BaseDriver):
         info = win32.window_info(fg) if fg else None
         proc = self._require_proc()
         pids = proc.pids()
+        self._known_pids.update(pids)
         if info and window_owned(info, pids):
             current = info
             for _ in range(3):
@@ -446,6 +465,7 @@ class WindowsDriver(BaseDriver):
     def collect_telemetry(self) -> TelemetrySnapshot:
         proc = self._require_proc()
         pids = proc.pids()
+        self._known_pids.update(pids)
         rows: list[psutil.Process] = []
         cpu = 0.0
         memory = 0
@@ -496,21 +516,165 @@ class WindowsDriver(BaseDriver):
                 self._closed_by_back = 0
                 self._death_reported = True
             elif code is not None:
-                result.append(
-                    DeviceEvent(
-                        type=DeviceEventType.PROCESS_DIED,
-                        timestamp=self.clock.now(),
-                        pid=self._started_pid(),
-                        summary=f"Hedef süreç çıktı: {code}",
-                        metadata={
-                            "source": "exit_code",
-                            "exit_code": code,
-                            "exit_code_hex": f"0x{code & 0xFFFFFFFF:08X}",
-                        },
-                    )
-                )
                 self._death_reported = True
+                result.extend(self._exit_events(code))
         return sorted(result, key=lambda event: event.timestamp)
+
+    def _exit_events(self, code: int) -> list[DeviceEvent]:
+        info = ntstatus.describe(code)
+        ts = self.clock.now()
+        pid = self._started_pid() or (max(self._known_pids) if self._known_pids else None)
+        out: list[DeviceEvent] = [
+            DeviceEvent(
+                type=DeviceEventType.EXIT_INFO,
+                timestamp=ts,
+                pid=pid,
+                summary=f"Çıkış bilgisi: {info.name} ({info.code_hex})",
+                metadata={
+                    "source": "exit_code",
+                    "exit_code": code,
+                    "exit_code_hex": info.code_hex,
+                    "exit_name": info.name,
+                    "exit_kind": info.kind,
+                    "exit_reason": info.name,
+                },
+            )
+        ]
+        if info.kind == "clean":
+            return out
+        if info.kind == "managed_crash":
+            found = self._wait_eventlog({1026, 1000}, prefer_id=1026)
+            ev_1026, ev_1000 = found.get(1026), found.get(1000)
+            if ev_1026 is not None:
+                raw = ev_1026.text[:65536]
+                exc_name = extract_dotnet_exception(ev_1026.text) or info.name
+                meta_ev: dict[str, Any] = {
+                    "source": "eventlog",
+                    "confirmed_by": ["exit_code", "eventlog"],
+                    "event_id": 1026,
+                    "event_record_id": ev_1026.record_id,
+                }
+            elif ev_1000 is not None:
+                loc = f"{ev_1000.module}+{ev_1000.offset}" if ev_1000.module else ev_1000.text
+                raw = f"{loc}\n{ev_1000.text}".strip()[:65536]
+                exc_name = info.name
+                meta_ev = {
+                    "source": "eventlog",
+                    "confirmed_by": ["exit_code", "eventlog"],
+                    "event_id": 1000,
+                    "event_record_id": ev_1000.record_id,
+                }
+            else:
+                raw = f"{info.name} ({info.code_hex})"
+                exc_name = info.name
+                meta_ev = {"source": "exit_code", "confirmed_by": ["exit_code"]}
+            out.append(
+                DeviceEvent(
+                    type=DeviceEventType.CRASH_MANAGED,
+                    timestamp=ts,
+                    pid=pid,
+                    summary=f".NET çökmesi: {exc_name} ({info.code_hex})",
+                    raw=raw,
+                    metadata={
+                        **meta_ev,
+                        "exit_code": code,
+                        "exit_code_hex": info.code_hex,
+                        "exit_name": info.name,
+                        "exception": exc_name,
+                        "root_exception": exc_name,
+                    },
+                )
+            )
+            return out
+        if info.kind in {"native_crash", "abort"}:
+            found = self._wait_eventlog({1000}, prefer_id=1000)
+            ev_1000 = found.get(1000)
+            if ev_1000 is not None:
+                mod_off = (
+                    f"{ev_1000.module}+{ev_1000.offset}"
+                    if ev_1000.module and ev_1000.offset
+                    else ev_1000.module
+                )
+                raw = f"{mod_off} ({info.code_hex})\n{ev_1000.text}".strip()[:65536]
+                signal_key = f"{info.code_hex}|{mod_off}" if mod_off else info.code_hex
+                meta_ev = {
+                    "source": "eventlog",
+                    "confirmed_by": ["exit_code", "eventlog"],
+                    "event_id": 1000,
+                    "event_record_id": ev_1000.record_id,
+                    "module": ev_1000.module,
+                    "offset": ev_1000.offset,
+                }
+            else:
+                raw = f"{info.name} ({info.code_hex})"
+                signal_key = info.code_hex
+                meta_ev = {"source": "exit_code", "confirmed_by": ["exit_code"]}
+            out.append(
+                DeviceEvent(
+                    type=DeviceEventType.CRASH_NATIVE,
+                    timestamp=ts,
+                    pid=pid,
+                    summary=f"Native çökme: {info.name} ({info.code_hex})",
+                    raw=raw,
+                    metadata={
+                        **meta_ev,
+                        "signal": signal_key,
+                        "exit_code": code,
+                        "exit_code_hex": info.code_hex,
+                        "exit_name": info.name,
+                    },
+                )
+            )
+            return out
+        out.append(
+            DeviceEvent(
+                type=DeviceEventType.PROCESS_DIED,
+                timestamp=ts,
+                pid=pid,
+                summary=f"Hedef süreç çıktı: {info.name} ({info.code_hex})",
+                metadata={
+                    "source": "exit_code",
+                    "exit_code": code,
+                    "exit_code_hex": info.code_hex,
+                    "exit_reason": info.name,
+                    "exit_kind": info.kind,
+                },
+            )
+        )
+        return out
+
+    def _wait_eventlog(self, wanted_ids: set[int], *, prefer_id: int) -> dict[int, WinEvent]:
+        if self._eventlog is None:
+            return {}
+        exe_names = [
+            n
+            for n in (
+                self.plan.exe.name if self.plan and self.plan.exe else None,
+                self.plan.app_name if self.plan else None,
+            )
+            if n
+        ]
+        pids = set(self._known_pids)
+        started = self._started_pid()
+        if started is not None:
+            pids.add(started)
+        collected: dict[int, WinEvent] = {}
+        deadline = self.clock.now() + self._eventlog_wait_s
+        prefer_deadline: float | None = None
+        while True:
+            for ev in self._eventlog.poll(exe_names=exe_names, pids=pids):
+                if ev.event_id in wanted_ids:
+                    collected[ev.event_id] = ev
+            if prefer_id in collected:
+                break
+            if collected and prefer_deadline is None:
+                prefer_deadline = min(deadline, self.clock.now() + 1.5)
+            limit = prefer_deadline if prefer_deadline is not None else deadline
+            remaining = limit - self.clock.now()
+            if remaining <= 0:
+                break
+            self.clock.sleep(min(0.25, remaining))
+        return collected
 
     def drain_notices(self) -> list[dict[str, Any]]:
         out, self._notices = self._notices, []
