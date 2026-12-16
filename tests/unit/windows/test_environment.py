@@ -87,7 +87,7 @@ def test_doctor_shows_windows_environment(monkeypatch: pytest.MonkeyPatch, tmp_p
         session: str = "rdp"
         dpi: int | None = 144
 
-    monkeypatch.setattr("aegis.cli.commands.doctor.sys.platform", "win32")
+    monkeypatch.setattr("aegis.cli.commands.doctor.win32.IS_WINDOWS", True)
     monkeypatch.setattr("aegis.cli.commands.doctor.detect_windows_environment", lambda: FakeEnvironment())
     result = CliRunner().invoke(app, ["doctor", "--platform", "fake", "--reports", str(tmp_path)])
     assert result.exit_code == 0
@@ -114,7 +114,7 @@ def test_doctor_warns_when_comtypes_missing(
         session: str = "console"
         dpi: int | None = 96
 
-    monkeypatch.setattr("aegis.cli.commands.doctor.sys.platform", "win32")
+    monkeypatch.setattr("aegis.cli.commands.doctor.win32.IS_WINDOWS", True)
     monkeypatch.setattr("aegis.cli.commands.doctor.detect_windows_environment", lambda: FakeEnvironment())
     monkeypatch.setattr("aegis.cli.commands.doctor.importlib.util.find_spec", lambda name: spec)
     result = CliRunner().invoke(app, ["doctor", "--platform", "fake", "--reports", str(tmp_path)])

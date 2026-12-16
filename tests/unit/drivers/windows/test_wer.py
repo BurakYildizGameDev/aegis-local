@@ -10,9 +10,11 @@ from aegis.drivers.windows.wer import (
     LOCAL_DUMPS_ROOT,
     REG_DWORD,
     REG_EXPAND_SZ,
+    REG_SZ,
     WER_KEY,
     Hive,
     WindowsRegistryGuard,
+    unrestored_windows_guard,
 )
 
 
@@ -102,6 +104,44 @@ def test_restore_all_collects_errors_and_continues(tmp_path: Path) -> None:
     errs = g.restore_all()
     assert len(errs) == 1
     assert g.data.restored is False
+
+
+def test_load_restore_clean_and_corrupt_guard(tmp_path: Path) -> None:
+    path = tmp_path / "windows_state_guard.json"
+    reg = FakeRegistry({("HKCU", WER_KEY, "DontShowUI"): ("0", REG_SZ)})
+    guard = WindowsRegistryGuard(path, backend=reg)
+    guard.suppress_wer_ui()
+    assert not guard.is_clean()
+    loaded = WindowsRegistryGuard.load(path, backend=reg)
+    assert loaded.restore_all() == []
+    assert loaded.is_clean()
+    assert reg.get_value("HKCU", WER_KEY, "DontShowUI") == ("0", REG_SZ)
+    assert not unrestored_windows_guard(path)
+    path.write_text("{", encoding="utf-8")
+    assert unrestored_windows_guard(path)
+
+
+def test_unexpected_registry_types_are_not_modified(tmp_path: Path) -> None:
+    reg = FakeRegistry({("HKCU", WER_KEY, "DontShowUI"): (b"bytes", 3)})
+    guard = WindowsRegistryGuard(tmp_path / "guard.json", backend=reg)
+    assert guard.suppress_wer_ui() == {
+        "name": "wer_ui_suppress_skipped",
+        "reason": "unexpected_type",
+        "type": 3,
+    }
+    assert reg.values[("HKCU", WER_KEY, "DontShowUI")] == (b"bytes", 3)
+    assert reg.ops == []
+
+    key = f"{LOCAL_DUMPS_ROOT}\\demo.exe"
+    reg2 = FakeRegistry({("HKLM", key, "DumpType"): ([1], 7)})
+    guard2 = WindowsRegistryGuard(tmp_path / "other.json", backend=reg2)
+    assert guard2.configure_local_dumps("demo.exe", tmp_path / "dumps", is_admin=True) == {
+        "name": "wer_local_dumps_disabled",
+        "reason": "unexpected_type",
+    }
+    assert reg2.values[("HKLM", key, "DumpType")] == ([1], 7)
+    assert reg2.ops == []
+    assert not (tmp_path / "dumps").exists()
 
 
 def test_local_dumps_non_admin_and_admin_lifecycle(tmp_path: Path) -> None:

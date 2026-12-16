@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib
+import json
 import os
 from collections.abc import Callable
 from pathlib import Path
@@ -120,11 +121,19 @@ class WindowsRegistryGuard:
         self.backend: RegistryBackend = backend or WinRegBackend()
         self.data = WindowsGuardFile()
 
-    def suppress_wer_ui(self) -> None:
+    @classmethod
+    def load(cls, path: Path, backend: RegistryBackend | None = None) -> WindowsRegistryGuard:
+        guard = cls(path, backend)
+        guard.data = WindowsGuardFile.model_validate_json(path.read_text(encoding="utf-8"))
+        return guard
+
+    def suppress_wer_ui(self) -> dict[str, Any] | None:
         """`HKCU\\...\\Windows Error Reporting\\DontShowUI=1` değerini guard'lı ayarlar."""
         current = self.backend.get_value("HKCU", WER_KEY, "DontShowUI")
         if current == (1, REG_DWORD):
-            return
+            return None
+        if current is not None and current[1] not in {REG_SZ, REG_EXPAND_SZ, REG_DWORD}:
+            return {"name": "wer_ui_suppress_skipped", "reason": "unexpected_type", "type": int(current[1])}
         if not self.backend.key_exists("HKCU", WER_KEY):
             self._record(
                 RegGuardEntry(
@@ -136,8 +145,6 @@ class WindowsRegistryGuard:
                 )
             )
         orig_val, orig_type = (current[0], current[1]) if current is not None else (None, None)
-        if orig_val is not None and not isinstance(orig_val, (str, int)):
-            orig_val = str(orig_val)
         self._record(
             RegGuardEntry(
                 seq=len(self.data.entries) + 1,
@@ -153,6 +160,7 @@ class WindowsRegistryGuard:
             )
         )
         self.backend.set_value("HKCU", WER_KEY, "DontShowUI", 1, REG_DWORD)
+        return None
 
     def configure_local_dumps(
         self, exe_name: str, dumps_dir: Path, *, is_admin: bool
@@ -162,13 +170,17 @@ class WindowsRegistryGuard:
             raise ValueError(f"Geçersiz exe adı: {exe_name!r}")
         if not is_admin:
             return {"name": "wer_local_dumps_disabled", "reason": "not_admin"}
-        dumps_dir.mkdir(parents=True, exist_ok=True)
         subkey = f"{LOCAL_DUMPS_ROOT}\\{exe_name}"
         desired: tuple[tuple[str, str | int, int], ...] = (
             ("DumpFolder", str(dumps_dir), REG_EXPAND_SZ),
             ("DumpCount", 2, REG_DWORD),
             ("DumpType", 1, REG_DWORD),
         )
+        for name, _, _ in desired:
+            current = self.backend.get_value("HKLM", subkey, name)
+            if current is not None and current[1] not in {REG_SZ, REG_EXPAND_SZ, REG_DWORD}:
+                return {"name": "wer_local_dumps_disabled", "reason": "unexpected_type"}
+        dumps_dir.mkdir(parents=True, exist_ok=True)
         try:
             if not self.backend.key_exists("HKLM", LOCAL_DUMPS_ROOT):
                 self._record(
@@ -193,8 +205,6 @@ class WindowsRegistryGuard:
             for name, val, reg_type in desired:
                 current = self.backend.get_value("HKLM", subkey, name)
                 orig_val, orig_type = (current[0], current[1]) if current is not None else (None, None)
-                if orig_val is not None and not isinstance(orig_val, (str, int)):
-                    orig_val = str(orig_val)
                 self._record(
                     RegGuardEntry(
                         seq=len(self.data.entries) + 1,
@@ -221,6 +231,22 @@ class WindowsRegistryGuard:
         self.data.restored = not errors
         self._save()
         return errors
+
+    def is_clean(self) -> bool:
+        for entry in self.data.entries:
+            if entry.kind == "reg_value":
+                assert entry.name is not None
+                current = self.backend.get_value(entry.hive, entry.path, entry.name)
+                original = (
+                    (entry.original_value, entry.original_type)
+                    if entry.existed and entry.original_type is not None
+                    else None
+                )
+                if current != original:
+                    return False
+            elif not entry.existed and self.backend.key_exists(entry.hive, entry.path):
+                return False
+        return True
 
     def _restore_entries(self, predicate: Callable[[RegGuardEntry], bool]) -> list[str]:
         errors: list[str] = []
@@ -259,3 +285,14 @@ class WindowsRegistryGuard:
             fh.flush()
             os.fsync(fh.fileno())
         os.replace(tmp, self.path)
+
+
+def unrestored_windows_guard(path: Path) -> bool:
+    """Önceki Windows koşusunun kayıt defteri ayarları geri yüklenmemiş mi?"""
+    if not path.is_file():
+        return False
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return True
+    return isinstance(data, dict) and bool(data.get("entries")) and not data.get("restored", False)

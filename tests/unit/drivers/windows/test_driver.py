@@ -19,6 +19,18 @@ def test_preflight_requires_unisolated_consent(tmp_path: Path, monkeypatch):
     assert driver.platform is Platform.WINDOWS
 
 
+def test_preflight_blocks_unrestored_windows_runs(tmp_path: Path):
+    old_run = tmp_path / "old-run"
+    driver = WindowsDriver(
+        RunConfig(), FakeClock(), tmp_path, allow_unisolated=True, unrestored_runs=[old_run]
+    )
+    check = next(c for c in driver.preflight().checks if c.name == "guard")
+    assert not check.ok
+    assert check.severity == "blocker"
+    assert str(old_run) in check.detail
+    assert f"aegis doctor --restore {old_run}" == check.fix_hint
+
+
 def test_preflight_rejects_unsupported_isolation_modes(tmp_path: Path, monkeypatch):
     import aegis.drivers.windows.driver as module
 

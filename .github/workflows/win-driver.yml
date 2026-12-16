@@ -121,6 +121,41 @@ jobs:
             }
             Get-Process -Name AegisTargetWin -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
           }
+      - name: Yarıda kalan koşu geri yükleme
+        shell: pwsh
+        run: |
+          # Koşu ortasında araç öldürülür: guard DontShowUI'yi geri yükleyemez; doctor bunu bulup geri yüklemeli.
+          foreach ($base in $env:LOCALAPPDATA, $env:APPDATA) {
+            if ($base) { Remove-Item -Recurse -Force -ErrorAction SilentlyContinue (Join-Path $base 'AegisTargetWin') }
+          }
+          $out = "reports/win-killed"
+          $artifact = "${{ github.workspace }}/test-targets/windows/AegisTargetWin/out/win-x64/buggy"
+          $werPath = 'HKCU:\Software\Microsoft\Windows\Windows Error Reporting'
+          $run = Start-Process -FilePath "uv" -ArgumentList @("run", "aegis", "run", "--platform", "windows", "--artifact", $artifact, "--duration", "120", "--seed", "5", "--allow-unisolated", "--out", $out) -PassThru -NoNewWindow
+          $guard = $null
+          $deadline = (Get-Date).AddSeconds(60)
+          while ((Get-Date) -lt $deadline) {
+            $guard = Get-ChildItem -Path $out -Recurse -Filter windows_state_guard.json -ErrorAction SilentlyContinue | Select-Object -First 1
+            $value = (Get-ItemProperty -Path $werPath -Name DontShowUI -ErrorAction SilentlyContinue).DontShowUI
+            if ($guard -and $value -eq 1) { break }
+            Start-Sleep -Milliseconds 500
+          }
+          taskkill /T /F /PID $run.Id | Out-Null
+          Start-Sleep -Seconds 2
+          Get-Process -Name AegisTargetWin -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+          if (-not $guard) { throw "windows_state_guard.json 60 sn içinde oluşmadı" }
+          $value = (Get-ItemProperty -Path $werPath -Name DontShowUI -ErrorAction SilentlyContinue).DontShowUI
+          if ($value -ne 1) { throw "Öldürmeden sonra DontShowUI=1 kalmalıydı (mevcut=$value); deneme geçersiz" }
+          $runDir = $guard.Directory.FullName
+          uv run aegis doctor --platform windows --reports $out
+          if ($LASTEXITCODE -ne 4) { throw "doctor geri yüklenmemiş koşu için 4 dönmeliydi: $LASTEXITCODE" }
+          uv run aegis doctor --restore $runDir
+          if ($LASTEXITCODE) { throw "doctor --restore başarısız: $LASTEXITCODE" }
+          uv run aegis doctor --check-clean $runDir
+          if ($LASTEXITCODE) { throw "doctor --check-clean temiz demedi: $LASTEXITCODE" }
+          uv run aegis doctor --platform windows --reports $out
+          if ($LASTEXITCODE) { throw "geri yüklemeden sonra doctor 0 dönmeliydi: $LASTEXITCODE" }
+          Write-Host "Yarıda kalan koşu geri yüklendi: $runDir"
       - name: Teardown denetimi
         shell: pwsh
         run: |
