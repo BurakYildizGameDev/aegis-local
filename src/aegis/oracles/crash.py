@@ -23,7 +23,7 @@ from typing import Any, ClassVar
 
 from aegis.core.events import RunEvent
 from aegis.core.findings import Confidence, FindingCandidate, FindingCategory, component_link
-from aegis.core.fingerprint import normalize_java_stack, normalize_native_backtrace
+from aegis.core.fingerprint import normalize_dotnet_stack, normalize_java_stack, normalize_native_backtrace
 from aegis.core.models import Capability, DeviceEventType
 from aegis.oracles.base import Oracle, OracleContext
 
@@ -72,7 +72,12 @@ class CrashOracle(Oracle):
         on_launch = event.data.get("context") == "launch" and not event.data.get("chaos")
         meta: dict[str, Any] = device_event.get("metadata") or {}
         if kind == DeviceEventType.CRASH_MANAGED:
-            key = normalize_java_stack(raw, [ctx.app_id] if ctx.app_id else [])
+            app_scope = [ctx.app_id] if ctx.app_id else []
+            key = (
+                normalize_dotnet_stack(raw, app_scope)
+                if meta.get("stack_format") == "dotnet"
+                else normalize_java_stack(raw, app_scope)
+            )
             if key == "unknown":
                 key = str(meta.get("root_exception") or meta.get("exception") or "unknown")
             rule = ON_LAUNCH if on_launch else MANAGED

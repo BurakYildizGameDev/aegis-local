@@ -782,6 +782,7 @@ def test_w5_crash_events_managed_native_timeout_and_startup_crash(
     assert [e.type for e in events] == [DeviceEventType.EXIT_INFO, DeviceEventType.CRASH_MANAGED]
     assert events[0].metadata["exit_code_hex"] == "0xE0434352"
     assert events[1].metadata["source"] == "eventlog"
+    assert events[1].metadata["stack_format"] == "dotnet"
     assert events[1].metadata["exception"] == "System.ArgumentException"
     assert "title too long" in events[1].raw
     assert drv.drain_events() == []  # aynı ölüm tekrar üretilmez
@@ -802,9 +803,9 @@ def test_w5_crash_events_managed_native_timeout_and_startup_crash(
     native_events = drv2.drain_events()
     assert [e.type for e in native_events] == [DeviceEventType.EXIT_INFO, DeviceEventType.CRASH_NATIVE]
     assert native_events[1].metadata["source"] == "exit_code"
-    assert native_events[1].metadata["signal"] == "0xC0000005"
+    assert native_events[1].metadata["signal"] == "STATUS_ACCESS_VIOLATION"
 
-    # 3. EventLog 1000 varsa module+offset signal metadata'sına yazılır; abort -> CRASH_NATIVE.
+    # 3. EventLog 1000 varsa signal AD|modül (ofsetsiz) olur; ofset metadata ve raw'da kalır.
     ev_1000 = WinEvent(
         record_id=301,
         event_id=1000,
@@ -830,7 +831,9 @@ def test_w5_crash_events_managed_native_timeout_and_startup_crash(
     drv3.proc = FakeProc(pids=set(), windows=[], exit_value=0xC0000409, popen_pid=33)  # type: ignore[assignment]
     ev3 = drv3.drain_events()
     assert ev3[1].type is DeviceEventType.CRASH_NATIVE
-    assert ev3[1].metadata["signal"] == "0xC0000409|demo.exe+00001825"
+    assert ev3[1].metadata["signal"] == "STATUS_STACK_BUFFER_OVERRUN|demo.exe"
+    assert ev3[1].metadata["offset"] == "00001825"
+    assert "00001825" in ev3[1].raw
     assert ev3[1].metadata["event_record_id"] == 301
 
     # 4. launch() sırasında açılışta çökme (CLR/native/abort) DriverError fırlatmaz (WT12).
@@ -864,7 +867,7 @@ def test_w5_hang_detection_duration_dedup_and_uia_timeout(
 ) -> None:
     clock = FakeClock(start=100.0)
     win = _win(hwnd=77, title="MainForm")
-    hung_state = {"hung": True, "responsive": False, "probe_advance": 0.0}
+    hung_state: dict[str, Any] = {"hung": False, "responsive": False, "timeouts": []}
 
     monkeypatch.setattr(driver_mod.win32, "IS_WINDOWS", True)
     monkeypatch.setattr(driver_mod.win32, "foreground_window", lambda: 77)
@@ -872,10 +875,9 @@ def test_w5_hang_detection_duration_dedup_and_uia_timeout(
     monkeypatch.setattr(driver_mod.win32, "is_hung", lambda hwnd: hung_state["hung"])
 
     def fake_smt(hwnd: int, timeout_ms: int = 5000) -> bool:
-        del hwnd, timeout_ms
-        if hung_state["probe_advance"]:
-            clock.sleep(hung_state["probe_advance"])
-        return hung_state["responsive"]
+        del hwnd
+        hung_state["timeouts"].append(timeout_ms)
+        return bool(hung_state["responsive"])
 
     monkeypatch.setattr(driver_mod.win32, "send_message_timeout_null", fake_smt)
 
@@ -884,7 +886,7 @@ def test_w5_hang_detection_duration_dedup_and_uia_timeout(
     drv._last_target_hwnd = 77
     drv._last_target_window_name = "mainForm"
 
-    # < 5 sn donmada ANR üretilmez.
+    # < 5 sn yanıtsızlıkta (is_hung=False) ANR üretilmez.
     assert drv.drain_events() == []
     clock.sleep(3.0)
     assert drv.drain_events() == []
@@ -903,6 +905,7 @@ def test_w5_hang_detection_duration_dedup_and_uia_timeout(
     assert drv.drain_events() == []
 
     # Donma bitince sıfırlanır; yeniden donunca yeni ANR üretilir.
+    clock.sleep(1.5)
     hung_state["hung"] = False
     hung_state["responsive"] = True
     assert drv.drain_events() == []
@@ -910,18 +913,19 @@ def test_w5_hang_detection_duration_dedup_and_uia_timeout(
     # UIA DriverTimeout sırasında UIA çağrısı yapmadan ANR tespit edilir.
     class TimeoutUia:
         def read_window(self, *args: Any, **kwargs: Any) -> RawTree:
+            clock.sleep(3.0)
             raise DriverTimeout("UIA zaman aşımı")
 
     drv.uia = TimeoutUia()  # type: ignore[assignment]
     hung_state["hung"] = True
     hung_state["responsive"] = False
-    hung_state["probe_advance"] = 5.0
     with pytest.raises(DriverTimeout):
         drv.get_screen()
     timeout_anr = drv.drain_events()
     assert len(timeout_anr) == 1
     assert timeout_anr[0].type is DeviceEventType.ANR
     assert timeout_anr[0].metadata["duration_s"] >= 5.0
+    assert all(t <= driver_mod.HANG_PROBE_TIMEOUT_MS for t in hung_state["timeouts"])
 
 
 def test_w5_wer_guard_setup_and_teardown_lifecycle(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
