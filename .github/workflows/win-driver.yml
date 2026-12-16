@@ -24,9 +24,10 @@ permissions:
 jobs:
   windows:
     runs-on: windows-2025
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7.0.1
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v6.1.0
         with:
           dotnet-version: '10.0.x'
       - name: Hedef uygulamayı derle
@@ -51,7 +52,7 @@ jobs:
           $artifact = "${{ github.workspace }}/test-targets/windows/AegisTargetWin/out/win-x64/buggy"
           uv run aegis run --platform windows --artifact $artifact --config test-targets/windows/AegisTargetWin/aegis_setup_flows.yaml --duration 300 --seed 41 --allow-unisolated --out reports/win
           uv run python scripts/win_acceptance.py reports/win --min 0.8
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
           name: windows-run
@@ -64,9 +65,10 @@ jobs:
       matrix:
         os: [windows-2022, windows-11-arm]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7.0.1
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v6.1.0
         with:
           dotnet-version: '10.0.x'
       - uses: astral-sh/setup-uv@v10.4.2
@@ -93,4 +95,12 @@ jobs:
             ./test-targets/windows/AegisTargetWin/build.ps1 -Rid win-x64 -Variant buggy
           }
           $env:AEGIS_WIN_TARGET = "${{ github.workspace }}/test-targets/windows/AegisTargetWin/out/$(if ('${{ matrix.os }}' -eq 'windows-11-arm') {'win-arm64'} else {'win-x64'})/buggy"
-          uv run pytest -m windows tests/windows tests/contract -v
+          New-Item -ItemType Directory -Force -Path reports | Out-Null
+          uv run pytest -m windows tests/windows tests/contract -v 2>&1 | Tee-Object -FilePath reports/pytest.log
+          $code = $LASTEXITCODE
+          if ($code) { exit $code }
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: windows-compat-${{ matrix.os }}
+          path: reports/
