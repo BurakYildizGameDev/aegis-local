@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 import time
@@ -19,6 +20,7 @@ from aegis.drivers.windows.win32 import IS_WINDOWS, require_windows
 
 # Uygulama olmayan, çalışma zamanının bıraktığı yardımcılar (.NET tek klasör yayını createdump.exe içerir).
 LAUNCH_GRACE_S = 1.0  # başlatıcı devri için süreç bitince bekleme payı
+MAX_PORTABLE_COPY_BYTES = 2 * 1024 * 1024 * 1024
 RUNTIME_HELPER_EXES = frozenset({"createdump.exe"})
 INSTALLER_SUFFIXES = frozenset({".msi", ".msix", ".msixbundle", ".appx", ".appxbundle"})
 
@@ -188,6 +190,28 @@ def _within(path: PureWindowsPath, root: PureWindowsPath) -> bool:
     return left.startswith(right + "/")
 
 
+def _is_junction(path: Path) -> bool:
+    is_junction = getattr(os.path, "isjunction", None)
+    return bool(is_junction(path)) if is_junction is not None else False
+
+
+def _validate_portable_source(source: Path, max_bytes: int | None = None) -> None:
+    limit = MAX_PORTABLE_COPY_BYTES if max_bytes is None else max_bytes
+    if os.path.islink(source) or _is_junction(source):
+        raise ConfigError("Taşınabilir uygulama klasörü sembolik bağlantı veya junction olamaz")
+    total = 0
+    for root, dirs, files in os.walk(source, followlinks=False):
+        root_path = Path(root)
+        for name in (*dirs, *files):
+            entry = root_path / name
+            if os.path.islink(entry) or _is_junction(entry):
+                raise ConfigError(f"Taşınabilir kaynak bağlantı içeremez: {entry.name}")
+        for name in files:
+            total += os.lstat(root_path / name).st_size
+            if total > limit:
+                raise ConfigError(f"Taşınabilir uygulama boyutu kopyalama sınırını aşıyor (> {limit} bayt)")
+
+
 class AppProcess:
     """Uygulama sürecinin Windows'a özgü yaşam döngüsü."""
 
@@ -199,6 +223,7 @@ class AppProcess:
 
     def prepare(self) -> None:
         if self.plan.kind == "portable":
+            _validate_portable_source(self.plan.source)
             dest = self.work_dir / "app"
             self.work_dir.mkdir(parents=True, exist_ok=True)
             if dest.exists():

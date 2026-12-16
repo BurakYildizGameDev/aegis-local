@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import os
+import subprocess
 import sys
+from contextlib import suppress
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -10,7 +13,7 @@ from typing import Any
 import psutil
 import pytest
 
-from aegis.core.errors import DriverError, InstallFailed
+from aegis.core.errors import ConfigError, DriverError, InstallFailed
 from aegis.drivers.windows import process as proc_mod
 from aegis.drivers.windows import win32
 from aegis.drivers.windows.process import AppProcess, LaunchPlan
@@ -367,3 +370,54 @@ def test_reinstall_clear_data_and_remove_copy(tmp_path: Path, monkeypatch: pytes
         inst.reinstall()
     with pytest.raises(DriverError, match="taşınabilir"):
         inst.remove_copy()
+
+
+def test_prepare_rejects_oversized_and_symlink_portable_source(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    app_dir = tmp_path / "src_app"
+    app_dir.mkdir()
+    (app_dir / "demo.exe").write_bytes(b"MZ")
+    (app_dir / "payload.bin").write_bytes(b"0123456789abcdef0123")
+
+    plan = LaunchPlan("portable", app_dir, "demo.exe", app_dir / "demo.exe", None, "demo", None)
+    work = tmp_path / "work"
+    proc = AppProcess(plan, work)
+
+    monkeypatch.setattr(proc_mod, "MAX_PORTABLE_COPY_BYTES", 16)
+    with pytest.raises(ConfigError, match="sınırını aşıyor"):
+        proc.prepare()
+    assert not (work / "app").exists()
+
+    monkeypatch.setattr(proc_mod, "MAX_PORTABLE_COPY_BYTES", 2 * 1024 * 1024 * 1024)
+    flagged = app_dir / "payload.bin"
+    orig_islink = os.path.islink
+    monkeypatch.setattr(proc_mod.os.path, "islink", lambda p: Path(p) == flagged or orig_islink(p))
+    with pytest.raises(ConfigError, match="bağlantı içeremez"):
+        proc.prepare()
+    assert not (work / "app").exists()
+
+
+@pytest.mark.skipif(not win32.IS_WINDOWS, reason="junction yalnızca Windows'ta")
+def test_prepare_rejects_windows_junction(tmp_path: Path) -> None:
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "secret.txt").write_text("secret", encoding="utf-8")
+
+    app_dir = tmp_path / "src_app"
+    app_dir.mkdir()
+    (app_dir / "demo.exe").write_bytes(b"MZ")
+    link = app_dir / "escape"
+    subprocess.run(["cmd", "/c", "mklink", "/J", str(link), str(outside)], check=True)
+    work = tmp_path / "work"
+    proc = AppProcess(
+        LaunchPlan("portable", app_dir, "demo.exe", app_dir / "demo.exe", None, "demo", None),
+        work,
+    )
+    try:
+        with pytest.raises(ConfigError, match="bağlantı içeremez"):
+            proc.prepare()
+        assert not (work / "app").exists()
+    finally:
+        with suppress(OSError):
+            link.rmdir()
