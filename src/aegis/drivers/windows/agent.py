@@ -11,6 +11,7 @@ from aegis.core.errors import ConfigError
 from aegis.core.models import Platform
 from aegis.drivers.windows.driver import WindowsDriver
 from aegis.drivers.windows.process import LaunchPlan, resolve_launch
+from aegis.drivers.windows.wer import unrestored_windows_guard
 
 
 class WindowsDriverFactory:
@@ -29,6 +30,13 @@ class WindowsDriverFactory:
         if artifact is not None:
             with suppress(ConfigError):
                 launch_plan = resolve_launch(artifact, None, config.platform.windows.launch)
+        unrestored = [
+            path
+            for path in self.work_dir.iterdir()
+            if path.is_dir()
+            and path != run_dir
+            and unrestored_windows_guard(path / "windows_state_guard.json")
+        ]
         return WindowsDriver(
             config,
             self.clock,
@@ -36,6 +44,7 @@ class WindowsDriverFactory:
             allow_unisolated=self.allow_unisolated,
             target_exe=launch_plan.exe if launch_plan is not None else None,
             launch_plan=launch_plan,
+            unrestored_runs=unrestored,
         )
 
     def close(self) -> None:

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import importlib.util
 import shutil
-import sys
 from pathlib import Path
 from typing import Annotated
 
@@ -18,7 +17,9 @@ from aegis.drivers.android.adb import AdbClient
 from aegis.drivers.android.device_state import DeviceStateGuard, unrestored_guard
 from aegis.drivers.android.diagnostics import collect, diagnose
 from aegis.drivers.android.sdk import find_sdk_tools
+from aegis.drivers.windows import win32
 from aegis.drivers.windows.environment import detect as detect_windows_environment
+from aegis.drivers.windows.wer import WindowsRegistryGuard, unrestored_windows_guard
 from aegis.network.proxy_manager import network_available, port_is_free, udp_port_is_free
 
 MIN_FREE_GB = 5
@@ -48,8 +49,25 @@ def doctor(
         raise typer.Exit(_restore(restore))
     if check_clean is not None:
         raise typer.Exit(_check_clean(check_clean))
-    if sys.platform == "win32":
+    if win32.IS_WINDOWS:
         _windows_section()
+    if platform is Platform.WINDOWS:
+        pending = (
+            [
+                path
+                for path in sorted(reports.iterdir())
+                if path.is_dir() and unrestored_windows_guard(path / "windows_state_guard.json")
+            ]
+            if reports.is_dir()
+            else []
+        )
+        for path in pending:
+            typer.echo(f"[HATA ] guard            önceki koşunun Windows ayarları geri yüklenmemiş: {path}")
+            typer.echo(f"        → aegis doctor --restore {path}")
+        return_code = int(ExitCode.PREFLIGHT_BLOCKED) if pending else int(ExitCode.OK)
+        if not pending:
+            typer.echo("Windows ayarları temiz")
+        raise typer.Exit(return_code)
     if platform is not Platform.ANDROID:
         typer.echo(f"{platform.value} platformu için ortam kontrolü yok.")
         raise typer.Exit(0)
@@ -160,28 +178,69 @@ def _guard(run_dir: Path) -> DeviceStateGuard | None:
 
 
 def _restore(run_dir: Path) -> int:
-    guard = _guard(run_dir)
-    if guard is None:
-        return int(ExitCode.OK)
-    pending = [e for e in guard.data.entries if not e.restored]
-    typer.echo(f"{guard.data.serial}: {len(pending)} ayar geri yükleniyor…")
-    errors = guard.restore_all()
-    for error in errors:
+    windows_path = RunDir(run_dir).windows_guard_path
+    android_path = RunDir(run_dir).guard_path
+    if windows_path.is_file() and not win32.IS_WINDOWS:
+        typer.echo("Windows ayarları yalnızca Windows'ta geri yüklenebilir", err=True)
+        return int(ExitCode.CONFIG_ERROR)
+    result = int(ExitCode.OK)
+    if windows_path.is_file():
+        windows_guard = WindowsRegistryGuard.load(windows_path)
+        windows_errors = windows_guard.restore_all()
+        for windows_error in windows_errors:
+            typer.echo(f"  başarısız: {windows_error}", err=True)
+        clean = windows_guard.is_clean()
         typer.echo(
-            f"  başarısız: #{error.entry.seq} {error.entry.key or error.entry.spec}: {error.error}", err=True
+            "Windows ayarları temiz" if clean and not windows_errors else "Windows ayarları TEMİZ DEĞİL"
         )
-    clean = guard.is_clean()
+        if not clean or windows_errors:
+            result = int(ExitCode.TOOL_ERROR)
+    if not android_path.is_file():
+        if not windows_path.is_file():
+            typer.echo(f"guard dosyası yok: {android_path} (bu koşu cihaz ayarı değiştirmemiş)")
+        return result
+    android_guard = _guard(run_dir)
+    if android_guard is None:
+        return result
+    pending = [e for e in android_guard.data.entries if not e.restored]
+    typer.echo(f"{android_guard.data.serial}: {len(pending)} ayar geri yükleniyor…")
+    errors = android_guard.restore_all()
+    for android_error in errors:
+        typer.echo(
+            f"  başarısız: #{android_error.entry.seq} "
+            f"{android_error.entry.key or android_error.entry.spec}: {android_error.error}",
+            err=True,
+        )
+    clean = android_guard.is_clean()
     typer.echo("cihaz temiz" if clean and not errors else "cihaz TEMİZ DEĞİL")
-    return int(ExitCode.OK) if clean and not errors else int(ExitCode.TOOL_ERROR)
+    android_result = int(ExitCode.OK) if clean and not errors else int(ExitCode.TOOL_ERROR)
+    return max(result, android_result)
 
 
 def _check_clean(run_dir: Path) -> int:
-    guard = _guard(run_dir)
-    if guard is None:
-        return int(ExitCode.OK)
-    clean = guard.is_clean()
+    windows_path = RunDir(run_dir).windows_guard_path
+    result = int(ExitCode.OK)
+    if windows_path.is_file():
+        if not win32.IS_WINDOWS:
+            typer.echo("Windows ayarları yalnızca Windows'ta denetlenebilir", err=True)
+            return int(ExitCode.CONFIG_ERROR)
+        windows_guard = WindowsRegistryGuard.load(windows_path)
+        clean = windows_guard.is_clean()
+        typer.echo(
+            "Windows ayarları temiz"
+            if clean
+            else "Windows ayarları TEMİZ DEĞİL: `aegis doctor --restore " + str(run_dir) + "`"
+        )
+        if not clean:
+            result = int(ExitCode.FINDINGS)
+    if not RunDir(run_dir).guard_path.is_file():
+        return result
+    android_guard = _guard(run_dir)
+    if android_guard is None:
+        return result
+    clean = android_guard.is_clean()
     typer.echo("cihaz temiz" if clean else "cihaz TEMİZ DEĞİL: `aegis doctor --restore " + str(run_dir) + "`")
-    return int(ExitCode.OK) if clean else int(ExitCode.FINDINGS)
+    return max(result, int(ExitCode.OK) if clean else int(ExitCode.FINDINGS))
 
 
 def _uia_available() -> bool:

@@ -99,6 +99,15 @@ def test_find_unfinished_runs(tmp_path: Path) -> None:
     assert unfinished == {"crashed", "guard", "corrupt", "empty"}
 
 
+def test_windows_guard_marks_run_unfinished(tmp_path: Path) -> None:
+    run = create_run_dir(tmp_path, "windows", NOW)
+    _events(run, "run_started", "run_finished")
+    run.windows_guard_path.write_text('{"entries": [{"seq": 1}], "restored": false}', encoding="utf-8")
+    assert not run.is_finished()
+    run.windows_guard_path.write_text('{"entries": [{"seq": 1}], "restored": true}', encoding="utf-8")
+    assert run.is_finished()
+
+
 # ---------------------------------------------------------------- registry
 def test_registry() -> None:
     reg: Registry[type] = Registry("strateji")

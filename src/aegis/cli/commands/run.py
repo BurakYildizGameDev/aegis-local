@@ -61,6 +61,7 @@ from aegis.drivers.fake.driver import FakeDriver
 from aegis.drivers.rpc.client import RpcDriverClient
 from aegis.drivers.windows.driver import WindowsDriver
 from aegis.drivers.windows.process import resolve_launch
+from aegis.drivers.windows.wer import unrestored_windows_guard
 from aegis.engine.budget import build_phase_plan
 from aegis.engine.component_fuzzer import ComponentSetup, load_extra_dictionary
 from aegis.engine.orchestrator import Orchestrator, RunResult
@@ -380,6 +381,9 @@ def _run(
                 allow_clear_data=allow_clear_data,
                 target_exe=launch_plan.exe,
                 launch_plan=launch_plan,
+                unrestored_runs=[
+                    r.root for r in unfinished if unrestored_windows_guard(r.windows_guard_path)
+                ],
             )
         manifest_extra = {"device": "windows-local", "isolation": config.platform.windows.isolation}
         target_app_id = app_id

@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import os
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -89,11 +89,13 @@ class WindowsDriver(BaseDriver):
         wer_guard_factory: Callable[[Path], WindowsRegistryGuard] | None = None,
         target_exe: Path | None = None,
         launch_plan: LaunchPlan | None = None,
+        unrestored_runs: Sequence[Path] = (),
     ) -> None:
         self.config, self.clock, self.run_dir = config, clock, run_dir
         self.cfg = config.platform.windows
         self.allow_unisolated = allow_unisolated
         self.allow_clear_data = allow_clear_data
+        self.unrestored_runs = tuple(unrestored_runs)
         self.uia_factory = uia_factory
         self._eventlog_factory = eventlog_factory
         self._eventlog_wait_s = max(0.0, eventlog_wait_s)
@@ -144,6 +146,16 @@ class WindowsDriver(BaseDriver):
 
     def preflight(self) -> PreflightReport:
         checks: list[PreflightCheck] = []
+        checks.extend(
+            PreflightCheck(
+                name="guard",
+                ok=False,
+                severity="blocker",
+                detail=f"önceki koşunun Windows ayarları geri yüklenmemiş: {run}",
+                fix_hint=f"aegis doctor --restore {run}",
+            )
+            for run in self.unrestored_runs
+        )
         if not win32.IS_WINDOWS:
             checks.append(
                 PreflightCheck(
@@ -288,7 +300,9 @@ class WindowsDriver(BaseDriver):
                 )
                 self._wer_guard = guard
                 try:
-                    guard.suppress_wer_ui()
+                    notice = guard.suppress_wer_ui()
+                    if notice is not None:
+                        self._notices.append(notice)
                 except Exception as exc:
                     self._notices.append({"name": "wer_ui_suppress_failed", "error": str(exc)[:300]})
                 if plan.exe is not None:

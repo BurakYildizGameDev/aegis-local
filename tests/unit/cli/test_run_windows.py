@@ -36,7 +36,20 @@ def test_windows_rejects_invalid_artifact(tmp_path: Path) -> None:
 def test_app_id_is_only_valid_for_windows(tmp_path: Path) -> None:
     artifact = tmp_path / "model.yaml"
     artifact.write_text("{}", encoding="utf-8")
-    result = runner.invoke(app, ["run", "--platform", "fake", "--artifact", str(artifact), "--app-id", "x"])
+    result = runner.invoke(
+        app,
+        [
+            "run",
+            "--platform",
+            "fake",
+            "--artifact",
+            str(artifact),
+            "--app-id",
+            "x",
+            "--out",
+            str(tmp_path / "reports"),
+        ],
+    )
     assert result.exit_code == 3
     assert "--app-id" in result.output
 
@@ -44,7 +57,9 @@ def test_app_id_is_only_valid_for_windows(tmp_path: Path) -> None:
 def test_windows_requires_desktop_confirmation(tmp_path: Path) -> None:
     artifact = tmp_path / "app.exe"
     artifact.write_text("", encoding="utf-8")
-    result = runner.invoke(app, ["run", "--platform", "windows", "--artifact", str(artifact)])
+    result = runner.invoke(
+        app, ["run", "--platform", "windows", "--artifact", str(artifact), "--out", str(tmp_path / "reports")]
+    )
     assert result.exit_code == 4
     assert "block" in result.output.lower() or "Windows sürücüsü" in result.output
 
@@ -54,7 +69,19 @@ def test_windows_requires_desktop_confirmation(tmp_path: Path) -> None:
 def test_windows_flags_are_rejected_on_non_windows(platform_name: str, flag: str, tmp_path: Path) -> None:
     artifact = tmp_path / ("app.apk" if platform_name == "android" else "model.yaml")
     artifact.write_bytes(b"PK\x03\x04")
-    result = runner.invoke(app, ["run", "--platform", platform_name, "--artifact", str(artifact), flag])
+    result = runner.invoke(
+        app,
+        [
+            "run",
+            "--platform",
+            platform_name,
+            "--artifact",
+            str(artifact),
+            flag,
+            "--out",
+            str(tmp_path / "reports"),
+        ],
+    )
     assert result.exit_code == 3
     assert "yalnızca --platform windows" in result.output
 
@@ -81,6 +108,7 @@ def test_windows_run_passes_flags_manifest_and_omitted_app_id(
             allow_clear_data: bool = False,
             target_exe: Path | None = None,
             launch_plan: Any = None,
+            unrestored_runs: Any = (),
         ) -> None:
             super().__init__(
                 config,
@@ -90,6 +118,7 @@ def test_windows_run_passes_flags_manifest_and_omitted_app_id(
                 allow_clear_data=allow_clear_data,
                 target_exe=target_exe,
                 launch_plan=launch_plan,
+                unrestored_runs=unrestored_runs,
             )
             driver_calls.append(
                 {
@@ -98,6 +127,7 @@ def test_windows_run_passes_flags_manifest_and_omitted_app_id(
                     "target_exe": self.target_exe,
                     "launch_kind": launch_plan.kind if launch_plan is not None else None,
                     "supports_clear_data": self.supports(Capability.RESET_CLEAR_DATA),
+                    "unrestored_runs": tuple(unrestored_runs),
                 }
             )
 
@@ -119,6 +149,12 @@ def test_windows_run_passes_flags_manifest_and_omitted_app_id(
 
     monkeypatch.setattr(run_cmd, "WindowsDriver", StubWindowsDriver)
     monkeypatch.setattr(run_cmd, "Orchestrator", SpyOrchestrator)
+    old_run = out_dir / "old-run"
+    old_run.mkdir(parents=True)
+    (old_run / "events.jsonl").write_text('{"kind":"run_started"}\n', encoding="utf-8")
+    (old_run / "windows_state_guard.json").write_text(
+        '{"entries": [{"seq": 1}], "restored": false}', encoding="utf-8"
+    )
 
     result = runner.invoke(
         app,
@@ -142,6 +178,7 @@ def test_windows_run_passes_flags_manifest_and_omitted_app_id(
             "target_exe": (app_dir / "DemoApp.exe").resolve(),
             "launch_kind": "portable",
             "supports_clear_data": True,
+            "unrestored_runs": (old_run,),
         }
     ]
     assert len(targets) == 1
@@ -157,7 +194,10 @@ def test_windows_run_passes_flags_manifest_and_omitted_app_id(
 def test_windows_rejects_installer_artifact(tmp_path: Path) -> None:
     installer = tmp_path / "setup.msi"
     installer.write_bytes(b"installer")
-    result = runner.invoke(app, ["run", "--platform", "windows", "--artifact", str(installer)])
+    result = runner.invoke(
+        app,
+        ["run", "--platform", "windows", "--artifact", str(installer), "--out", str(tmp_path / "reports")],
+    )
     assert result.exit_code == 3
     assert "Kurucular" in result.output
 
@@ -175,7 +215,16 @@ def test_windows_installer_rejected_before_driver_on_non_windows(
     monkeypatch.setattr(run_cmd, "WindowsDriver", unexpected_driver)
     result = runner.invoke(
         app,
-        ["run", "--platform", "windows", "--artifact", str(installer), "--allow-unisolated"],
+        [
+            "run",
+            "--platform",
+            "windows",
+            "--artifact",
+            str(installer),
+            "--allow-unisolated",
+            "--out",
+            str(tmp_path / "reports"),
+        ],
     )
     assert result.exit_code == 3
     assert "W-K1" in result.output
