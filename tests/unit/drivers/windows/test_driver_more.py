@@ -212,6 +212,7 @@ def test_capabilities_for_portable_installed_and_aumid(tmp_path: Path) -> None:
 
     drv_clear.plan = LaunchPlan("aumid", tmp_path, None, None, "Pkg_1!App", "Pkg", "Pkg_1")
     assert not drv_clear.supports(Capability.RESET_CLEAR_DATA)
+    assert drv.supports(Capability.CRASH_EVENTS, Capability.EXIT_REASON)
 
 
 def test_setup_rejects_network_preexisting_and_succeeds(
