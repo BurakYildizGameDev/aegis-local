@@ -17,6 +17,10 @@ QUERY = "*[System[Provider[@Name='AegisKodlama']]]"
 
 
 def main() -> int:
+    # GitHub Windows koşucusunda stdout cp1252'dir; ölçüm satırı Türkçe karakterle yazılabilsin.
+    reconfigure = getattr(sys.stdout, "reconfigure", None)
+    if reconfigure is not None:
+        reconfigure(encoding="utf-8", errors="backslashreplace")
     raw = subprocess.run(
         ["wevtutil", "qe", "Application", f"/q:{QUERY}", "/f:xml", "/rd:true", "/c:1"],
         capture_output=True,
