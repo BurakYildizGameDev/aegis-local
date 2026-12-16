@@ -6,6 +6,16 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 ## [Unreleased]
 
 ### Eklendi
+- **W-Faz 5 — Windows çökme, donma ve çıkış nedeni** (ADR 0043 taslak):
+  - NTSTATUS/çıkış kodu çözümleme (`EXIT_INFO` → `CRASH_MANAGED` / `CRASH_NATIVE` / `PROCESS_DIED`), `CRASH_EVENTS` ve
+    `EXIT_REASON` yetenekleri; `EventLogReader` ile `Application` kanalında artımlı 1000 (`Application Error`),
+    1026 (`.NET Runtime` yığın izi) ve 1002 (`Application Hang`) ayrıştırması.
+  - UIA zaman aşımından bağımsız `IsHungAppWindow` + `SendMessageTimeoutW(WM_NULL, 5000)` donma tespiti (`ANR`).
+  - Guard'lı kayıt defteri yönetimi (`windows_state_guard.json`): WER diyaloğunu bastırmak için `HKCU` `DontShowUI=1`
+    (teardown'da geri yüklenir) ve yalnızca yönetici yetkisinde `HKLM\...\LocalDumps\<exe>` (`run_dir/dumps`,
+    standart kullanıcıda `wer_local_dumps_disabled` teknik bildirimi).
+  - Hedef `.exe` gömülü manifestinde `requireAdministrator` için salt okunur UAC `preflight` uyarısı ve `launch_plan`
+    ile başlatma öncesi `RESET_CLEAR_DATA`/`RESET_REINSTALL` yetenek bildirimi.
 - **W-Faz 4 — Windows sürücüsü** (ADR 0042): Windows masaüstü uygulamaları keşfedilip fuzz edilebilir.
   - `aegis run --platform windows --artifact <klasör | .exe | paket klasörü> [--app-id <.exe | AUMID>]
     --allow-unisolated`: UI Automation ağacı (kısmi ağaç ve atlanan alt öğe sayısı bildirimi dahil), gerçek
@@ -21,7 +31,7 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
     preflight RDP oturumunda uyarı ve kilitli ekranda engelleyici üretir.
   - `aegis agent serve --driver windows --allow-unisolated` ile uzak ajan olarak
     ([uzak ajan belgesi](docs/kullanim/11-uzak-ajan.md)).
-  - Çökme/donma ayrıntısı (W5), telemetri ve gizlilik (W6), ağ (W13) henüz yok:
+  - Telemetri ve gizlilik (W6), ağ (W13) henüz yok:
     [Windows belgesi](docs/kullanim/12-windows.md).
 - **W-Faz 1 — uzak ajan** (ADR 0040): sürücü ayrı bir süreçte ya da makinede çalışabilir.
   - `aegis agent serve --driver android|fake --token-file …`: cihazın bağlı olduğu makinede sürücüyü TCP üzerinden
