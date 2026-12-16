@@ -80,6 +80,15 @@ jobs:
           if ('${{ matrix.os }}' -eq 'windows-11-arm') {
             ./test-targets/windows/AegisTargetWin/build.ps1 -Rid win-arm64 -Variant buggy
             $env:AEGIS_CALC_DIR = (Get-AppxPackage Microsoft.WindowsCalculator).InstallLocation
+            # GitHub windows-11-arm imajında tam ekran OOBE (CloudExperienceHost / WWAHost.exe, WS_EX_TOPMOST)
+            # tüm masaüstü pencerelerinin ön planını kilitler; sürücü yabancı pencereye dokunmaz (kural 5),
+            # bu yüzden yalnızca tek kullanımlık CI koşucusunda test öncesi kapatılır.
+            $oobe = Get-Process -Name WWAHost -ErrorAction SilentlyContinue
+            if ($oobe) {
+              Write-Host "windows-11-arm OOBE WWAHost kapatılıyor: $($oobe.Id -join ', ')"
+              $oobe | Stop-Process -Force -ErrorAction SilentlyContinue
+              Start-Sleep -Seconds 2
+            }
           } else {
             ./test-targets/windows/AegisTargetWin/build.ps1 -Rid win-x64 -Variant buggy
           }
