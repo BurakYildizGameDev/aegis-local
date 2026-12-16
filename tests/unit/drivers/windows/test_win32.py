@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ctypes
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
@@ -352,3 +353,74 @@ def test_send_message_timeout_null(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(win32, "_user", lambda: FakeUser(0))
     assert win32.send_message_timeout_null(42, timeout_ms=5000) is False
+
+
+def test_manifest_requires_admin_and_read_exe_manifest(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    admin_xml = (
+        b'\xef\xbb\xbf<?xml version="1.0" encoding="utf-8"?>'
+        b"<assembly><trustInfo><security><requestedPrivileges>"
+        b'<requestedExecutionLevel level="requireAdministrator" uiAccess="false"/>'
+        b"</requestedPrivileges></security></trustInfo></assembly>"
+    )
+    invoker_xml = '<requestedExecutionLevel level="asInvoker" />'
+    assert win32.manifest_requires_admin(admin_xml) is True
+    assert win32.manifest_requires_admin(invoker_xml) is False
+    assert win32.manifest_requires_admin(admin_xml.decode("utf-8-sig").encode("utf-16")) is True
+
+    buf = ctypes.create_string_buffer(admin_xml, len(admin_xml))
+    calls: list[str] = []
+
+    class FakeKernel:
+        def __init__(self, *, found_res: bool = True, boom: bool = False) -> None:
+            self.found_res = found_res
+            self.boom = boom
+
+        def LoadLibraryExW(self, path: str, hfile: Any, flags: int) -> int:
+            del path, hfile
+            calls.append(f"load:{flags}")
+            return 101
+
+        def FindResourceW(self, hmod: int, name: Any, rtype: Any) -> int:
+            del hmod, name, rtype
+            calls.append("find")
+            return 202 if self.found_res else 0
+
+        def SizeofResource(self, hmod: int, hrsrc: int) -> int:
+            del hmod, hrsrc
+            if self.boom:
+                raise RuntimeError("size failed")
+            return len(admin_xml)
+
+        def LoadResource(self, hmod: int, hrsrc: int) -> int:
+            del hmod, hrsrc
+            return 303
+
+        def LockResource(self, hglob: int) -> int:
+            del hglob
+            return ctypes.addressof(buf)
+
+        def FreeLibrary(self, hmod: int) -> bool:
+            calls.append(f"free:{hmod}")
+            return True
+
+    exe = tmp_path / "demo.exe"
+    monkeypatch.setattr(win32, "IS_WINDOWS", False)
+    assert win32.exe_requires_admin(exe) is False
+
+    monkeypatch.setattr(win32, "IS_WINDOWS", True)
+    monkeypatch.setattr(win32, "_kernel", lambda: FakeKernel(found_res=True))
+    assert win32.exe_requires_admin(exe) is True
+    assert calls == [f"load:{win32.LOAD_LIBRARY_AS_DATAFILE}", "find", "free:101"]
+
+    calls.clear()
+    monkeypatch.setattr(win32, "_kernel", lambda: FakeKernel(found_res=False))
+    assert win32.exe_requires_admin(exe) is False
+    assert calls[-1] == "free:101"
+
+    calls.clear()
+    monkeypatch.setattr(win32, "_kernel", lambda: FakeKernel(boom=True))
+    with pytest.raises(RuntimeError, match="size failed"):
+        win32.read_exe_manifest(exe)
+    assert calls[-1] == "free:101"
