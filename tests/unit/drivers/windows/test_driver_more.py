@@ -11,7 +11,7 @@ import pytest
 
 from aegis.core.clock import FakeClock
 from aegis.core.config import RunConfig
-from aegis.core.errors import DriverError, InstallFailed
+from aegis.core.errors import DriverError, DriverTimeout, InstallFailed
 from aegis.core.models import (
     Action,
     ActionType,
@@ -813,3 +813,68 @@ def test_w5_crash_events_managed_native_timeout_and_startup_crash(
     )
     drv_fail.setup(target, None)
     assert any(n["name"] == "eventlog_init_failed" for n in drv_fail.drain_notices())
+
+
+def test_w5_hang_detection_duration_dedup_and_uia_timeout(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    clock = FakeClock(start=100.0)
+    win = _win(hwnd=77, title="MainForm")
+    hung_state = {"hung": True, "responsive": False, "probe_advance": 0.0}
+
+    monkeypatch.setattr(driver_mod.win32, "IS_WINDOWS", True)
+    monkeypatch.setattr(driver_mod.win32, "foreground_window", lambda: 77)
+    monkeypatch.setattr(driver_mod.win32, "window_info", lambda hwnd: win if hwnd == 77 else None)
+    monkeypatch.setattr(driver_mod.win32, "is_hung", lambda hwnd: hung_state["hung"])
+
+    def fake_smt(hwnd: int, timeout_ms: int = 5000) -> bool:
+        del hwnd, timeout_ms
+        if hung_state["probe_advance"]:
+            clock.sleep(hung_state["probe_advance"])
+        return hung_state["responsive"]
+
+    monkeypatch.setattr(driver_mod.win32, "send_message_timeout_null", fake_smt)
+
+    drv = driver_mod.WindowsDriver(RunConfig(), clock, tmp_path, allow_unisolated=True)
+    drv.proc = FakeProc(pids={11}, windows=[win])  # type: ignore[assignment]
+    drv._last_target_hwnd = 77
+    drv._last_target_window_name = "mainForm"
+
+    # < 5 sn donmada ANR üretilmez.
+    assert drv.drain_events() == []
+    clock.sleep(3.0)
+    assert drv.drain_events() == []
+
+    # >= 5 sn olunca tek ANR üretilir, duration_s metadata'dadır.
+    clock.sleep(2.5)
+    anr_events = drv.drain_events()
+    assert len(anr_events) == 1
+    assert anr_events[0].type is DeviceEventType.ANR
+    assert anr_events[0].metadata["duration_s"] == pytest.approx(5.5)
+    assert anr_events[0].metadata["source"] == "win32_hung"
+    assert anr_events[0].metadata["window_name"] == "mainForm"
+
+    # Donma sürerken tekrar üretilmez.
+    clock.sleep(4.0)
+    assert drv.drain_events() == []
+
+    # Donma bitince sıfırlanır; yeniden donunca yeni ANR üretilir.
+    hung_state["hung"] = False
+    hung_state["responsive"] = True
+    assert drv.drain_events() == []
+
+    # UIA DriverTimeout sırasında UIA çağrısı yapmadan ANR tespit edilir.
+    class TimeoutUia:
+        def read_window(self, *args: Any, **kwargs: Any) -> RawTree:
+            raise DriverTimeout("UIA zaman aşımı")
+
+    drv.uia = TimeoutUia()  # type: ignore[assignment]
+    hung_state["hung"] = True
+    hung_state["responsive"] = False
+    hung_state["probe_advance"] = 5.0
+    with pytest.raises(DriverTimeout):
+        drv.get_screen()
+    timeout_anr = drv.drain_events()
+    assert len(timeout_anr) == 1
+    assert timeout_anr[0].type is DeviceEventType.ANR
+    assert timeout_anr[0].metadata["duration_s"] >= 5.0

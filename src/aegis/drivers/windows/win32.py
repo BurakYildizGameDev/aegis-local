@@ -141,6 +141,16 @@ def _user() -> Any:
     user.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
     user.IsHungAppWindow.argtypes = [wintypes.HWND]
     user.IsHungAppWindow.restype = wintypes.BOOL
+    user.SendMessageTimeoutW.argtypes = [
+        wintypes.HWND,
+        wintypes.UINT,
+        wintypes.WPARAM,
+        wintypes.LPARAM,
+        wintypes.UINT,
+        wintypes.UINT,
+        ctypes.POINTER(ULONG_PTR),
+    ]
+    user.SendMessageTimeoutW.restype = ULONG_PTR
     user.SendInput.argtypes = [wintypes.UINT, ctypes.POINTER(INPUT), ctypes.c_int]
     user.SendInput.restype = wintypes.UINT
     user.GetDC.argtypes = [wintypes.HWND]
@@ -331,6 +341,18 @@ def post_close(hwnd: int) -> None:
 
 def is_hung(hwnd: int) -> bool:
     return bool(_user().IsHungAppWindow(hwnd))
+
+
+WM_NULL = 0x0000
+SMTO_ABORTIFHUNG = 0x0002
+
+
+def send_message_timeout_null(hwnd: int, timeout_ms: int = 5000) -> bool:
+    """Hedef pencereye `WM_NULL` gönderir; yanıt verirse True, donmuş/zaman aşımıysa False."""
+    require_windows("Pencere yanıt sorgusu yalnızca Windows'ta")
+    result = ULONG_PTR()
+    ok = _user().SendMessageTimeoutW(hwnd, WM_NULL, 0, 0, SMTO_ABORTIFHUNG, timeout_ms, ctypes.byref(result))
+    return bool(ok)
 
 
 def activate(hwnd: int) -> bool:

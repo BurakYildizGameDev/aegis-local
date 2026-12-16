@@ -13,7 +13,7 @@ import psutil
 
 from aegis.core.clock import Clock
 from aegis.core.config import RunConfig
-from aegis.core.errors import DriverError, InstallFailed
+from aegis.core.errors import DriverError, DriverTimeout, InstallFailed
 from aegis.core.models import (
     Action,
     ActionResult,
@@ -111,6 +111,10 @@ class WindowsDriver(BaseDriver):
         self._closing = False
         self._closed_by_back = 0.0
         self._death_reported = False
+        self._hang_since: float | None = None
+        self._hang_reported = False
+        self._last_target_hwnd: int | None = None
+        self._last_target_window_name = ""
         self._torn_down = False
         self._can_manage_process = False
 
@@ -269,6 +273,10 @@ class WindowsDriver(BaseDriver):
 
     def launch(self) -> None:
         self._death_reported = False
+        self._hang_since = None
+        self._hang_reported = False
+        self._last_target_hwnd = None
+        self._last_target_window_name = ""
         proc = self._require_proc()
         args = self.target.launch_args if self.target else ()
         pid = proc.launch(args)
@@ -282,6 +290,8 @@ class WindowsDriver(BaseDriver):
                     return
                 raise DriverError(f"Uygulama pencere açmadan çıktı (çıkış kodu {info.code_hex})")
             raise DriverError("Uygulama penceresi 15 saniye içinde açılmadı")
+        self._last_target_hwnd = window.hwnd
+        self._last_target_window_name = window.title
         if win32.process_elevated(window.pid) and not win32.self_elevated():
             raise DriverError("Yönetici olarak çalışan uygulamaya UIPI nedeniyle girdi gönderilemez")
         if not self._activate_with_retry(window.hwnd):
@@ -307,6 +317,11 @@ class WindowsDriver(BaseDriver):
             except WindowGone:
                 if attempt + 1 < WINDOW_GONE_RETRIES:
                     self.clock.sleep(WINDOW_GONE_SETTLE_S)
+            except DriverTimeout:
+                anr = self._check_hang()
+                if anr is not None:
+                    self._events.append(anr)
+                raise
         screen = ScreenState(
             screen_hash="s:nowindow",
             abstraction_level=1,
@@ -328,6 +343,7 @@ class WindowsDriver(BaseDriver):
         self._known_pids.update(pids)
         if info and window_owned(info, pids):
             current = info
+            self._last_target_hwnd = current.hwnd
             for _ in range(3):
                 raw = self._require_uia().read_window(
                     current.hwnd,
@@ -357,6 +373,7 @@ class WindowsDriver(BaseDriver):
                 else:
                     self._partial_key = None
                 name = tree.window_name(raw.root)
+                self._last_target_window_name = name
                 dialog = dialogs.classify(current, is_target=True, root=raw.root)
                 if dialog and dialog.kind is dialogs.WinDialogKind.FILE_DIALOG:
                     if current.hwnd not in self._dialogs_seen:
@@ -511,16 +528,73 @@ class WindowsDriver(BaseDriver):
     def drain_events(self) -> list[DeviceEvent]:
         result, self._events = self._events, []
         proc = self.proc
-        if proc and not self._closing and not proc.pids() and not self._death_reported:
-            code = proc.exit_code()
-            if self._closed_by_back and time.monotonic() - self._closed_by_back < 5 and code == 0:
-                self._notices.append({"name": "app_closed_by_back", "exit_code": 0})
-                self._closed_by_back = 0
-                self._death_reported = True
-            elif code is not None:
-                self._death_reported = True
-                result.extend(self._exit_events(code))
+        if proc and not self._closing:
+            if proc.pids():
+                anr = self._check_hang()
+                if anr is not None:
+                    result.append(anr)
+            elif not self._death_reported:
+                code = proc.exit_code()
+                if self._closed_by_back and time.monotonic() - self._closed_by_back < 5 and code == 0:
+                    self._notices.append({"name": "app_closed_by_back", "exit_code": 0})
+                    self._closed_by_back = 0
+                    self._death_reported = True
+                elif code is not None:
+                    self._death_reported = True
+                    result.extend(self._exit_events(code))
         return sorted(result, key=lambda event: event.timestamp)
+
+    def _check_hang(self) -> DeviceEvent | None:
+        if self.proc is None or self._closing or not win32.IS_WINDOWS:
+            return None
+        pids = self.proc.pids()
+        if not pids:
+            return None
+        fg = win32.foreground_window()
+        fg_info = win32.window_info(fg) if fg else None
+        target = fg_info if fg_info and window_owned(fg_info, pids) else None
+        if target is None and self._last_target_hwnd is not None:
+            last_info = win32.window_info(self._last_target_hwnd)
+            if last_info and window_owned(last_info, pids):
+                target = last_info
+        if target is None:
+            windows = self.proc.windows()
+            target = windows[0] if windows else None
+        if target is None:
+            return None
+        probe_start = self.clock.now()
+        hung_api = win32.is_hung(target.hwnd)
+        responsive = win32.send_message_timeout_null(target.hwnd, 5000)
+        probe_end = self.clock.now()
+        if not hung_api and responsive:
+            self._hang_since = None
+            self._hang_reported = False
+            return None
+        if self._hang_since is None:
+            self._hang_since = probe_start
+        duration_s = probe_end - self._hang_since
+        if not responsive and (probe_end - probe_start) >= 4.9:
+            duration_s = max(duration_s, 5.0)
+        if duration_s >= 5.0 and not self._hang_reported:
+            self._hang_reported = True
+            wname = self._last_target_window_name or target.title or target.class_name
+            return DeviceEvent(
+                type=DeviceEventType.ANR,
+                timestamp=probe_end,
+                pid=target.pid,
+                summary=f"Uygulama yanıt vermiyor ({wname}, {duration_s:.1f} sn)",
+                metadata={
+                    "source": "win32_hung",
+                    "duration_s": round(duration_s, 2),
+                    "is_hung": hung_api,
+                    "send_message_timeout": not responsive,
+                    "hwnd": target.hwnd,
+                    "window_name": wname,
+                    "activity": wname,
+                    "reason": f"Window not responding ({duration_s:.1f}s)",
+                },
+            )
+        return None
 
     def _exit_events(self, code: int) -> list[DeviceEvent]:
         info = ntstatus.describe(code)
@@ -748,6 +822,8 @@ class WindowsDriver(BaseDriver):
                 self._notices.append({"name": "teardown_incomplete"})
         finally:
             self._closing = False
+            self._hang_since = None
+            self._hang_reported = False
             self._torn_down = True
 
     def _require_proc(self) -> AppProcess:
