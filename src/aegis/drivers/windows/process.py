@@ -222,7 +222,10 @@ class AppProcess:
         if self.plan.kind == "aumid":
             import ctypes
             import ctypes.wintypes
+            import sys
 
+            if not hasattr(sys, "coinit_flags"):
+                setattr(sys, "coinit_flags", 0)  # noqa: B010 — COINIT_MULTITHREADED
             import comtypes
             from comtypes import COMMETHOD, GUID, HRESULT, POINTER, IUnknown
 
@@ -239,7 +242,7 @@ class AppProcess:
                             "ActivateApplication",
                             (["in"], ctypes.wintypes.LPCWSTR, "appUserModelId"),
                             (["in"], ctypes.wintypes.LPCWSTR, "arguments"),
-                            (["in"], ctypes.wintypes.DWORD, "options"),
+                            (["in"], ctypes.c_int, "options"),
                             (["out"], POINTER(ctypes.wintypes.DWORD), "processId"),
                         ),
                         COMMETHOD(
@@ -263,17 +266,39 @@ class AppProcess:
                 },
             )
 
-            manager = comtypes.CoCreateInstance(
-                GUID("{45BA127D-10A8-46EA-8AB7-56EA9078943C}"),
-                interface=activation_manager,
-            )
-            pid = ctypes.wintypes.DWORD()
+            co_initialized = False
+            manager = None
             try:
-                manager.ActivateApplication(self.plan.aumid, " ".join(args), 0, ctypes.byref(pid))
+                try:
+                    comtypes.CoInitializeEx(comtypes.COINIT_MULTITHREADED)
+                    co_initialized = True
+                except OSError as exc:
+                    raw_code = getattr(exc, "winerror", None)
+                    if raw_code is None:
+                        raw_code = getattr(exc, "hresult", 0)
+                    if (int(raw_code or 0) & 0xFFFFFFFF) != 0x80010106:
+                        raise
+                manager = comtypes.CoCreateInstance(
+                    GUID("{45BA127D-10A8-46EA-8AB7-56EA9078943C}"),
+                    interface=activation_manager,
+                    clsctx=comtypes.CLSCTX_LOCAL_SERVER,
+                )
+                pid_value = manager.ActivateApplication(self.plan.aumid, " ".join(args) or None, 0)
             except Exception as exc:
+                hresult = getattr(exc, "hresult", None)
+                if hresult is not None:
+                    hex_code = f"0x{int(hresult) & 0xFFFFFFFF:08X}"
+                    raise InstallFailed(
+                        f"Paket uygulaması başlatılamadı (HRESULT {hex_code}): {exc}"
+                    ) from exc
                 raise InstallFailed(f"Paket uygulaması başlatılamadı: {exc}") from exc
-            self._root_pids = {int(pid.value)}
-            return int(pid.value)
+            finally:
+                manager = None
+                if co_initialized:
+                    comtypes.CoUninitialize()
+            pid_int = int(pid_value)
+            self._root_pids = {pid_int}
+            return pid_int
         if self.plan.exe is None:
             raise DriverError("Başlatılacak exe yok")
         try:
@@ -357,19 +382,20 @@ class AppProcess:
 
 
 def _processes(package_family: str | None = None, app_name: str | None = None) -> list[ProcInfo]:
+    del app_name
     result = []
     for proc in psutil.process_iter(["pid", "ppid", "exe", "name"]):
         try:
             info = proc.info
             package = None
-            if package_family and IS_WINDOWS and info.get("name"):
+            pid = int(info["pid"])
+            if package_family and IS_WINDOWS and pid > 4:
                 from aegis.drivers.windows.win32 import package_family_name
 
-                if app_name and app_name.casefold() in str(info["name"]).casefold():
-                    package = package_family_name(int(info["pid"]))
+                package = package_family_name(pid)
             result.append(
                 ProcInfo(
-                    int(info["pid"]),
+                    pid,
                     int(info.get("ppid") or 0),
                     str(info.get("exe") or ""),
                     str(info.get("name") or ""),
