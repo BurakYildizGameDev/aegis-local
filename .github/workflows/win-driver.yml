@@ -64,11 +64,13 @@ jobs:
           exit $code
       - name: Windows sürücü testleri
         shell: pwsh
+        # Takılan test işi iptal ettirmesin (iptal edilen işin günlüğü saklanmaz): adım düşer, günlük kalır.
+        timeout-minutes: 15
         run: |
           $env:AEGIS_WIN_TARGET = "${{ github.workspace }}/test-targets/windows/AegisTargetWin/out/win-x64/buggy"
           $env:AEGIS_WIN_TARGET_FIXED = "${{ github.workspace }}/test-targets/windows/AegisTargetWin/out/win-x64/fixed"
           $env:AEGIS_WIN_NATIVE = "${{ github.workspace }}/test-targets/windows/AegisTargetNative/out/x64/secure"
-          uv run pytest -m windows tests/windows tests/contract -v
+          uv run pytest -m windows tests/windows tests/contract -v -o faulthandler_timeout=240
       - name: Kabul koşusu
         shell: pwsh
         env:
@@ -216,6 +218,7 @@ jobs:
           Write-Host "WER DontShowUI başlangıç: $orig"
       - name: Uyumluluk testleri
         shell: pwsh
+        timeout-minutes: 15
         run: |
           if ('${{ matrix.os }}' -eq 'windows-11-arm') {
             ./test-targets/windows/AegisTargetWin/build.ps1 -Rid win-arm64 -Variant buggy
@@ -250,7 +253,7 @@ jobs:
           $env:AEGIS_WIN_TARGET = "${{ github.workspace }}/test-targets/windows/AegisTargetWin/out/$rid/buggy"
           $env:AEGIS_WIN_TARGET_FIXED = "${{ github.workspace }}/test-targets/windows/AegisTargetWin/out/$rid/fixed"
           New-Item -ItemType Directory -Force -Path reports | Out-Null
-          uv run pytest -m windows tests/windows tests/contract -v 2>&1 | Tee-Object -FilePath reports/pytest.log
+          uv run pytest -m windows tests/windows tests/contract -v -o faulthandler_timeout=240 2>&1 | Tee-Object -FilePath reports/pytest.log
           $code = $LASTEXITCODE
           if ($code) { exit $code }
       - name: Teardown denetimi
