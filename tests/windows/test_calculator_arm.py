@@ -30,7 +30,12 @@ def test_calculator_when_install_location_is_available(tmp_path: Path) -> None:
         driver.launch()
         screen = driver.get_screen()
         for resource_id in ("num7Button", "plusButton", "num1Button", "equalButton"):
-            element = next(e for e in screen.elements if e.locator.resource_id == resource_id)
+            element = next((e for e in screen.elements if e.locator.resource_id == resource_id), None)
+            assert element is not None, (
+                f"{resource_id} bulunamadı; window={screen.window_name!r} target={screen.is_target_app} "
+                f"fg={screen.foreground_app!r} "
+                f"elements={[(e.locator.resource_id, e.text) for e in screen.elements[:30]]}"
+            )
             driver.perform(
                 Action(
                     action_id=resource_id,
