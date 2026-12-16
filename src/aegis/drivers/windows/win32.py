@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import ctypes
+import re
 import sys
 import time
 from collections.abc import Sequence
 from contextlib import suppress
 from ctypes import wintypes
+from pathlib import Path
 from typing import Any, Protocol
 
 from aegis.core.errors import DriverError
@@ -195,6 +197,18 @@ def _kernel() -> Any:
     kernel.GetCurrentThreadId.restype = wintypes.DWORD
     kernel.GetPackageFamilyName.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.UINT), wintypes.LPWSTR]
     kernel.GetPackageFamilyName.restype = wintypes.LONG
+    kernel.LoadLibraryExW.argtypes = [wintypes.LPCWSTR, wintypes.HANDLE, wintypes.DWORD]
+    kernel.LoadLibraryExW.restype = wintypes.HMODULE
+    kernel.FreeLibrary.argtypes = [wintypes.HMODULE]
+    kernel.FreeLibrary.restype = wintypes.BOOL
+    kernel.FindResourceW.argtypes = [wintypes.HMODULE, wintypes.LPCWSTR, wintypes.LPCWSTR]
+    kernel.FindResourceW.restype = wintypes.HRSRC
+    kernel.SizeofResource.argtypes = [wintypes.HMODULE, wintypes.HRSRC]
+    kernel.SizeofResource.restype = wintypes.DWORD
+    kernel.LoadResource.argtypes = [wintypes.HMODULE, wintypes.HRSRC]
+    kernel.LoadResource.restype = wintypes.HGLOBAL
+    kernel.LockResource.argtypes = [wintypes.HGLOBAL]
+    kernel.LockResource.restype = wintypes.LPVOID
     return kernel
 
 
@@ -632,3 +646,59 @@ def is_screen_locked() -> bool | None:
         return None
     finally:
         user.CloseDesktop(hdesk)
+
+
+LOAD_LIBRARY_AS_DATAFILE = 0x00000002
+RT_MANIFEST = 24
+_REQ_EXEC_RE = re.compile(r"<requestedExecutionLevel\b[^>]*>", re.IGNORECASE)
+_ADMIN_LEVEL_RE = re.compile(
+    r"""\blevel\s*=\s*(?:"requireAdministrator"|'requireAdministrator')""",
+    re.IGNORECASE,
+)
+
+
+def manifest_requires_admin(manifest_xml: bytes | str) -> bool:
+    """Gömülü Windows manifest XML'inde `requireAdministrator` olup olmadığını döndürür."""
+    if isinstance(manifest_xml, bytes):
+        if manifest_xml.startswith((b"\xff\xfe", b"\xfe\xff")):
+            text = manifest_xml.decode("utf-16", errors="replace")
+        else:
+            text = manifest_xml.decode("utf-8-sig", errors="replace")
+    else:
+        text = manifest_xml
+    return any(_ADMIN_LEVEL_RE.search(match.group(0)) for match in _REQ_EXEC_RE.finditer(text))
+
+
+def read_exe_manifest(exe_path: Path) -> bytes | None:
+    """Hedef `.exe` içindeki `RT_MANIFEST` kaynağını salt okunur veri dosyası olarak okur."""
+    if not IS_WINDOWS:
+        return None
+    kernel = _kernel()
+    hmod = kernel.LoadLibraryExW(str(exe_path), None, LOAD_LIBRARY_AS_DATAFILE)
+    if not hmod:
+        return None
+    try:
+        rt_manifest = ctypes.cast(ctypes.c_void_p(RT_MANIFEST), wintypes.LPCWSTR)
+        for res_id in (1, 2):
+            res_name = ctypes.cast(ctypes.c_void_p(res_id), wintypes.LPCWSTR)
+            hrsrc = kernel.FindResourceW(hmod, res_name, rt_manifest)
+            if not hrsrc:
+                continue
+            size = int(kernel.SizeofResource(hmod, hrsrc))
+            if size <= 0:
+                continue
+            hglob = kernel.LoadResource(hmod, hrsrc)
+            if not hglob:
+                continue
+            ptr = kernel.LockResource(hglob)
+            if ptr:
+                return ctypes.string_at(ptr, size)
+        return None
+    finally:
+        kernel.FreeLibrary(hmod)
+
+
+def exe_requires_admin(exe_path: Path) -> bool:
+    """`.exe` manifestinde `requireAdministrator` isteniyorsa True döndürür."""
+    raw = read_exe_manifest(exe_path)
+    return bool(raw and manifest_requires_admin(raw))

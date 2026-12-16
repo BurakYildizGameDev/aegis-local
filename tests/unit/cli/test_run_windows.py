@@ -78,6 +78,7 @@ def test_windows_run_passes_flags_manifest_and_omitted_app_id(
             *,
             allow_unisolated: bool = False,
             allow_clear_data: bool = False,
+            target_exe: Path | None = None,
         ) -> None:
             super().__init__(
                 config,
@@ -85,11 +86,13 @@ def test_windows_run_passes_flags_manifest_and_omitted_app_id(
                 work_dir,
                 allow_unisolated=allow_unisolated,
                 allow_clear_data=allow_clear_data,
+                target_exe=target_exe,
             )
             driver_calls.append(
                 {
                     "allow_unisolated": self.allow_unisolated,
                     "allow_clear_data": self.allow_clear_data,
+                    "target_exe": self.target_exe,
                 }
             )
 
@@ -127,7 +130,13 @@ def test_windows_run_passes_flags_manifest_and_omitted_app_id(
         ],
     )
     assert result.exit_code == 4
-    assert driver_calls == [{"allow_unisolated": True, "allow_clear_data": True}]
+    assert driver_calls == [
+        {
+            "allow_unisolated": True,
+            "allow_clear_data": True,
+            "target_exe": (app_dir / "DemoApp.exe").resolve(),
+        }
+    ]
     assert len(targets) == 1
     assert targets[0].app_id is None
 

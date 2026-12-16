@@ -364,7 +364,8 @@ def _run(
                 [r.root for r in unfinished if unrestored_guard(r.guard_path)],
             )
     else:
-        config_app = resolve_launch(artifact, app_id, config.platform.windows.launch).app_name
+        launch_plan = resolve_launch(artifact, app_id, config.platform.windows.launch)
+        config_app = launch_plan.app_name
         run_dir = create_run_dir(base, config_app, datetime.now(UTC))
         if driver_endpoint:
             driver = _remote_driver(
@@ -377,6 +378,7 @@ def _run(
                 run_dir.root,
                 allow_unisolated=allow_unisolated,
                 allow_clear_data=allow_clear_data,
+                target_exe=launch_plan.exe,
             )
         manifest_extra = {"device": "windows-local", "isolation": config.platform.windows.isolation}
         target_app_id = app_id

@@ -921,3 +921,23 @@ def test_w5_wer_guard_setup_and_teardown_lifecycle(tmp_path: Path, monkeypatch: 
     assert any(n["name"] == "wer_local_dumps_disabled" for n in drv.drain_notices())
     drv.teardown()
     assert events_called == ["suppress", "dumps:demo.exe:False", "restore"]
+
+
+def test_w5_preflight_warns_when_exe_requires_admin(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    exe = tmp_path / "admin.exe"
+    exe.touch()
+    monkeypatch.setattr(driver_mod.win32, "IS_WINDOWS", True)
+    monkeypatch.setattr(driver_mod.environment, "detect", _fake_env)
+    monkeypatch.setattr(driver_mod.win32, "exe_requires_admin", lambda p: p == exe)
+
+    drv = driver_mod.WindowsDriver(RunConfig(), FakeClock(), tmp_path, allow_unisolated=True, target_exe=exe)
+    report = drv.preflight()
+    assert not report.blocked
+    uac_warnings = [c for c in report.checks if c.name == "uac" and c.severity == "warning"]
+    assert len(uac_warnings) == 1
+    assert "requireAdministrator" in uac_warnings[0].detail
+
+    drv_normal = driver_mod.WindowsDriver(
+        RunConfig(), FakeClock(), tmp_path, allow_unisolated=True, target_exe=tmp_path / "user.exe"
+    )
+    assert not any(c.name == "uac" for c in drv_normal.preflight().checks)

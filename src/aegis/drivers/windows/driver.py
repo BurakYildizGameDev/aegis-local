@@ -87,6 +87,7 @@ class WindowsDriver(BaseDriver):
         eventlog_factory: Callable[[], EventLogReader] | None = None,
         eventlog_wait_s: float = 10.0,
         wer_guard_factory: Callable[[Path], WindowsRegistryGuard] | None = None,
+        target_exe: Path | None = None,
     ) -> None:
         self.config, self.clock, self.run_dir = config, clock, run_dir
         self.cfg = config.platform.windows
@@ -96,6 +97,7 @@ class WindowsDriver(BaseDriver):
         self._eventlog_factory = eventlog_factory
         self._eventlog_wait_s = max(0.0, eventlog_wait_s)
         self._wer_guard_factory = wer_guard_factory
+        self.target_exe = target_exe
         self.target: TargetSpec | None = None
         self.plan: LaunchPlan | None = None
         self.proc: AppProcess | None = None
@@ -213,6 +215,23 @@ class WindowsDriver(BaseDriver):
                 )
         except Exception as exc:
             summary = f"Windows ortamı okunamadı: {exc}"
+        if win32.IS_WINDOWS and self.target_exe is not None:
+            try:
+                if win32.exe_requires_admin(self.target_exe):
+                    session_checks.append(
+                        PreflightCheck(
+                            name="uac",
+                            ok=True,
+                            severity="warning",
+                            detail=(
+                                "Hedef uygulama manifestinde requireAdministrator var; yönetici olmayan araç"
+                                " UIPI nedeniyle girdi gönderemez"
+                            ),
+                            fix_hint="Aracı yönetici olarak çalıştırın",
+                        )
+                    )
+            except Exception:
+                pass
         checks.append(PreflightCheck(name="environment", ok=True, severity="info", detail=summary))
         checks.extend(session_checks)
         return PreflightReport(checks=tuple(checks))

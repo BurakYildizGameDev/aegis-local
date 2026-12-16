@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+from contextlib import suppress
 from pathlib import Path
 
 from aegis.core.clock import Clock
 from aegis.core.config import RunConfig
+from aegis.core.errors import ConfigError
 from aegis.core.models import Platform
 from aegis.drivers.windows.driver import WindowsDriver
+from aegis.drivers.windows.process import resolve_launch
 
 
 class WindowsDriverFactory:
@@ -19,10 +22,20 @@ class WindowsDriverFactory:
     def __call__(
         self, config: RunConfig, master_seed: int, run_id: str, artifact: Path | None = None
     ) -> WindowsDriver:
-        del master_seed, artifact
+        del master_seed
         run_dir = self.work_dir / run_id
         run_dir.mkdir(parents=True, exist_ok=True)
-        return WindowsDriver(config, self.clock, run_dir, allow_unisolated=self.allow_unisolated)
+        target_exe: Path | None = None
+        if artifact is not None:
+            with suppress(ConfigError):
+                target_exe = resolve_launch(artifact, None, config.platform.windows.launch).exe
+        return WindowsDriver(
+            config,
+            self.clock,
+            run_dir,
+            allow_unisolated=self.allow_unisolated,
+            target_exe=target_exe,
+        )
 
     def close(self) -> None:
         return None
