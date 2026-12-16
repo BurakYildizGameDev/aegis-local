@@ -17,6 +17,8 @@ from aegis.core.errors import ConfigError, DriverError, InstallFailed
 from aegis.drivers.windows.types import WindowInfo
 from aegis.drivers.windows.win32 import IS_WINDOWS, require_windows
 
+# Uygulama olmayan, çalışma zamanının bıraktığı yardımcılar (.NET tek klasör yayını createdump.exe içerir).
+RUNTIME_HELPER_EXES = frozenset({"createdump.exe"})
 INSTALLER_SUFFIXES = frozenset({".msi", ".msix", ".msixbundle", ".appx", ".appxbundle"})
 
 
@@ -66,7 +68,10 @@ def resolve_launch(artifact: Path, app_id: str | None, launch: str) -> LaunchPla
             if not candidate.is_file() or candidate.suffix.lower() != ".exe":
                 raise ConfigError(f"Klasöre göreli .exe bulunamadı: {app_id}")
         else:
-            candidates = sorted(source.glob("*.exe"), key=lambda p: p.name.lower())
+            candidates = sorted(
+                (p for p in source.glob("*.exe") if p.name.lower() not in RUNTIME_HELPER_EXES),
+                key=lambda p: p.name.lower(),
+            )
             if len(candidates) != 1:
                 names = ", ".join(p.name for p in candidates) or "yok"
                 raise ConfigError(f"Klasörde tek bir üst düzey .exe olmalı; adaylar: {names}")
