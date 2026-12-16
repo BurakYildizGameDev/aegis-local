@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 import threading
 import time
 from types import SimpleNamespace
@@ -10,8 +11,10 @@ from typing import Any
 import pytest
 
 from aegis.core.errors import DriverError, DriverTimeout
+from aegis.drivers.windows import uia as uia_mod
 from aegis.drivers.windows.uia import (
     UiaClient,
+    WindowGone,
     _convert_error,
     _from_cache,
     _hresult,
@@ -449,5 +452,100 @@ def test_element_at_and_set_value(monkeypatch: pytest.MonkeyPatch) -> None:
 
         el_box["el"] = ComError("gone", -2147220991)
         assert client.element_at(10, 20) is None
+    finally:
+        client.close()
+
+
+def test_worker_com_init_and_uninit_with_fake_comtypes(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[tuple[str, Any]] = []
+    fake_comtypes = SimpleNamespace(
+        COINIT_MULTITHREADED=0,
+        CoInitializeEx=lambda flag: calls.append(("init", flag)),
+        CoUninitialize=lambda: calls.append(("uninit", None)),
+    )
+    monkeypatch.setitem(sys.modules, "comtypes", fake_comtypes)
+    monkeypatch.setattr(uia_mod, "IS_WINDOWS", True)
+
+    client = UiaClient(200)
+    try:
+        assert client._call(lambda: "hazir") == "hazir"
+    finally:
+        client.close()
+        client._thread.join(timeout=2.0)
+
+    assert calls == [("init", 0), ("uninit", None)]
+
+
+def test_worker_com_changed_mode_swallowed_and_non_windows_skips(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[str] = []
+
+    def fail_changed_mode(flag: int) -> None:
+        del flag
+        calls.append("init")
+        err = OSError("RPC_E_CHANGED_MODE")
+        err.hresult = -2147417850  # type: ignore[attr-defined]
+        raise err
+
+    fake_comtypes = SimpleNamespace(
+        COINIT_MULTITHREADED=0,
+        CoInitializeEx=fail_changed_mode,
+        CoUninitialize=lambda: calls.append("uninit"),
+    )
+    monkeypatch.setitem(sys.modules, "comtypes", fake_comtypes)
+    monkeypatch.setattr(uia_mod, "IS_WINDOWS", True)
+
+    client = UiaClient(200)
+    try:
+        assert client._call(lambda: 99) == 99
+    finally:
+        client.close()
+        client._thread.join(timeout=2.0)
+
+    assert calls == ["init"]
+
+    # Windows değilse COM başlatma/kapatma çağrılmaz.
+    calls.clear()
+    monkeypatch.setattr(uia_mod, "IS_WINDOWS", False)
+    non_win = UiaClient(200)
+    try:
+        assert non_win._call(lambda: 7) == 7
+    finally:
+        non_win.close()
+        non_win._thread.join(timeout=2.0)
+    assert calls == []
+
+
+def test_window_gone_preserved_and_unexpected_hresult_mapped(monkeypatch: pytest.MonkeyPatch) -> None:
+    mod = _fake_module()
+    assert isinstance(_convert_error(WindowGone("kapandi")), WindowGone)
+    assert isinstance(_convert_error(ComError("hwnd", -2147023496)), WindowGone)  # 0x80070578
+
+    client = UiaClient(200)
+    try:
+
+        class BadRoot:
+            def __init__(self, exc: Exception) -> None:
+                self._exc = exc
+
+            def BuildUpdatedCache(self, cache: Any) -> Any:
+                del cache
+                raise self._exc
+
+        box: dict[str, Exception] = {"exc": ComError("unexpected", -2147418113)}
+
+        class FakeAutomation:
+            def ElementFromHandle(self, hwnd: int) -> Any:
+                del hwnd
+                return BadRoot(box["exc"])
+
+        monkeypatch.setattr(client, "_connect", lambda: (FakeAutomation(), mod, "CACHE"))
+        with pytest.raises(WindowGone):
+            client.read_window(1, max_depth=3, max_elements=10)
+
+        box["exc"] = ComError("invalid_hwnd", -2147023496)
+        with pytest.raises(WindowGone):
+            client.read_window(1, max_depth=3, max_elements=10)
     finally:
         client.close()

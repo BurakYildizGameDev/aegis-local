@@ -11,11 +11,14 @@ from typing import Any, cast
 
 from aegis.core.errors import DriverError, DriverTimeout
 from aegis.drivers.windows.types import RawNode, RawTree
-from aegis.drivers.windows.win32 import require_windows
+from aegis.drivers.windows.win32 import IS_WINDOWS, require_windows
 
 _UNAVAILABLE = 0x80040201
 _TIMEOUT = 0x80131505
 _WIN32_TIMEOUT = 0x800705B4
+_RPC_E_CHANGED_MODE = 0x80010106
+_INVALID_HWND = 0x80070578
+_UNEXPECTED = 0x8000FFFF
 
 
 class WindowGone(DriverError):
@@ -39,19 +42,45 @@ class UiaClient:
         self._thread.start()
 
     def _worker(self) -> None:
-        while True:
-            item = self._queue.get()
-            if item is None:
-                return
-            fn, done, result = item
+        comtypes_mod: Any = None
+        co_initialized = False
+        if IS_WINDOWS:
+            if not hasattr(sys, "coinit_flags"):
+                setattr(sys, "coinit_flags", 0)  # noqa: B010 — COINIT_MULTITHREADED
             try:
-                result.append(fn())
-            except BaseException as exc:
-                result.append(exc)
-            finally:
-                done.set()
-                with self._state_lock:
-                    self._active = False
+                import comtypes as _comtypes
+
+                comtypes_mod = _comtypes
+                try:
+                    comtypes_mod.CoInitializeEx(comtypes_mod.COINIT_MULTITHREADED)
+                    co_initialized = True
+                except OSError as exc:
+                    raw_code = getattr(exc, "winerror", None)
+                    if raw_code is None:
+                        raw_code = getattr(exc, "hresult", 0)
+                    code = int(raw_code or 0) & 0xFFFFFFFF
+                    if code != _RPC_E_CHANGED_MODE:
+                        raise
+            except ImportError:
+                comtypes_mod = None
+        try:
+            while True:
+                item = self._queue.get()
+                if item is None:
+                    return
+                fn, done, result = item
+                try:
+                    result.append(fn())
+                except BaseException as exc:
+                    result.append(exc)
+                finally:
+                    done.set()
+                    with self._state_lock:
+                        self._active = False
+        finally:
+            self._conn = None
+            if co_initialized and comtypes_mod is not None:
+                comtypes_mod.CoUninitialize()
 
     def _call(self, fn: Callable[[], Any]) -> Any:
         if self._closed:
@@ -141,7 +170,7 @@ class UiaClient:
                 cached = root.BuildUpdatedCache(cache)
                 node, reason, _ = _from_cache(cached, 0, max_depth, max_elements, [0], module)
             except Exception as exc:
-                if _hresult(exc) == _UNAVAILABLE:
+                if _hresult(exc) in (_UNAVAILABLE, _INVALID_HWND, _UNEXPECTED):
                     raise WindowGone("Pencere artık kullanılabilir değil") from exc
                 if not _is_timeout(exc):
                     raise
@@ -150,6 +179,8 @@ class UiaClient:
         except Exception as exc:
             if isinstance(exc, DriverError):
                 raise
+            if _hresult(exc) in (_UNAVAILABLE, _INVALID_HWND, _UNEXPECTED):
+                raise WindowGone("Pencere okunurken kapandı") from exc
             raise _convert_error(exc) from exc
 
     def _breadth(
@@ -363,8 +394,10 @@ def _is_timeout(exc: BaseException) -> bool:
 
 
 def _convert_error(exc: BaseException) -> DriverError:
+    if isinstance(exc, DriverError):
+        return exc
     if _is_timeout(exc):
         return DriverTimeout("UIA çağrısı zaman aşımına uğradı")
-    if _hresult(exc) == _UNAVAILABLE:
+    if _hresult(exc) in (_UNAVAILABLE, _INVALID_HWND):
         return WindowGone("UIA öğesi artık kullanılabilir değil")
     return DriverError(f"UIA hatası: {exc}")
