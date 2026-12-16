@@ -91,7 +91,12 @@ donatır. Çekirdekte yalnızca iki ekleme vardır: .NET yığın izi normalizas
   Async `--- End of stack trace from previous location ---` satırları yok sayılır, `(Inner Exception #N)`
   sonrasına bakılmaz. Derleyici üretimi indeksler (`<M>b__N`, `<>c__DisplayClassN`, `<M>d__N`, yerel
   fonksiyon `|N`), satır numarası ve dosya yolu atılır; `System.Runtime.CompilerServices.` /
-  `ExceptionServices.` frame'leri atlanır. Anahtar = kök tip + uygulamaya ait ilk 5 frame (yoksa ilk 5).
+  `ExceptionServices.` frame'leri atlanır. İlk mesaj dağıtım sınırında (`NativeWindow.Callback`,
+  `DispatchMessage`, `Application.*`, WPF `Dispatcher` / `ExceptionWrapper` / `HwndWrapper`) durulur: altı,
+  kullanıcının çökmeye hangi iç içe modal pencerelerden geldiğini anlatır; aynı çökme farklı yoldan gelince iki
+  bulgu çıkıyordu (koşu 49899117249). Android'de `Looper.loop` altının sayılmamasının eşidir. Anahtar = kök tip
+  + sınırın üstündeki uygulama frame'lerinin ilk 5'i (yoksa sınırın üstündeki ilk 5). Uygulama ad alanı
+  `app_id`'dir (taşınabilir/kurulu exe'de dosya gövdesi); AUMID'li paketlerde eşleşmez, ilk 5 frame kullanılır.
   `CrashOracle` bunu yalnızca `metadata.stack_format == "dotnet"` olan olaylarda kullanır; Android yolu aynen.
 - **Native:** anahtar `<NTSTATUS adı>|<hatalı modül>` (modül küçük harf, ad bilinmiyorsa onaltılık kod).
   Ofset anahtara girmez: her derlemede değişir (ADR 0019'daki APK'ya gömülü kütüphane ilkesi). Bedel: aynı
