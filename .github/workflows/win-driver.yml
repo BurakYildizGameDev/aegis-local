@@ -52,6 +52,16 @@ jobs:
           $orig = if ($null -ne $props -and $null -ne $props.DontShowUI) { [string]$props.DontShowUI } else { '__ABSENT__' }
           "ORIG_WER_DONT_SHOW_UI=$orig" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           Write-Host "WER DontShowUI başlangıç: $orig"
+      - name: Event Log kodlama ölçümü
+        shell: pwsh
+        run: |
+          # Mesaj karakter kodlarından kurulur: betik metninin kod sayfası ölçümü bozmasın.
+          powershell -NoProfile -Command "if (-not [System.Diagnostics.EventLog]::SourceExists('AegisKodlama')) { New-EventLog -LogName Application -Source AegisKodlama }; `$m = [string]::new([char[]](0xE7,0x11F,0x131,0xF6,0x15F,0xFC,0x20,0x6D4B,0x8BD5)); Write-EventLog -LogName Application -Source AegisKodlama -EventId 1000 -EntryType Error -Message `$m"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          uv run python scripts/win_eventlog_encoding.py
+          $code = $LASTEXITCODE
+          powershell -NoProfile -Command "Remove-EventLog -Source AegisKodlama"
+          exit $code
       - name: Windows sürücü testleri
         shell: pwsh
         run: |
@@ -177,6 +187,10 @@ jobs:
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
             ./test-targets/windows/AegisTargetWin/build.ps1 -Rid win-arm64 -Variant fixed
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            # ARM64 DEP/ASLR kapatamaz (W3): yalnızca secure varyant.
+            pwsh -NoProfile -File test-targets/windows/AegisTargetNative/build.ps1 -Arch arm64 -Variant secure
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            $env:AEGIS_WIN_NATIVE = "${{ github.workspace }}/test-targets/windows/AegisTargetNative/out/arm64/secure"
             $env:AEGIS_CALC_DIR = (Get-AppxPackage Microsoft.WindowsCalculator).InstallLocation
             # GitHub windows-11-arm imajında tam ekran OOBE (CloudExperienceHost / WWAHost.exe, WS_EX_TOPMOST)
             # tüm masaüstü pencerelerinin ön planını kilitler; sürücü yabancı pencereye dokunmaz (kural 5),
