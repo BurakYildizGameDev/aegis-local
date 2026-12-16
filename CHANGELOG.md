@@ -6,7 +6,7 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 ## [Unreleased]
 
 ### Eklendi
-- **W-Faz 5 — Windows çökme, donma ve çıkış nedeni** (ADR 0043 taslak):
+- **W-Faz 5 — Windows çökme, donma ve çıkış nedeni** (ADR 0043):
   - NTSTATUS/çıkış kodu çözümleme (`EXIT_INFO` → `CRASH_MANAGED` / `CRASH_NATIVE` / `PROCESS_DIED`), `CRASH_EVENTS` ve
     `EXIT_REASON` yetenekleri; `EventLogReader` ile `Application` kanalında artımlı 1000 (`Application Error`),
     1026 (`.NET Runtime` yığın izi) ve 1002 (`Application Hang`) ayrıştırması (UTF-16, Türkçe metin kayıpsız).

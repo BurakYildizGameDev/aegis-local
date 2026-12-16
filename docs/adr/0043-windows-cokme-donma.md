@@ -2,8 +2,8 @@
 
 | Alan | Değer |
 |---|---|
-| **Durum** | Taslak |
-| **Tarih** | 2026-12-16 |
+| **Durum** | Kabul edildi |
+| **Tarih** | 2026-12-16 (taslak), 2026-12-17 (kabul) |
 | **Faz** | W5 |
 | **İlgili** | ADR 0011, ADR 0013, ADR 0019, ADR 0042; Doküman 5 W-Faz 5 |
 
