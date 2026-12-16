@@ -13,7 +13,7 @@ import psutil
 
 from aegis.core.clock import Clock
 from aegis.core.config import RunConfig
-from aegis.core.errors import DriverError, DriverTimeout, InstallFailed
+from aegis.core.errors import DriverError, InstallFailed
 from aegis.core.models import (
     Action,
     ActionResult,
@@ -41,7 +41,7 @@ from aegis.drivers.windows.process import (
     resolve_launch,
     window_owned,
 )
-from aegis.drivers.windows.uia import UiaClient
+from aegis.drivers.windows.uia import UiaClient, WindowGone
 
 _CAPABILITIES = frozenset(
     {
@@ -247,9 +247,7 @@ class WindowsDriver(BaseDriver):
         for attempt in range(WINDOW_GONE_RETRIES):
             try:
                 return self._read_screen_once()
-            except DriverTimeout:
-                raise
-            except DriverError:
+            except WindowGone:
                 if attempt + 1 < WINDOW_GONE_RETRIES:
                     self.clock.sleep(WINDOW_GONE_SETTLE_S)
         screen = ScreenState(

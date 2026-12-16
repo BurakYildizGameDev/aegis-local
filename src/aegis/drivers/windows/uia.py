@@ -17,6 +17,11 @@ _UNAVAILABLE = 0x80040201
 _TIMEOUT = 0x80131505
 
 
+class WindowGone(DriverError):
+    """Okunan pencere ya da öğe artık yok (kapandı). Kalıcı UIA arızasından ayrı tutulur: sürücü yalnızca bunu
+    yeniden dener."""
+
+
 class UiaClient:
     """UIA çağrılarını ana iş parçacığından yalıtan istemci."""
 
@@ -136,7 +141,7 @@ class UiaClient:
                 node, reason, _ = _from_cache(cached, 0, max_depth, max_elements, [0], module)
             except Exception as exc:
                 if _hresult(exc) == _UNAVAILABLE:
-                    raise DriverError("Pencere artık kullanılabilir değil") from exc
+                    raise WindowGone("Pencere artık kullanılabilir değil") from exc
                 if not _is_timeout(exc):
                     raise
                 node, reason = self._breadth(root, cache, module, max_depth, max_elements, started)
@@ -359,5 +364,5 @@ def _convert_error(exc: BaseException) -> DriverError:
     if _is_timeout(exc):
         return DriverTimeout("UIA çağrısı zaman aşımına uğradı")
     if _hresult(exc) == _UNAVAILABLE:
-        return DriverError("UIA öğesi artık kullanılabilir değil")
+        return WindowGone("UIA öğesi artık kullanılabilir değil")
     return DriverError(f"UIA hatası: {exc}")
