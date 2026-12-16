@@ -67,11 +67,7 @@ yetenekleriyle donatır.
 
 ## Açık sorular
 
-- **AS-1 (Parmak izi ve `FINGERPRINT_VERSION`):** `core/fingerprint.py` içindeki mevcut `normalize_java_stack` ve
-  `normalize_native_backtrace` fonksiyonlarının gerçek .NET (`1026`) ve Windows (`1000`) çıktılarında ne
-  ürettiği İş 41'de ölçülecektir. `.NET` yığın izi (`Exception Info:` + `<Method>b__N` / `<>c__DisplayClassN`) ve
-  Windows native (`modül+ofset` + NTSTATUS) için özel normalizasyon ve `FINGERPRINT_VERSION` 2 → 3 artışı
-  kararı `core/` değişikliği gerektirdiği için inceleme sonrası verilecektir.
+- **AS-1 (Parmak izi ve `FINGERPRINT_VERSION`):** İş 41 ölçümünde (`test_fingerprint_probe.py`, gerçek CI fixture'ları) `normalize_java_stack(event_1026, ["AegisTargetWin"]) == "unknown"` ve `normalize_native_backtrace(event_1000) == "SIG?"` ölçüldü. Şu anda `CrashOracle` yalnızca sürücünün `metadata.root_exception` (`.NET` sınıf adı, frame'siz) ve `metadata.signal` (`0xXXXXXXXX|modül+ofset`, derlemeye duyarlı ham ofsetli) alanlarına düşmektedir. Öneri (`core/` değişikliği + `FINGERPRINT_VERSION` 2 → 3): (a) `.NET` 1026 için `Exception Info: <Tip>` + `at <Ns.Type.Method>(...)` (C# lambda/display-class `<Method>b__N`, `<>c__DisplayClassN` ve `in <yol>:line <N>` atılarak) normalizasyonu; (b) Windows native 1000 için `<NTSTATUS>|<modül_adı>!<ofset_veya_sembol>` normalizasyonu (yalnızca modül adı + ofset kovası veya PDB varsa sembol adı, `AppPath` çıkarılarak).
 - **AS-2 (`0xC0000142` sınıfı):** `STATUS_DLL_INIT_FAILED` şimdilik `unknown` (`PROCESS_DIED`) olarak
   sınıflandırılmıştır; `native_crash` sayılıp sayılmaması karara açıktır.
 - **AS-3 (Canlı alt süreç çökmeleri):** Ana süreç açıkken çöken alt süreçlerin (W9 Electron/CEF renderer)
