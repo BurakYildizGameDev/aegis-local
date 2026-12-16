@@ -1,11 +1,22 @@
 from __future__ import annotations
 
+import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 from typer.testing import CliRunner
 
 from aegis.cli.app import app
+from aegis.cli.commands import run as run_cmd
+from aegis.core.models import (
+    DeviceInfo,
+    Platform,
+    PreflightCheck,
+    PreflightReport,
+    TargetSpec,
+)
+from aegis.drivers.windows.driver import WindowsDriver
 
 runner = CliRunner()
 
@@ -37,13 +48,94 @@ def test_windows_requires_desktop_confirmation(tmp_path: Path) -> None:
     assert "block" in result.output.lower() or "Windows sürücüsü" in result.output
 
 
+@pytest.mark.parametrize("platform_name", ["fake", "android"])
 @pytest.mark.parametrize("flag", ["--allow-unisolated", "--allow-clear-data"])
-def test_windows_flags_are_rejected_on_android(flag: str, tmp_path: Path) -> None:
-    artifact = tmp_path / "model.yaml"
-    artifact.write_text("{}", encoding="utf-8")
-    result = runner.invoke(app, ["run", "--platform", "fake", "--artifact", str(artifact), flag])
+def test_windows_flags_are_rejected_on_non_windows(platform_name: str, flag: str, tmp_path: Path) -> None:
+    artifact = tmp_path / ("app.apk" if platform_name == "android" else "model.yaml")
+    artifact.write_bytes(b"PK\x03\x04")
+    result = runner.invoke(app, ["run", "--platform", platform_name, "--artifact", str(artifact), flag])
     assert result.exit_code == 3
     assert "yalnızca --platform windows" in result.output
+
+
+def test_windows_run_passes_flags_manifest_and_omitted_app_id(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    app_dir = tmp_path / "portable"
+    app_dir.mkdir()
+    (app_dir / "DemoApp.exe").write_bytes(b"MZ")
+    out_dir = tmp_path / "reports"
+
+    driver_calls: list[dict[str, Any]] = []
+    targets: list[TargetSpec] = []
+
+    class StubWindowsDriver(WindowsDriver):
+        def __init__(
+            self,
+            config: Any,
+            clock: Any,
+            work_dir: Path,
+            *,
+            allow_unisolated: bool = False,
+            allow_clear_data: bool = False,
+        ) -> None:
+            super().__init__(
+                config,
+                clock,
+                work_dir,
+                allow_unisolated=allow_unisolated,
+                allow_clear_data=allow_clear_data,
+            )
+            driver_calls.append(
+                {
+                    "allow_unisolated": self.allow_unisolated,
+                    "allow_clear_data": self.allow_clear_data,
+                }
+            )
+
+        def preflight(self) -> PreflightReport:
+            return PreflightReport(
+                checks=(PreflightCheck(name="stub", ok=False, severity="blocker", detail="stop"),)
+            )
+
+        def device_info(self) -> DeviceInfo:
+            return DeviceInfo(platform=Platform.WINDOWS, name="win-stub")
+
+        def teardown(self) -> None:
+            return None
+
+    class SpyOrchestrator(run_cmd.Orchestrator):
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            targets.append(kwargs["target"])
+            super().__init__(*args, **kwargs)
+
+    monkeypatch.setattr(run_cmd, "WindowsDriver", StubWindowsDriver)
+    monkeypatch.setattr(run_cmd, "Orchestrator", SpyOrchestrator)
+
+    result = runner.invoke(
+        app,
+        [
+            "run",
+            "--platform",
+            "windows",
+            "--artifact",
+            str(app_dir),
+            "--allow-unisolated",
+            "--allow-clear-data",
+            "--out",
+            str(out_dir),
+        ],
+    )
+    assert result.exit_code == 4
+    assert driver_calls == [{"allow_unisolated": True, "allow_clear_data": True}]
+    assert len(targets) == 1
+    assert targets[0].app_id is None
+
+    manifests = list(out_dir.rglob("run.json"))
+    assert len(manifests) == 1
+    manifest = json.loads(manifests[0].read_text(encoding="utf-8"))
+    assert manifest["device"] == "windows-local"
+    assert manifest["isolation"] == "none"
 
 
 def test_windows_rejects_installer_artifact(tmp_path: Path) -> None:
