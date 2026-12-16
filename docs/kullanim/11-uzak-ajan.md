@@ -56,6 +56,33 @@ Bağlantı **şifrelenmez**. Token yalnızca karşı tarafın kim olduğunu doğ
 - Ajan aynı anda tek motora hizmet eder. İkinci bağlantı, ilki kopmadıysa reddedilir. 300 saniye hiç ileti gelmeyen
   bağlantı kopmuş sayılır.
 
+## Windows ajanı
+
+Windows masaüstü uygulamalarını ayrı bir Windows makinesinde ya da sanal makinesinde (VM) koşmak için ajan
+`--driver windows` ile başlatılabilir. Gerçek masaüstüne fare/klavye girdisi gideceği için `--allow-unisolated`
+onayı zorunludur:
+
+```bash
+aegis agent serve --driver windows --allow-unisolated --token-file ajan.token --port-file ajan.port
+```
+
+İstemci (örneğin Linux ya da başka bir makinedeki motor) paylaşılan ya da kopyalanan hedef `.exe` için koşuyu
+uzak uç noktaya bağlar (`<port>` değerini `ajan.port` dosyasından alın):
+
+```bash
+aegis run --platform windows --artifact uygulama.exe --driver-endpoint 127.0.0.1:7700 --token-file ajan.token
+```
+
+- **Sanal makine önerisi:** `--allow-unisolated` ajanın çalıştığı masaüstüne doğrudan girdi gönderdiğinden ve açık
+  oturumu kullandığından, Windows ajanını kullanıcının günlük bilgisayarı yerine ayrı bir Windows VM içinde
+  çalıştırmanız önerilir.
+- **Paylaşılan klasör:** Taşınabilir uygulama klasörünü kopyalamadan göstermek için ajan ve motorda aynı yol ya da
+  ortak bağlama noktası altında `--share-dir` verilebilir.
+- **Güvenlik ve kapsam:** Uzak Windows ajanında kurucu dosyalar (`.msi`, `.msix`) ana sistemde çalıştırılmaz ve
+  reddedilir. Bağlantı TLS kullanmadığı için yerel ağ dışında her zaman `--host 127.0.0.1` + SSH tüneli
+  kullanın; yalnızca güvenilir ağda `--allow-remote` açın. Uzak makinede ekran kilitliyse preflight koşuyu
+  durdurur; RDP oturumu simge durumuna küçültülürse UI Automation ve ekran görüntüsü durur.
+
 ## Bağlantı koparsa
 
 - **Kısa kopma:** motor yeniden bağlanır. Yalnızca okuma çağrıları (ekranı okumak, ölçüm toplamak) tekrarlanır;
@@ -66,7 +93,7 @@ Bağlantı **şifrelenmez**. Token yalnızca karşı tarafın kim olduğunu doğ
 
 ## Sınırlamalar
 
-- Ajan şimdilik yalnızca Android sürücüsünü sunar (`--driver android`). Test için `--driver fake --model <yaml>`
-  da vardır.
+- Ajan `--driver android`, `--driver windows --allow-unisolated` (Windows makinede) ve test için
+  `--driver fake --model <yaml>` sürücülerini sunar.
 - Bağlantı TLS kullanmaz; şifreleme SSH tüneline bırakılmıştır.
 - Ajan ve motor aynı AegisLocal sürümünden olmalıdır. Protokol ya da şema sürümleri farklıysa el sıkışma reddedilir.
