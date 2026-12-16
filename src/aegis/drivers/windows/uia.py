@@ -221,7 +221,9 @@ class UiaClient:
                 return None
             if element.GetCurrentPropertyValue(module.UIA_ValueIsReadOnlyPropertyId):
                 return None
-            pattern = element.GetCurrentPattern(module.UIA_ValuePatternId)
+            pattern = element.GetCurrentPattern(module.UIA_ValuePatternId).QueryInterface(
+                module.IUIAutomationValuePattern
+            )
             pattern.SetValue(text)
             return str(pattern.CurrentValue)
         except Exception as exc:
