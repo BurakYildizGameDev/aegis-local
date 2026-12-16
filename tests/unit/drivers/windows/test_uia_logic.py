@@ -549,3 +549,42 @@ def test_window_gone_preserved_and_unexpected_hresult_mapped(monkeypatch: pytest
             client.read_window(1, max_depth=3, max_elements=10)
     finally:
         client.close()
+
+
+def test_from_cache_counts_skipped_children_and_nodes_read(monkeypatch: pytest.MonkeyPatch) -> None:
+    mod = _fake_module()
+    good = FakeElement({"UIA_ControlTypePropertyId": 50000, "UIA_NamePropertyId": "İyi"})
+
+    class FailingCollection(FakeCollection):
+        def GetElement(self, index: int) -> Any:
+            if index == 0:
+                raise RuntimeError("öğe okunamadı")
+            return super().GetElement(index)
+
+    class RootElement(FakeElement):
+        def BuildUpdatedCache(self, cache: Any) -> Any:
+            del cache
+            return self
+
+        def GetCachedChildren(self) -> Any:
+            return FailingCollection(self.children)
+
+    root = RootElement(
+        {"UIA_ControlTypePropertyId": 50032, "UIA_NamePropertyId": "Win"},
+        [FakeElement({}), good],
+    )
+
+    class FakeAutomation:
+        def ElementFromHandle(self, hwnd: int) -> Any:
+            del hwnd
+            return root
+
+    client = UiaClient(200)
+    try:
+        monkeypatch.setattr(client, "_connect", lambda: (FakeAutomation(), mod, "CACHE"))
+        tree = client.read_window(1, max_depth=5, max_elements=10)
+        assert tree.skipped_children == 1
+        assert tree.nodes_read == 2
+        assert [c.name for c in tree.root.children] == ["İyi"]
+    finally:
+        client.close()

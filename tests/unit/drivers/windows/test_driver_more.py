@@ -367,6 +367,14 @@ def test_get_screen_target_partial_notice_dedup_and_file_dialog(
     drv.get_screen()
     assert drv.drain_notices() == [{"name": "ui_tree_partial", "reason": "max_elements"}]
 
+    # Alt öğe hatası (skipped_children > 0) skipped ve nodes_read alanlarıyla bildirilir.
+    skipped_tree = RawTree(root=root, partial_reason=None, nodes_read=5, skipped_children=2)
+    drv.uia = FakeUiaClient({1: skipped_tree})  # type: ignore[assignment]
+    drv.get_screen()
+    assert drv.drain_notices() == [
+        {"name": "ui_tree_partial", "reason": "child_error", "skipped": 2, "nodes_read": 5}
+    ]
+
 
 def test_get_screen_foreign_window_dedup_and_no_foreground(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch

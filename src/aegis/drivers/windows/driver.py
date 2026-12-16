@@ -96,7 +96,7 @@ class WindowsDriver(BaseDriver):
         self._events: list[DeviceEvent] = []
         self._notices: list[dict[str, Any]] = []
         self._dialogs_seen: set[int] = set()
-        self._partial_reason: str | None = None
+        self._partial_key: tuple[str | None, bool] | None = None
         self._secure_windows: set[str] = set()
         self._cpu_previous: tuple[float, float] | None = None
         self._closing = False
@@ -293,12 +293,25 @@ class WindowsDriver(BaseDriver):
                 result = tree.to_elements(
                     raw, max_depth=self.cfg.ui.max_depth, max_elements=self.cfg.ui.max_elements
                 )
-                if result.partial_reason:
-                    if result.partial_reason != self._partial_reason:
-                        self._notices.append({"name": "ui_tree_partial", "reason": result.partial_reason})
-                    self._partial_reason = result.partial_reason
+                reason = result.partial_reason
+                has_skipped = raw.skipped_children > 0
+                if reason or has_skipped:
+                    partial_key = (reason, has_skipped)
+                    if partial_key != self._partial_key:
+                        if has_skipped:
+                            self._notices.append(
+                                {
+                                    "name": "ui_tree_partial",
+                                    "reason": reason or "child_error",
+                                    "skipped": raw.skipped_children,
+                                    "nodes_read": raw.nodes_read,
+                                }
+                            )
+                        else:
+                            self._notices.append({"name": "ui_tree_partial", "reason": reason})
+                    self._partial_key = partial_key
                 else:
-                    self._partial_reason = None
+                    self._partial_key = None
                 name = tree.window_name(raw.root)
                 dialog = dialogs.classify(current, is_target=True, root=raw.root)
                 if dialog and dialog.kind is dialogs.WinDialogKind.FILE_DIALOG:

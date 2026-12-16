@@ -166,16 +166,27 @@ class UiaClient:
         automation, module, cache = self._connect()
         try:
             root = automation.ElementFromHandle(hwnd)
+            count = [0]
+            skipped = [0]
             try:
                 cached = root.BuildUpdatedCache(cache)
-                node, reason, _ = _from_cache(cached, 0, max_depth, max_elements, [0], module)
+                node, reason, _ = _from_cache(cached, 0, max_depth, max_elements, count, module, skipped)
+                nodes_read = count[0]
             except Exception as exc:
                 if _hresult(exc) in (_UNAVAILABLE, _INVALID_HWND, _UNEXPECTED):
                     raise WindowGone("Pencere artık kullanılabilir değil") from exc
                 if not _is_timeout(exc):
                     raise
-                node, reason = self._breadth(root, cache, module, max_depth, max_elements, started)
-            return RawTree(node, reason, (time.monotonic() - started) * 1000)
+                node, reason, nodes_read = self._breadth(
+                    root, cache, module, max_depth, max_elements, started
+                )
+            return RawTree(
+                node,
+                reason,
+                (time.monotonic() - started) * 1000,
+                nodes_read=nodes_read,
+                skipped_children=skipped[0],
+            )
         except Exception as exc:
             if isinstance(exc, DriverError):
                 raise
@@ -185,7 +196,7 @@ class UiaClient:
 
     def _breadth(
         self, root: Any, cache: Any, module: Any, max_depth: int, max_elements: int, started: float
-    ) -> tuple[RawNode, str | None]:
+    ) -> tuple[RawNode, str | None, int]:
         entries: list[tuple[Any, int, list[int]]] = [(root, 0, [])]
         pending = [0]
         count = 1
@@ -229,7 +240,7 @@ class UiaClient:
             children = [build(child_id) for child_id in child_ids]
             return _make_node(element, children, module, value_cached=index != 0)
 
-        return build(0), reason
+        return build(0), reason, len(entries)
 
     def element_at(self, x: int, y: int) -> RawNode | None:
         return cast(RawNode | None, self._call(lambda: self._element_at(x, y)))
@@ -280,7 +291,13 @@ def automation_condition(element: Any, module: Any) -> Any:
 
 
 def _from_cache(
-    element: Any, depth: int, max_depth: int, max_elements: int, count: list[int], module: Any
+    element: Any,
+    depth: int,
+    max_depth: int,
+    max_elements: int,
+    count: list[int],
+    module: Any,
+    skipped: list[int] | None = None,
 ) -> tuple[RawNode, str | None, bool]:
     count[0] += 1
     children: list[RawNode] = []
@@ -294,9 +311,17 @@ def _from_cache(
                     break
                 try:
                     child, child_reason, _ = _from_cache(
-                        collection.GetElement(index), depth + 1, max_depth, max_elements, count, module
+                        collection.GetElement(index),
+                        depth + 1,
+                        max_depth,
+                        max_elements,
+                        count,
+                        module,
+                        skipped,
                     )
                 except Exception:
+                    if skipped is not None:
+                        skipped[0] += 1
                     continue  # tek bir öğenin okunamaması kardeşlerini silmesin
                 children.append(child)
                 partial = partial or child_reason
