@@ -229,6 +229,26 @@ def test_depth_elements_and_partial_reason_precedence() -> None:
     assert both_res.partial_reason == "max_depth"
 
 
+def test_exact_max_elements_is_not_partial_unless_node_is_skipped() -> None:
+    exact = _win(
+        _node(CT_BUTTON, name="Bir"),
+        _node(CT_BUTTON, name="İki"),
+        _node(CT_BUTTON, name="Gizli", offscreen=True),
+    )
+    exact_res = to_elements(exact, max_depth=10, max_elements=2)
+    assert exact_res.partial_reason is None
+    assert [e.text for e in exact_res.elements] == ["Bir", "İki"]
+
+    over = _win(
+        _node(CT_BUTTON, name="Bir"),
+        _node(CT_BUTTON, name="İki"),
+        _node(CT_BUTTON, name="Üç"),
+    )
+    over_res = to_elements(over, max_depth=10, max_elements=2)
+    assert over_res.partial_reason == "max_elements"
+    assert [e.text for e in over_res.elements] == ["Bir", "İki"]
+
+
 def test_password_truncation_element_fields_and_stable_id() -> None:
     long_value = "a" * 5000
     pwd_node = _node(
