@@ -1,0 +1,135 @@
+"""win32.py birim testleri (sahte Win32 DLL'leri ile)."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+
+from aegis.drivers.windows import win32
+
+
+class _FakeUser32:
+    def __init__(self, *, fg_hwnd: int = 999, succeed_on: str = "first") -> None:
+        self.fg_hwnd = fg_hwnd
+        self.succeed_on = succeed_on
+        self.calls: list[tuple[Any, ...]] = []
+        self.raise_on_bring = False
+        self.tids = {999: 200, 100: 300}
+        self._fg_attempts = 0
+
+    def IsIconic(self, hwnd: int) -> bool:
+        self.calls.append(("IsIconic", hwnd))
+        return False
+
+    def GetAncestor(self, hwnd: int, flags: int) -> int:
+        del flags
+        return hwnd
+
+    def GetForegroundWindow(self) -> int:
+        return self.fg_hwnd
+
+    def GetWindowThreadProcessId(self, hwnd: int, pid_ptr: Any) -> int:
+        del pid_ptr
+        return self.tids.get(hwnd, 0)
+
+    def SendInput(self, count: int, arr: Any, size: int) -> int:
+        del arr, size
+        self.calls.append(("SendInput", count))
+        return count
+
+    def SetForegroundWindow(self, hwnd: int) -> bool:
+        self.calls.append(("SetForegroundWindow", hwnd))
+        self._fg_attempts += 1
+        attached = any(c[0] == "AttachThreadInput" for c in self.calls)
+        restored = ("ShowWindow", hwnd, 9) in self.calls
+        if (
+            self.succeed_on == "first"
+            or (self.succeed_on == "attach" and attached)
+            or (self.succeed_on == "restore" and restored)
+        ):
+            self.fg_hwnd = hwnd
+        return True
+
+    def BringWindowToTop(self, hwnd: int) -> bool:
+        self.calls.append(("BringWindowToTop", hwnd))
+        if self.raise_on_bring:
+            raise RuntimeError("bring failed")
+        return True
+
+    def AttachThreadInput(self, attach: int, attach_to: int, do_attach: bool) -> bool:
+        self.calls.append(("AttachThreadInput", attach, attach_to, do_attach))
+        return True
+
+    def ShowWindow(self, hwnd: int, cmd: int) -> bool:
+        self.calls.append(("ShowWindow", hwnd, cmd))
+        return True
+
+
+class _FakeKernel32:
+    def GetCurrentThreadId(self) -> int:
+        return 100
+
+
+def test_activate_fast_path_skips_fallbacks(monkeypatch: pytest.MonkeyPatch) -> None:
+    user = _FakeUser32(succeed_on="first")
+    monkeypatch.setattr(win32, "IS_WINDOWS", True)
+    monkeypatch.setattr(win32, "_user", lambda: user)
+    monkeypatch.setattr(win32, "_kernel", lambda: _FakeKernel32())
+    monkeypatch.setattr(win32.time, "sleep", lambda _: None)
+
+    assert win32.activate(100) is True
+    assert not any(c[0] == "AttachThreadInput" for c in user.calls)
+    assert not any(c[0] == "ShowWindow" for c in user.calls)
+
+
+def test_activate_attach_thread_input_order_and_always_detaches(monkeypatch: pytest.MonkeyPatch) -> None:
+    user = _FakeUser32(succeed_on="attach")
+    monkeypatch.setattr(win32, "IS_WINDOWS", True)
+    monkeypatch.setattr(win32, "_user", lambda: user)
+    monkeypatch.setattr(win32, "_kernel", lambda: _FakeKernel32())
+    monkeypatch.setattr(win32.time, "sleep", lambda _: None)
+
+    assert win32.activate(100) is True
+    attach_seq = [
+        c for c in user.calls if c[0] in {"AttachThreadInput", "BringWindowToTop", "SetForegroundWindow"}
+    ][3:]
+    assert attach_seq == [
+        ("AttachThreadInput", 100, 200, True),
+        ("AttachThreadInput", 100, 300, True),
+        ("BringWindowToTop", 100),
+        ("SetForegroundWindow", 100),
+        ("AttachThreadInput", 100, 300, False),
+        ("AttachThreadInput", 100, 200, False),
+    ]
+    assert not any(c[0] == "ShowWindow" for c in user.calls)
+
+    # BringWindowToTop hata fırlatsa bile AttachThreadInput(..., False) her durumda çağrılır.
+    user2 = _FakeUser32(succeed_on="never")
+    user2.raise_on_bring = True
+    monkeypatch.setattr(win32, "_user", lambda: user2)
+    with pytest.raises(RuntimeError, match="bring failed"):
+        win32.activate(100)
+    assert ("AttachThreadInput", 100, 300, False) in user2.calls
+    assert ("AttachThreadInput", 100, 200, False) in user2.calls
+
+
+def test_activate_minimize_restore_only_touches_target_window(monkeypatch: pytest.MonkeyPatch) -> None:
+    user = _FakeUser32(succeed_on="restore")
+    monkeypatch.setattr(win32, "IS_WINDOWS", True)
+    monkeypatch.setattr(win32, "_user", lambda: user)
+    monkeypatch.setattr(win32, "_kernel", lambda: _FakeKernel32())
+    monkeypatch.setattr(win32.time, "sleep", lambda _: None)
+
+    assert win32.activate(100) is True
+    show_calls = [c for c in user.calls if c[0] == "ShowWindow"]
+    assert show_calls == [("ShowWindow", 100, 6), ("ShowWindow", 100, 9)]
+    # Yabancı pencere (999) için hiçbir pencere/girdi eylemi yapılmaz.
+    assert all(
+        c[1] == 100 for c in user.calls if c[0] in {"ShowWindow", "BringWindowToTop", "SetForegroundWindow"}
+    )
+
+    # Son çare de başarısızsa False döner.
+    user_fail = _FakeUser32(succeed_on="never")
+    monkeypatch.setattr(win32, "_user", lambda: user_fail)
+    assert win32.activate(100) is False
