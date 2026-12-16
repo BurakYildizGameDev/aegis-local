@@ -5,8 +5,10 @@ import subprocess
 import sys
 import time
 import zlib
+from contextlib import suppress
 from pathlib import Path
 
+import psutil
 import pytest
 
 from aegis.core.clock import SystemClock
@@ -142,20 +144,24 @@ def test_foreign_window_is_never_closed_by_back(target_dir: Path, tmp_path: Path
     driver = launch(target_dir, tmp_path)
     before = driver.get_screen()
     button = next(e for e in before.elements if e.clickable)
+    python_exe = getattr(sys, "_base_executable", sys.executable)
     foreign = subprocess.Popen(
         [
-            sys.executable,
+            python_exe,
             "-c",
             "import ctypes; ctypes.windll.user32.MessageBoxW(0, 'foreign', 'AegisForeignTest', 0)",
         ]
     )
+    foreign_window = None
     try:
         from aegis.drivers.windows import win32
 
-        foreign_window = None
         deadline = time.monotonic() + 5.0
         while time.monotonic() < deadline:
-            foreign_window = next((w for w in win32.enum_top_windows() if w.pid == foreign.pid), None)
+            foreign_window = next(
+                (w for w in win32.enum_top_windows() if w.pid == foreign.pid or w.title == "AegisForeignTest"),
+                None,
+            )
             if foreign_window is not None:
                 break
             time.sleep(0.1)
@@ -167,9 +173,13 @@ def test_foreign_window_is_never_closed_by_back(target_dir: Path, tmp_path: Path
         win32.activate(foreign_window.hwnd)
         result = driver.perform(Action(action_id="back", type=ActionType.BACK, origin="explorer"))
         assert result.error_code in {None, "TARGET_NOT_FOREGROUND"}
-        assert foreign.poll() is None
         assert win32.window_info(foreign_window.hwnd) is not None
+        assert psutil.pid_exists(foreign_window.pid)
     finally:
         driver.teardown()
+        if foreign_window is not None:
+            with suppress(psutil.Error):
+                psutil.Process(foreign_window.pid).terminate()
         foreign.terminate()
-        foreign.wait(timeout=5)
+        with suppress(subprocess.TimeoutExpired):
+            foreign.wait(timeout=5)
