@@ -52,6 +52,17 @@ jobs:
           $artifact = "${{ github.workspace }}/test-targets/windows/AegisTargetWin/out/win-x64/buggy"
           uv run aegis run --platform windows --artifact $artifact --config test-targets/windows/AegisTargetWin/aegis_setup_flows.yaml --duration 300 --seed 41 --allow-unisolated --out reports/win
           uv run python scripts/win_acceptance.py reports/win --min 0.8
+      - name: Teardown denetimi
+        shell: pwsh
+        run: |
+          $procs = Get-Process -Name AegisTargetWin -ErrorAction SilentlyContinue
+          if ($procs) {
+            throw "Teardown sonrası kalan AegisTargetWin süreci: $($procs.Id -join ', ')"
+          }
+          $leftover = Get-ChildItem -Path reports/win -Recurse -Directory -ErrorAction SilentlyContinue | Where-Object { $_.FullName -replace '\\', '/' -match '/work/app$' }
+          if ($leftover) {
+            throw "Teardown sonrası kalan work/app klasörü: $($leftover.FullName -join ', ')"
+          }
       - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
