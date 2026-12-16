@@ -457,14 +457,38 @@ de W5'tedir.
 ### W-Faz 5 — Çökme, Donma ve Çıkış Nedeni
 
 **Görevler:**
-- [ ] Çıkış kodu ve NTSTATUS çözümleme (`0xC0000005`, `0xC0000409`, `0xC00000FD`, .NET istisnası…) → EXIT_REASON.
-- [ ] Event Log, Application kanalı: 1000 (Application Error), 1026 (.NET Runtime, yığın izi), 1002 (Application Hang);
-      koşu başındaki kayıt numarasından sonrası okunur. Alt süreç çökmeleri (Electron renderer, yardımcı süreçler).
-- [ ] WER LocalDumps: guard'lı kayıt defteri anahtarı, döküm klasörü izleme; yönetici yoksa devre dışı + sınırlama.
-- [ ] Donma: `IsHungAppWindow` + `SendMessageTimeout(WM_NULL)` → ANR karşılığı; WER "çalışmayı durdurdu" penceresi
-      sistem diyaloğu olarak tanınır, kapatılır.
-- [ ] Parmak izi: .NET yığın izi ve native "hatalı modül + ofset" normalizasyonu; gerekiyorsa `FINGERPRINT_VERSION` ADR'si.
-- [ ] UAC: `requireAdministrator` isteyen uygulama için preflight uyarısı.
+- [x] Çıkış kodu ve NTSTATUS çözümleme (`0xC0000005`, `0xC0000409`, `0xC00000FD`, .NET istisnası…) → EXIT_REASON.
+- [x] Event Log, Application kanalı: 1000 (Application Error), 1026 (.NET Runtime, yığın izi), 1002 (Application Hang);
+      koşu başındaki kayıt numarasından sonrası okunur (canlı alt süreç izleme W9 `AS-3`'te değerlendirilir).
+- [x] WER LocalDumps: guard'lı kayıt defteri anahtarı, döküm klasörü (`run_dir/dumps`); yönetici yoksa devre dışı + teknik bildirim (`wer_local_dumps_disabled`).
+- [x] Donma: `IsHungAppWindow` + `SendMessageTimeout(WM_NULL)` → `ANR` karşılığı; WER "çalışmayı durdurdu" diyaloğu
+      girdi göndermek yerine koşu boyunca guard'lı `DontShowUI=1` ile bastırılır ve teardown'da geri yüklenir.
+- [x] Parmak izi: .NET yığın izi (kök istisna + mesaj dağıtım sınırı üstündeki uygulama frame'leri) ve native
+      `NTSTATUS|modül` (ofsetsiz) normalizasyonu; `FINGERPRINT_VERSION` 2 kalır (ADR 0043 §7).
+- [x] Yarıda kalan koşu: `windows_state_guard.json` → preflight engeli, `aegis doctor --restore/--check-clean`
+      (ADR 0043 §5, AS-5 W5'te yapıldı).
+- [x] UAC: `requireAdministrator` isteyen uygulama için preflight uyarısı (`LoadLibraryExW(LOAD_LIBRARY_AS_DATAFILE)` + `FindResourceW(RT_MANIFEST)`).
+
+**Sonuç (16 Aralık 2026, ADR 0043 taslak):** `windows-2025` koşusunda (`49858222226`) `tests/windows/test_w5_crash.py` içinde
+WT01 (`0xE0434352` + `"title too long"`), WT02 (`0xC0000005`), WT03 (`ANR >= 5 sn`, tekrar yok), düzeltilmiş derleme
+(0 çökme/ANR), WN01 (`0xC0000409`) ve `test_same_crash_deduplicates_to_single_finding` (1 `STAB-CRASH-001`, `occurrences=2`)
+dahil `14 passed, 1 skipped` geçti. Kabul koşularında (`oracles_disabled=['StoragePlaintextOracle']`) `CrashOracle`,
+`AnrOracle` ve `ProcessDeathOracle` etkinleşti; `launch_plan` ön yetenek bildirimiyle tohum 41 (181 aksiyon, `%100.0` 6/6,
+3 bulgu) ve tohum 42 (156 aksiyon, `%100.0` 6/6, 2 bulgu) `budget_exhausted` ile tamamlandı (önceki `49854351916` koşusunda
+WT12 `STAB-CRASH-003` döngüsü tetiklendi). Uzak ajan duman testi (`1 rapor, 15 hedef ekran`) ve W5 teardown denetimi
+(`DontShowUI=__ABSENT__`, `LocalDumps` anahtarı yok, kalan süreç yok) geçti.
+
+**Düzeltmeler (17 Aralık 2026, koşu `49909984365`, üç makine yeşil):** Claude incelemesi sonrası: yarıda kalan
+koşunun kayıt defteri ayarları için preflight engeli ve `aegis doctor --restore` (GitHub'da koşu ortasında
+öldürülüp geri yüklendi); Event Log `wevtutil /uni:true` ile UTF-16 (düz çıktı ANSI best-fit ile Türkçe harfleri
+bozuyordu: `çğıöşü` → `çgiösü`, koşu `49894324206`); başlangıç imleci okunamazsa okuyucu kapanır; donma yoklaması
+en çok 250 ms; .NET parmak izi mesaj dağıtım sınırında durur (aynı çökme farklı gezinme yolundan iki bulgu
+veriyordu, koşu `49899117249`); hedef zaten öndeyse Alt gönderilmez. `windows-2025` 14 passed + kabul tohum 41/42
+%100 (6/6) + uzak ajan (17 hedef ekran) + teardown temiz; `windows-2022` 14 passed; `windows-11-arm` 15 passed
+(WN01 dahil). Bilinen: `windows-11-arm` koşucusu ara sıra UIA zaman aşımı veriyor (Alt değişikliğinden bağımsız
+olduğu A/B ile ölçüldü: değişiklikli ve değişikliksiz ikişer koşuda birer ARM hatası) ve bir kez `windows-2022`
+test adımı takıldı (tekrarlanmadı); test adımlarına 15 dk adım sınırı ve `faulthandler_timeout` eklendi, bir
+sonraki takılmada yığın günlükte kalır.
 
 **Kabul kriterleri:**
 - WT01, WT02, WT03, WN01 hedefli testlerde bulunuyor; aynı çökmenin tekrarları tek bulguda birleşiyor.

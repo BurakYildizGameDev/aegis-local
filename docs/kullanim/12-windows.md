@@ -25,8 +25,49 @@ için ayrıca `--allow-clear-data` gerekir; yalnızca `app_data_paths` altında 
 BACK önce iptal düğmesini, sonra Esc'i, gerekirse pencere kapatmayı dener. Yabancı pencere ön plandaysa
 yalnızca hedefi öne getirir.
 
-Windows'ta proxy/ağ yakalama W13 kapsamındadır. Çökme ve donma ayrıntıları W5, ek telemetri W6 kapsamındadır.
+Windows'ta proxy/ağ yakalama W13 kapsamındadır. Çökme, donma ve çıkış nedeni W5 ile etkindir; ek telemetri ve gizlilik W6 kapsamındadır.
 UIPI nedeniyle yönetici olarak çalışan uygulama, araç da yönetici değilse başlatılamaz.
+
+## Çökme, donma ve WER
+
+- **Çıkış kodu ve NTSTATUS çözümleme:** Hedef süreç araç dışında sonlandığında çıkış kodu `ntstatus.describe()` ile
+  çözümlenir ve her zaman `EXIT_INFO` olayı üretilir (`0xE0434352` .NET CLR istisnası → `CRASH_MANAGED`;
+  `0xC0000005`, `0xC0000409`, `0xC00000FD`, `3` gibi native/abort kodları → `CRASH_NATIVE`; diğer araç dışı
+  sonlanmalar → `PROCESS_DIED`).
+- **Event Log (`Application` kanalı):** Sürücü kurulumda son `EventRecordID` değerini alır; süreç öldüğünde yalnızca
+  koşu sonrasında oluşan `1000` (`Application Error`), `1026` (`.NET Runtime` yığın metni) ve `1002` (`Application Hang`)
+  kayıtlarını `wevtutil` üzerinden artımlı okur (en fazla 10 sn bekler).
+- **Donma (`ANR`) algılama:** Hedefin ön plan penceresi UI Automation çağrısı yapılmadan `IsHungAppWindow` ve en
+  çok 250 ms bekleyen `SendMessageTimeoutW(WM_NULL, SMTO_ABORTIFHUNG)` ile yoklanır (UIA zaman aşımı sırasında da
+  çalışır). Pencere 5 saniye yanıt vermezse donma süresince tek bir `ANR` olayı üretilir.
+- **WER `DontShowUI=1` (guard'lı):** Yabancı pencere sayılan WER "çalışmayı durdurdu" diyaloğuna girdi göndermek yerine
+  `HKCU\Software\Microsoft\Windows\Windows Error Reporting\DontShowUI` değeri koşu boyunca `1` yapılır, özgün
+  durum `windows_state_guard.json` dosyasına `fsync` ile yazılır ve teardown sırasında geri yüklenir.
+- **WER `LocalDumps` (yalnızca yönetici):** Araç yükseltilmiş (admin) yetkiyle çalışıyorsa
+  `HKLM\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\<exe>` (`DumpFolder = <run_dir>/dumps`,
+  `DumpCount = 2`, `DumpType = 1`) kurulur ve teardown'da silinir; standart kullanıcıda kayıt defterine dokunulmaz ve
+  `wer_local_dumps_disabled` teknik bildirimi yazılır.
+  **Dökümleri paylaşmayın:** döküm dosyası uygulamanın belleğinden parça içerir (parola, oturum jetonu olabilir).
+  `<run_dir>/dumps` rapora ve kanıt paketine eklenmez; koşu klasörünü başkasıyla paylaşacaksanız bu klasörü silin.
+- **UAC manifest uyarısı:** Hedef `.exe`'nin gömülü manifesti salt okunur biçimde incelenir; `requireAdministrator`
+  varsa `preflight` sırasında `uac` uyarısı verilir.
+
+## Yarıda kalan koşu
+
+Aegis koşu sırasında çöker ya da kapatılırsa (Ctrl+C iki kez, görev yöneticisi, elektrik kesintisi) kayıt
+defterine yazdığı ayarlar (`DontShowUI`, yöneticiyseniz `LocalDumps`) geri yüklenmemiş kalabilir. `DontShowUI=1`
+kalırsa Windows tüm uygulamaların "çalışmayı durdurdu" penceresini gizler. Aegis bunu hatırlar:
+
+- Sonraki `aegis run --platform windows` başlamadan durur ve hangi koşu klasörünün geri yüklenmesi gerektiğini yazar.
+- `aegis doctor --platform windows` geri yüklenmemiş koşuları listeler (çıkış kodu 4).
+- Geri yüklemek için:
+
+```powershell
+aegis doctor --restore reports\<koşu klasörü>
+aegis doctor --check-clean reports\<koşu klasörü>   # kayıt defteri özgün değerlerinde mi?
+```
+
+Yönetici koşusunda kurulan `LocalDumps` anahtarını geri yüklemek için `--restore`'u da yönetici olarak çalıştırın.
 
 ## Sık sorunlar
 

@@ -11,7 +11,7 @@ import pytest
 
 from aegis.core.clock import FakeClock
 from aegis.core.config import RunConfig
-from aegis.core.errors import DriverError, InstallFailed
+from aegis.core.errors import DriverError, DriverTimeout, InstallFailed
 from aegis.core.models import (
     Action,
     ActionType,
@@ -26,6 +26,7 @@ from aegis.core.models import (
 )
 from aegis.drivers.windows import driver as driver_mod
 from aegis.drivers.windows.environment import WindowsEnvironment
+from aegis.drivers.windows.eventlog import WinEvent
 from aegis.drivers.windows.process import LaunchPlan
 from aegis.drivers.windows.types import RawNode, RawTree, WindowInfo
 
@@ -211,6 +212,48 @@ def test_capabilities_for_portable_installed_and_aumid(tmp_path: Path) -> None:
 
     drv_clear.plan = LaunchPlan("aumid", tmp_path, None, None, "Pkg_1!App", "Pkg", "Pkg_1")
     assert not drv_clear.supports(Capability.RESET_CLEAR_DATA)
+    assert drv.supports(Capability.CRASH_EVENTS, Capability.EXIT_REASON)
+
+
+def test_w5_launch_plan_enables_reset_capabilities_before_setup(tmp_path: Path) -> None:
+    portable_exe = tmp_path / "a.exe"
+    portable_plan = LaunchPlan("portable", tmp_path, "a.exe", portable_exe, None, "a", None)
+    drv_portable = driver_mod.WindowsDriver(
+        RunConfig(), FakeClock(), tmp_path, allow_unisolated=True, launch_plan=portable_plan
+    )
+    assert drv_portable.target_exe == portable_exe
+    assert drv_portable.supports(Capability.RESET_CLEAR_DATA, Capability.RESET_REINSTALL)
+
+    installed_plan = LaunchPlan("installed", portable_exe, None, portable_exe, None, "a", None)
+    drv_installed = driver_mod.WindowsDriver(
+        RunConfig(),
+        FakeClock(),
+        tmp_path,
+        allow_unisolated=True,
+        allow_clear_data=False,
+        launch_plan=installed_plan,
+    )
+    assert not drv_installed.supports(Capability.RESET_CLEAR_DATA)
+    assert not drv_installed.supports(Capability.RESET_REINSTALL)
+
+    drv_installed_clear = driver_mod.WindowsDriver(
+        RunConfig(),
+        FakeClock(),
+        tmp_path,
+        allow_unisolated=True,
+        allow_clear_data=True,
+        launch_plan=installed_plan,
+    )
+    assert drv_installed_clear.supports(Capability.RESET_CLEAR_DATA)
+    assert not drv_installed_clear.supports(Capability.RESET_REINSTALL)
+
+    aumid_plan = LaunchPlan("aumid", tmp_path, None, None, "Pkg_1!App", "Pkg", "Pkg_1")
+    drv_aumid = driver_mod.WindowsDriver(
+        RunConfig(), FakeClock(), tmp_path, allow_unisolated=True, launch_plan=aumid_plan
+    )
+    assert drv_aumid.target_exe is None
+    assert not drv_aumid.supports(Capability.RESET_CLEAR_DATA)
+    assert not drv_aumid.supports(Capability.RESET_REINSTALL)
 
 
 def test_setup_rejects_network_preexisting_and_succeeds(
@@ -232,6 +275,7 @@ def test_setup_rejects_network_preexisting_and_succeeds(
     with pytest.raises(DriverError, match="ağ"):
         drv.setup(target, net)
 
+    monkeypatch.setattr(driver_mod.win32, "IS_WINDOWS", False)
     monkeypatch.setattr(driver_mod.win32, "set_dpi_awareness", lambda: True)
     monkeypatch.setattr(driver_mod.AppProcess, "preexisting", lambda self: [4242])
     with pytest.raises(InstallFailed, match="4242"):
@@ -486,16 +530,17 @@ def test_drain_events_expired_back_close_sorting_and_closing_flag(
     drv = driver_mod.WindowsDriver(RunConfig(), FakeClock(start=20.0), tmp_path, allow_unisolated=True)
     drv.proc = FakeProc(pids=set(), exit_value=0, popen_pid=77)  # type: ignore[assignment]
 
-    # Süresi geçmiş back kapanışı (5 sn üstü) PROCESS_DIED olarak raporlanır.
+    # Süresi geçmiş back kapanışı (5 sn üstü) temiz çıkış (EXIT_INFO) olarak raporlanır.
     monkeypatch.setattr(driver_mod.time, "monotonic", lambda: 100.0)
     drv._closed_by_back = 90.0
     drv._events.append(DeviceEvent(type=DeviceEventType.SYSTEM_DIALOG, timestamp=5.0, summary="early"))
     events = drv.drain_events()
-    assert [e.type for e in events] == [DeviceEventType.SYSTEM_DIALOG, DeviceEventType.PROCESS_DIED]
+    assert [e.type for e in events] == [DeviceEventType.SYSTEM_DIALOG, DeviceEventType.EXIT_INFO]
     assert events[1].metadata["exit_code_hex"] == "0x00000000"
+    assert events[1].metadata["exit_kind"] == "clean"
     assert drv.drain_events() == []
 
-    # 5 sn içinde exit_code == 0 ise PROCESS_DIED yerine app_closed_by_back bildirimi üretilir.
+    # 5 sn içinde exit_code == 0 ise olay yerine app_closed_by_back bildirimi üretilir.
     now = {"t": 200.0}
     monkeypatch.setattr(driver_mod.time, "monotonic", lambda: now["t"])
     drv._death_reported = False
@@ -504,16 +549,16 @@ def test_drain_events_expired_back_close_sorting_and_closing_flag(
     assert drv.drain_events() == []
     assert drv.drain_notices() == [{"name": "app_closed_by_back", "exit_code": 0}]
 
-    # 5 sn içinde bile exit_code != 0 ise PROCESS_DIED raporlanır.
+    # 5 sn içinde bile exit_code != 0 ise EXIT_INFO + PROCESS_DIED raporlanır.
     drv._death_reported = False
     drv._note_back_close()
     drv.proc = FakeProc(pids=set(), exit_value=1, popen_pid=77)  # type: ignore[assignment]
     now["t"] = 201.0
     nonzero = drv.drain_events()
-    assert [e.type for e in nonzero] == [DeviceEventType.PROCESS_DIED]
-    assert nonzero[0].metadata["exit_code"] == 1
+    assert [e.type for e in nonzero] == [DeviceEventType.EXIT_INFO, DeviceEventType.PROCESS_DIED]
+    assert nonzero[1].metadata["exit_code"] == 1
 
-    # _closing True iken PROCESS_DIED eklenmez.
+    # _closing True iken çıkış olayı eklenmez.
     drv._death_reported = False
     drv._closing = True
     assert drv.drain_events() == []
@@ -677,3 +722,283 @@ def test_preflight_warns_on_rdp_and_blocks_locked_screen(
         c for c in locked_report.checks if c.name == "screen_lock" and not c.ok and c.severity == "blocker"
     ]
     assert len(lock_blockers) == 1
+
+
+class _FakeEventLogReader:
+    def __init__(self, batches: list[list[WinEvent]] | None = None, *, fail_init: bool = False) -> None:
+        self.batches = list(batches or [])
+        self.fail_init = fail_init
+        self.initialized = False
+        self.poll_calls = 0
+
+    def initialize(self) -> int:
+        if self.fail_init:
+            raise RuntimeError("wevtutil erişim hatası")
+        self.initialized = True
+        return 100
+
+    def poll(self, *, exe_names: Any = (), pids: Any = ()) -> list[WinEvent]:
+        del exe_names, pids
+        self.poll_calls += 1
+        return self.batches.pop(0) if self.batches else []
+
+
+def test_w5_crash_events_managed_native_timeout_and_startup_crash(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    app_dir = tmp_path / "app"
+    app_dir.mkdir()
+    (app_dir / "demo.exe").touch()
+    target = TargetSpec(artifact_path=app_dir, platform=Platform.WINDOWS)
+    monkeypatch.setattr(driver_mod.win32, "IS_WINDOWS", False)
+    monkeypatch.setattr(driver_mod.win32, "set_dpi_awareness", lambda: True)
+    monkeypatch.setattr(driver_mod.AppProcess, "preexisting", lambda self: [])
+    monkeypatch.setattr(driver_mod.AppProcess, "windows", lambda self: [])
+
+    # 1. EventLog 1026 + CLR_EXCEPTION -> EXIT_INFO + tek CRASH_MANAGED
+    ev_1026 = WinEvent(
+        record_id=201,
+        event_id=1026,
+        provider=".NET Runtime",
+        time="2026-12-16T00:00:00Z",
+        app_name="demo.exe",
+        pid=11,
+        text="Application: demo.exe\nException Info: System.ArgumentException: title too long\n",
+    )
+    reader1 = _FakeEventLogReader([[], [ev_1026]])
+    drv = driver_mod.WindowsDriver(
+        RunConfig(),
+        FakeClock(start=10.0),
+        tmp_path / "r1",
+        allow_unisolated=True,
+        uia_factory=lambda t: FakeUiaClient(),  # type: ignore[arg-type,return-value]
+        eventlog_factory=lambda: reader1,  # type: ignore[arg-type,return-value]
+        eventlog_wait_s=2.0,
+    )
+    drv.setup(target, None)
+    assert reader1.initialized is True
+    drv.proc = FakeProc(pids=set(), windows=[], exit_value=-532462766, popen_pid=11)  # type: ignore[assignment]
+    events = drv.drain_events()
+    assert [e.type for e in events] == [DeviceEventType.EXIT_INFO, DeviceEventType.CRASH_MANAGED]
+    assert events[0].metadata["exit_code_hex"] == "0xE0434352"
+    assert events[1].metadata["source"] == "eventlog"
+    assert events[1].metadata["stack_format"] == "dotnet"
+    assert events[1].metadata["exception"] == "System.ArgumentException"
+    assert "title too long" in events[1].raw
+    assert drv.drain_events() == []  # aynı ölüm tekrar üretilmez
+
+    # 2. EventLog 1000 gelmezse 10 sn bekleme sonunda çıkış koduyla CRASH_NATIVE üretilir.
+    reader_empty = _FakeEventLogReader([])
+    drv2 = driver_mod.WindowsDriver(
+        RunConfig(),
+        FakeClock(start=50.0),
+        tmp_path / "r2",
+        allow_unisolated=True,
+        uia_factory=lambda t: FakeUiaClient(),  # type: ignore[arg-type,return-value]
+        eventlog_factory=lambda: reader_empty,  # type: ignore[arg-type,return-value]
+        eventlog_wait_s=0.5,
+    )
+    drv2.setup(target, None)
+    drv2.proc = FakeProc(pids=set(), windows=[], exit_value=0xC0000005, popen_pid=22)  # type: ignore[assignment]
+    native_events = drv2.drain_events()
+    assert [e.type for e in native_events] == [DeviceEventType.EXIT_INFO, DeviceEventType.CRASH_NATIVE]
+    assert native_events[1].metadata["source"] == "exit_code"
+    assert native_events[1].metadata["signal"] == "STATUS_ACCESS_VIOLATION"
+
+    # 3. EventLog 1000 varsa signal AD|modül (ofsetsiz) olur; ofset metadata ve raw'da kalır.
+    ev_1000 = WinEvent(
+        record_id=301,
+        event_id=1000,
+        provider="Application Error",
+        time="2026-12-16T00:00:00Z",
+        app_name="demo.exe",
+        module="demo.exe",
+        offset="00001825",
+        exception_code="0xC0000409",
+        pid=33,
+        text="demo.exe+00001825 (0xC0000409)",
+    )
+    reader3 = _FakeEventLogReader([[ev_1000]])
+    drv3 = driver_mod.WindowsDriver(
+        RunConfig(),
+        FakeClock(start=60.0),
+        tmp_path / "r3",
+        allow_unisolated=True,
+        uia_factory=lambda t: FakeUiaClient(),  # type: ignore[arg-type,return-value]
+        eventlog_factory=lambda: reader3,  # type: ignore[arg-type,return-value]
+    )
+    drv3.setup(target, None)
+    drv3.proc = FakeProc(pids=set(), windows=[], exit_value=0xC0000409, popen_pid=33)  # type: ignore[assignment]
+    ev3 = drv3.drain_events()
+    assert ev3[1].type is DeviceEventType.CRASH_NATIVE
+    assert ev3[1].metadata["signal"] == "STATUS_STACK_BUFFER_OVERRUN|demo.exe"
+    assert ev3[1].metadata["offset"] == "00001825"
+    assert "00001825" in ev3[1].raw
+    assert ev3[1].metadata["event_record_id"] == 301
+
+    # 4. launch() sırasında açılışta çökme (CLR/native/abort) DriverError fırlatmaz (WT12).
+    crash_proc = FakeProc(pids=set(), windows=[], exit_value=-532462766, popen_pid=44)
+    crash_proc.wait_result = None
+    drv2.proc = crash_proc  # type: ignore[assignment]
+    drv2.launch()  # DriverError fırlatmamalı
+
+    # 5. launch() sırasında unknown çıkış kodu yine DriverError fırlatır.
+    unknown_proc = FakeProc(pids=set(), windows=[], exit_value=1, popen_pid=45)
+    unknown_proc.wait_result = None
+    drv2.proc = unknown_proc  # type: ignore[assignment]
+    with pytest.raises(DriverError, match="0x00000001"):
+        drv2.launch()
+
+    # 6. EventLogReader initialize() hatası setup'ı durdurmaz, teknik bildirim yazar.
+    drv_fail = driver_mod.WindowsDriver(
+        RunConfig(),
+        FakeClock(),
+        tmp_path / "r4",
+        allow_unisolated=True,
+        uia_factory=lambda t: FakeUiaClient(),  # type: ignore[arg-type,return-value]
+        eventlog_factory=lambda: _FakeEventLogReader(fail_init=True),  # type: ignore[arg-type,return-value]
+    )
+    drv_fail.setup(target, None)
+    assert any(n["name"] == "eventlog_init_failed" for n in drv_fail.drain_notices())
+
+
+def test_w5_hang_detection_duration_dedup_and_uia_timeout(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    clock = FakeClock(start=100.0)
+    win = _win(hwnd=77, title="MainForm")
+    hung_state: dict[str, Any] = {"hung": False, "responsive": False, "timeouts": []}
+
+    monkeypatch.setattr(driver_mod.win32, "IS_WINDOWS", True)
+    monkeypatch.setattr(driver_mod.win32, "foreground_window", lambda: 77)
+    monkeypatch.setattr(driver_mod.win32, "window_info", lambda hwnd: win if hwnd == 77 else None)
+    monkeypatch.setattr(driver_mod.win32, "is_hung", lambda hwnd: hung_state["hung"])
+
+    def fake_smt(hwnd: int, timeout_ms: int = 5000) -> bool:
+        del hwnd
+        hung_state["timeouts"].append(timeout_ms)
+        return bool(hung_state["responsive"])
+
+    monkeypatch.setattr(driver_mod.win32, "send_message_timeout_null", fake_smt)
+
+    drv = driver_mod.WindowsDriver(RunConfig(), clock, tmp_path, allow_unisolated=True)
+    drv.proc = FakeProc(pids={11}, windows=[win])  # type: ignore[assignment]
+    drv._last_target_hwnd = 77
+    drv._last_target_window_name = "mainForm"
+
+    # < 5 sn yanıtsızlıkta (is_hung=False) ANR üretilmez.
+    assert drv.drain_events() == []
+    clock.sleep(3.0)
+    assert drv.drain_events() == []
+
+    # >= 5 sn olunca tek ANR üretilir, duration_s metadata'dadır.
+    clock.sleep(2.5)
+    anr_events = drv.drain_events()
+    assert len(anr_events) == 1
+    assert anr_events[0].type is DeviceEventType.ANR
+    assert anr_events[0].metadata["duration_s"] == pytest.approx(5.5)
+    assert anr_events[0].metadata["source"] == "win32_hung"
+    assert anr_events[0].metadata["window_name"] == "mainForm"
+
+    # Donma sürerken tekrar üretilmez.
+    clock.sleep(4.0)
+    assert drv.drain_events() == []
+
+    # Donma bitince sıfırlanır; yeniden donunca yeni ANR üretilir.
+    clock.sleep(1.5)
+    hung_state["hung"] = False
+    hung_state["responsive"] = True
+    assert drv.drain_events() == []
+
+    # UIA DriverTimeout sırasında UIA çağrısı yapmadan ANR tespit edilir.
+    class TimeoutUia:
+        def read_window(self, *args: Any, **kwargs: Any) -> RawTree:
+            clock.sleep(3.0)
+            raise DriverTimeout("UIA zaman aşımı")
+
+    drv.uia = TimeoutUia()  # type: ignore[assignment]
+    hung_state["hung"] = True
+    hung_state["responsive"] = False
+    with pytest.raises(DriverTimeout):
+        drv.get_screen()
+    timeout_anr = drv.drain_events()
+    assert len(timeout_anr) == 1
+    assert timeout_anr[0].type is DeviceEventType.ANR
+    assert timeout_anr[0].metadata["duration_s"] >= 5.0
+    assert all(t <= driver_mod.HANG_PROBE_TIMEOUT_MS for t in hung_state["timeouts"])
+
+
+def test_w5_wer_guard_setup_and_teardown_lifecycle(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    app_dir = tmp_path / "app"
+    app_dir.mkdir()
+    (app_dir / "demo.exe").touch()
+    target = TargetSpec(artifact_path=app_dir, platform=Platform.WINDOWS)
+    monkeypatch.setattr(driver_mod.win32, "IS_WINDOWS", False)
+    monkeypatch.setattr(driver_mod.win32, "set_dpi_awareness", lambda: True)
+    monkeypatch.setattr(driver_mod.AppProcess, "preexisting", lambda self: [])
+    monkeypatch.setattr(driver_mod.AppProcess, "windows", lambda self: [])
+
+    events_called: list[str] = []
+
+    class FakeGuard:
+        def suppress_wer_ui(self) -> None:
+            events_called.append("suppress")
+
+        def configure_local_dumps(self, exe_name: str, dumps_dir: Path, *, is_admin: bool) -> dict[str, Any]:
+            del dumps_dir
+            events_called.append(f"dumps:{exe_name}:{is_admin}")
+            return {"name": "wer_local_dumps_disabled", "reason": "not_admin"}
+
+        def restore_all(self) -> list[str]:
+            events_called.append("restore")
+            return []
+
+    drv = driver_mod.WindowsDriver(
+        RunConfig(),
+        FakeClock(),
+        tmp_path / "run",
+        allow_unisolated=True,
+        uia_factory=lambda t: FakeUiaClient(),  # type: ignore[arg-type,return-value]
+        wer_guard_factory=lambda p: FakeGuard(),  # type: ignore[arg-type,return-value]
+    )
+    drv.setup(target, None)
+    assert events_called == ["suppress", "dumps:demo.exe:False"]
+    assert any(n["name"] == "wer_local_dumps_disabled" for n in drv.drain_notices())
+    drv.teardown()
+    assert events_called == ["suppress", "dumps:demo.exe:False", "restore"]
+
+    # setup() yarıda hata verirse WER guard geri yüklenir ve taşınabilir kopya temizlenir.
+    events_called.clear()
+    run_fail = tmp_path / "run_fail"
+    drv_fail = driver_mod.WindowsDriver(
+        RunConfig(),
+        FakeClock(),
+        run_fail,
+        allow_unisolated=True,
+        uia_factory=lambda t: (_ for _ in ()).throw(DriverError("uia init failed")),  # type: ignore[arg-type,return-value]
+        wer_guard_factory=lambda p: FakeGuard(),  # type: ignore[arg-type,return-value]
+    )
+    with pytest.raises(DriverError, match="uia init failed"):
+        drv_fail.setup(target, None)
+    assert events_called == ["suppress", "dumps:demo.exe:False", "restore"]
+    assert not (run_fail / "work" / "app").exists()
+
+
+def test_w5_preflight_warns_when_exe_requires_admin(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    exe = tmp_path / "admin.exe"
+    exe.touch()
+    monkeypatch.setattr(driver_mod.win32, "IS_WINDOWS", True)
+    monkeypatch.setattr(driver_mod.environment, "detect", _fake_env)
+    monkeypatch.setattr(driver_mod.win32, "exe_requires_admin", lambda p: p == exe)
+
+    drv = driver_mod.WindowsDriver(RunConfig(), FakeClock(), tmp_path, allow_unisolated=True, target_exe=exe)
+    report = drv.preflight()
+    assert not report.blocked
+    uac_warnings = [c for c in report.checks if c.name == "uac" and c.severity == "warning"]
+    assert len(uac_warnings) == 1
+    assert "requireAdministrator" in uac_warnings[0].detail
+
+    drv_normal = driver_mod.WindowsDriver(
+        RunConfig(), FakeClock(), tmp_path, allow_unisolated=True, target_exe=tmp_path / "user.exe"
+    )
+    assert not any(c.name == "uac" for c in drv_normal.preflight().checks)
