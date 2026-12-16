@@ -11,7 +11,7 @@ on:
       - 'scripts/win_acceptance.py'
       - '.github/workflows/win-driver.yml'
   push:
-    branches: [main]
+    branches: [main, phase/w5-cokme]
   workflow_dispatch:
 
 concurrency:
@@ -32,7 +32,13 @@ jobs:
           dotnet-version: '10.0.x'
       - name: Hedef uygulamayı derle
         shell: pwsh
-        run: ./test-targets/windows/AegisTargetWin/build.ps1 -Rid win-x64 -Variant buggy
+        run: |
+          ./test-targets/windows/AegisTargetWin/build.ps1 -Rid win-x64 -Variant buggy
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ./test-targets/windows/AegisTargetWin/build.ps1 -Rid win-x64 -Variant fixed
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          pwsh -NoProfile -File test-targets/windows/AegisTargetNative/build.ps1 -Arch x64 -Variant secure
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - uses: astral-sh/setup-uv@v10.4.2
         with:
           python-version: '3.12'
@@ -42,6 +48,8 @@ jobs:
         shell: pwsh
         run: |
           $env:AEGIS_WIN_TARGET = "${{ github.workspace }}/test-targets/windows/AegisTargetWin/out/win-x64/buggy"
+          $env:AEGIS_WIN_TARGET_FIXED = "${{ github.workspace }}/test-targets/windows/AegisTargetWin/out/win-x64/fixed"
+          $env:AEGIS_WIN_NATIVE = "${{ github.workspace }}/test-targets/windows/AegisTargetNative/out/x64/secure"
           uv run pytest -m windows tests/windows tests/contract -v
       - name: Kabul koşusu
         shell: pwsh
@@ -58,6 +66,8 @@ jobs:
             uv run aegis run --platform windows --artifact $artifact --config test-targets/windows/AegisTargetWin/aegis_setup_flows.yaml --duration 300 --seed $seed --allow-unisolated --out $outDir
             if ($LASTEXITCODE -notin 0, 1) { exit $LASTEXITCODE }
             uv run python scripts/win_acceptance.py $outDir --min 0.8
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            uv run python -c 'import collections, json, pathlib, sys; evs = [json.loads(l) for p in pathlib.Path(sys.argv[1]).rglob("events.jsonl") for l in p.read_text(encoding="utf-8").splitlines() if l.strip()]; disabled = next((e["data"]["oracles"] for e in evs if e.get("kind") == "technical" and e.get("data", {}).get("name") == "oracles_disabled"), []); fin = next((e["data"] for e in reversed(evs) if e.get("kind") == "run_finished"), {}); reason = fin.get("reason"); loops = sum(1 for e in evs if e.get("kind") == "recovery" and e.get("data", {}).get("step") == "crash_loop_detected"); counts = collections.Counter(e["data"]["finding"]["rule_id"] for e in evs if e.get("kind") == "finding" and e.get("data", {}).get("new")); print(f"Kabul tani (seed {sys.argv[2]}): oracles_disabled={disabled} reason={reason} crash_loops={loops} findings={dict(counts)}")' $outDir $seed
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
       - name: Teardown denetimi
@@ -135,6 +145,9 @@ jobs:
         run: |
           if ('${{ matrix.os }}' -eq 'windows-11-arm') {
             ./test-targets/windows/AegisTargetWin/build.ps1 -Rid win-arm64 -Variant buggy
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            ./test-targets/windows/AegisTargetWin/build.ps1 -Rid win-arm64 -Variant fixed
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
             $env:AEGIS_CALC_DIR = (Get-AppxPackage Microsoft.WindowsCalculator).InstallLocation
             # GitHub windows-11-arm imajında tam ekran OOBE (CloudExperienceHost / WWAHost.exe, WS_EX_TOPMOST)
             # tüm masaüstü pencerelerinin ön planını kilitler; sürücü yabancı pencereye dokunmaz (kural 5),
@@ -145,10 +158,19 @@ jobs:
               $oobe | Stop-Process -Force -ErrorAction SilentlyContinue
               Start-Sleep -Seconds 2
             }
+            $rid = 'win-arm64'
           } else {
             ./test-targets/windows/AegisTargetWin/build.ps1 -Rid win-x64 -Variant buggy
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            ./test-targets/windows/AegisTargetWin/build.ps1 -Rid win-x64 -Variant fixed
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            pwsh -NoProfile -File test-targets/windows/AegisTargetNative/build.ps1 -Arch x64 -Variant secure
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            $env:AEGIS_WIN_NATIVE = "${{ github.workspace }}/test-targets/windows/AegisTargetNative/out/x64/secure"
+            $rid = 'win-x64'
           }
-          $env:AEGIS_WIN_TARGET = "${{ github.workspace }}/test-targets/windows/AegisTargetWin/out/$(if ('${{ matrix.os }}' -eq 'windows-11-arm') {'win-arm64'} else {'win-x64'})/buggy"
+          $env:AEGIS_WIN_TARGET = "${{ github.workspace }}/test-targets/windows/AegisTargetWin/out/$rid/buggy"
+          $env:AEGIS_WIN_TARGET_FIXED = "${{ github.workspace }}/test-targets/windows/AegisTargetWin/out/$rid/fixed"
           New-Item -ItemType Directory -Force -Path reports | Out-Null
           uv run pytest -m windows tests/windows tests/contract -v 2>&1 | Tee-Object -FilePath reports/pytest.log
           $code = $LASTEXITCODE
