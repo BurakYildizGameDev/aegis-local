@@ -291,6 +291,27 @@ def test_launch_errors_uipi_and_success(tmp_path: Path, monkeypatch: pytest.Monk
     assert drv._death_reported is False
     assert proc.launched_args[-1] == ("--test",)
     assert activated == [10]
+    assert drv.drain_notices() == []
+
+    # İlk iki deneme başarısız, üçüncüde başarılı olursa bildirim yazılmaz.
+    attempts = {"n": 0}
+
+    def flaky_activate(hwnd: int) -> bool:
+        attempts["n"] += 1
+        activated.append(hwnd)
+        return attempts["n"] >= 3
+
+    monkeypatch.setattr(driver_mod.win32, "activate", flaky_activate)
+    drv.launch()
+    assert attempts["n"] == 3
+    assert drv.drain_notices() == []
+
+    # 3 sn boyunca öne getirilemezse DriverError değil, activate_failed bildirimi yazılır.
+    always_false_calls: list[int] = []
+    monkeypatch.setattr(driver_mod.win32, "activate", lambda hwnd: always_false_calls.append(hwnd) or False)
+    drv.launch()
+    assert len(always_false_calls) >= 10
+    assert drv.drain_notices() == [{"name": "activate_failed"}]
 
 
 def test_get_screen_target_partial_notice_dedup_and_file_dialog(
