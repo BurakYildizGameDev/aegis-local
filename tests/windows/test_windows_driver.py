@@ -159,7 +159,11 @@ def test_foreign_window_is_never_closed_by_back(target_dir: Path, tmp_path: Path
         deadline = time.monotonic() + 5.0
         while time.monotonic() < deadline:
             foreign_window = next(
-                (w for w in win32.enum_top_windows() if w.pid == foreign.pid or w.title == "AegisForeignTest"),
+                (
+                    w
+                    for w in win32.enum_top_windows()
+                    if w.pid == foreign.pid or w.title == "AegisForeignTest"
+                ),
                 None,
             )
             if foreign_window is not None:
