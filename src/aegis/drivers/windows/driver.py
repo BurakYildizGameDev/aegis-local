@@ -166,15 +166,38 @@ class WindowsDriver(BaseDriver):
                     detail="Koşu boyunca fare ve klavyeyi kullanmayın; araç gerçek masaüstüne girdi gönderir",
                 )
             )
+        session_checks: list[PreflightCheck] = []
         try:
             info = environment.detect()
             summary = (
                 f"{info.version_name} build {info.build}; {info.arch}; "
                 f"yönetici={info.is_admin}; DPI={info.dpi}"
             )
+            if info.session == "rdp":
+                session_checks.append(
+                    PreflightCheck(
+                        name="session",
+                        ok=True,
+                        severity="warning",
+                        detail=(
+                            "RDP oturumu algılandı; RDP penceresi küçültülürse girdi ve ekran görüntüsü"
+                            " çalışmaz"
+                        ),
+                    )
+                )
+            if getattr(info, "screen_locked", None) is True:
+                session_checks.append(
+                    PreflightCheck(
+                        name="screen_lock",
+                        ok=False,
+                        severity="blocker",
+                        detail="Windows ekranı kilitli; etkileşimli masaüstü açılmadan koşu başlatılamaz",
+                    )
+                )
         except Exception as exc:
             summary = f"Windows ortamı okunamadı: {exc}"
         checks.append(PreflightCheck(name="environment", ok=True, severity="info", detail=summary))
+        checks.extend(session_checks)
         return PreflightReport(checks=tuple(checks))
 
     def device_info(self) -> DeviceInfo:

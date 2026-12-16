@@ -651,3 +651,29 @@ def test_driver_edge_branches_telemetry_empty_and_clean_teardown(
     drv._can_manage_process = True
     drv.teardown()
     assert drv.drain_notices() == []
+
+
+def test_preflight_warns_on_rdp_and_blocks_locked_screen(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(driver_mod.win32, "IS_WINDOWS", True)
+    drv = driver_mod.WindowsDriver(RunConfig(), FakeClock(), tmp_path, allow_unisolated=True)
+
+    rdp_env = WindowsEnvironment(**{**_fake_env().model_dump(), "session": "rdp", "screen_locked": False})
+    monkeypatch.setattr(driver_mod.environment, "detect", lambda: rdp_env)
+    rdp_report = drv.preflight()
+    assert rdp_report.blocked is False
+    session_warnings = [c for c in rdp_report.checks if c.name == "session" and c.severity == "warning"]
+    assert len(session_warnings) == 1
+    assert "RDP" in session_warnings[0].detail
+
+    locked_env = WindowsEnvironment(
+        **{**_fake_env().model_dump(), "session": "console", "screen_locked": True}
+    )
+    monkeypatch.setattr(driver_mod.environment, "detect", lambda: locked_env)
+    locked_report = drv.preflight()
+    assert locked_report.blocked is True
+    lock_blockers = [
+        c for c in locked_report.checks if c.name == "screen_lock" and not c.ok and c.severity == "blocker"
+    ]
+    assert len(lock_blockers) == 1
