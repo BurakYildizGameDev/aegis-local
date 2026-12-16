@@ -322,3 +322,33 @@ def test_is_screen_locked_cases(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(win32, "_last_error", lambda: 0)
     assert win32.is_screen_locked() is None
+
+
+def test_send_message_timeout_null(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[tuple[Any, ...]] = []
+
+    class FakeUser:
+        def __init__(self, result: int) -> None:
+            self.result = result
+
+        def SendMessageTimeoutW(
+            self,
+            hwnd: int,
+            msg: int,
+            wparam: int,
+            lparam: int,
+            flags: int,
+            timeout: int,
+            out_ptr: Any,
+        ) -> int:
+            del out_ptr
+            calls.append((hwnd, msg, wparam, lparam, flags, timeout))
+            return self.result
+
+    monkeypatch.setattr(win32, "IS_WINDOWS", True)
+    monkeypatch.setattr(win32, "_user", lambda: FakeUser(1))
+    assert win32.send_message_timeout_null(42, timeout_ms=5000) is True
+    assert calls == [(42, win32.WM_NULL, 0, 0, win32.SMTO_ABORTIFHUNG, 5000)]
+
+    monkeypatch.setattr(win32, "_user", lambda: FakeUser(0))
+    assert win32.send_message_timeout_null(42, timeout_ms=5000) is False

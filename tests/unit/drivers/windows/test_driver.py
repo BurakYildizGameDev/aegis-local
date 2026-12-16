@@ -60,6 +60,8 @@ def test_foreign_window_tree_is_not_read(tmp_path: Path, monkeypatch):
 
     monkeypatch.setattr(module.win32, "foreground_window", lambda: 2)
     monkeypatch.setattr(module.win32, "window_info", lambda hwnd: foreign)
+    monkeypatch.setattr(module.win32, "is_hung", lambda hwnd: False)
+    monkeypatch.setattr(module.win32, "send_message_timeout_null", lambda hwnd, timeout_ms=5000: True)
     driver = WindowsDriver(RunConfig(), FakeClock(), tmp_path, allow_unisolated=True)
     driver.proc = Process()
     driver.uia = Reader()
