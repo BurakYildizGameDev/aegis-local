@@ -334,7 +334,11 @@ def _from_cache(
         except Exception:
             pass
     elif count[0] >= max_elements:
-        partial = "max_elements"
+        try:
+            if element.GetCachedChildren().Length:
+                partial = "max_elements"
+        except Exception:
+            pass
     return _make_node(element, children, module, value_cached=True), partial, True
 
 
