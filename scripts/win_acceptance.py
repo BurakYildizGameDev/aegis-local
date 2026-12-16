@@ -32,6 +32,8 @@ def main() -> int:
     parser.add_argument("run_dir", type=Path)
     parser.add_argument("--min", type=float, default=0.8, dest="minimum")
     args = parser.parse_args()
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")  # Windows konsolu cp1252: Türkçe karakterler
     ratio, seen = coverage(args.run_dir)
     print(f"Windows ekran kapsamı: {ratio:.1%} ({len(seen & EXPECTED)}/{len(EXPECTED)})")
     print("Görülen hedef pencereler: " + ", ".join(sorted(seen)))

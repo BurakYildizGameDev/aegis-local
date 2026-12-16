@@ -114,3 +114,10 @@ def test_expand_data_paths() -> None:
             expand_data_paths([value], "Demo", env)
     with pytest.raises(ConfigError):
         expand_data_paths([r"%APPDATA%\x"], "", env)
+
+
+def test_portable_folder_ignores_runtime_helpers(tmp_path: Path) -> None:
+    (tmp_path / "App.exe").write_bytes(b"MZ")
+    (tmp_path / "createdump.exe").write_bytes(b"MZ")
+    plan = resolve_launch(tmp_path, None, "exe")
+    assert plan.exe_relative == "App.exe"
