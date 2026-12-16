@@ -2,6 +2,8 @@ name: Windows driver
 
 on:
   pull_request:
+    # labeled: `windows-uyumluluk` etiketi eklenince uyumluluk işi hemen koşsun.
+    types: [opened, synchronize, reopened, labeled]
     paths:
       - 'src/**'
       - 'tests/**'
