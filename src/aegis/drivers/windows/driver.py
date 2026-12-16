@@ -43,6 +43,7 @@ from aegis.drivers.windows.process import (
     window_owned,
 )
 from aegis.drivers.windows.uia import UiaClient, WindowGone
+from aegis.drivers.windows.wer import WindowsRegistryGuard
 
 _CAPABILITIES = frozenset(
     {
@@ -85,6 +86,7 @@ class WindowsDriver(BaseDriver):
         uia_factory: Callable[[int], UiaClient] = UiaClient,
         eventlog_factory: Callable[[], EventLogReader] | None = None,
         eventlog_wait_s: float = 10.0,
+        wer_guard_factory: Callable[[Path], WindowsRegistryGuard] | None = None,
     ) -> None:
         self.config, self.clock, self.run_dir = config, clock, run_dir
         self.cfg = config.platform.windows
@@ -93,12 +95,14 @@ class WindowsDriver(BaseDriver):
         self.uia_factory = uia_factory
         self._eventlog_factory = eventlog_factory
         self._eventlog_wait_s = max(0.0, eventlog_wait_s)
+        self._wer_guard_factory = wer_guard_factory
         self.target: TargetSpec | None = None
         self.plan: LaunchPlan | None = None
         self.proc: AppProcess | None = None
         self.uia: UiaClient | None = None
         self.performer: WinInputPerformer | None = None
         self._eventlog: EventLogReader | None = None
+        self._wer_guard: WindowsRegistryGuard | None = None
         self._app_info: AppInfo | None = None
         self._last_screen: ScreenState | None = None
         self._events: list[DeviceEvent] = []
@@ -251,6 +255,17 @@ class WindowsDriver(BaseDriver):
                 self._eventlog = reader
             except Exception as exc:
                 self._notices.append({"name": "eventlog_init_failed", "error": str(exc)[:300]})
+        if win32.IS_WINDOWS or self._wer_guard_factory is not None:
+            guard = (
+                self._wer_guard_factory(self.run_dir / "windows_state_guard.json")
+                if self._wer_guard_factory
+                else WindowsRegistryGuard(self.run_dir / "windows_state_guard.json")
+            )
+            self._wer_guard = guard
+            try:
+                guard.suppress_wer_ui()
+            except Exception as exc:
+                self._notices.append({"name": "wer_ui_suppress_failed", "error": str(exc)[:300]})
         uia = self.uia_factory(self.cfg.ui.read_timeout_ms)
         self.uia = uia
         self.performer = WinInputPerformer(
@@ -821,6 +836,10 @@ class WindowsDriver(BaseDriver):
             if self.proc and (self.proc.pids() or self.proc.windows()):
                 self._notices.append({"name": "teardown_incomplete"})
         finally:
+            if self._wer_guard is not None:
+                errs = self._wer_guard.restore_all()
+                if errs:
+                    self._notices.append({"name": "wer_restore_failed", "errors": errs})
             self._closing = False
             self._hang_since = None
             self._hang_reported = False

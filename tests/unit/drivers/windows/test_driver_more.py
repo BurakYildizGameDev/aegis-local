@@ -234,6 +234,7 @@ def test_setup_rejects_network_preexisting_and_succeeds(
     with pytest.raises(DriverError, match="ağ"):
         drv.setup(target, net)
 
+    monkeypatch.setattr(driver_mod.win32, "IS_WINDOWS", False)
     monkeypatch.setattr(driver_mod.win32, "set_dpi_awareness", lambda: True)
     monkeypatch.setattr(driver_mod.AppProcess, "preexisting", lambda self: [4242])
     with pytest.raises(InstallFailed, match="4242"):
@@ -708,8 +709,10 @@ def test_w5_crash_events_managed_native_timeout_and_startup_crash(
     app_dir.mkdir()
     (app_dir / "demo.exe").touch()
     target = TargetSpec(artifact_path=app_dir, platform=Platform.WINDOWS)
+    monkeypatch.setattr(driver_mod.win32, "IS_WINDOWS", False)
     monkeypatch.setattr(driver_mod.win32, "set_dpi_awareness", lambda: True)
     monkeypatch.setattr(driver_mod.AppProcess, "preexisting", lambda self: [])
+    monkeypatch.setattr(driver_mod.AppProcess, "windows", lambda self: [])
 
     # 1. EventLog 1026 + CLR_EXCEPTION -> EXIT_INFO + tek CRASH_MANAGED
     ev_1026 = WinEvent(
@@ -878,3 +881,37 @@ def test_w5_hang_detection_duration_dedup_and_uia_timeout(
     assert len(timeout_anr) == 1
     assert timeout_anr[0].type is DeviceEventType.ANR
     assert timeout_anr[0].metadata["duration_s"] >= 5.0
+
+
+def test_w5_wer_guard_setup_and_teardown_lifecycle(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    app_dir = tmp_path / "app"
+    app_dir.mkdir()
+    (app_dir / "demo.exe").touch()
+    target = TargetSpec(artifact_path=app_dir, platform=Platform.WINDOWS)
+    monkeypatch.setattr(driver_mod.win32, "IS_WINDOWS", False)
+    monkeypatch.setattr(driver_mod.win32, "set_dpi_awareness", lambda: True)
+    monkeypatch.setattr(driver_mod.AppProcess, "preexisting", lambda self: [])
+    monkeypatch.setattr(driver_mod.AppProcess, "windows", lambda self: [])
+
+    events_called: list[str] = []
+
+    class FakeGuard:
+        def suppress_wer_ui(self) -> None:
+            events_called.append("suppress")
+
+        def restore_all(self) -> list[str]:
+            events_called.append("restore")
+            return []
+
+    drv = driver_mod.WindowsDriver(
+        RunConfig(),
+        FakeClock(),
+        tmp_path / "run",
+        allow_unisolated=True,
+        uia_factory=lambda t: FakeUiaClient(),  # type: ignore[arg-type,return-value]
+        wer_guard_factory=lambda p: FakeGuard(),  # type: ignore[arg-type,return-value]
+    )
+    drv.setup(target, None)
+    assert events_called == ["suppress"]
+    drv.teardown()
+    assert events_called == ["suppress", "restore"]
