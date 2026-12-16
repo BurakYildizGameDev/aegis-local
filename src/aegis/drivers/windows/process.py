@@ -140,6 +140,8 @@ def expand_data_paths(
 
     if not app_name:
         raise ConfigError("{app} için uygulama adı boş olamaz")
+    if ".." in PureWindowsPath(app_name).parts:
+        raise ConfigError("Uygulama adı '..' içeremez")
     env_fold = {key.casefold(): value for key, value in env.items()}
 
     def replace(match: re.Match[str]) -> str:
@@ -160,8 +162,12 @@ def expand_data_paths(
     for template in templates:
         expanded = re.sub(r"%([^%]+)%", replace, template).replace("{app}", app_name)
         path = PureWindowsPath(expanded)
+        if expanded.startswith(("\\\\", "//")) or path.drive.startswith("\\\\"):
+            raise ConfigError("UNC yolları silinemez")
         if ".." in path.parts:
             raise ConfigError("Veri yolu '..' içeremez")
+        if not path.is_absolute():
+            raise ConfigError("Veri yolu mutlak olmalı")
         if not path.drive or path == PureWindowsPath(path.drive + "\\"):
             raise ConfigError("Sürücü kökü silinemez")
         forbidden = [

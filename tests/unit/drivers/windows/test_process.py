@@ -96,11 +96,15 @@ def test_expand_data_paths() -> None:
         "TEMP": r"C:\Temp",
         "PROGRAMDATA": r"C:\ProgramData",
     }
-    paths = expand_data_paths([r"%APPDATA%\{app}", r"%USERPROFILE%\AppData\LocalLow\{app}"], "Demo", env)
-    assert len(paths) == 2
+    paths = expand_data_paths(
+        [r"%APPDATA%\{app}", r"%USERPROFILE%\AppData\LocalLow\{app}", r"%appdata%\{app}"], "Demo", env
+    )
+    assert len(paths) == 3
     rejected = [
         "C:\\",
         r"%APPDATA%",
+        r"%appdata%",
+        r"%APPDATA%" + "\\",
         r"%LOCALAPPDATA%",
         r"%USERPROFILE%",
         r"%TEMP%",
@@ -108,12 +112,17 @@ def test_expand_data_paths() -> None:
         r"%APPDATA%\..\x",
         "%MISSING%\\x",
         r"C:\outside\x",
+        r"\\sunucu\pay\Demo",
+        "//sunucu/pay/Demo",
+        r"Demo\data",
+        r"C:Demo\data",
     ]
     for value in rejected:
         with pytest.raises(ConfigError):
             expand_data_paths([value], "Demo", env)
-    with pytest.raises(ConfigError):
-        expand_data_paths([r"%APPDATA%\x"], "", env)
+    for bad_app in ("", r"..\other", "../other"):
+        with pytest.raises(ConfigError):
+            expand_data_paths([r"%APPDATA%\{app}"], bad_app, env)
 
 
 def test_portable_folder_ignores_runtime_helpers(tmp_path: Path) -> None:
