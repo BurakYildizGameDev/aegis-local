@@ -1,0 +1,97 @@
+"""wer.py guard'lı WER kayıt defteri birim testleri (sahte kayıt defteriyle)."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+from aegis.drivers.windows.wer import REG_DWORD, WER_KEY, Hive, WindowsRegistryGuard
+
+
+class FakeRegistry:
+    def __init__(self, initial: dict[tuple[Hive, str, str], tuple[Any, int]] | None = None) -> None:
+        self.values: dict[tuple[Hive, str, str], tuple[Any, int]] = dict(initial or {})
+        self.keys: set[tuple[Hive, str]] = {(h, p) for h, p, _ in self.values}
+        self.on_set: Any = None
+        self.fail_on: set[tuple[Hive, str, str | None]] = set()
+        self.ops: list[tuple[Any, ...]] = []
+
+    def key_exists(self, hive: Hive, path: str) -> bool:
+        return (hive, path) in self.keys
+
+    def get_value(self, hive: Hive, path: str, name: str) -> tuple[Any, int] | None:
+        return self.values.get((hive, path, name))
+
+    def set_value(self, hive: Hive, path: str, name: str, value: Any, reg_type: int) -> None:
+        if self.on_set is not None:
+            self.on_set(hive, path, name, value, reg_type)
+        if (hive, path, name) in self.fail_on:
+            raise OSError("set failed")
+        self.keys.add((hive, path))
+        self.values[(hive, path, name)] = (value, reg_type)
+        self.ops.append(("set", hive, path, name, value, reg_type))
+
+    def delete_value(self, hive: Hive, path: str, name: str) -> None:
+        if (hive, path, name) in self.fail_on:
+            raise OSError("delete value failed")
+        self.values.pop((hive, path, name), None)
+        self.ops.append(("del_val", hive, path, name))
+
+    def delete_key(self, hive: Hive, path: str) -> None:
+        if (hive, path, None) in self.fail_on:
+            raise OSError("delete key failed")
+        self.keys.discard((hive, path))
+        self.ops.append(("del_key", hive, path))
+
+
+def test_suppress_wer_ui_absent_writes_guard_before_registry_and_restores(tmp_path: Path) -> None:
+    guard_path = tmp_path / "windows_state_guard.json"
+    reg = FakeRegistry()
+    seen_guard_on_set: list[bool] = []
+
+    def check_guard(*args: Any) -> None:
+        del args
+        data = json.loads(guard_path.read_text(encoding="utf-8"))
+        seen_guard_on_set.append(
+            data["restored"] is False
+            and any(e["name"] == "DontShowUI" and e["applied_value"] == 1 for e in data["entries"])
+        )
+
+    reg.on_set = check_guard
+    guard = WindowsRegistryGuard(guard_path, backend=reg)
+    guard.suppress_wer_ui()
+
+    assert seen_guard_on_set == [True]
+    assert reg.get_value("HKCU", WER_KEY, "DontShowUI") == (1, REG_DWORD)
+
+    assert guard.restore_all() == []
+    assert reg.get_value("HKCU", WER_KEY, "DontShowUI") is None
+    assert not reg.key_exists("HKCU", WER_KEY)
+    assert guard.data.restored is True
+
+
+def test_suppress_wer_ui_restores_zero_and_skips_when_already_one(tmp_path: Path) -> None:
+    reg0 = FakeRegistry({("HKCU", WER_KEY, "DontShowUI"): (0, REG_DWORD)})
+    g0 = WindowsRegistryGuard(tmp_path / "g0.json", backend=reg0)
+    g0.suppress_wer_ui()
+    assert reg0.get_value("HKCU", WER_KEY, "DontShowUI") == (1, REG_DWORD)
+    assert g0.restore_all() == []
+    assert reg0.get_value("HKCU", WER_KEY, "DontShowUI") == (0, REG_DWORD)
+    assert reg0.key_exists("HKCU", WER_KEY)
+
+    reg1 = FakeRegistry({("HKCU", WER_KEY, "DontShowUI"): (1, REG_DWORD)})
+    g1 = WindowsRegistryGuard(tmp_path / "g1.json", backend=reg1)
+    g1.suppress_wer_ui()
+    assert reg1.ops == []
+    assert g1.data.entries == []
+
+
+def test_restore_all_collects_errors_and_continues(tmp_path: Path) -> None:
+    reg = FakeRegistry({("HKCU", WER_KEY, "DontShowUI"): (0, REG_DWORD)})
+    g = WindowsRegistryGuard(tmp_path / "g.json", backend=reg)
+    g.suppress_wer_ui()
+    reg.fail_on.add(("HKCU", WER_KEY, "DontShowUI"))
+    errs = g.restore_all()
+    assert len(errs) == 1
+    assert g.data.restored is False
