@@ -304,6 +304,16 @@ def test_from_cache_depth_and_element_limits() -> None:
     assert reason_elem == "max_elements"
     assert len(elem_node.children) == 1
 
+    # Tam 4 düğümlü ağaçta max_elements=4 iken hiçbir düğüm atlanmadığı için partial None olmalı.
+    exact_node, reason_exact, _ = _from_cache(root, 0, max_depth=5, max_elements=4, count=[0], module=mod)
+    assert reason_exact is None
+    assert len(exact_node.children) == 2
+
+    # 3 sınırında dördüncü düğüm (sib) atlandığından partial "max_elements" olmalı.
+    short_node, reason_short, _ = _from_cache(root, 0, max_depth=5, max_elements=3, count=[0], module=mod)
+    assert reason_short == "max_elements"
+    assert len(short_node.children) == 1
+
 
 def test_read_window_normal_unavailable_and_breadth_fallback(monkeypatch: pytest.MonkeyPatch) -> None:
     mod = _fake_module()
