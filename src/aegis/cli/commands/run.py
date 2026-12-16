@@ -59,6 +59,8 @@ from aegis.drivers.base import BaseDriver
 from aegis.drivers.fake.app_model import load_app_model
 from aegis.drivers.fake.driver import FakeDriver
 from aegis.drivers.rpc.client import RpcDriverClient
+from aegis.drivers.windows.driver import WindowsDriver
+from aegis.drivers.windows.process import resolve_launch
 from aegis.engine.budget import build_phase_plan
 from aegis.engine.component_fuzzer import ComponentSetup, load_extra_dictionary
 from aegis.engine.orchestrator import Orchestrator, RunResult
@@ -137,7 +139,7 @@ class FailOn(StrEnum):
 
 def run(
     artifact: Annotated[
-        Path, typer.Option("--artifact", "-a", help="APK veya (fake) uygulama modeli YAML'ı.")
+        Path, typer.Option("--artifact", "-a", help="APK, Windows uygulaması veya fake uygulama YAML'ı.")
     ],
     platform: Annotated[Platform, typer.Option("--platform", "-p", help="Hedef platform.")] = Platform.FAKE,
     app_id: Annotated[str | None, typer.Option("--app-id", help="Windows AUMID veya uygulama yolu.")] = None,
@@ -197,6 +199,17 @@ def run(
         Path | None, typer.Option("--token-file", help="--driver-endpoint için ajanın token dosyası.")
     ] = None,
     share_dir: Annotated[Path | None, typer.Option("--share-dir", help="Ajanla paylaşılan klasör.")] = None,
+    allow_unisolated: Annotated[
+        bool,
+        typer.Option("--allow-unisolated", help="Windows'ta gerçek masaüstüne girdi göndermeyi onayla."),
+    ] = False,
+    allow_clear_data: Annotated[
+        bool,
+        typer.Option(
+            "--allow-clear-data",
+            help="Kurulu Windows uygulamasının yapılandırılmış verisini silmeye izin ver.",
+        ),
+    ] = False,
 ) -> None:
     """Uygulamayı keşfeder, hataları arar ve rapor üretir."""
     try:
@@ -223,6 +236,8 @@ def run(
             token_file,
             share_dir,
             app_id,
+            allow_unisolated,
+            allow_clear_data,
         )
     except AegisError as exc:
         typer.echo(f"hata: {exc}", err=True)
@@ -253,17 +268,22 @@ def _run(
     token_file: Path | None = None,
     share_dir: Path | None = None,
     app_id: str | None = None,
+    allow_unisolated: bool = False,
+    allow_clear_data: bool = False,
 ) -> int:
     formats = parse_formats(fmt)
     if app_id is not None and platform is not Platform.WINDOWS:
         raise ConfigError("--app-id yalnızca --platform windows ile kullanılabilir")
+    if platform is not Platform.WINDOWS and (allow_unisolated or allow_clear_data):
+        raise ConfigError(
+            "--allow-unisolated ve --allow-clear-data yalnızca --platform windows ile kullanılabilir"
+        )
     if platform is Platform.WINDOWS:
-        allowed = {".exe", ".msi", ".msix", ".msixbundle", ".appx"}
+        allowed = {".exe", ".msi", ".msix", ".msixbundle", ".appx", ".appxbundle"}
         if not artifact.exists() or (not artifact.is_dir() and artifact.suffix.lower() not in allowed):
-            raise ConfigError("--artifact: Windows için .exe, .msi, .msix, .appx ya da klasör verin")
-        raise ConfigError("Windows sürücüsü henüz yok (Doküman 5, W4)")
-    if platform not in {Platform.FAKE, Platform.ANDROID}:
-        raise ConfigError(f"--platform {platform.value} desteklenmiyor (yalnızca android ve fake)")
+            raise ConfigError("--artifact: Windows için .exe, kurucu dosyası ya da uygulama klasörü verin")
+    if platform not in {Platform.FAKE, Platform.ANDROID, Platform.WINDOWS}:
+        raise ConfigError(f"--platform {platform.value} desteklenmiyor (yalnızca android, windows ve fake)")
     config = load_config(
         {
             "run.duration_s": duration,
@@ -284,6 +304,8 @@ def _run(
         mode,
     )
     rules = read_suppressions(suppressions, config.report.suppressions_file)
+    if platform is Platform.WINDOWS and config.network.enabled:
+        raise ConfigError("Windows ağ yakalama W13 kapsamında desteklenmiyor")
     wants_capture = capture_wanted(config, platform)
     scope = authz_scope(config)
     if scope is not None and not has_user_b(config, scope):
@@ -301,6 +323,7 @@ def _run(
     ctx = RunContext(master_seed, clock)
     emulator: EmulatorHandle | None = None
     manifest_extra: dict[str, Any] = {}
+    target_app_id: str | None = None
     driver: BaseDriver
     metrics = Metrics(clock)
     if platform is Platform.FAKE:
@@ -313,7 +336,7 @@ def _run(
             )
         else:
             driver = FakeDriver(model, clock)
-    else:
+    elif platform is Platform.ANDROID:
         meta = read_apk_meta(artifact)
         app_id = meta.package
         run_dir = create_run_dir(base, app_id, datetime.now(UTC))
@@ -340,6 +363,26 @@ def _run(
                 meta,
                 [r.root for r in unfinished if unrestored_guard(r.guard_path)],
             )
+    else:
+        config_app = resolve_launch(artifact, app_id, config.platform.windows.launch).app_name
+        run_dir = create_run_dir(base, config_app, datetime.now(UTC))
+        if driver_endpoint:
+            driver = _remote_driver(
+                driver_endpoint, token_file, clock, share_dir, config, master_seed, run_dir, artifact
+            )
+        else:
+            driver = WindowsDriver(
+                config,
+                clock,
+                run_dir.root,
+                allow_unisolated=allow_unisolated,
+                allow_clear_data=allow_clear_data,
+            )
+        manifest_extra = {"device": "windows-local", "isolation": config.platform.windows.isolation}
+        target_app_id = app_id
+        app_id = config_app
+    if app_id is None:
+        raise AssertionError("app_id must be set by the selected platform")
     write_run_manifest(run_dir, config, artifact, platform, master_seed, manifest_extra)
     save_suppressions(run_dir, rules)
     try:
@@ -357,6 +400,7 @@ def _run(
             wants_capture,
             scope,
             formats,
+            target_app_id=target_app_id if platform is Platform.WINDOWS else None,
         )
     finally:
         if isinstance(driver, RpcDriverClient):
@@ -380,6 +424,7 @@ def _orchestrate(
     wants_capture: bool = False,
     scope: ScopeConfig | None = None,
     formats: tuple[str, ...] = ("json", "html"),
+    target_app_id: str | None = None,
 ) -> int:
     built: list[Report] = []
     run_info: dict[str, Any] = {"artifact": artifact.as_posix()}
@@ -444,7 +489,13 @@ def _orchestrate(
             writer=writer,
             config=config,
             severity=severity,
-            target=TargetSpec(artifact_path=artifact, platform=platform, app_id=app_id),
+            target=TargetSpec(
+                artifact_path=artifact,
+                platform=platform,
+                app_id=target_app_id
+                if platform is Platform.WINDOWS
+                else app_id,  # Windows: ham --app-id (None olabilir)
+            ),
             report_hook=report_hook,
             run_info=run_info,
             scratch_dir=run_dir.scratch_dir,

@@ -1,0 +1,132 @@
+"""Platform-independent tests for Windows process helpers."""
+
+from pathlib import Path
+
+import pytest
+
+from aegis.core.errors import ConfigError
+from aegis.drivers.windows.process import (
+    ProcInfo,
+    expand_data_paths,
+    resolve_launch,
+    target_pids,
+    window_owned,
+)
+from aegis.drivers.windows.types import WindowInfo
+
+
+def test_resolve_launch(tmp_path: Path) -> None:
+    folder = tmp_path / "app"
+    folder.mkdir()
+    executable = folder / "one.exe"
+    executable.touch()
+    assert resolve_launch(folder, None, "auto").kind == "portable"
+    assert resolve_launch(folder, "one.exe", "auto").exe_relative == "one.exe"
+
+    installed = tmp_path / "installed.exe"
+    installed.touch()
+    assert resolve_launch(installed, None, "auto").kind == "installed"
+
+    package = tmp_path / "pkg"
+    package.mkdir()
+    aumid = resolve_launch(package, "Package_1!App", "auto")
+    assert aumid.kind == "aumid"
+    assert aumid.app_name == "Package"
+    assert aumid.package_family == "Package_1"
+    with pytest.raises(ConfigError):
+        resolve_launch(package, "Package_1!App", "installed")
+
+    (tmp_path / "x.msi").touch()
+    invalid = (
+        (tmp_path / "x.msi", None, "auto"),
+        (installed, "id", "auto"),
+        (folder, None, "shell"),
+        (folder, None, "aumid"),
+        (tmp_path / "missing.exe", None, "auto"),
+    )
+    for artifact, app_id, launch in invalid:
+        with pytest.raises(ConfigError):
+            resolve_launch(artifact, app_id, launch)
+
+    with pytest.raises(ConfigError):
+        resolve_launch(folder, "../outside.exe", "auto")
+    (folder / "two.exe").touch()
+    with pytest.raises(ConfigError, match="adaylar"):
+        resolve_launch(folder, None, "auto")
+    (folder / "one.exe").unlink()
+    (folder / "two.exe").unlink()
+    with pytest.raises(ConfigError, match="adaylar"):
+        resolve_launch(folder, None, "auto")
+
+
+def test_target_pids_and_window_owned() -> None:
+    procs = [
+        ProcInfo(1, 0, "C:\\App\\root.exe", "root"),
+        ProcInfo(2, 1, "C:\\Else\\child.exe", "child"),
+        ProcInfo(3, 2, "C:\\Else\\grand.exe", "grand"),
+        ProcInfo(4, 0, "c:\\app\\helper.exe", "helper"),
+        ProcInfo(5, 0, "C:\\Other\\uwp.exe", "uwp", "Fam"),
+        ProcInfo(6, 99, "C:\\Else\\orphan-child.exe", "orphan-child"),
+        ProcInfo(7, 6, "C:\\Else\\orphan-grandchild.exe", "orphan-grandchild"),
+    ]
+    ids = target_pids(procs, root_pids={1}, app_dir="c:\\APP", package_family="fam")
+    assert ids == {1, 2, 3, 4, 5}
+    # Çıkmış kök kümede kalmaz (pid yeniden kullanılabilir); alt süreçleri yine bulunur.
+    assert target_pids(procs, root_pids={99}, app_dir=None, package_family=None) == {6, 7}
+
+    frame = WindowInfo(
+        10,
+        99,
+        "",
+        "ApplicationFrameWindow",
+        "",
+        (0, 0, 10, 10),
+        child_classes=(("Windows.UI.Core.CoreWindow", 5),),
+    )
+    assert window_owned(frame, ids)
+    assert not window_owned(frame, {4})
+    assert window_owned(WindowInfo(11, 4, "", "Other", "", (0, 0, 1, 1)), ids)
+
+
+def test_expand_data_paths() -> None:
+    env = {
+        "APPDATA": r"C:\Users\u\AppData\Roaming",
+        "LOCALAPPDATA": r"C:\Users\u\AppData\Local",
+        "USERPROFILE": r"C:\Users\u",
+        "TEMP": r"C:\Temp",
+        "PROGRAMDATA": r"C:\ProgramData",
+    }
+    paths = expand_data_paths(
+        [r"%APPDATA%\{app}", r"%USERPROFILE%\AppData\LocalLow\{app}", r"%appdata%\{app}"], "Demo", env
+    )
+    assert len(paths) == 3
+    rejected = [
+        "C:\\",
+        r"%APPDATA%",
+        r"%appdata%",
+        r"%APPDATA%" + "\\",
+        r"%LOCALAPPDATA%",
+        r"%USERPROFILE%",
+        r"%TEMP%",
+        r"%PROGRAMDATA%",
+        r"%APPDATA%\..\x",
+        "%MISSING%\\x",
+        r"C:\outside\x",
+        r"\\sunucu\pay\Demo",
+        "//sunucu/pay/Demo",
+        r"Demo\data",
+        r"C:Demo\data",
+    ]
+    for value in rejected:
+        with pytest.raises(ConfigError):
+            expand_data_paths([value], "Demo", env)
+    for bad_app in ("", r"..\other", "../other"):
+        with pytest.raises(ConfigError):
+            expand_data_paths([r"%APPDATA%\{app}"], bad_app, env)
+
+
+def test_portable_folder_ignores_runtime_helpers(tmp_path: Path) -> None:
+    (tmp_path / "App.exe").write_bytes(b"MZ")
+    (tmp_path / "createdump.exe").write_bytes(b"MZ")
+    plan = resolve_launch(tmp_path, None, "exe")
+    assert plan.exe_relative == "App.exe"

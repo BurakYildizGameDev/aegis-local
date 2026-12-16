@@ -14,7 +14,7 @@ internal sealed class MainForm : Form
     public MainForm(AppPaths paths, int? selected = null)
     {
         _paths = paths;
-        Text = "AegisTargetWin — Notlar";
+        Text = "AegisTargetWin — Notlar"; Name = "mainForm"; AccessibleName = "Notlar penceresi";
         ClientSize = new Size(700, 470);
         FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
@@ -139,7 +139,7 @@ internal sealed class EditorForm : Form
     public Note? Result { get; private set; }
     public EditorForm(Note? note)
     {
-        Text = "Not düzenle"; ClientSize = new Size(520, 420); FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false; MinimizeBox = false; StartPosition = FormStartPosition.CenterParent;
+        Text = "Not düzenle"; Name = "editorForm"; AccessibleName = "Not düzenleme penceresi"; ClientSize = new Size(520, 420); FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false; MinimizeBox = false; StartPosition = FormStartPosition.CenterParent;
         if (note is not null) { _title.Text = note.Title; _content.Text = note.Content; }
         var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(16), ColumnCount = 1, RowCount = 4 };
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 28)); layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 32)); layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100)); layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));

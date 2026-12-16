@@ -6,6 +6,23 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 ## [Unreleased]
 
 ### Eklendi
+- **W-Faz 4 — Windows sürücüsü** (ADR 0042): Windows masaüstü uygulamaları keşfedilip fuzz edilebilir.
+  - `aegis run --platform windows --artifact <klasör | .exe | paket klasörü> [--app-id <.exe | AUMID>]
+    --allow-unisolated`: UI Automation ağacı (kısmi ağaç ve atlanan alt öğe sayısı bildirimi dahil), gerçek
+    tıklama/klavye, Türkçe metin girişi, ekran görüntüsü, BACK, küçült/geri yükle, RESTART, CLEAR_DATA
+    (`--allow-clear-data` ya da taşınabilir kopya), REINSTALL.
+  - Paketli (UWP/WinUI) uygulamalarda AUMID ile başlatma (`ActivateApplication`), süreç ailesi takibi ve Windows
+    11 üzerinde çok katmanlı ön plan etkinleştirme yedekleri (`launch` sırasında yeniden deneme ve
+    `activate_failed` teknik bildirimi).
+  - Girdi yalnızca hedef uygulamanın penceresine gider; ön planda başka bir pencere varsa BACK onu kapatmaz, hedefi
+    öne getirir. Kurucular (.msi, .msix) ana sistemde çalıştırılmaz (W-K1/W11); taşınabilir kopyalama 2 GB sınırını
+    ve sembolik bağlantı/junction içeren klasörleri reddeder.
+  - Tanı ve ön kontrol: `aegis doctor` Windows üzerinde eksik `comtypes` (UIA) bağımlılığı için kurulum ipucu verir;
+    preflight RDP oturumunda uyarı ve kilitli ekranda engelleyici üretir.
+  - `aegis agent serve --driver windows --allow-unisolated` ile uzak ajan olarak
+    ([uzak ajan belgesi](docs/kullanim/11-uzak-ajan.md)).
+  - Çökme/donma ayrıntısı (W5), telemetri ve gizlilik (W6), ağ (W13) henüz yok:
+    [Windows belgesi](docs/kullanim/12-windows.md).
 - **W-Faz 1 — uzak ajan** (ADR 0040): sürücü ayrı bir süreçte ya da makinede çalışabilir.
   - `aegis agent serve --driver android|fake --token-file …`: cihazın bağlı olduğu makinede sürücüyü TCP üzerinden
     sunar. Token'lı el sıkışma, tek istemci, çağrı başına üst süre, ileti ve yükleme boyutu sınırı.

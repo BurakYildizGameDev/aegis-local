@@ -1,0 +1,160 @@
+name: Windows driver
+
+on:
+  pull_request:
+    # labeled: `windows-uyumluluk` etiketi eklenince uyumluluk işi hemen koşsun.
+    types: [opened, synchronize, reopened, labeled]
+    paths:
+      - 'src/**'
+      - 'tests/**'
+      - 'test-targets/windows/**'
+      - 'scripts/win_acceptance.py'
+      - '.github/workflows/win-driver.yml'
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: win-driver-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-dotnet@v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+      - name: Hedef uygulamayı derle
+        shell: pwsh
+        run: ./test-targets/windows/AegisTargetWin/build.ps1 -Rid win-x64 -Variant buggy
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: '3.12'
+          enable-cache: true
+      - run: uv sync --locked --extra dev --extra windows
+      - name: Windows sürücü testleri
+        shell: pwsh
+        run: |
+          $env:AEGIS_WIN_TARGET = "${{ github.workspace }}/test-targets/windows/AegisTargetWin/out/win-x64/buggy"
+          uv run pytest -m windows tests/windows tests/contract -v
+      - name: Kabul koşusu
+        shell: pwsh
+        env:
+          TEST_EMAIL: demo@aegis.test
+          TEST_PASSWORD: Aegis-2026
+        run: |
+          $artifact = "${{ github.workspace }}/test-targets/windows/AegisTargetWin/out/win-x64/buggy"
+          foreach ($seed in 41, 42) {
+            foreach ($base in $env:LOCALAPPDATA, $env:APPDATA) {
+              if ($base) { Remove-Item -Recurse -Force -ErrorAction SilentlyContinue (Join-Path $base 'AegisTargetWin') }
+            }
+            $outDir = "reports/win/seed-$seed"
+            uv run aegis run --platform windows --artifact $artifact --config test-targets/windows/AegisTargetWin/aegis_setup_flows.yaml --duration 300 --seed $seed --allow-unisolated --out $outDir
+            if ($LASTEXITCODE -notin 0, 1) { exit $LASTEXITCODE }
+            uv run python scripts/win_acceptance.py $outDir --min 0.8
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+      - name: Teardown denetimi
+        shell: pwsh
+        run: |
+          $procs = Get-Process -Name AegisTargetWin -ErrorAction SilentlyContinue
+          if ($procs) {
+            throw "Teardown sonrası kalan AegisTargetWin süreci: $($procs.Id -join ', ')"
+          }
+          $leftover = Get-ChildItem -Path reports/win -Recurse -Directory -ErrorAction SilentlyContinue | Where-Object { $_.FullName -replace '\\', '/' -match '/work/app$' }
+          if ($leftover) {
+            throw "Teardown sonrası kalan work/app klasörü: $($leftover.FullName -join ', ')"
+          }
+      - name: Uzak ajan duman testi
+        shell: pwsh
+        run: |
+          foreach ($base in $env:LOCALAPPDATA, $env:APPDATA) {
+            if ($base) { Remove-Item -Recurse -Force -ErrorAction SilentlyContinue (Join-Path $base 'AegisTargetWin') }
+          }
+          $tmpDir = Join-Path $env:RUNNER_TEMP "aegis-win-agent"
+          New-Item -ItemType Directory -Force -Path $tmpDir | Out-Null
+          $tokenFile = Join-Path $tmpDir "agent.token"
+          $portFile = Join-Path $tmpDir "agent.port"
+          Remove-Item -Force -ErrorAction SilentlyContinue $portFile
+          $shareDir = "${{ github.workspace }}/test-targets/windows/AegisTargetWin/out/win-x64"
+          $exeArtifact = "$shareDir/buggy/AegisTargetWin.exe"
+          $agent = Start-Process -FilePath "uv" -ArgumentList @("run", "aegis", "agent", "serve", "--driver", "windows", "--allow-unisolated", "--token-file", $tokenFile, "--port-file", $portFile, "--share-dir", $shareDir) -PassThru -NoNewWindow
+          try {
+            $deadline = (Get-Date).AddSeconds(20)
+            while ((Get-Date) -lt $deadline -and -not (Test-Path $portFile)) {
+              Start-Sleep -Milliseconds 250
+            }
+            if (-not (Test-Path $portFile)) {
+              throw "Ajan port dosyası 20 sn içinde oluşmadı"
+            }
+            $port = (Get-Content $portFile -Raw).Trim()
+            uv run aegis run --platform windows --artifact $exeArtifact --driver-endpoint "127.0.0.1:$port" --token-file $tokenFile --share-dir $shareDir --duration 60 --seed 7 --out reports/win-agent
+            if ($LASTEXITCODE -notin 0, 1) { exit $LASTEXITCODE }
+            uv run python -c "import json, pathlib, sys; root = pathlib.Path('reports/win-agent'); reports = list(root.rglob('report.json')); events = [json.loads(line) for p in root.rglob('events.jsonl') for line in p.read_text(encoding='utf-8').splitlines() if line.strip()]; seen = [e for e in events if e.get('kind') == 'screen_observed' and e.get('data', {}).get('is_target_app')]; print(f'Uzak ajan: {len(reports)} rapor, {len(seen)} hedef ekran'); sys.exit(0 if reports and seen else 1)"
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          } finally {
+            if ($agent -and -not $agent.HasExited) {
+              Stop-Process -Id $agent.Id -Force -ErrorAction SilentlyContinue
+            }
+            Get-Process -Name AegisTargetWin -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+          }
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: windows-run
+          path: |
+            reports/win
+            reports/win-agent
+
+  compatibility:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'windows-uyumluluk')
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-dotnet@v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: '3.12'
+          enable-cache: true
+      - run: uv sync --locked --extra dev --extra windows
+      - name: Uyumluluk testleri
+        shell: pwsh
+        run: |
+          if ('${{ matrix.os }}' -eq 'windows-11-arm') {
+            ./test-targets/windows/AegisTargetWin/build.ps1 -Rid win-arm64 -Variant buggy
+            $env:AEGIS_CALC_DIR = (Get-AppxPackage Microsoft.WindowsCalculator).InstallLocation
+            # GitHub windows-11-arm imajında tam ekran OOBE (CloudExperienceHost / WWAHost.exe, WS_EX_TOPMOST)
+            # tüm masaüstü pencerelerinin ön planını kilitler; sürücü yabancı pencereye dokunmaz (kural 5),
+            # bu yüzden yalnızca tek kullanımlık CI koşucusunda test öncesi kapatılır.
+            $oobe = Get-Process -Name WWAHost -ErrorAction SilentlyContinue
+            if ($oobe) {
+              Write-Host "windows-11-arm OOBE WWAHost kapatılıyor: $($oobe.Id -join ', ')"
+              $oobe | Stop-Process -Force -ErrorAction SilentlyContinue
+              Start-Sleep -Seconds 2
+            }
+          } else {
+            ./test-targets/windows/AegisTargetWin/build.ps1 -Rid win-x64 -Variant buggy
+          }
+          $env:AEGIS_WIN_TARGET = "${{ github.workspace }}/test-targets/windows/AegisTargetWin/out/$(if ('${{ matrix.os }}' -eq 'windows-11-arm') {'win-arm64'} else {'win-x64'})/buggy"
+          New-Item -ItemType Directory -Force -Path reports | Out-Null
+          uv run pytest -m windows tests/windows tests/contract -v 2>&1 | Tee-Object -FilePath reports/pytest.log
+          $code = $LASTEXITCODE
+          if ($code) { exit $code }
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: windows-compat-${{ matrix.os }}
+          path: reports/

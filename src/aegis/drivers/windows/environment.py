@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
+import importlib
 import json
 import os
 import shutil
-import sys
 from collections.abc import Callable, Mapping
 from pathlib import Path
+from typing import Any
 
 from aegis.core.models import ContractModel
+from aegis.drivers.windows.win32 import IS_WINDOWS
 
 RegistryReader = Callable[[str, str], object | None]
 ProbeMap = Mapping[str, Callable[[], object]]
@@ -28,12 +30,13 @@ class WindowsEnvironment(ContractModel):
     smart_app_control: str
     session: str
     dpi: int | None
+    screen_locked: bool | None = None
 
 
 def _registry_value(path: str, name: str) -> object | None:
-    # Windows'a özgü kod sys.platform bloğunda: mypy Linux'ta winreg/ctypes.windll'ı aramaz.
-    if sys.platform == "win32":
-        import winreg
+    # Windows'a özgü kod yalnızca IS_WINDOWS dalında çalışır.
+    if IS_WINDOWS:
+        winreg: Any = importlib.import_module("winreg")
 
         try:
             with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, path) as key:
@@ -47,7 +50,7 @@ def _registry_value(path: str, name: str) -> object | None:
 
 def _windows_probes() -> dict[str, Callable[[], object]]:
     probes: dict[str, Callable[[], object]] = {}
-    if sys.platform == "win32":
+    if IS_WINDOWS:
 
         def sandbox_installed() -> object:
             windows_dir = os.environ.get("WINDIR", r"C:\Windows")
@@ -56,25 +59,29 @@ def _windows_probes() -> dict[str, Callable[[], object]]:
         def admin() -> object:
             import ctypes
 
-            return bool(ctypes.windll.shell32.IsUserAnAdmin())
+            windll: Any = getattr(ctypes, "windll")  # noqa: B009
+            return bool(windll.shell32.IsUserAnAdmin())
 
         def session() -> object:
             import ctypes
 
-            return "rdp" if ctypes.windll.user32.GetSystemMetrics(0x1000) else "console"
+            windll: Any = getattr(ctypes, "windll")  # noqa: B009
+            return "rdp" if windll.user32.GetSystemMetrics(0x1000) else "console"
 
         def dpi() -> object:
             import ctypes
 
-            return int(ctypes.windll.user32.GetDpiForSystem())
+            windll: Any = getattr(ctypes, "windll")  # noqa: B009
+            return int(windll.user32.GetDpiForSystem())
 
         def native_arch() -> object:
             import ctypes
 
             process_machine = ctypes.c_ushort()
             native_machine = ctypes.c_ushort()
-            ok = ctypes.windll.kernel32.IsWow64Process2(
-                ctypes.windll.kernel32.GetCurrentProcess(),
+            windll: Any = getattr(ctypes, "windll")  # noqa: B009
+            ok = windll.kernel32.IsWow64Process2(
+                windll.kernel32.GetCurrentProcess(),
                 ctypes.byref(process_machine),
                 ctypes.byref(native_machine),
             )
@@ -85,6 +92,11 @@ def _windows_probes() -> dict[str, Callable[[], object]]:
             )
             return machine_arch
 
+        def screen_locked() -> bool | None:
+            from aegis.drivers.windows.win32 import is_screen_locked
+
+            return is_screen_locked()
+
         probes = {
             "is_admin": admin,
             "session": session,
@@ -92,6 +104,7 @@ def _windows_probes() -> dict[str, Callable[[], object]]:
             "native_arch": native_arch,
             "sandbox_installed": sandbox_installed,
             "wsb_available": lambda: shutil.which("wsb") is not None,
+            "screen_locked": screen_locked,
         }
     return probes
 
@@ -129,7 +142,7 @@ def detect(
     probes: ProbeMap | None = None,
 ) -> WindowsEnvironment:
     """Windows bilgilerini toplar; kayıt defteri ve sistem çağrıları testte enjekte edilebilir."""
-    if sys.platform != "win32" and (registry is None or probes is None):
+    if not IS_WINDOWS and (registry is None or probes is None):
         raise RuntimeError("yalnızca Windows (başka sistemde registry ve probes verilmeli)")
     read = registry or _registry_value
     environment = env if env is not None else os.environ
@@ -160,6 +173,7 @@ def detect(
     session = (
         session_value if isinstance(session_value, str) and session_value in {"console", "rdp"} else "unknown"
     )
+    raw_locked = call("screen_locked", None)
     return WindowsEnvironment(
         build=build,
         version_name=_version_name(build, installation_type),
@@ -173,6 +187,7 @@ def detect(
         smart_app_control=smart,
         session=session,
         dpi=dpi,
+        screen_locked=bool(raw_locked) if isinstance(raw_locked, bool) else None,
     )
 
 

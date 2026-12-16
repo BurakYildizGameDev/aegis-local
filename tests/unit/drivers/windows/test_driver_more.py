@@ -1,0 +1,679 @@
+"""WindowsDriver birim testleri."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+import psutil
+import pytest
+
+from aegis.core.clock import FakeClock
+from aegis.core.config import RunConfig
+from aegis.core.errors import DriverError, InstallFailed
+from aegis.core.models import (
+    Action,
+    ActionType,
+    Capability,
+    DeviceEvent,
+    DeviceEventType,
+    NetworkMode,
+    NetworkSpec,
+    Platform,
+    ResetLevel,
+    TargetSpec,
+)
+from aegis.drivers.windows import driver as driver_mod
+from aegis.drivers.windows.environment import WindowsEnvironment
+from aegis.drivers.windows.process import LaunchPlan
+from aegis.drivers.windows.types import RawNode, RawTree, WindowInfo
+
+
+def _fake_env() -> WindowsEnvironment:
+    return WindowsEnvironment(
+        build=26100,
+        version_name="Windows 11",
+        edition="Pro",
+        installation_type="Client",
+        arch="x64",
+        is_admin=False,
+        sandbox_installed=False,
+        wsb_available=False,
+        hyperv_installed=False,
+        smart_app_control="off",
+        session="console",
+        dpi=96,
+    )
+
+
+def _node(ct: int, **kwargs: Any) -> RawNode:
+    return RawNode(control_type=ct, rect=kwargs.pop("rect", (10, 10, 100, 50)), **kwargs)
+
+
+def _win(hwnd: int = 1, title: str = "Form", cls: str = "Form", proc: str = "app.exe") -> WindowInfo:
+    return WindowInfo(hwnd, 11, proc, cls, title, (0, 0, 100, 100))
+
+
+class FakeUiaClient:
+    def __init__(self, trees: dict[int, RawTree] | list[RawTree] | None = None) -> None:
+        self.trees = trees
+        self.closed = False
+        self.read_calls: list[int] = []
+
+    def read_window(self, hwnd: int, *, max_depth: int, max_elements: int) -> RawTree:
+        del max_depth, max_elements
+        self.read_calls.append(hwnd)
+        if isinstance(self.trees, list):
+            return self.trees.pop(0)
+        assert isinstance(self.trees, dict)
+        return self.trees[hwnd]
+
+    def close(self) -> None:
+        self.closed = True
+
+
+class FakeProc:
+    def __init__(
+        self,
+        *,
+        pids: set[int] | None = None,
+        windows: list[WindowInfo] | None = None,
+        plan: LaunchPlan | None = None,
+        exit_value: int | None = None,
+        popen_pid: int | None = 11,
+    ) -> None:
+        self._pids = {11} if pids is None else pids
+        self._windows = [] if windows is None else windows
+        self.plan = plan or LaunchPlan("portable", Path("."), "app.exe", Path("app.exe"), None, "app", None)
+        self._exit = exit_value
+        self._popen = SimpleNamespace(pid=popen_pid) if popen_pid is not None else None
+        self.killed = self.reinstalled = self.removed_copy = 0
+        self.cleared_paths: list[Path] = []
+        self.launched_args: list[tuple[str, ...]] = []
+        self.wait_result: WindowInfo | None = self._windows[0] if self._windows else _win()
+
+    def pids(self) -> set[int]:
+        return set(self._pids)
+
+    def windows(self) -> list[WindowInfo]:
+        return list(self._windows)
+
+    def launch(self, args: tuple[str, ...] = ()) -> int:
+        self.launched_args.append(tuple(args))
+        return 11
+
+    def wait_window(self, timeout_s: float) -> WindowInfo | None:
+        del timeout_s
+        return self.wait_result
+
+    def exit_code(self) -> int | None:
+        return self._exit
+
+    def kill(self) -> None:
+        self.killed += 1
+
+    def clear_data(self, paths: list[Path]) -> list[Path]:
+        self.cleared_paths = list(paths)
+        return list(paths)
+
+    def reinstall(self) -> None:
+        self.reinstalled += 1
+
+    def remove_copy(self) -> None:
+        self.removed_copy += 1
+
+
+def test_preflight_non_windows_and_environment_branches(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(driver_mod.win32, "IS_WINDOWS", False)
+    monkeypatch.setattr(driver_mod.environment, "detect", _fake_env)
+    drv = driver_mod.WindowsDriver(RunConfig(), FakeClock(), tmp_path, allow_unisolated=True)
+    report = drv.preflight()
+    assert report.blocked
+    assert any(c.name == "windows" and not c.ok and c.severity == "blocker" for c in report.checks)
+
+    monkeypatch.setattr(driver_mod.win32, "IS_WINDOWS", True)
+    ok_report = drv.preflight()
+    assert not ok_report.blocked
+    assert any(c.name == "desktop" and c.severity == "warning" for c in ok_report.checks)
+    assert any(c.name == "environment" and "Windows 11" in c.detail for c in ok_report.checks)
+
+    def boom() -> WindowsEnvironment:
+        raise RuntimeError("reg hata")
+
+    monkeypatch.setattr(driver_mod.environment, "detect", boom)
+    err_report = drv.preflight()
+    assert not err_report.blocked
+    assert any(c.name == "environment" and "okunamadı" in c.detail for c in err_report.checks)
+
+
+@pytest.mark.parametrize(
+    ("isolation", "allow_unisolated", "expected_hint"),
+    [
+        ("none", False, "--allow-unisolated"),
+        ("sandbox", True, None),
+        ("hyperv", True, None),
+        ("remote", True, None),
+    ],
+)
+def test_preflight_isolation_blockers(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    isolation: str,
+    allow_unisolated: bool,
+    expected_hint: str | None,
+) -> None:
+    monkeypatch.setattr(driver_mod.win32, "IS_WINDOWS", True)
+    monkeypatch.setattr(driver_mod.environment, "detect", _fake_env)
+    cfg = RunConfig.model_validate({"platform": {"windows": {"isolation": isolation}}})
+    drv = driver_mod.WindowsDriver(cfg, FakeClock(), tmp_path, allow_unisolated=allow_unisolated)
+    report = drv.preflight()
+    assert report.blocked
+    iso = [c for c in report.checks if c.name == "isolation" and not c.ok and c.severity == "blocker"]
+    assert len(iso) == 1
+    assert iso[0].fix_hint == expected_hint
+
+
+def test_device_info_uses_environment_and_virtual_screen(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(driver_mod.environment, "detect", _fake_env)
+    monkeypatch.setattr(driver_mod.win32, "virtual_screen", lambda: (0, 0, 1920, 1080))
+    drv = driver_mod.WindowsDriver(RunConfig(), FakeClock(), tmp_path, allow_unisolated=True)
+    info = drv.device_info()
+    assert info.platform is Platform.WINDOWS
+    assert info.device_id == "windows-local"
+    assert info.api_level == 26100
+    assert info.abi == "x64"
+    assert (info.screen_width, info.screen_height) == (1920, 1080)
+    assert info.is_emulator is False
+
+
+def test_capabilities_for_portable_installed_and_aumid(tmp_path: Path) -> None:
+    drv = driver_mod.WindowsDriver(
+        RunConfig(), FakeClock(), tmp_path, allow_unisolated=True, allow_clear_data=False
+    )
+    drv.plan = LaunchPlan("portable", tmp_path, "a.exe", tmp_path / "a.exe", None, "a", None)
+    assert drv.supports(Capability.RESET_REINSTALL, Capability.RESET_CLEAR_DATA)
+
+    drv.plan = LaunchPlan("installed", tmp_path / "a.exe", None, tmp_path / "a.exe", None, "a", None)
+    assert not drv.supports(Capability.RESET_REINSTALL)
+    assert not drv.supports(Capability.RESET_CLEAR_DATA)
+
+    drv_clear = driver_mod.WindowsDriver(
+        RunConfig(), FakeClock(), tmp_path, allow_unisolated=True, allow_clear_data=True
+    )
+    drv_clear.plan = drv.plan
+    assert drv_clear.supports(Capability.RESET_CLEAR_DATA)
+    assert not drv_clear.supports(Capability.RESET_REINSTALL)
+
+    drv_clear.plan = LaunchPlan("aumid", tmp_path, None, None, "Pkg_1!App", "Pkg", "Pkg_1")
+    assert not drv_clear.supports(Capability.RESET_CLEAR_DATA)
+
+
+def test_setup_rejects_network_preexisting_and_succeeds(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    app_dir = tmp_path / "app"
+    app_dir.mkdir()
+    (app_dir / "demo.exe").touch()
+    target = TargetSpec(artifact_path=app_dir, platform=Platform.WINDOWS)
+
+    drv = driver_mod.WindowsDriver(
+        RunConfig(),
+        FakeClock(),
+        tmp_path / "run",
+        allow_unisolated=True,
+        uia_factory=lambda timeout: FakeUiaClient(),  # type: ignore[arg-type,return-value]
+    )
+    net = NetworkSpec(mode=NetworkMode.LOCAL_CAPTURE, proxy_host="127.0.0.1", proxy_port=8080)
+    with pytest.raises(DriverError, match="ağ"):
+        drv.setup(target, net)
+
+    monkeypatch.setattr(driver_mod.win32, "set_dpi_awareness", lambda: True)
+    monkeypatch.setattr(driver_mod.AppProcess, "preexisting", lambda self: [4242])
+    with pytest.raises(InstallFailed, match="4242"):
+        drv.setup(target, None)
+    assert drv._can_manage_process is False
+
+    monkeypatch.setattr(driver_mod.AppProcess, "preexisting", lambda self: [])
+    info = drv.setup(target, None)
+    assert drv._can_manage_process is True
+    assert info.app_id == "demo"
+    assert info.launcher_entry == "demo.exe"
+    assert drv.performer is not None
+    assert (tmp_path / "run" / "work" / "app" / "demo.exe").is_file()
+
+    # AUMID planı exe olmadan da AppInfo üretir.
+    pkg_dir = tmp_path / "pkg"
+    pkg_dir.mkdir()
+    aumid_target = TargetSpec(artifact_path=pkg_dir, platform=Platform.WINDOWS, app_id="MyPkg_1!App")
+    cfg = RunConfig.model_validate({"platform": {"windows": {"launch": "aumid"}}})
+    drv_uwp = driver_mod.WindowsDriver(
+        cfg,
+        FakeClock(),
+        tmp_path / "run2",
+        allow_unisolated=True,
+        uia_factory=lambda timeout: FakeUiaClient(),  # type: ignore[arg-type,return-value]
+    )
+    uwp_info = drv_uwp.setup(aumid_target, None)
+    assert uwp_info.app_id == "MyPkg_1!App"
+    assert uwp_info.launcher_entry == "MyPkg"
+
+
+def test_launch_errors_uipi_and_success(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    drv = driver_mod.WindowsDriver(RunConfig(), FakeClock(), tmp_path, allow_unisolated=True)
+    with pytest.raises(DriverError, match="kurulmamış"):
+        drv.launch()
+
+    win = _win(hwnd=10)
+    proc = FakeProc(windows=[win])
+    drv.proc = proc  # type: ignore[assignment]
+    drv.target = TargetSpec(artifact_path=tmp_path, platform=Platform.WINDOWS, launch_args=("--test",))
+
+    proc.wait_result = None
+    with pytest.raises(DriverError, match="15 saniye"):
+        drv.launch()
+
+    proc.wait_result = win
+    monkeypatch.setattr(driver_mod.win32, "process_elevated", lambda pid: True)
+    monkeypatch.setattr(driver_mod.win32, "self_elevated", lambda: False)
+    with pytest.raises(DriverError, match="UIPI"):
+        drv.launch()
+
+    activated: list[int] = []
+    monkeypatch.setattr(driver_mod.win32, "self_elevated", lambda: True)
+    monkeypatch.setattr(driver_mod.win32, "activate", lambda hwnd: activated.append(hwnd) or True)
+    drv._death_reported = True
+    drv.launch()
+    assert drv._death_reported is False
+    assert proc.launched_args[-1] == ("--test",)
+    assert activated == [10]
+    assert drv.drain_notices() == []
+
+    # İlk iki deneme başarısız, üçüncüde başarılı olursa bildirim yazılmaz.
+    attempts = {"n": 0}
+
+    def flaky_activate(hwnd: int) -> bool:
+        attempts["n"] += 1
+        activated.append(hwnd)
+        return attempts["n"] >= 3
+
+    monkeypatch.setattr(driver_mod.win32, "activate", flaky_activate)
+    drv.launch()
+    assert attempts["n"] == 3
+    assert drv.drain_notices() == []
+
+    # 3 sn boyunca öne getirilemezse DriverError değil, activate_failed bildirimi yazılır.
+    always_false_calls: list[int] = []
+    monkeypatch.setattr(driver_mod.win32, "activate", lambda hwnd: always_false_calls.append(hwnd) or False)
+    drv.launch()
+    assert len(always_false_calls) >= 10
+    assert drv.drain_notices() == [{"name": "activate_failed"}]
+
+
+def test_get_screen_target_partial_notice_dedup_and_file_dialog(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    main_win = WindowInfo(1, 11, "app.exe", "Form", "Main", (0, 0, 400, 300))
+    dlg_win = WindowInfo(2, 11, "app.exe", "#32770", "Aç", (0, 0, 300, 200))
+
+    btn = _node(50000, automation_id="btnOk", name="Tamam", patterns=frozenset({"invoke"}))
+    root = RawNode(control_type=50032, automation_id="frmMain", rect=(0, 0, 400, 300), children=(btn,))
+    main_tree = RawTree(root=root, partial_reason="max_elements")
+    full_tree = RawTree(root=root, partial_reason=None)
+    dlg_tree = RawTree(
+        root=_node(50032, rect=(0, 0, 300, 200), children=(_node(50004, automation_id="1148"),))
+    )
+
+    uia = FakeUiaClient([dlg_tree, main_tree, main_tree, full_tree, main_tree])
+    proc = FakeProc(windows=[main_win])
+    fg = {"hwnd": 2}
+    sent_keys: list[Any] = []
+
+    monkeypatch.setattr(driver_mod.win32, "foreground_window", lambda: fg["hwnd"])
+    monkeypatch.setattr(
+        driver_mod.win32, "window_info", lambda h: dlg_win if h == 2 else main_win if h == 1 else None
+    )
+    monkeypatch.setattr(
+        driver_mod.win32, "send_key_events", lambda evs: (sent_keys.extend(evs), fg.update(hwnd=1))
+    )
+
+    drv = driver_mod.WindowsDriver(RunConfig(), FakeClock(start=5.0), tmp_path, allow_unisolated=True)
+    drv.proc = proc  # type: ignore[assignment]
+    drv.uia = uia  # type: ignore[assignment]
+
+    # Dosya diyaloğu iptal edilip ana pencereye geçilir, partial_reason bildirimi bir kez eklenir.
+    s1 = drv.get_screen()
+    assert s1.is_target_app
+    assert s1.window_name == "frmMain"
+    assert s1.screen_hash.startswith("s:")
+    assert s1.tree_available is True
+    assert len(sent_keys) == 2
+    events = drv.drain_events()
+    assert len(events) == 1
+    assert events[0].type is DeviceEventType.SYSTEM_DIALOG
+    assert events[0].metadata["dialog"] == "file_dialog"
+    assert events[0].metadata["other_app"] is False
+    assert drv.drain_notices() == [{"name": "ui_tree_partial", "reason": "max_elements"}]
+
+    # Aynı partial_reason tekrarlanmaz; temiz ağaç sonrasında tekrar partial olursa yeniden bildirilir.
+    drv.get_screen()
+    assert drv.drain_notices() == []
+    drv.get_screen()
+    assert drv.drain_notices() == []
+    drv.get_screen()
+    assert drv.drain_notices() == [{"name": "ui_tree_partial", "reason": "max_elements"}]
+
+    # Alt öğe hatası (skipped_children > 0) skipped ve nodes_read alanlarıyla bildirilir.
+    skipped_tree = RawTree(root=root, partial_reason=None, nodes_read=5, skipped_children=2)
+    drv.uia = FakeUiaClient({1: skipped_tree})  # type: ignore[assignment]
+    drv.get_screen()
+    assert drv.drain_notices() == [
+        {"name": "ui_tree_partial", "reason": "child_error", "skipped": 2, "nodes_read": 5}
+    ]
+
+
+def test_get_screen_foreign_window_dedup_and_no_foreground(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    foreign = WindowInfo(7, 99, "smartscreen.exe", "Frame", "SmartScreen", (0, 0, 100, 100))
+    monkeypatch.setattr(driver_mod.win32, "foreground_window", lambda: 7)
+    monkeypatch.setattr(driver_mod.win32, "window_info", lambda h: foreign if h == 7 else None)
+
+    uia = FakeUiaClient({})
+    drv = driver_mod.WindowsDriver(RunConfig(), FakeClock(), tmp_path, allow_unisolated=True)
+    drv.proc = FakeProc(windows=[])  # type: ignore[assignment]
+    drv.uia = uia  # type: ignore[assignment]
+
+    s1 = drv.get_screen()
+    s2 = drv.get_screen()
+    assert s1.screen_hash == "s:foreign"
+    assert s2.screen_hash == "s:foreign"
+    assert uia.read_calls == []
+    events = drv.drain_events()
+    assert len(events) == 1
+    assert events[0].metadata["dialog"] == "smartscreen"
+    assert events[0].metadata["other_app"] is False
+
+    # Ön plan penceresi yoksa boş foreign ekran döner.
+    monkeypatch.setattr(driver_mod.win32, "foreground_window", lambda: 0)
+    s3 = drv.get_screen()
+    assert s3.foreground_app == ""
+    assert s3.window_name == ""
+    assert not s3.is_target_app
+
+
+def test_capture_screenshot_marks_secure_window(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    win = _win(title="SecretForm")
+    monkeypatch.setattr(driver_mod.win32, "foreground_window", lambda: 0)
+    monkeypatch.setattr(driver_mod.win32, "window_info", lambda h: None)
+    monkeypatch.setattr(driver_mod.screenshot, "capture_window", lambda hwnd, dest: (dest, True))
+
+    drv = driver_mod.WindowsDriver(RunConfig(), FakeClock(), tmp_path, allow_unisolated=True)
+    drv.proc = FakeProc(windows=[])  # type: ignore[assignment]
+    # Hedef penceresi yok: hata değil, yer tutucu (yabancı pencere yakalanmaz).
+    assert drv.capture_screenshot(tmp_path / "shot.png").read_bytes().startswith(b"\x89PNG")
+
+    drv.proc = FakeProc(windows=[win])  # type: ignore[assignment]
+    out = drv.capture_screenshot(tmp_path / "shot.png")
+    assert out == tmp_path / "shot.png"
+    assert "SecretForm" in drv._secure_windows
+
+    # Sonraki get_screen aynı pencere adı için secure_window=True döndürür.
+    monkeypatch.setattr(driver_mod.win32, "foreground_window", lambda: 1)
+    monkeypatch.setattr(driver_mod.win32, "window_info", lambda h: win)
+    secret_tree = RawTree(root=_node(50032, name="SecretForm", rect=(0, 0, 100, 100)))
+    drv.uia = FakeUiaClient({1: secret_tree})  # type: ignore[assignment]
+    screen = drv.get_screen()
+    assert screen.secure_window is True
+
+    # Siyah olmayan ekran görüntüsü _secure_windows'a eklenmez.
+    monkeypatch.setattr(driver_mod.screenshot, "capture_window", lambda hwnd, dest: (dest, False))
+    monkeypatch.setattr(driver_mod.win32, "window_info", lambda h: _win(title="NormalForm"))
+    drv._last_screen = screen.model_copy(update={"window_name": "NormalForm"})
+    drv.capture_screenshot(tmp_path / "ok.png")
+    assert "NormalForm" not in drv._secure_windows
+
+
+def test_collect_telemetry_cpu_first_none_and_second_computed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tick = {"n": 1}
+
+    class FakePsProcess:
+        def __init__(self, pid: int) -> None:
+            if pid == 99:
+                raise psutil.NoSuchProcess(pid)
+
+        def memory_info(self) -> Any:
+            return SimpleNamespace(private=2048 * 1024, rss=4096 * 1024)
+
+        def num_threads(self) -> int:
+            return 3
+
+        def cpu_times(self) -> tuple[float, float]:
+            return (1.0, 0.5) if tick["n"] == 1 else (2.0, 1.5)
+
+    perf = iter([10.0, 12.0])
+    win = _win()
+    monkeypatch.setattr(driver_mod.psutil, "Process", FakePsProcess)
+    monkeypatch.setattr(driver_mod.time, "perf_counter", lambda: next(perf))
+    monkeypatch.setattr(driver_mod.win32, "foreground_window", lambda: 1)
+    monkeypatch.setattr(driver_mod.win32, "window_info", lambda h: win)
+
+    drv = driver_mod.WindowsDriver(RunConfig(), FakeClock(start=1.0), tmp_path, allow_unisolated=True)
+    drv.proc = FakeProc(pids={11, 99}, popen_pid=11)  # type: ignore[assignment]
+
+    first = drv.collect_telemetry()
+    assert first.process_alive is True
+    assert first.pid == 11
+    assert first.in_foreground is True
+    assert first.cpu_percent is None
+    assert first.memory_kb == 2048
+    assert first.metrics == {"rss_kb": 4096.0, "threads": 3.0, "processes": 1.0}
+
+    tick["n"] = 2
+    second = drv.collect_telemetry()
+    assert second.cpu_percent == pytest.approx(100.0)
+
+
+def test_drain_events_expired_back_close_sorting_and_closing_flag(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    drv = driver_mod.WindowsDriver(RunConfig(), FakeClock(start=20.0), tmp_path, allow_unisolated=True)
+    drv.proc = FakeProc(pids=set(), exit_value=0, popen_pid=77)  # type: ignore[assignment]
+
+    # Süresi geçmiş back kapanışı (5 sn üstü) PROCESS_DIED olarak raporlanır.
+    monkeypatch.setattr(driver_mod.time, "monotonic", lambda: 100.0)
+    drv._closed_by_back = 90.0
+    drv._events.append(DeviceEvent(type=DeviceEventType.SYSTEM_DIALOG, timestamp=5.0, summary="early"))
+    events = drv.drain_events()
+    assert [e.type for e in events] == [DeviceEventType.SYSTEM_DIALOG, DeviceEventType.PROCESS_DIED]
+    assert events[1].metadata["exit_code_hex"] == "0x00000000"
+    assert drv.drain_events() == []
+
+    # 5 sn içinde exit_code == 0 ise PROCESS_DIED yerine app_closed_by_back bildirimi üretilir.
+    now = {"t": 200.0}
+    monkeypatch.setattr(driver_mod.time, "monotonic", lambda: now["t"])
+    drv._death_reported = False
+    drv._note_back_close()
+    now["t"] = 202.0
+    assert drv.drain_events() == []
+    assert drv.drain_notices() == [{"name": "app_closed_by_back", "exit_code": 0}]
+
+    # 5 sn içinde bile exit_code != 0 ise PROCESS_DIED raporlanır.
+    drv._death_reported = False
+    drv._note_back_close()
+    drv.proc = FakeProc(pids=set(), exit_value=1, popen_pid=77)  # type: ignore[assignment]
+    now["t"] = 201.0
+    nonzero = drv.drain_events()
+    assert [e.type for e in nonzero] == [DeviceEventType.PROCESS_DIED]
+    assert nonzero[0].metadata["exit_code"] == 1
+
+    # _closing True iken PROCESS_DIED eklenmez.
+    drv._death_reported = False
+    drv._closing = True
+    assert drv.drain_events() == []
+
+
+def test_reset_levels_perform_reconnect_and_teardown(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    uia_instances: list[FakeUiaClient] = []
+
+    def make_uia(timeout: int) -> FakeUiaClient:
+        del timeout
+        inst = FakeUiaClient()
+        uia_instances.append(inst)
+        return inst
+
+    drv = driver_mod.WindowsDriver(
+        RunConfig(),
+        FakeClock(),
+        tmp_path,
+        allow_unisolated=True,
+        uia_factory=make_uia,  # type: ignore[arg-type]
+    )
+    with pytest.raises(DriverError, match="kurulmamış"):
+        drv.perform(Action(action_id="a", type=ActionType.WAIT, origin="explorer"))
+
+    proc = FakeProc(pids={11}, windows=[_win()])
+    drv.proc = proc  # type: ignore[assignment]
+    drv.plan = LaunchPlan("installed", tmp_path / "a.exe", None, tmp_path / "a.exe", None, "demo", None)
+    drv.uia = make_uia(3000)  # type: ignore[assignment]
+    drv._can_manage_process = True
+
+    with pytest.raises(DriverError, match="anlık görüntü"):
+        drv.reset_app_state(ResetLevel.SNAPSHOT)
+    with pytest.raises(DriverError, match="CLEAR_DATA"):
+        drv.reset_app_state(ResetLevel.CLEAR_DATA)
+    with pytest.raises(DriverError, match="REINSTALL"):
+        drv.reset_app_state(ResetLevel.REINSTALL)
+
+    launched: list[str] = []
+    monkeypatch.setattr(drv, "launch", lambda: launched.append("go"))
+    drv.reset_app_state(ResetLevel.RESTART)
+    assert proc.killed == 1
+    assert launched == ["go"]
+
+    # Portable plan ile CLEAR_DATA ve REINSTALL çalışır.
+    portable = LaunchPlan("portable", tmp_path, "demo.exe", tmp_path / "demo.exe", None, "demo", None)
+    drv.plan = portable
+    proc.plan = portable
+    monkeypatch.setenv("APPDATA", r"C:\Users\u\AppData\Roaming")
+    monkeypatch.setenv("LOCALAPPDATA", r"C:\Users\u\AppData\Local")
+    drv.reset_app_state(ResetLevel.CLEAR_DATA)
+    assert len(proc.cleared_paths) == 2
+    assert drv.drain_notices()[0]["name"] == "data_cleared"
+    drv.reset_app_state(ResetLevel.REINSTALL)
+    assert proc.reinstalled == 1
+
+    # reconnect eski UIA'yı kapatıp yenisini ve performer'ı kurar.
+    monkeypatch.setattr(driver_mod.win32, "foreground_window", lambda: 0)
+    monkeypatch.setattr(driver_mod.win32, "window_info", lambda h: None)
+    assert drv.reconnect() is True
+    assert uia_instances[0].closed is True
+    assert drv.performer is not None
+    assert drv.perform(Action(action_id="w1", type=ActionType.WAIT, params={"ms": 10}, origin="explorer")).ok
+
+    # teardown süreci öldürür, kopyayı siler, kalan pencere/pid varsa bildirim yazar ve idempotenttir.
+    drv.teardown()
+    assert proc.killed == 3
+    assert proc.removed_copy == 1
+    assert uia_instances[1].closed is True
+    assert drv.drain_notices() == [{"name": "teardown_incomplete"}]
+    drv.teardown()
+    assert proc.killed == 3
+
+    # _can_manage_process False iken teardown mevcut kullanıcı sürecini öldürmez.
+    drv_unmanaged = driver_mod.WindowsDriver(RunConfig(), FakeClock(), tmp_path, allow_unisolated=True)
+    existing_proc = FakeProc(pids={55}, windows=[])
+    drv_unmanaged.proc = existing_proc  # type: ignore[assignment]
+    drv_unmanaged._can_manage_process = False
+    drv_unmanaged.teardown()
+    assert existing_proc.killed == 0
+
+    # setup öncesi teardown güvenlidir ve idempotenttir.
+    fresh = driver_mod.WindowsDriver(RunConfig(), FakeClock(), tmp_path, allow_unisolated=True)
+    fresh.teardown()
+    fresh.teardown()
+    assert fresh._torn_down is True
+
+
+def test_driver_edge_branches_telemetry_empty_and_clean_teardown(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    win = _win(hwnd=1)
+    drv = driver_mod.WindowsDriver(
+        RunConfig(),
+        FakeClock(start=3.0),
+        tmp_path,
+        allow_unisolated=True,
+        uia_factory=lambda timeout: FakeUiaClient(),  # type: ignore[arg-type,return-value]
+    )
+    drv.proc = FakeProc(pids={11}, windows=[win])  # type: ignore[assignment]
+
+    # uia kurulmadan hedef pencere okunmak istenirse DriverError fırlatılır.
+    monkeypatch.setattr(driver_mod.win32, "foreground_window", lambda: 1)
+    monkeypatch.setattr(driver_mod.win32, "window_info", lambda h: win if h == 1 else None)
+    with pytest.raises(DriverError, match="UI Automation"):
+        drv.get_screen()
+
+    # Etkileşimsiz öğeler (etiket/metin) screen_hash hesabında atlanır; _ensure_foreground yedek yolu.
+    lbl = _node(50020, automation_id="lblInfo", name="Bilgi")
+    root = _node(50032, automation_id="frm", rect=(0, 0, 100, 100), children=(lbl,))
+    drv.uia = FakeUiaClient({1: RawTree(root=root)})  # type: ignore[assignment]
+    scr = drv.get_screen()
+    assert scr.is_target_app
+    assert len(scr.elements) == 1
+
+    fg = {"hwnd": 0}
+    activated: list[int] = []
+    monkeypatch.setattr(driver_mod.win32, "foreground_window", lambda: fg["hwnd"])
+    monkeypatch.setattr(
+        driver_mod.win32,
+        "activate",
+        lambda h: (activated.append(h), fg.update(hwnd=h), True)[-1],
+    )
+    assert drv._ensure_foreground() is True
+    assert activated == [1]
+
+    # Ölü süreçte collect_telemetry process_alive=False, pid=None döndürür; exit_code None ise olay yok.
+    drv.proc = FakeProc(pids=set(), windows=[], exit_value=None, popen_pid=None)  # type: ignore[assignment]
+    snap = drv.collect_telemetry()
+    assert snap.process_alive is False
+    assert snap.pid is None
+    assert snap.in_foreground is False
+    assert drv.drain_events() == []
+
+    # Temiz teardown eksik süreç/pencere bildirimi üretmez.
+    drv._can_manage_process = True
+    drv.teardown()
+    assert drv.drain_notices() == []
+
+
+def test_preflight_warns_on_rdp_and_blocks_locked_screen(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(driver_mod.win32, "IS_WINDOWS", True)
+    drv = driver_mod.WindowsDriver(RunConfig(), FakeClock(), tmp_path, allow_unisolated=True)
+
+    rdp_env = WindowsEnvironment(**{**_fake_env().model_dump(), "session": "rdp", "screen_locked": False})
+    monkeypatch.setattr(driver_mod.environment, "detect", lambda: rdp_env)
+    rdp_report = drv.preflight()
+    assert rdp_report.blocked is False
+    session_warnings = [c for c in rdp_report.checks if c.name == "session" and c.severity == "warning"]
+    assert len(session_warnings) == 1
+    assert "RDP" in session_warnings[0].detail
+
+    locked_env = WindowsEnvironment(
+        **{**_fake_env().model_dump(), "session": "console", "screen_locked": True}
+    )
+    monkeypatch.setattr(driver_mod.environment, "detect", lambda: locked_env)
+    locked_report = drv.preflight()
+    assert locked_report.blocked is True
+    lock_blockers = [
+        c for c in locked_report.checks if c.name == "screen_lock" and not c.ok and c.severity == "blocker"
+    ]
+    assert len(lock_blockers) == 1

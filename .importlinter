@@ -172,6 +172,17 @@ ignore_imports =
     aegis.static.android_apk -> androguard
     aegis.drivers.android.install -> androguard
 
+[importlinter:contract:k9-comtypes]
+name = K9 / W-K3 — comtypes (UI Automation, COM) yalnızca drivers.windows.uia ve drivers.windows.process
+type = forbidden
+source_modules = aegis
+forbidden_modules = comtypes
+allow_indirect_imports = True
+unmatched_ignore_imports_alerting = none
+ignore_imports =
+    aegis.drivers.windows.uia -> comtypes
+    aegis.drivers.windows.process -> comtypes
+
 [importlinter:contract:k9-mitmproxy]
 name = K9 — mitmproxy yalnızca network
 type = forbidden
