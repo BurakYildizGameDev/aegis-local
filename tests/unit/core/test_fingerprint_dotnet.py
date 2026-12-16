@@ -226,3 +226,52 @@ def test_dotnet_without_header_is_unknown() -> None:
     assert normalize_dotnet_stack("garbage") == "unknown"
     assert normalize_dotnet_stack("") == "unknown"
     assert normalize_dotnet_stack("   at AegisTargetWin.Program.Main()\n") == "unknown"
+
+
+_UI_TOP = """Exception Info: System.ArgumentException: title too long
+   at AegisTargetWin.EditorForm.Save() in D:\\a\\aegis-local\\MainForm.cs:line 156
+   at AegisTargetWin.EditorForm.<.ctor>b__6_0(Object _, EventArgs _) in D:\\a\\MainForm.cs:line 149
+   at System.Windows.Forms.Button.OnClick(EventArgs e)
+   at System.Windows.Forms.Button.OnMouseUp(MouseEventArgs mevent)
+   at System.Windows.Forms.Control.WmMouseUp(Message& m, MouseButtons button, Int32 clicks)
+   at System.Windows.Forms.Control.WndProc(Message& m)
+   at System.Windows.Forms.{wndproc}.WndProc(Message& m)
+   at System.Windows.Forms.NativeWindow.Callback(HWND hWnd, UInt32 msg, WPARAM wparam, LPARAM l)
+   at Windows.Win32.PInvoke.DispatchMessage(MSG* lpMsg)
+   at System.Windows.Forms.Application.ThreadContext.RunMessageLoopInner(msoloop reason, ApplicationContext c)
+   at System.Windows.Forms.Form.ShowDialog(IWin32Window owner)
+"""
+
+
+def test_dotnet_stops_at_message_dispatch_boundary() -> None:
+    # GitHub windows-2022 koşusu 49899117249: aynı WT01 çökmesi iki kez; alt yığın gezinme yoluna
+    # (iç içe modal pencereler) ve JIT'e (Button/ButtonBase.WndProc) göre değişiyor, iki bulgu çıkıyordu.
+    via_main = _UI_TOP.format(wndproc="Button") + (
+        "   at AegisTargetWin.MainForm.Edit(Note note)\n"
+        "   at AegisTargetWin.MainForm.<.ctor>b__6_0(Object _, EventArgs _)\n"
+        "   at System.Windows.Forms.Application.Run(Form mainForm)\n"
+        "   at AegisTargetWin.Program.Main(String[] args)\n"
+    )
+    via_login = _UI_TOP.format(wndproc="ButtonBase") + (
+        "   at AegisTargetWin.LoginForm.OnLogin(Object sender, EventArgs e)\n"
+        "   at AegisTargetWin.MainForm.Edit(Note note)\n"
+        "   at AegisTargetWin.Program.Main(String[] args)\n"
+    )
+    expected = "System.ArgumentException|AegisTargetWin.EditorForm.Save|AegisTargetWin.EditorForm.<.ctor>b__N"
+    assert normalize_dotnet_stack(via_main, ["AegisTargetWin"]) == expected
+    assert normalize_dotnet_stack(via_login, ["AegisTargetWin"]) == expected
+    # Uygulama ad alanı bilinmese de sınırın altı anahtara girmez.
+    assert normalize_dotnet_stack(via_main) == normalize_dotnet_stack(via_login)
+
+
+def test_dotnet_wpf_dispatcher_boundary() -> None:
+    trace = (
+        "System.InvalidOperationException: boom\n"
+        "   at MyWpf.MainWindow.OnSave(Object sender, RoutedEventArgs e)\n"
+        "   at System.Windows.RoutedEventHandlerInfo.InvokeHandler(Object target, RoutedEventArgs args)\n"
+        "   at System.Windows.Threading.ExceptionWrapper.InternalRealCall(Delegate cb, Object a, Int32 n)\n"
+        "   at MyWpf.App.Main()\n"
+    )
+    assert (
+        normalize_dotnet_stack(trace, ["MyWpf"]) == "System.InvalidOperationException|MyWpf.MainWindow.OnSave"
+    )

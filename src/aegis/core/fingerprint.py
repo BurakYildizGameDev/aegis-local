@@ -99,6 +99,18 @@ _DOTNET_DROP_PREFIXES = (
     "System.Runtime.CompilerServices.",
     "System.Runtime.ExceptionServices.",
 )
+# Mesaj dağıtım sınırı: bunun altındaki frame'ler çökmenin yerini değil kullanıcının oraya nasıl geldiğini
+# (iç içe modal pencerelerin mesaj döngüleri) anlatır; aynı çökme farklı yoldan gelince anahtar değişmesin.
+# Android'de Looper.loop altının anahtara girmemesinin eşi (ADR 0043 §7).
+_DOTNET_DISPATCH_BOUNDARY = (
+    "System.Windows.Forms.NativeWindow.Callback",
+    "System.Windows.Forms.Application.",
+    "Windows.Win32.PInvoke.DispatchMessage",
+    "System.Windows.Threading.Dispatcher.",
+    "System.Windows.Threading.ExceptionWrapper.",
+    "MS.Win32.HwndWrapper.",
+    "MS.Win32.HwndSubclass.",
+)
 _DOTNET_LAMBDA = re.compile(r"(<[^<>]+>b__)\d+(?:_\d+)?")
 _DOTNET_DISPLAY_CLASS = re.compile(r"<>c__DisplayClass\d+(?:_\d+)?")
 _DOTNET_STATE_MACHINE = re.compile(r"(<[^<>]+>d__)\d+")
@@ -120,6 +132,7 @@ def normalize_dotnet_stack(text: str, app_namespaces: Sequence[str] = ()) -> str
     """.NET yönetilen çökme anahtarı: en içteki istisna tipi + kök bölümün ilk 5 frame'i (ADR 0043)."""
     headers: list[str] = []
     sections: list[list[str]] = [[]]
+    sealed = False  # geçerli bölümde mesaj dağıtım sınırı görüldü mü
     for line in text.splitlines():
         if _DOTNET_AGG_STOP.match(line):
             break
@@ -128,10 +141,14 @@ def normalize_dotnet_stack(text: str, app_namespaces: Sequence[str] = ()) -> str
         if _DOTNET_END_INNER.match(line):
             if headers:
                 sections.append([])
+                sealed = False
             continue
         frame_match = _DOTNET_FRAME.match(line)
         if frame_match:
-            if headers:
+            if headers and not sealed:
+                if frame_match.group("frame").strip().startswith(_DOTNET_DISPATCH_BOUNDARY):
+                    sealed = True
+                    continue
                 normalized = normalize_dotnet_frame(frame_match.group("frame"))
                 if normalized is not None:
                     sections[-1].append(normalized)
