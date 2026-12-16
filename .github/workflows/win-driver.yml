@@ -50,8 +50,16 @@ jobs:
           TEST_PASSWORD: Aegis-2026
         run: |
           $artifact = "${{ github.workspace }}/test-targets/windows/AegisTargetWin/out/win-x64/buggy"
-          uv run aegis run --platform windows --artifact $artifact --config test-targets/windows/AegisTargetWin/aegis_setup_flows.yaml --duration 300 --seed 41 --allow-unisolated --out reports/win
-          uv run python scripts/win_acceptance.py reports/win --min 0.8
+          foreach ($seed in 41, 42) {
+            foreach ($base in $env:LOCALAPPDATA, $env:APPDATA) {
+              if ($base) { Remove-Item -Recurse -Force -ErrorAction SilentlyContinue (Join-Path $base 'AegisTargetWin') }
+            }
+            $outDir = "reports/win/seed-$seed"
+            uv run aegis run --platform windows --artifact $artifact --config test-targets/windows/AegisTargetWin/aegis_setup_flows.yaml --duration 300 --seed $seed --allow-unisolated --out $outDir
+            if ($LASTEXITCODE -notin 0, 1) { exit $LASTEXITCODE }
+            uv run python scripts/win_acceptance.py $outDir --min 0.8
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
       - name: Teardown denetimi
         shell: pwsh
         run: |
