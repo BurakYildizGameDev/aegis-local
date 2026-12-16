@@ -18,6 +18,7 @@ from aegis.drivers.windows.types import WindowInfo
 from aegis.drivers.windows.win32 import IS_WINDOWS, require_windows
 
 # Uygulama olmayan, çalışma zamanının bıraktığı yardımcılar (.NET tek klasör yayını createdump.exe içerir).
+LAUNCH_GRACE_S = 1.0  # başlatıcı devri için süreç bitince bekleme payı
 RUNTIME_HELPER_EXES = frozenset({"createdump.exe"})
 INSTALLER_SUFFIXES = frozenset({".msi", ".msix", ".msixbundle", ".appx", ".appxbundle"})
 
@@ -297,11 +298,15 @@ class AppProcess:
         return [w for w in enum_top_windows() if window_owned(w, self.pids())]
 
     def wait_window(self, timeout_s: float) -> WindowInfo | None:
-        deadline = time.monotonic() + max(0.0, timeout_s)
+        started = time.monotonic()
+        deadline = started + max(0.0, timeout_s)
         while time.monotonic() < deadline:
             windows = self.windows()
             if windows:
                 return windows[0]
+            # Süreç (ve devrettiği alt süreçler) bittiyse beklemenin anlamı yok: açılışta çökme.
+            if time.monotonic() - started > LAUNCH_GRACE_S and not self.alive():
+                return None
             time.sleep(min(0.1, max(0, deadline - time.monotonic())))
         return None
 
