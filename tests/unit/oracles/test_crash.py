@@ -33,12 +33,15 @@ class Ctx:
         raise NotImplementedError
 
 
-def device_event(kind: str, raw: str, **extra: Any) -> RunEvent:
+def device_event(kind: str, raw: str, *, metadata: dict[str, Any] | None = None, **extra: Any) -> RunEvent:
+    event_data: dict[str, Any] = {"type": kind, "raw": raw, "summary": "s", "pid": 1}
+    if metadata is not None:
+        event_data["metadata"] = metadata
     return RunEvent(
         seq=9,
         ts=1.0,
         kind="device_event",
-        data={"event": {"type": kind, "raw": raw, "summary": "s", "pid": 1}, **extra},
+        data={"event": event_data, **extra},
     )
 
 
@@ -78,3 +81,59 @@ def test_ignores_other_events() -> None:
     assert oracle.on_event(Ctx(), RunEvent(seq=1, ts=0, kind="device_event", data={})) == []
     assert Capability.CRASH_EVENTS in oracle.required_capabilities
     assert oracle.finalize(Ctx()) == []
+
+
+DOTNET = (
+    "Application: AegisTargetWin.exe\n"
+    "Description: The process was terminated due to an unhandled exception.\n"
+    "Exception Info: System.ArgumentException: title too long\n"
+    "   at System.Windows.Forms.Control.OnClick(EventArgs e)\n"
+    "   at AegisTargetWin.EditorForm.Save() in C:\\src\\MainForm.cs:line 156\n"
+    "   at AegisTargetWin.Program.Main(String[] args) in C:\\src\\Program.cs:line 37\n"
+)
+
+
+def test_managed_crash_dotnet_dispatch_and_fallback() -> None:
+    ev = device_event("crash_managed", DOTNET, metadata={"stack_format": "dotnet"})
+    [c] = CrashOracle().on_event(Ctx(app_id="AegisTargetWin"), ev)
+    assert c.rule_id == "STAB-CRASH-001"
+    assert (
+        c.fingerprint_key
+        == "System.ArgumentException|AegisTargetWin.EditorForm.Save|AegisTargetWin.Program.Main"
+    )
+    assert c.title == "Uygulama çöktü: System.ArgumentException"
+    assert c.cwe == "CWE-248"
+    assert c.merge_key == f"crash|{c.fingerprint_key}"
+
+    # Ayrıştırılamayan dotnet izi mevcut root_exception geri düşüşünü korur.
+    fallback_ev = device_event(
+        "crash_managed",
+        "unparseable",
+        metadata={"stack_format": "dotnet", "root_exception": "CLR_EXCEPTION"},
+    )
+    [fb] = CrashOracle().on_event(Ctx(app_id="AegisTargetWin"), fallback_ev)
+    assert fb.fingerprint_key == "CLR_EXCEPTION"
+    assert fb.merge_key is None
+
+
+def test_managed_crash_without_dotnet_format_keeps_android_java_path() -> None:
+    # stack_format yoksa Android/Java yolu değişmez; .NET 1026 izi Java yoluna düşer.
+    [java_c] = CrashOracle().on_event(Ctx(), device_event("crash_managed", JAVA, metadata={}))
+    assert java_c.fingerprint_key == "java.lang.IllegalStateException|com.t.EditorFragment.save"
+
+    no_fmt = device_event("crash_managed", DOTNET, metadata={"root_exception": "System.ArgumentException"})
+    [dot_c] = CrashOracle().on_event(Ctx(app_id="AegisTargetWin"), no_fmt)
+    assert dot_c.fingerprint_key == "System.ArgumentException"
+
+
+def test_native_crash_windows_signal_metadata() -> None:
+    ev = device_event(
+        "crash_native",
+        "AegisTargetNative.exe+00001825 (0xC0000409)",
+        metadata={"signal": "STATUS_STACK_BUFFER_OVERRUN|aegistargetnative.exe"},
+    )
+    [c] = CrashOracle().on_event(Ctx(app_id="AegisTargetNative"), ev)
+    assert c.rule_id == "STAB-CRASH-002"
+    assert c.fingerprint_key == "STATUS_STACK_BUFFER_OVERRUN|aegistargetnative.exe"
+    assert c.title == "Native çökme: STATUS_STACK_BUFFER_OVERRUN"
+    assert c.merge_key == "crash|STATUS_STACK_BUFFER_OVERRUN|aegistargetnative.exe"

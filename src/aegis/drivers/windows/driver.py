@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 import os
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -13,7 +13,7 @@ import psutil
 
 from aegis.core.clock import Clock
 from aegis.core.config import RunConfig
-from aegis.core.errors import DriverError, InstallFailed
+from aegis.core.errors import DriverError, DriverTimeout, InstallFailed
 from aegis.core.models import (
     Action,
     ActionResult,
@@ -32,7 +32,8 @@ from aegis.core.models import (
     TelemetrySnapshot,
 )
 from aegis.drivers.base import BaseDriver
-from aegis.drivers.windows import dialogs, environment, screenshot, tree, win32
+from aegis.drivers.windows import dialogs, environment, ntstatus, screenshot, tree, win32
+from aegis.drivers.windows.eventlog import EventLogReader, WinEvent, extract_dotnet_exception
 from aegis.drivers.windows.input import WinInputPerformer
 from aegis.drivers.windows.process import (
     AppProcess,
@@ -42,6 +43,7 @@ from aegis.drivers.windows.process import (
     window_owned,
 )
 from aegis.drivers.windows.uia import UiaClient, WindowGone
+from aegis.drivers.windows.wer import WindowsRegistryGuard
 
 _CAPABILITIES = frozenset(
     {
@@ -60,12 +62,17 @@ _CAPABILITIES = frozenset(
         Capability.RESET_RESTART,
         Capability.MEMORY_METRICS,
         Capability.CPU_METRICS,
+        Capability.CRASH_EVENTS,
+        Capability.EXIT_REASON,
     }
 )
 
 
 WINDOW_GONE_RETRIES = 3  # okuma sırasında kapanan pencere için yeniden deneme
 WINDOW_GONE_SETTLE_S = 0.2
+HANG_PROBE_TIMEOUT_MS = 250
+HANG_THRESHOLD_S = 5.0
+HANG_PROBE_MIN_INTERVAL_S = 1.0
 
 
 class WindowsDriver(BaseDriver):
@@ -80,17 +87,33 @@ class WindowsDriver(BaseDriver):
         allow_unisolated: bool,
         allow_clear_data: bool = False,
         uia_factory: Callable[[int], UiaClient] = UiaClient,
+        eventlog_factory: Callable[[], EventLogReader] | None = None,
+        eventlog_wait_s: float = 10.0,
+        wer_guard_factory: Callable[[Path], WindowsRegistryGuard] | None = None,
+        target_exe: Path | None = None,
+        launch_plan: LaunchPlan | None = None,
+        unrestored_runs: Sequence[Path] = (),
     ) -> None:
         self.config, self.clock, self.run_dir = config, clock, run_dir
         self.cfg = config.platform.windows
         self.allow_unisolated = allow_unisolated
         self.allow_clear_data = allow_clear_data
+        self.unrestored_runs = tuple(unrestored_runs)
         self.uia_factory = uia_factory
+        self._eventlog_factory = eventlog_factory
+        self._eventlog_wait_s = max(0.0, eventlog_wait_s)
+        self._wer_guard_factory = wer_guard_factory
+        self._initial_plan = launch_plan
+        self.target_exe = (
+            target_exe if target_exe is not None else (launch_plan.exe if launch_plan is not None else None)
+        )
         self.target: TargetSpec | None = None
         self.plan: LaunchPlan | None = None
         self.proc: AppProcess | None = None
         self.uia: UiaClient | None = None
         self.performer: WinInputPerformer | None = None
+        self._eventlog: EventLogReader | None = None
+        self._wer_guard: WindowsRegistryGuard | None = None
         self._app_info: AppInfo | None = None
         self._last_screen: ScreenState | None = None
         self._events: list[DeviceEvent] = []
@@ -98,28 +121,45 @@ class WindowsDriver(BaseDriver):
         self._dialogs_seen: set[int] = set()
         self._partial_key: tuple[str | None, bool] | None = None
         self._secure_windows: set[str] = set()
+        self._known_pids: set[int] = set()
         self._cpu_previous: tuple[float, float] | None = None
         self._closing = False
         self._closed_by_back = 0.0
         self._death_reported = False
+        self._hang_since: float | None = None
+        self._hang_reported = False
+        self._last_hang_probe: float | None = None
+        self._last_target_hwnd: int | None = None
+        self._last_target_window_name = ""
         self._torn_down = False
         self._can_manage_process = False
 
     def capabilities(self) -> frozenset[Capability]:
         caps = set(_CAPABILITIES)
-        if self.plan is not None and self.plan.kind == "portable":
+        plan = self.plan or self._initial_plan
+        if plan is not None and plan.kind == "portable":
             caps.update(
                 {
                     Capability.RESET_REINSTALL,
                     Capability.RESET_CLEAR_DATA,
                 }
             )
-        elif self.plan is not None and self.plan.kind == "installed" and self.allow_clear_data:
+        elif plan is not None and plan.kind == "installed" and self.allow_clear_data:
             caps.add(Capability.RESET_CLEAR_DATA)
         return frozenset(caps)
 
     def preflight(self) -> PreflightReport:
         checks: list[PreflightCheck] = []
+        checks.extend(
+            PreflightCheck(
+                name="guard",
+                ok=False,
+                severity="blocker",
+                detail=f"önceki koşunun Windows ayarları geri yüklenmemiş: {run}",
+                fix_hint=f"aegis doctor --restore {run}",
+            )
+            for run in self.unrestored_runs
+        )
         if not win32.IS_WINDOWS:
             checks.append(
                 PreflightCheck(
@@ -196,6 +236,23 @@ class WindowsDriver(BaseDriver):
                 )
         except Exception as exc:
             summary = f"Windows ortamı okunamadı: {exc}"
+        if win32.IS_WINDOWS and self.target_exe is not None:
+            try:
+                if win32.exe_requires_admin(self.target_exe):
+                    session_checks.append(
+                        PreflightCheck(
+                            name="uac",
+                            ok=True,
+                            severity="warning",
+                            detail=(
+                                "Hedef uygulama manifestinde requireAdministrator var; yönetici olmayan araç"
+                                " UIPI nedeniyle girdi gönderemez"
+                            ),
+                            fix_hint="Aracı yönetici olarak çalıştırın",
+                        )
+                    )
+            except Exception:
+                pass
         checks.append(PreflightCheck(name="environment", ok=True, severity="info", detail=summary))
         checks.extend(session_checks)
         return PreflightReport(checks=tuple(checks))
@@ -231,17 +288,54 @@ class WindowsDriver(BaseDriver):
             )
         self._can_manage_process = True
         proc.prepare()
-        uia = self.uia_factory(self.cfg.ui.read_timeout_ms)
-        self.uia = uia
-        self.performer = WinInputPerformer(
-            proc,
-            uia,
-            self.cfg,
-            self.clock,
-            self.launch,
-            self.reset_app_state,
-            self._note_back_close,
-        )
+        try:
+            if win32.IS_WINDOWS or self._eventlog_factory is not None:
+                try:
+                    reader = self._eventlog_factory() if self._eventlog_factory else EventLogReader()
+                    reader.initialize()
+                    self._eventlog = reader
+                except Exception as exc:
+                    self._notices.append({"name": "eventlog_init_failed", "error": str(exc)[:300]})
+            if win32.IS_WINDOWS or self._wer_guard_factory is not None:
+                guard = (
+                    self._wer_guard_factory(self.run_dir / "windows_state_guard.json")
+                    if self._wer_guard_factory
+                    else WindowsRegistryGuard(self.run_dir / "windows_state_guard.json")
+                )
+                self._wer_guard = guard
+                try:
+                    notice = guard.suppress_wer_ui()
+                    if notice is not None:
+                        self._notices.append(notice)
+                except Exception as exc:
+                    self._notices.append({"name": "wer_ui_suppress_failed", "error": str(exc)[:300]})
+                if plan.exe is not None:
+                    try:
+                        is_admin = bool(win32.self_elevated()) if win32.IS_WINDOWS else False
+                    except Exception:
+                        is_admin = False
+                    notice = guard.configure_local_dumps(
+                        plan.exe.name, self.run_dir / "dumps", is_admin=is_admin
+                    )
+                    if notice is not None:
+                        self._notices.append(notice)
+            uia = self.uia_factory(self.cfg.ui.read_timeout_ms)
+            self.uia = uia
+            self.performer = WinInputPerformer(
+                proc,
+                uia,
+                self.cfg,
+                self.clock,
+                self.launch,
+                self.reset_app_state,
+                self._note_back_close,
+            )
+        except BaseException:
+            if self._wer_guard is not None:
+                self._wer_guard.restore_all()
+            if proc.plan.kind == "portable":
+                proc.remove_copy()
+            raise
         exe_name = plan.exe.name if plan.exe else plan.app_name
         app_info = AppInfo(
             app_id=plan.aumid or plan.app_name,
@@ -253,15 +347,26 @@ class WindowsDriver(BaseDriver):
 
     def launch(self) -> None:
         self._death_reported = False
+        self._hang_since = None
+        self._hang_reported = False
+        self._last_hang_probe = None
+        self._last_target_hwnd = None
+        self._last_target_window_name = ""
         proc = self._require_proc()
         args = self.target.launch_args if self.target else ()
-        proc.launch(args)
+        pid = proc.launch(args)
+        self._known_pids = {pid}
         window = proc.wait_window(15)
         if window is None:
             code = proc.exit_code()
             if code is not None:
-                raise DriverError(f"Uygulama pencere açmadan çıktı (çıkış kodu 0x{code & 0xFFFFFFFF:08X})")
+                info = ntstatus.describe(code)
+                if info.kind in {"managed_crash", "native_crash", "abort"}:
+                    return
+                raise DriverError(f"Uygulama pencere açmadan çıktı (çıkış kodu {info.code_hex})")
             raise DriverError("Uygulama penceresi 15 saniye içinde açılmadı")
+        self._last_target_hwnd = window.hwnd
+        self._last_target_window_name = window.title
         if win32.process_elevated(window.pid) and not win32.self_elevated():
             raise DriverError("Yönetici olarak çalışan uygulamaya UIPI nedeniyle girdi gönderilemez")
         if not self._activate_with_retry(window.hwnd):
@@ -287,6 +392,11 @@ class WindowsDriver(BaseDriver):
             except WindowGone:
                 if attempt + 1 < WINDOW_GONE_RETRIES:
                     self.clock.sleep(WINDOW_GONE_SETTLE_S)
+            except DriverTimeout:
+                anr = self._check_hang()
+                if anr is not None:
+                    self._events.append(anr)
+                raise
         screen = ScreenState(
             screen_hash="s:nowindow",
             abstraction_level=1,
@@ -305,8 +415,10 @@ class WindowsDriver(BaseDriver):
         info = win32.window_info(fg) if fg else None
         proc = self._require_proc()
         pids = proc.pids()
+        self._known_pids.update(pids)
         if info and window_owned(info, pids):
             current = info
+            self._last_target_hwnd = current.hwnd
             for _ in range(3):
                 raw = self._require_uia().read_window(
                     current.hwnd,
@@ -336,6 +448,7 @@ class WindowsDriver(BaseDriver):
                 else:
                     self._partial_key = None
                 name = tree.window_name(raw.root)
+                self._last_target_window_name = name
                 dialog = dialogs.classify(current, is_target=True, root=raw.root)
                 if dialog and dialog.kind is dialogs.WinDialogKind.FILE_DIALOG:
                     if current.hwnd not in self._dialogs_seen:
@@ -446,6 +559,7 @@ class WindowsDriver(BaseDriver):
     def collect_telemetry(self) -> TelemetrySnapshot:
         proc = self._require_proc()
         pids = proc.pids()
+        self._known_pids.update(pids)
         rows: list[psutil.Process] = []
         cpu = 0.0
         memory = 0
@@ -489,28 +603,240 @@ class WindowsDriver(BaseDriver):
     def drain_events(self) -> list[DeviceEvent]:
         result, self._events = self._events, []
         proc = self.proc
-        if proc and not self._closing and not proc.pids() and not self._death_reported:
-            code = proc.exit_code()
-            if self._closed_by_back and time.monotonic() - self._closed_by_back < 5 and code == 0:
-                self._notices.append({"name": "app_closed_by_back", "exit_code": 0})
-                self._closed_by_back = 0
-                self._death_reported = True
-            elif code is not None:
-                result.append(
-                    DeviceEvent(
-                        type=DeviceEventType.PROCESS_DIED,
-                        timestamp=self.clock.now(),
-                        pid=self._started_pid(),
-                        summary=f"Hedef süreç çıktı: {code}",
-                        metadata={
-                            "source": "exit_code",
-                            "exit_code": code,
-                            "exit_code_hex": f"0x{code & 0xFFFFFFFF:08X}",
-                        },
-                    )
-                )
-                self._death_reported = True
+        if proc and not self._closing:
+            if proc.pids():
+                anr = self._check_hang()
+                if anr is not None:
+                    result.append(anr)
+            elif not self._death_reported:
+                code = proc.exit_code()
+                if self._closed_by_back and time.monotonic() - self._closed_by_back < 5 and code == 0:
+                    self._notices.append({"name": "app_closed_by_back", "exit_code": 0})
+                    self._closed_by_back = 0
+                    self._death_reported = True
+                elif code is not None:
+                    self._death_reported = True
+                    result.extend(self._exit_events(code))
         return sorted(result, key=lambda event: event.timestamp)
+
+    def _check_hang(self) -> DeviceEvent | None:
+        if self.proc is None or self._closing or not win32.IS_WINDOWS:
+            return None
+        probe_start = self.clock.now()
+        if (
+            self._last_hang_probe is not None
+            and (probe_start - self._last_hang_probe) < HANG_PROBE_MIN_INTERVAL_S
+        ):
+            return None
+        pids = self.proc.pids()
+        if not pids:
+            return None
+        fg = win32.foreground_window()
+        fg_info = win32.window_info(fg) if fg else None
+        target = fg_info if fg_info and window_owned(fg_info, pids) else None
+        if target is None and self._last_target_hwnd is not None:
+            last_info = win32.window_info(self._last_target_hwnd)
+            if last_info and window_owned(last_info, pids):
+                target = last_info
+        if target is None:
+            windows = self.proc.windows()
+            target = windows[0] if windows else None
+        if target is None:
+            return None
+        hung_api = win32.is_hung(target.hwnd)
+        responsive = (
+            False if hung_api else win32.send_message_timeout_null(target.hwnd, HANG_PROBE_TIMEOUT_MS)
+        )
+        smt_timed_out = not hung_api and not responsive
+        probe_end = self.clock.now()
+        self._last_hang_probe = probe_end
+        if not hung_api and responsive:
+            self._hang_since = None
+            self._hang_reported = False
+            return None
+        if self._hang_since is None:
+            self._hang_since = probe_start
+        duration_s = probe_end - self._hang_since
+        if hung_api:
+            duration_s = max(duration_s, HANG_THRESHOLD_S)
+        if (hung_api or duration_s >= HANG_THRESHOLD_S) and not self._hang_reported:
+            self._hang_reported = True
+            wname = self._last_target_window_name or target.title or target.class_name
+            return DeviceEvent(
+                type=DeviceEventType.ANR,
+                timestamp=probe_end,
+                pid=target.pid,
+                summary=f"Uygulama yanıt vermiyor ({wname}, {duration_s:.1f} sn)",
+                metadata={
+                    "source": "win32_hung",
+                    "duration_s": round(duration_s, 2),
+                    "is_hung": hung_api,
+                    "send_message_timeout": smt_timed_out,
+                    "hwnd": target.hwnd,
+                    "window_name": wname,
+                    "activity": wname,
+                    "reason": f"Window not responding ({duration_s:.1f}s)",
+                },
+            )
+        return None
+
+    def _exit_events(self, code: int) -> list[DeviceEvent]:
+        info = ntstatus.describe(code)
+        ts = self.clock.now()
+        pid = self._started_pid() or (max(self._known_pids) if self._known_pids else None)
+        out: list[DeviceEvent] = [
+            DeviceEvent(
+                type=DeviceEventType.EXIT_INFO,
+                timestamp=ts,
+                pid=pid,
+                summary=f"Çıkış bilgisi: {info.name} ({info.code_hex})",
+                metadata={
+                    "source": "exit_code",
+                    "exit_code": code,
+                    "exit_code_hex": info.code_hex,
+                    "exit_name": info.name,
+                    "exit_kind": info.kind,
+                    "exit_reason": info.name,
+                },
+            )
+        ]
+        if info.kind == "clean":
+            return out
+        if info.kind == "managed_crash":
+            found = self._wait_eventlog({1026, 1000}, prefer_id=1026)
+            ev_1026, ev_1000 = found.get(1026), found.get(1000)
+            if ev_1026 is not None:
+                raw = ev_1026.text[:65536]
+                exc_name = extract_dotnet_exception(ev_1026.text) or info.name
+                meta_ev: dict[str, Any] = {
+                    "source": "eventlog",
+                    "confirmed_by": ["exit_code", "eventlog"],
+                    "event_id": 1026,
+                    "event_record_id": ev_1026.record_id,
+                    "stack_format": "dotnet",
+                }
+            elif ev_1000 is not None:
+                loc = f"{ev_1000.module}+{ev_1000.offset}" if ev_1000.module else ev_1000.text
+                raw = f"{loc}\n{ev_1000.text}".strip()[:65536]
+                exc_name = info.name
+                meta_ev = {
+                    "source": "eventlog",
+                    "confirmed_by": ["exit_code", "eventlog"],
+                    "event_id": 1000,
+                    "event_record_id": ev_1000.record_id,
+                }
+            else:
+                raw = f"{info.name} ({info.code_hex})"
+                exc_name = info.name
+                meta_ev = {"source": "exit_code", "confirmed_by": ["exit_code"]}
+            out.append(
+                DeviceEvent(
+                    type=DeviceEventType.CRASH_MANAGED,
+                    timestamp=ts,
+                    pid=pid,
+                    summary=f".NET çökmesi: {exc_name} ({info.code_hex})",
+                    raw=raw,
+                    metadata={
+                        **meta_ev,
+                        "exit_code": code,
+                        "exit_code_hex": info.code_hex,
+                        "exit_name": info.name,
+                        "exception": exc_name,
+                        "root_exception": exc_name,
+                    },
+                )
+            )
+            return out
+        if info.kind in {"native_crash", "abort"}:
+            found = self._wait_eventlog({1000}, prefer_id=1000)
+            ev_1000 = found.get(1000)
+            signal_name = info.code_hex if info.name == "UNKNOWN" else info.name
+            if ev_1000 is not None:
+                mod_off = (
+                    f"{ev_1000.module}+{ev_1000.offset}"
+                    if ev_1000.module and ev_1000.offset
+                    else ev_1000.module
+                )
+                raw = f"{mod_off} ({info.code_hex})\n{ev_1000.text}".strip()[:65536]
+                signal_key = f"{signal_name}|{ev_1000.module.lower()}" if ev_1000.module else signal_name
+                meta_ev = {
+                    "source": "eventlog",
+                    "confirmed_by": ["exit_code", "eventlog"],
+                    "event_id": 1000,
+                    "event_record_id": ev_1000.record_id,
+                    "module": ev_1000.module,
+                    "offset": ev_1000.offset,
+                }
+            else:
+                raw = f"{info.name} ({info.code_hex})"
+                signal_key = signal_name
+                meta_ev = {"source": "exit_code", "confirmed_by": ["exit_code"]}
+            out.append(
+                DeviceEvent(
+                    type=DeviceEventType.CRASH_NATIVE,
+                    timestamp=ts,
+                    pid=pid,
+                    summary=f"Native çökme: {info.name} ({info.code_hex})",
+                    raw=raw,
+                    metadata={
+                        **meta_ev,
+                        "signal": signal_key,
+                        "exit_code": code,
+                        "exit_code_hex": info.code_hex,
+                        "exit_name": info.name,
+                    },
+                )
+            )
+            return out
+        out.append(
+            DeviceEvent(
+                type=DeviceEventType.PROCESS_DIED,
+                timestamp=ts,
+                pid=pid,
+                summary=f"Hedef süreç çıktı: {info.name} ({info.code_hex})",
+                metadata={
+                    "source": "exit_code",
+                    "exit_code": code,
+                    "exit_code_hex": info.code_hex,
+                    "exit_reason": info.name,
+                    "exit_kind": info.kind,
+                },
+            )
+        )
+        return out
+
+    def _wait_eventlog(self, wanted_ids: set[int], *, prefer_id: int) -> dict[int, WinEvent]:
+        if self._eventlog is None:
+            return {}
+        exe_names = [
+            n
+            for n in (
+                self.plan.exe.name if self.plan and self.plan.exe else None,
+                self.plan.app_name if self.plan else None,
+            )
+            if n
+        ]
+        pids = set(self._known_pids)
+        started = self._started_pid()
+        if started is not None:
+            pids.add(started)
+        collected: dict[int, WinEvent] = {}
+        deadline = self.clock.now() + self._eventlog_wait_s
+        prefer_deadline: float | None = None
+        while True:
+            for ev in self._eventlog.poll(exe_names=exe_names, pids=pids):
+                if ev.event_id in wanted_ids:
+                    collected[ev.event_id] = ev
+            if prefer_id in collected:
+                break
+            if collected and prefer_deadline is None:
+                prefer_deadline = min(deadline, self.clock.now() + 1.5)
+            limit = prefer_deadline if prefer_deadline is not None else deadline
+            remaining = limit - self.clock.now()
+            if remaining <= 0:
+                break
+            self.clock.sleep(min(0.25, remaining))
+        return collected
 
     def drain_notices(self) -> list[dict[str, Any]]:
         out, self._notices = self._notices, []
@@ -581,7 +907,14 @@ class WindowsDriver(BaseDriver):
             if self.proc and (self.proc.pids() or self.proc.windows()):
                 self._notices.append({"name": "teardown_incomplete"})
         finally:
+            if self._wer_guard is not None:
+                errs = self._wer_guard.restore_all()
+                if errs:
+                    self._notices.append({"name": "wer_restore_failed", "errors": errs})
             self._closing = False
+            self._hang_since = None
+            self._hang_reported = False
+            self._last_hang_probe = None
             self._torn_down = True
 
     def _require_proc(self) -> AppProcess:

@@ -32,17 +32,45 @@ jobs:
           dotnet-version: '10.0.x'
       - name: Hedef uygulamayı derle
         shell: pwsh
-        run: ./test-targets/windows/AegisTargetWin/build.ps1 -Rid win-x64 -Variant buggy
+        run: |
+          ./test-targets/windows/AegisTargetWin/build.ps1 -Rid win-x64 -Variant buggy
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ./test-targets/windows/AegisTargetWin/build.ps1 -Rid win-x64 -Variant fixed
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          pwsh -NoProfile -File test-targets/windows/AegisTargetNative/build.ps1 -Arch x64 -Variant secure
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - uses: astral-sh/setup-uv@v10.4.2
         with:
           python-version: '3.12'
           enable-cache: true
       - run: uv sync --locked --extra dev --extra windows
-      - name: Windows sürücü testleri
+      - name: WER başlangıç durumunu kaydet
         shell: pwsh
         run: |
+          $werPath = 'HKCU:\Software\Microsoft\Windows\Windows Error Reporting'
+          $props = Get-ItemProperty -Path $werPath -Name DontShowUI -ErrorAction SilentlyContinue
+          $orig = if ($null -ne $props -and $null -ne $props.DontShowUI) { [string]$props.DontShowUI } else { '__ABSENT__' }
+          "ORIG_WER_DONT_SHOW_UI=$orig" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "WER DontShowUI başlangıç: $orig"
+      - name: Event Log kodlama ölçümü
+        shell: pwsh
+        run: |
+          # Mesaj karakter kodlarından kurulur: betik metninin kod sayfası ölçümü bozmasın.
+          powershell -NoProfile -Command "if (-not [System.Diagnostics.EventLog]::SourceExists('AegisKodlama')) { New-EventLog -LogName Application -Source AegisKodlama }; `$m = [string]::new([char[]](0xE7,0x11F,0x131,0xF6,0x15F,0xFC,0x20,0x6D4B,0x8BD5)); Write-EventLog -LogName Application -Source AegisKodlama -EventId 1000 -EntryType Error -Message `$m"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          uv run python scripts/win_eventlog_encoding.py
+          $code = $LASTEXITCODE
+          powershell -NoProfile -Command "Remove-EventLog -Source AegisKodlama"
+          exit $code
+      - name: Windows sürücü testleri
+        shell: pwsh
+        # Takılan test işi iptal ettirmesin (iptal edilen işin günlüğü saklanmaz): adım düşer, günlük kalır.
+        timeout-minutes: 15
+        run: |
           $env:AEGIS_WIN_TARGET = "${{ github.workspace }}/test-targets/windows/AegisTargetWin/out/win-x64/buggy"
-          uv run pytest -m windows tests/windows tests/contract -v
+          $env:AEGIS_WIN_TARGET_FIXED = "${{ github.workspace }}/test-targets/windows/AegisTargetWin/out/win-x64/fixed"
+          $env:AEGIS_WIN_NATIVE = "${{ github.workspace }}/test-targets/windows/AegisTargetNative/out/x64/secure"
+          uv run pytest -m windows tests/windows tests/contract -v -o faulthandler_timeout=240
       - name: Kabul koşusu
         shell: pwsh
         env:
@@ -59,17 +87,8 @@ jobs:
             if ($LASTEXITCODE -notin 0, 1) { exit $LASTEXITCODE }
             uv run python scripts/win_acceptance.py $outDir --min 0.8
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          }
-      - name: Teardown denetimi
-        shell: pwsh
-        run: |
-          $procs = Get-Process -Name AegisTargetWin -ErrorAction SilentlyContinue
-          if ($procs) {
-            throw "Teardown sonrası kalan AegisTargetWin süreci: $($procs.Id -join ', ')"
-          }
-          $leftover = Get-ChildItem -Path reports/win -Recurse -Directory -ErrorAction SilentlyContinue | Where-Object { $_.FullName -replace '\\', '/' -match '/work/app$' }
-          if ($leftover) {
-            throw "Teardown sonrası kalan work/app klasörü: $($leftover.FullName -join ', ')"
+            uv run python -c 'import collections, json, pathlib, sys; evs = [json.loads(l) for p in pathlib.Path(sys.argv[1]).rglob("events.jsonl") for l in p.read_text(encoding="utf-8").splitlines() if l.strip()]; disabled = next((e["data"]["oracles"] for e in evs if e.get("kind") == "technical" and e.get("data", {}).get("name") == "oracles_disabled"), []); fin = next((e["data"] for e in reversed(evs) if e.get("kind") == "run_finished"), {}); reason = fin.get("reason"); loops = sum(1 for e in evs if e.get("kind") == "recovery" and e.get("data", {}).get("step") == "crash_loop_detected"); counts = collections.Counter(e["data"]["finding"]["rule_id"] for e in evs if e.get("kind") == "finding" and e.get("data", {}).get("new")); print(f"Kabul tani (seed {sys.argv[2]}): oracles_disabled={disabled} reason={reason} crash_loops={loops} findings={dict(counts)}")' $outDir $seed
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
       - name: Uzak ajan duman testi
         shell: pwsh
@@ -104,6 +123,65 @@ jobs:
             }
             Get-Process -Name AegisTargetWin -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
           }
+      - name: Yarıda kalan koşu geri yükleme
+        shell: pwsh
+        run: |
+          # Koşu ortasında araç öldürülür: guard DontShowUI'yi geri yükleyemez; doctor bunu bulup geri yüklemeli.
+          foreach ($base in $env:LOCALAPPDATA, $env:APPDATA) {
+            if ($base) { Remove-Item -Recurse -Force -ErrorAction SilentlyContinue (Join-Path $base 'AegisTargetWin') }
+          }
+          $out = "reports/win-killed"
+          $artifact = "${{ github.workspace }}/test-targets/windows/AegisTargetWin/out/win-x64/buggy"
+          $werPath = 'HKCU:\Software\Microsoft\Windows\Windows Error Reporting'
+          $run = Start-Process -FilePath "uv" -ArgumentList @("run", "aegis", "run", "--platform", "windows", "--artifact", $artifact, "--duration", "120", "--seed", "5", "--allow-unisolated", "--out", $out) -PassThru -NoNewWindow
+          $guard = $null
+          $deadline = (Get-Date).AddSeconds(60)
+          while ((Get-Date) -lt $deadline) {
+            $guard = Get-ChildItem -Path $out -Recurse -Filter windows_state_guard.json -ErrorAction SilentlyContinue | Select-Object -First 1
+            $value = (Get-ItemProperty -Path $werPath -Name DontShowUI -ErrorAction SilentlyContinue).DontShowUI
+            if ($guard -and $value -eq 1) { break }
+            Start-Sleep -Milliseconds 500
+          }
+          taskkill /T /F /PID $run.Id | Out-Null
+          Start-Sleep -Seconds 2
+          Get-Process -Name AegisTargetWin -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+          if (-not $guard) { throw "windows_state_guard.json 60 sn içinde oluşmadı" }
+          $value = (Get-ItemProperty -Path $werPath -Name DontShowUI -ErrorAction SilentlyContinue).DontShowUI
+          if ($value -ne 1) { throw "Öldürmeden sonra DontShowUI=1 kalmalıydı (mevcut=$value); deneme geçersiz" }
+          $runDir = $guard.Directory.FullName
+          uv run aegis doctor --platform windows --reports $out
+          if ($LASTEXITCODE -ne 4) { throw "doctor geri yüklenmemiş koşu için 4 dönmeliydi: $LASTEXITCODE" }
+          uv run aegis doctor --restore $runDir
+          if ($LASTEXITCODE) { throw "doctor --restore başarısız: $LASTEXITCODE" }
+          uv run aegis doctor --check-clean $runDir
+          if ($LASTEXITCODE) { throw "doctor --check-clean temiz demedi: $LASTEXITCODE" }
+          uv run aegis doctor --platform windows --reports $out
+          if ($LASTEXITCODE) { throw "geri yüklemeden sonra doctor 0 dönmeliydi: $LASTEXITCODE" }
+          Write-Host "Yarıda kalan koşu geri yüklendi: $runDir"
+      - name: Teardown denetimi
+        shell: pwsh
+        run: |
+          $procs = Get-Process -Name AegisTargetWin, AegisTargetNative -ErrorAction SilentlyContinue
+          if ($procs) {
+            throw "Teardown sonrası kalan hedef süreç: $($procs.Name -join ', ') ($($procs.Id -join ', '))"
+          }
+          $leftover = Get-ChildItem -Path reports/win, reports/win-agent -Recurse -Directory -ErrorAction SilentlyContinue | Where-Object { $_.FullName -replace '\\', '/' -match '/work/app$' }
+          if ($leftover) {
+            throw "Teardown sonrası kalan work/app klasörü: $($leftover.FullName -join ', ')"
+          }
+          $werPath = 'HKCU:\Software\Microsoft\Windows\Windows Error Reporting'
+          $props = Get-ItemProperty -Path $werPath -Name DontShowUI -ErrorAction SilentlyContinue
+          $curr = if ($null -ne $props -and $null -ne $props.DontShowUI) { [string]$props.DontShowUI } else { '__ABSENT__' }
+          if ($curr -ne $env:ORIG_WER_DONT_SHOW_UI) {
+            throw "WER DontShowUI geri yüklenmedi: beklenen=$($env:ORIG_WER_DONT_SHOW_UI), mevcut=$curr"
+          }
+          foreach ($exeName in 'AegisTargetWin.exe', 'AegisTargetNative.exe') {
+            $dumpKey = "HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\$exeName"
+            if (Test-Path -LiteralPath $dumpKey) {
+              throw "Teardown sonrası LocalDumps anahtarı kaldı: $dumpKey"
+            }
+          }
+          Write-Host "Teardown denetimi geçti: DontShowUI=$curr, LocalDumps temiz, kalan süreç yok."
       - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
@@ -130,11 +208,27 @@ jobs:
           python-version: '3.12'
           enable-cache: true
       - run: uv sync --locked --extra dev --extra windows
+      - name: WER başlangıç durumunu kaydet
+        shell: pwsh
+        run: |
+          $werPath = 'HKCU:\Software\Microsoft\Windows\Windows Error Reporting'
+          $props = Get-ItemProperty -Path $werPath -Name DontShowUI -ErrorAction SilentlyContinue
+          $orig = if ($null -ne $props -and $null -ne $props.DontShowUI) { [string]$props.DontShowUI } else { '__ABSENT__' }
+          "ORIG_WER_DONT_SHOW_UI=$orig" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "WER DontShowUI başlangıç: $orig"
       - name: Uyumluluk testleri
         shell: pwsh
+        timeout-minutes: 15
         run: |
           if ('${{ matrix.os }}' -eq 'windows-11-arm') {
             ./test-targets/windows/AegisTargetWin/build.ps1 -Rid win-arm64 -Variant buggy
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            ./test-targets/windows/AegisTargetWin/build.ps1 -Rid win-arm64 -Variant fixed
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            # ARM64 DEP/ASLR kapatamaz (W3): yalnızca secure varyant.
+            pwsh -NoProfile -File test-targets/windows/AegisTargetNative/build.ps1 -Arch arm64 -Variant secure
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            $env:AEGIS_WIN_NATIVE = "${{ github.workspace }}/test-targets/windows/AegisTargetNative/out/arm64/secure"
             $env:AEGIS_CALC_DIR = (Get-AppxPackage Microsoft.WindowsCalculator).InstallLocation
             # GitHub windows-11-arm imajında tam ekran OOBE (CloudExperienceHost / WWAHost.exe, WS_EX_TOPMOST)
             # tüm masaüstü pencerelerinin ön planını kilitler; sürücü yabancı pencereye dokunmaz (kural 5),
@@ -145,14 +239,43 @@ jobs:
               $oobe | Stop-Process -Force -ErrorAction SilentlyContinue
               Start-Sleep -Seconds 2
             }
+            $rid = 'win-arm64'
           } else {
             ./test-targets/windows/AegisTargetWin/build.ps1 -Rid win-x64 -Variant buggy
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            ./test-targets/windows/AegisTargetWin/build.ps1 -Rid win-x64 -Variant fixed
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            pwsh -NoProfile -File test-targets/windows/AegisTargetNative/build.ps1 -Arch x64 -Variant secure
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            $env:AEGIS_WIN_NATIVE = "${{ github.workspace }}/test-targets/windows/AegisTargetNative/out/x64/secure"
+            $rid = 'win-x64'
           }
-          $env:AEGIS_WIN_TARGET = "${{ github.workspace }}/test-targets/windows/AegisTargetWin/out/$(if ('${{ matrix.os }}' -eq 'windows-11-arm') {'win-arm64'} else {'win-x64'})/buggy"
+          $env:AEGIS_WIN_TARGET = "${{ github.workspace }}/test-targets/windows/AegisTargetWin/out/$rid/buggy"
+          $env:AEGIS_WIN_TARGET_FIXED = "${{ github.workspace }}/test-targets/windows/AegisTargetWin/out/$rid/fixed"
           New-Item -ItemType Directory -Force -Path reports | Out-Null
-          uv run pytest -m windows tests/windows tests/contract -v 2>&1 | Tee-Object -FilePath reports/pytest.log
+          uv run pytest -m windows tests/windows tests/contract -v -o faulthandler_timeout=240 2>&1 | Tee-Object -FilePath reports/pytest.log
           $code = $LASTEXITCODE
           if ($code) { exit $code }
+      - name: Teardown denetimi
+        shell: pwsh
+        run: |
+          $procs = Get-Process -Name AegisTargetWin, AegisTargetNative -ErrorAction SilentlyContinue
+          if ($procs) {
+            throw "Teardown sonrası kalan hedef süreç: $($procs.Name -join ', ') ($($procs.Id -join ', '))"
+          }
+          $werPath = 'HKCU:\Software\Microsoft\Windows\Windows Error Reporting'
+          $props = Get-ItemProperty -Path $werPath -Name DontShowUI -ErrorAction SilentlyContinue
+          $curr = if ($null -ne $props -and $null -ne $props.DontShowUI) { [string]$props.DontShowUI } else { '__ABSENT__' }
+          if ($curr -ne $env:ORIG_WER_DONT_SHOW_UI) {
+            throw "WER DontShowUI geri yüklenmedi: beklenen=$($env:ORIG_WER_DONT_SHOW_UI), mevcut=$curr"
+          }
+          foreach ($exeName in 'AegisTargetWin.exe', 'AegisTargetNative.exe') {
+            $dumpKey = "HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\$exeName"
+            if (Test-Path -LiteralPath $dumpKey) {
+              throw "Teardown sonrası LocalDumps anahtarı kaldı: $dumpKey"
+            }
+          }
+          Write-Host "Teardown denetimi geçti: DontShowUI=$curr, LocalDumps temiz, kalan süreç yok."
       - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:

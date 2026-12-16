@@ -1,7 +1,8 @@
 """Koşu dizini — TDD-2 §5 "Koşu Dizini Düzeni".
 
     reports/<app_id>_<YYYYMMDDTHHMMSS>/
-        run.json  events.jsonl  findings.json  device_state_guard.json  aegis.log  screen_graph.json
+        run.json  events.jsonl  findings.json  device_state_guard.json
+        windows_state_guard.json  aegis.log  screen_graph.json
         evidence/  static/  network/  report.json  report.html  report.sarif  junit.xml  suppressions.json
 
 Duvar saati (`now`) yalnızca dizin adı için, çağıran tarafından (CLI) verilir; motor saatine
@@ -47,6 +48,10 @@ class RunDir:
     @property
     def guard_path(self) -> Path:
         return self.root / "device_state_guard.json"
+
+    @property
+    def windows_guard_path(self) -> Path:
+        return self.root / "windows_state_guard.json"
 
     @property
     def log_path(self) -> Path:
@@ -113,6 +118,13 @@ class RunDir:
         if self.guard_path.is_file():
             try:
                 guard = json.loads(self.guard_path.read_text(encoding="utf-8"))
+            except (json.JSONDecodeError, OSError):
+                return False
+            if isinstance(guard, dict) and guard.get("restored") is False:
+                return False
+        if self.windows_guard_path.is_file():
+            try:
+                guard = json.loads(self.windows_guard_path.read_text(encoding="utf-8"))
             except (json.JSONDecodeError, OSError):
                 return False
             if isinstance(guard, dict) and guard.get("restored") is False:
