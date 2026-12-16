@@ -44,6 +44,14 @@ jobs:
           python-version: '3.12'
           enable-cache: true
       - run: uv sync --locked --extra dev --extra windows
+      - name: WER başlangıç durumunu kaydet
+        shell: pwsh
+        run: |
+          $werPath = 'HKCU:\Software\Microsoft\Windows\Windows Error Reporting'
+          $props = Get-ItemProperty -Path $werPath -Name DontShowUI -ErrorAction SilentlyContinue
+          $orig = if ($null -ne $props -and $null -ne $props.DontShowUI) { [string]$props.DontShowUI } else { '__ABSENT__' }
+          "ORIG_WER_DONT_SHOW_UI=$orig" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "WER DontShowUI başlangıç: $orig"
       - name: Windows sürücü testleri
         shell: pwsh
         run: |
@@ -69,17 +77,6 @@ jobs:
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
             uv run python -c 'import collections, json, pathlib, sys; evs = [json.loads(l) for p in pathlib.Path(sys.argv[1]).rglob("events.jsonl") for l in p.read_text(encoding="utf-8").splitlines() if l.strip()]; disabled = next((e["data"]["oracles"] for e in evs if e.get("kind") == "technical" and e.get("data", {}).get("name") == "oracles_disabled"), []); fin = next((e["data"] for e in reversed(evs) if e.get("kind") == "run_finished"), {}); reason = fin.get("reason"); loops = sum(1 for e in evs if e.get("kind") == "recovery" and e.get("data", {}).get("step") == "crash_loop_detected"); counts = collections.Counter(e["data"]["finding"]["rule_id"] for e in evs if e.get("kind") == "finding" and e.get("data", {}).get("new")); print(f"Kabul tani (seed {sys.argv[2]}): oracles_disabled={disabled} reason={reason} crash_loops={loops} findings={dict(counts)}")' $outDir $seed
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          }
-      - name: Teardown denetimi
-        shell: pwsh
-        run: |
-          $procs = Get-Process -Name AegisTargetWin -ErrorAction SilentlyContinue
-          if ($procs) {
-            throw "Teardown sonrası kalan AegisTargetWin süreci: $($procs.Id -join ', ')"
-          }
-          $leftover = Get-ChildItem -Path reports/win -Recurse -Directory -ErrorAction SilentlyContinue | Where-Object { $_.FullName -replace '\\', '/' -match '/work/app$' }
-          if ($leftover) {
-            throw "Teardown sonrası kalan work/app klasörü: $($leftover.FullName -join ', ')"
           }
       - name: Uzak ajan duman testi
         shell: pwsh
@@ -114,6 +111,30 @@ jobs:
             }
             Get-Process -Name AegisTargetWin -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
           }
+      - name: Teardown denetimi
+        shell: pwsh
+        run: |
+          $procs = Get-Process -Name AegisTargetWin, AegisTargetNative -ErrorAction SilentlyContinue
+          if ($procs) {
+            throw "Teardown sonrası kalan hedef süreç: $($procs.Name -join ', ') ($($procs.Id -join ', '))"
+          }
+          $leftover = Get-ChildItem -Path reports/win, reports/win-agent -Recurse -Directory -ErrorAction SilentlyContinue | Where-Object { $_.FullName -replace '\\', '/' -match '/work/app$' }
+          if ($leftover) {
+            throw "Teardown sonrası kalan work/app klasörü: $($leftover.FullName -join ', ')"
+          }
+          $werPath = 'HKCU:\Software\Microsoft\Windows\Windows Error Reporting'
+          $props = Get-ItemProperty -Path $werPath -Name DontShowUI -ErrorAction SilentlyContinue
+          $curr = if ($null -ne $props -and $null -ne $props.DontShowUI) { [string]$props.DontShowUI } else { '__ABSENT__' }
+          if ($curr -ne $env:ORIG_WER_DONT_SHOW_UI) {
+            throw "WER DontShowUI geri yüklenmedi: beklenen=$($env:ORIG_WER_DONT_SHOW_UI), mevcut=$curr"
+          }
+          foreach ($exeName in 'AegisTargetWin.exe', 'AegisTargetNative.exe') {
+            $dumpKey = "HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\$exeName"
+            if (Test-Path -LiteralPath $dumpKey) {
+              throw "Teardown sonrası LocalDumps anahtarı kaldı: $dumpKey"
+            }
+          }
+          Write-Host "Teardown denetimi geçti: DontShowUI=$curr, LocalDumps temiz, kalan süreç yok."
       - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
@@ -140,6 +161,14 @@ jobs:
           python-version: '3.12'
           enable-cache: true
       - run: uv sync --locked --extra dev --extra windows
+      - name: WER başlangıç durumunu kaydet
+        shell: pwsh
+        run: |
+          $werPath = 'HKCU:\Software\Microsoft\Windows\Windows Error Reporting'
+          $props = Get-ItemProperty -Path $werPath -Name DontShowUI -ErrorAction SilentlyContinue
+          $orig = if ($null -ne $props -and $null -ne $props.DontShowUI) { [string]$props.DontShowUI } else { '__ABSENT__' }
+          "ORIG_WER_DONT_SHOW_UI=$orig" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "WER DontShowUI başlangıç: $orig"
       - name: Uyumluluk testleri
         shell: pwsh
         run: |
@@ -175,6 +204,26 @@ jobs:
           uv run pytest -m windows tests/windows tests/contract -v 2>&1 | Tee-Object -FilePath reports/pytest.log
           $code = $LASTEXITCODE
           if ($code) { exit $code }
+      - name: Teardown denetimi
+        shell: pwsh
+        run: |
+          $procs = Get-Process -Name AegisTargetWin, AegisTargetNative -ErrorAction SilentlyContinue
+          if ($procs) {
+            throw "Teardown sonrası kalan hedef süreç: $($procs.Name -join ', ') ($($procs.Id -join ', '))"
+          }
+          $werPath = 'HKCU:\Software\Microsoft\Windows\Windows Error Reporting'
+          $props = Get-ItemProperty -Path $werPath -Name DontShowUI -ErrorAction SilentlyContinue
+          $curr = if ($null -ne $props -and $null -ne $props.DontShowUI) { [string]$props.DontShowUI } else { '__ABSENT__' }
+          if ($curr -ne $env:ORIG_WER_DONT_SHOW_UI) {
+            throw "WER DontShowUI geri yüklenmedi: beklenen=$($env:ORIG_WER_DONT_SHOW_UI), mevcut=$curr"
+          }
+          foreach ($exeName in 'AegisTargetWin.exe', 'AegisTargetNative.exe') {
+            $dumpKey = "HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\$exeName"
+            if (Test-Path -LiteralPath $dumpKey) {
+              throw "Teardown sonrası LocalDumps anahtarı kaldı: $dumpKey"
+            }
+          }
+          Write-Host "Teardown denetimi geçti: DontShowUI=$curr, LocalDumps temiz, kalan süreç yok."
       - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:
