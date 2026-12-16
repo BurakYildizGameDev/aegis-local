@@ -379,6 +379,7 @@ def _run(
                 allow_unisolated=allow_unisolated,
                 allow_clear_data=allow_clear_data,
                 target_exe=launch_plan.exe,
+                launch_plan=launch_plan,
             )
         manifest_extra = {"device": "windows-local", "isolation": config.platform.windows.isolation}
         target_app_id = app_id

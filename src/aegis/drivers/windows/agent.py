@@ -10,7 +10,7 @@ from aegis.core.config import RunConfig
 from aegis.core.errors import ConfigError
 from aegis.core.models import Platform
 from aegis.drivers.windows.driver import WindowsDriver
-from aegis.drivers.windows.process import resolve_launch
+from aegis.drivers.windows.process import LaunchPlan, resolve_launch
 
 
 class WindowsDriverFactory:
@@ -25,16 +25,17 @@ class WindowsDriverFactory:
         del master_seed
         run_dir = self.work_dir / run_id
         run_dir.mkdir(parents=True, exist_ok=True)
-        target_exe: Path | None = None
+        launch_plan: LaunchPlan | None = None
         if artifact is not None:
             with suppress(ConfigError):
-                target_exe = resolve_launch(artifact, None, config.platform.windows.launch).exe
+                launch_plan = resolve_launch(artifact, None, config.platform.windows.launch)
         return WindowsDriver(
             config,
             self.clock,
             run_dir,
             allow_unisolated=self.allow_unisolated,
-            target_exe=target_exe,
+            target_exe=launch_plan.exe if launch_plan is not None else None,
+            launch_plan=launch_plan,
         )
 
     def close(self) -> None:
