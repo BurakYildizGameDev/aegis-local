@@ -1,8 +1,9 @@
 """`wevtutil` XML çıktısının kodlamasını ölçer (ADR 0043, W5 İş 8).
 
-CI'da `AegisKodlama` kaynağıyla Türkçe ve CJK karakterli bir Application kaydı yazıldıktan sonra çalışır. Çıktıyı
-bayt olarak alır, UTF-8 ve sistemin tercih ettiği kodlamayla çözer, hangisinin metni bozmadan verdiğini yazar.
-`EventLogReader` çıktıyı UTF-8 ile çözer; UTF-8 bozuk çıkarsa çıkış kodu 1.
+CI'da `AegisKodlama` kaynağıyla Türkçe ve CJK karakterli bir Application kaydı yazıldıktan sonra
+çalışır. Çıktıyı bayt olarak alır, UTF-8 ve sistemin tercih ettiği kodlamayla çözer, hangisinin
+metni bozmadan verdiğini yazar. `EventLogReader` çıktıyı UTF-8 ile çözer; UTF-8 bozuk çıkarsa
+çıkış kodu 1.
 """
 
 from __future__ import annotations
