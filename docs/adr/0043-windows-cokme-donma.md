@@ -80,8 +80,7 @@ yetenekleriyle donatır.
   yapılandırılabilir olup olmayacağı karara açıktır.
 - **AS-5 (`aegis doctor --restore`):** Yarım kalan koşulardan sonra `windows_state_guard.json` dosyasını
   otomatik geri yükleyen `doctor --restore` desteği W10'a mı bırakılmalıdır?
-- **AS-6 (CI EventID 1002 davranışı):** GitHub `windows-2025` ortamında WT03 donması tetiklendiğinde EventID
-  `1002` (`Application Hang`) kaydının oluşup oluşmadığı İş 33 koşusunda gözlemlenecektir.
+- **AS-6 (CI EventID 1002 davranışı):** GitHub `windows-2025` üzerinde İş 33 koşularında (`49847233581`, `49847966073`) WT03 donması `IsHungAppWindow=1` üretmesine rağmen `EndTask` ve `WM_CLOSE` sonrası `Application Hang` (EventID `1002`) kaydı oluşmadı (`event_1002.xml` boş). İş 38 donma tespitinde `IsHungAppWindow` + `SendMessageTimeoutW` kullandığı için etkilenmez; 1002 ayrıştırması desteklenir ancak yalnızca gerçek kullanıcı/WER sonlandırması gerçekleştiğinde ek bilgi sağlar.
 
 ## Alternatifler
 
