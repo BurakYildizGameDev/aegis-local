@@ -241,7 +241,18 @@ class WindowsDriver(BaseDriver):
             raise DriverError("Uygulama penceresi 15 saniye içinde açılmadı")
         if win32.process_elevated(window.pid) and not win32.self_elevated():
             raise DriverError("Yönetici olarak çalışan uygulamaya UIPI nedeniyle girdi gönderilemez")
-        win32.activate(window.hwnd)
+        if not self._activate_with_retry(window.hwnd):
+            self._notices.append({"name": "activate_failed"})
+
+    def _activate_with_retry(self, hwnd: int, timeout_s: float = 3.0, interval_s: float = 0.3) -> bool:
+        deadline = self.clock.now() + timeout_s
+        while True:
+            if win32.activate(hwnd):
+                return True
+            remaining = deadline - self.clock.now()
+            if remaining <= 0:
+                return False
+            self.clock.sleep(min(interval_s, remaining))
 
     def get_screen(self) -> ScreenState:
         """Okuma sırasında pencere kapanırsa (diyalog kapandı, uygulama çıktı) ön plan yeniden okunur; yine
