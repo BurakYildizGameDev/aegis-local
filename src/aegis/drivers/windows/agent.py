@@ -20,9 +20,9 @@ class WindowsDriverFactory:
         self, config: RunConfig, master_seed: int, run_id: str, artifact: Path | None = None
     ) -> WindowsDriver:
         del master_seed, artifact
-        return WindowsDriver(
-            config, self.clock, self.work_dir / run_id, allow_unisolated=self.allow_unisolated
-        )
+        run_dir = self.work_dir / run_id
+        run_dir.mkdir(parents=True, exist_ok=True)
+        return WindowsDriver(config, self.clock, run_dir, allow_unisolated=self.allow_unisolated)
 
     def close(self) -> None:
         return None
