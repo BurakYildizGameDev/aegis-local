@@ -5,7 +5,7 @@ from pathlib import Path
 
 from aegis.core.clock import FakeClock
 from aegis.core.config import RunConfig
-from aegis.core.models import Capability, Platform
+from aegis.core.models import Capability, DeviceEventType, Platform
 from aegis.drivers.windows.driver import WindowsDriver
 from aegis.drivers.windows.types import WindowInfo
 
@@ -84,9 +84,10 @@ def test_process_death_and_expected_back_close_are_distinct(tmp_path: Path):
     driver = WindowsDriver(RunConfig(), FakeClock(), tmp_path, allow_unisolated=True)
     proc = StoppedProcess()
     driver.proc = proc
-    event = driver.drain_events()[0]
-    assert event.metadata["source"] == "exit_code"
-    assert event.metadata["exit_code"] == 17
+    events = driver.drain_events()
+    assert [e.type for e in events] == [DeviceEventType.EXIT_INFO, DeviceEventType.PROCESS_DIED]
+    assert events[1].metadata["source"] == "exit_code"
+    assert events[1].metadata["exit_code"] == 17
 
     driver._death_reported = False
     proc.code = 0

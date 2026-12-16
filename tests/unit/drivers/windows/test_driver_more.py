@@ -26,6 +26,7 @@ from aegis.core.models import (
 )
 from aegis.drivers.windows import driver as driver_mod
 from aegis.drivers.windows.environment import WindowsEnvironment
+from aegis.drivers.windows.eventlog import WinEvent
 from aegis.drivers.windows.process import LaunchPlan
 from aegis.drivers.windows.types import RawNode, RawTree, WindowInfo
 
@@ -486,16 +487,17 @@ def test_drain_events_expired_back_close_sorting_and_closing_flag(
     drv = driver_mod.WindowsDriver(RunConfig(), FakeClock(start=20.0), tmp_path, allow_unisolated=True)
     drv.proc = FakeProc(pids=set(), exit_value=0, popen_pid=77)  # type: ignore[assignment]
 
-    # Süresi geçmiş back kapanışı (5 sn üstü) PROCESS_DIED olarak raporlanır.
+    # Süresi geçmiş back kapanışı (5 sn üstü) temiz çıkış (EXIT_INFO) olarak raporlanır.
     monkeypatch.setattr(driver_mod.time, "monotonic", lambda: 100.0)
     drv._closed_by_back = 90.0
     drv._events.append(DeviceEvent(type=DeviceEventType.SYSTEM_DIALOG, timestamp=5.0, summary="early"))
     events = drv.drain_events()
-    assert [e.type for e in events] == [DeviceEventType.SYSTEM_DIALOG, DeviceEventType.PROCESS_DIED]
+    assert [e.type for e in events] == [DeviceEventType.SYSTEM_DIALOG, DeviceEventType.EXIT_INFO]
     assert events[1].metadata["exit_code_hex"] == "0x00000000"
+    assert events[1].metadata["exit_kind"] == "clean"
     assert drv.drain_events() == []
 
-    # 5 sn içinde exit_code == 0 ise PROCESS_DIED yerine app_closed_by_back bildirimi üretilir.
+    # 5 sn içinde exit_code == 0 ise olay yerine app_closed_by_back bildirimi üretilir.
     now = {"t": 200.0}
     monkeypatch.setattr(driver_mod.time, "monotonic", lambda: now["t"])
     drv._death_reported = False
@@ -504,16 +506,16 @@ def test_drain_events_expired_back_close_sorting_and_closing_flag(
     assert drv.drain_events() == []
     assert drv.drain_notices() == [{"name": "app_closed_by_back", "exit_code": 0}]
 
-    # 5 sn içinde bile exit_code != 0 ise PROCESS_DIED raporlanır.
+    # 5 sn içinde bile exit_code != 0 ise EXIT_INFO + PROCESS_DIED raporlanır.
     drv._death_reported = False
     drv._note_back_close()
     drv.proc = FakeProc(pids=set(), exit_value=1, popen_pid=77)  # type: ignore[assignment]
     now["t"] = 201.0
     nonzero = drv.drain_events()
-    assert [e.type for e in nonzero] == [DeviceEventType.PROCESS_DIED]
-    assert nonzero[0].metadata["exit_code"] == 1
+    assert [e.type for e in nonzero] == [DeviceEventType.EXIT_INFO, DeviceEventType.PROCESS_DIED]
+    assert nonzero[1].metadata["exit_code"] == 1
 
-    # _closing True iken PROCESS_DIED eklenmez.
+    # _closing True iken çıkış olayı eklenmez.
     drv._death_reported = False
     drv._closing = True
     assert drv.drain_events() == []
@@ -677,3 +679,136 @@ def test_preflight_warns_on_rdp_and_blocks_locked_screen(
         c for c in locked_report.checks if c.name == "screen_lock" and not c.ok and c.severity == "blocker"
     ]
     assert len(lock_blockers) == 1
+
+
+class _FakeEventLogReader:
+    def __init__(self, batches: list[list[WinEvent]] | None = None, *, fail_init: bool = False) -> None:
+        self.batches = list(batches or [])
+        self.fail_init = fail_init
+        self.initialized = False
+        self.poll_calls = 0
+
+    def initialize(self) -> int:
+        if self.fail_init:
+            raise RuntimeError("wevtutil erişim hatası")
+        self.initialized = True
+        return 100
+
+    def poll(self, *, exe_names: Any = (), pids: Any = ()) -> list[WinEvent]:
+        del exe_names, pids
+        self.poll_calls += 1
+        return self.batches.pop(0) if self.batches else []
+
+
+def test_w5_crash_events_managed_native_timeout_and_startup_crash(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    app_dir = tmp_path / "app"
+    app_dir.mkdir()
+    (app_dir / "demo.exe").touch()
+    target = TargetSpec(artifact_path=app_dir, platform=Platform.WINDOWS)
+    monkeypatch.setattr(driver_mod.win32, "set_dpi_awareness", lambda: True)
+    monkeypatch.setattr(driver_mod.AppProcess, "preexisting", lambda self: [])
+
+    # 1. EventLog 1026 + CLR_EXCEPTION -> EXIT_INFO + tek CRASH_MANAGED
+    ev_1026 = WinEvent(
+        record_id=201,
+        event_id=1026,
+        provider=".NET Runtime",
+        time="2026-12-16T00:00:00Z",
+        app_name="demo.exe",
+        pid=11,
+        text="Application: demo.exe\nException Info: System.ArgumentException: title too long\n",
+    )
+    reader1 = _FakeEventLogReader([[], [ev_1026]])
+    drv = driver_mod.WindowsDriver(
+        RunConfig(),
+        FakeClock(start=10.0),
+        tmp_path / "r1",
+        allow_unisolated=True,
+        uia_factory=lambda t: FakeUiaClient(),  # type: ignore[arg-type,return-value]
+        eventlog_factory=lambda: reader1,  # type: ignore[arg-type,return-value]
+        eventlog_wait_s=2.0,
+    )
+    drv.setup(target, None)
+    assert reader1.initialized is True
+    drv.proc = FakeProc(pids=set(), windows=[], exit_value=-532462766, popen_pid=11)  # type: ignore[assignment]
+    events = drv.drain_events()
+    assert [e.type for e in events] == [DeviceEventType.EXIT_INFO, DeviceEventType.CRASH_MANAGED]
+    assert events[0].metadata["exit_code_hex"] == "0xE0434352"
+    assert events[1].metadata["source"] == "eventlog"
+    assert events[1].metadata["exception"] == "System.ArgumentException"
+    assert "title too long" in events[1].raw
+    assert drv.drain_events() == []  # aynı ölüm tekrar üretilmez
+
+    # 2. EventLog 1000 gelmezse 10 sn bekleme sonunda çıkış koduyla CRASH_NATIVE üretilir.
+    reader_empty = _FakeEventLogReader([])
+    drv2 = driver_mod.WindowsDriver(
+        RunConfig(),
+        FakeClock(start=50.0),
+        tmp_path / "r2",
+        allow_unisolated=True,
+        uia_factory=lambda t: FakeUiaClient(),  # type: ignore[arg-type,return-value]
+        eventlog_factory=lambda: reader_empty,  # type: ignore[arg-type,return-value]
+        eventlog_wait_s=0.5,
+    )
+    drv2.setup(target, None)
+    drv2.proc = FakeProc(pids=set(), windows=[], exit_value=0xC0000005, popen_pid=22)  # type: ignore[assignment]
+    native_events = drv2.drain_events()
+    assert [e.type for e in native_events] == [DeviceEventType.EXIT_INFO, DeviceEventType.CRASH_NATIVE]
+    assert native_events[1].metadata["source"] == "exit_code"
+    assert native_events[1].metadata["signal"] == "0xC0000005"
+
+    # 3. EventLog 1000 varsa module+offset signal metadata'sına yazılır; abort -> CRASH_NATIVE.
+    ev_1000 = WinEvent(
+        record_id=301,
+        event_id=1000,
+        provider="Application Error",
+        time="2026-12-16T00:00:00Z",
+        app_name="demo.exe",
+        module="demo.exe",
+        offset="00001825",
+        exception_code="0xC0000409",
+        pid=33,
+        text="demo.exe+00001825 (0xC0000409)",
+    )
+    reader3 = _FakeEventLogReader([[ev_1000]])
+    drv3 = driver_mod.WindowsDriver(
+        RunConfig(),
+        FakeClock(start=60.0),
+        tmp_path / "r3",
+        allow_unisolated=True,
+        uia_factory=lambda t: FakeUiaClient(),  # type: ignore[arg-type,return-value]
+        eventlog_factory=lambda: reader3,  # type: ignore[arg-type,return-value]
+    )
+    drv3.setup(target, None)
+    drv3.proc = FakeProc(pids=set(), windows=[], exit_value=0xC0000409, popen_pid=33)  # type: ignore[assignment]
+    ev3 = drv3.drain_events()
+    assert ev3[1].type is DeviceEventType.CRASH_NATIVE
+    assert ev3[1].metadata["signal"] == "0xC0000409|demo.exe+00001825"
+    assert ev3[1].metadata["event_record_id"] == 301
+
+    # 4. launch() sırasında açılışta çökme (CLR/native/abort) DriverError fırlatmaz (WT12).
+    crash_proc = FakeProc(pids=set(), windows=[], exit_value=-532462766, popen_pid=44)
+    crash_proc.wait_result = None
+    drv2.proc = crash_proc  # type: ignore[assignment]
+    drv2.launch()  # DriverError fırlatmamalı
+
+    # 5. launch() sırasında unknown çıkış kodu yine DriverError fırlatır.
+    unknown_proc = FakeProc(pids=set(), windows=[], exit_value=1, popen_pid=45)
+    unknown_proc.wait_result = None
+    drv2.proc = unknown_proc  # type: ignore[assignment]
+    with pytest.raises(DriverError, match="0x00000001"):
+        drv2.launch()
+
+    # 6. EventLogReader initialize() hatası setup'ı durdurmaz, teknik bildirim yazar.
+    drv_fail = driver_mod.WindowsDriver(
+        RunConfig(),
+        FakeClock(),
+        tmp_path / "r4",
+        allow_unisolated=True,
+        uia_factory=lambda t: FakeUiaClient(),  # type: ignore[arg-type,return-value]
+        eventlog_factory=lambda: _FakeEventLogReader(fail_init=True),  # type: ignore[arg-type,return-value]
+    )
+    drv_fail.setup(target, None)
+    assert any(n["name"] == "eventlog_init_failed" for n in drv_fail.drain_notices())
