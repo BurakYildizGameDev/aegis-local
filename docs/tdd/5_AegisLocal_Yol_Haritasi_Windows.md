@@ -430,6 +430,10 @@ Aracın ekranı "görebilmesi" uygulamanın erişilebilirlik (UI Automation) des
 (tohum 41, giriş akışıyla) AegisTargetWin'in 6 penceresinin 6'sına ulaştı (112 aksiyon, koşu süre bitince kapandı).
 windows-2022 ve windows-11-arm (Hesap Makinesi, AUMID) koşuları `windows-uyumluluk` etiketiyle; PR'da işlendi.
 Yabancı pencereye girdi gitmemesi güvenlik kapısıyla sağlandı (sözleşme dışı ek kural).
+Sınırlama (W5'e devredildi): WT12 (açılışta çökme) tetiklenince her yeniden başlatma `0xE0434352` ile biter; çıkış
+kodu henüz çökme olayına çevrilmediği için motor çökme döngüsünü tanıyıp veriyi sıfırlayamaz ve koşu bazı tohumlarda
+`max_recoveries` ile erken biter (ölçülen iki koşudan birinde, 112 aksiyondan sonra). Donan arayüzde (WT03) UIA
+okumaları zaman aşımına uğrar ve sürücü kurtarmasına düşer; donma tespiti de W5'tedir.
 
 **Kabul kriterleri:**
 - Sürücü sözleşme testleri üç Windows makinesinde geçiyor.
