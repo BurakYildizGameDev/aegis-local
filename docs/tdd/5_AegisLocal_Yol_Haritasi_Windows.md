@@ -198,7 +198,7 @@ Aracın ekranı "görebilmesi" uygulamanın erişilebilirlik (UI Automation) des
 | Uygulama türü | Ekran okuma | Not | Doğrulama |
 |---|---|---|---|
 | Win32 (C/C++ standart kontroller), MFC | İyi | Özel çizilmiş kontroller görünmez | AegisTargetNative (W3), gerçek uygulama (W9) |
-| WinForms (.NET Framework 4.8, .NET 8+) | İyi | | AegisTargetWin (W3) |
+| WinForms (.NET Framework 4.8, .NET 8+) | İyi (W4: test edildi) | | AegisTargetWin (W3); W4 keşfi 6/6 pencere, windows-2025 |
 | WPF | İyi | Büyük DataGrid'lerde ağaç yavaş (sınırlar) | Gerçek uygulama (W9) |
 | WinUI 3, UWP, .NET MAUI (Windows) | İyi | Paketli; AUMID ile başlatılır | `windows-11-arm`'daki Hesap Makinesi, gerçek uygulama (W9) |
 | Electron, CEF, WebView2 | Kısmen → iyi | Chromium 138+ UIA'yı kendisi sunar; web içeriği ağacı bazen yalnızca erişilebilirlik istemcisi algılanınca açılır, gerekirse `--force-renderer-accessibility` ile başlatılır | Gerçek uygulama (W9) |
@@ -409,22 +409,27 @@ Aracın ekranı "görebilmesi" uygulamanın erişilebilirlik (UI Automation) des
 **Amaç:** Keşif ve fuzz'ın Windows'ta çalışması (TDD-1 §12.3.3).
 
 **Görevler:**
-- [ ] `drivers/windows/uia.py`: comtypes ile UI Automation; önbellekli ağaç okuma; `ControlType` → `ElementType`;
+- [x] `drivers/windows/uia.py`: comtypes ile UI Automation; önbellekli ağaç okuma; `ControlType` → `ElementType`;
       `AutomationId` → `resource_id`, `Name` → `content_desc`/`text`; derinlik, öğe ve **zaman** sınırları (aşılırsa
       kısmi ağaç + teknik olay).
-- [ ] `drivers/windows/process.py`: başlatma biçimleri (taşınabilir klasörü kopyalama, kurulu yol, AUMID), süreç ağacı
+- [x] `drivers/windows/process.py`: başlatma biçimleri (taşınabilir klasörü kopyalama, kurulu yol, AUMID), süreç ağacı
       ve pencere sahibi süreç takibi, tek örnekli uygulamalar, psutil canlılık, çıkış kodu.
-- [ ] `drivers/windows/input.py`: araç süreci DPI farkında; `SendInput` ile tıklama, sağ tık, sürükleme, tekerlek, tuş;
+- [x] `drivers/windows/input.py`: araç süreci DPI farkında; `SendInput` ile tıklama, sağ tık, sürükleme, tekerlek, tuş;
       INPUT_TEXT önce ValuePattern, yoksa kaçışlı klavye girdisi (Türkçe karakterler dahil); CLEAR_TEXT; RAPID_TAP.
-- [ ] Aksiyon eşleme: TAP (Invoke pattern tercih), SCROLL, KEY, BACK (dile göre düğme adları), BACKGROUND/FOREGROUND.
-- [ ] Sistem pencereleri: bildirimler, "Yanıt vermiyor", SmartScreen/MOTW uyarısı, dosya aç/kaydet diyalogları
-      (iptal edilir ya da yapılandırılmış yolla doldurulur).
-- [ ] Ekran görüntüsü: hedef pencerenin alanı.
-- [ ] Sıfırlama: RESTART, CLEAR_DATA (W-K7), REINSTALL (klasörü yeniden kopyalama).
-- [ ] `isolation: none`: açık onay (`--allow-unisolated`) + preflight uyarısı (kullanıcı fareyi kullanmamalı);
+- [x] Aksiyon eşleme: TAP (gerçek tıklama; Invoke kalıcı diyalogda bloklayabildiği için seçilmedi, ADR 0042), SCROLL, KEY, BACK (dile göre düğme adları), BACKGROUND/FOREGROUND.
+- [x] Sistem pencereleri: bildirimler, "Yanıt vermiyor", SmartScreen/MOTW uyarısı, dosya aç/kaydet diyalogları
+      (iptal edilir; yapılandırılmış yolla doldurma W8'e kaldı).
+- [x] Ekran görüntüsü: hedef pencerenin alanı.
+- [x] Sıfırlama: RESTART, CLEAR_DATA (W-K7), REINSTALL (klasörü yeniden kopyalama).
+- [x] `isolation: none`: açık onay (`--allow-unisolated`) + preflight uyarısı (kullanıcı fareyi kullanmamalı);
       yönetici hedefte UIPI denetimi.
-- [ ] Windows CI işi: sürücü sözleşme testleri ve test uygulamaları üzerinde cihaz testleri (`pytest -m windows`),
+- [x] Windows CI işi: sürücü sözleşme testleri ve test uygulamaları üzerinde cihaz testleri (`pytest -m windows`),
       `windows-2025`'te her PR'da, `windows-2022` ve `windows-11-arm`'da etiketle.
+
+**Sonuç (16 Aralık 2026, ADR 0042):** windows-2025'te sürücü ve sözleşme testleri geçti; 300 sn keşif koşusu
+(tohum 41, giriş akışıyla) AegisTargetWin'in 6 penceresinin 6'sına ulaştı (112 aksiyon, koşu süre bitince kapandı).
+windows-2022 ve windows-11-arm (Hesap Makinesi, AUMID) koşuları `windows-uyumluluk` etiketiyle; PR'da işlendi.
+Yabancı pencereye girdi gitmemesi güvenlik kapısıyla sağlandı (sözleşme dışı ek kural).
 
 **Kabul kriterleri:**
 - Sürücü sözleşme testleri üç Windows makinesinde geçiyor.
