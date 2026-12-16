@@ -7,8 +7,10 @@ import subprocess
 import xml.etree.ElementTree as ET
 from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from pathlib import PureWindowsPath
 
+from aegis.core.errors import DriverError
 from aegis.drivers.windows import win32
 
 _XML_DECL = re.compile(r"^\s*<\?xml[^>]*\?>", re.IGNORECASE)
@@ -29,6 +31,15 @@ class WinEvent:
     exception_code: str = ""
     pid: int | None = None
     text: str = ""
+
+
+# `wevtutil` düz çıktısı ANSI "best fit" kod sayfasındadır ve veri kaybeder (GitHub windows-2025 ölçümü,
+# koşu 49894324206: "çğıöşü 测试" → "çgiösü ??"). `/uni:true` BOM'lu UTF-16 verir; `utf-16` BOM'u tüketir.
+WEVTUTIL_ENCODING = "utf-16"
+
+
+class EventLogUnavailable(DriverError):
+    """wevtutil başlangıç imlecini okuyamadı."""
 
 
 def extract_dotnet_exception(text: str) -> str | None:
@@ -242,6 +253,7 @@ class EventLogReader:
         self.timeout_s = timeout_s
         self._runner = runner
         self._cursor = 0
+        self._started_at: datetime | None = None
 
     @property
     def cursor(self) -> int:
@@ -250,20 +262,24 @@ class EventLogReader:
     def initialize(self) -> int:
         if not win32.IS_WINDOWS:
             return 0
+        self._started_at = datetime.now(UTC)
         try:
             proc = self._runner(
-                ["wevtutil", "qe", "Application", "/rd:true", "/c:1", "/f:xml"],
+                ["wevtutil", "qe", "Application", "/rd:true", "/c:1", "/f:xml", "/uni:true"],
                 shell=False,
                 timeout=self.timeout_s,
                 capture_output=True,
                 text=True,
-                encoding="utf-8",
+                encoding=WEVTUTIL_ENCODING,
                 errors="replace",
                 check=False,
             )
-        except (subprocess.TimeoutExpired, OSError):
-            return 0
-        if proc.returncode != 0 or not proc.stdout:
+        except (subprocess.TimeoutExpired, OSError) as exc:
+            raise EventLogUnavailable(f"wevtutil başlatılamadı: {exc}") from exc
+        if proc.returncode != 0:
+            raise EventLogUnavailable(f"wevtutil hata kodu: {proc.returncode}: {(proc.stderr or '')[:200]}")
+        if not proc.stdout:
+            self._cursor = 0
             return 0
         self._cursor = _max_record_id(proc.stdout)
         return self._cursor
@@ -279,12 +295,12 @@ class EventLogReader:
         query = f"*[System[(EventID=1000 or EventID=1026 or EventID=1002) and EventRecordID>{self._cursor}]]"
         try:
             proc = self._runner(
-                ["wevtutil", "qe", "Application", f"/q:{query}", "/f:xml", "/c:50"],
+                ["wevtutil", "qe", "Application", f"/q:{query}", "/f:xml", "/c:50", "/uni:true"],
                 shell=False,
                 timeout=self.timeout_s,
                 capture_output=True,
                 text=True,
-                encoding="utf-8",
+                encoding=WEVTUTIL_ENCODING,
                 errors="replace",
                 check=False,
             )
@@ -296,7 +312,24 @@ class EventLogReader:
         if max_seen > self._cursor:
             self._cursor = max_seen
         events = parse_events(proc.stdout)
-        return [ev for ev in events if _matches_target(ev, exe_names=exe_names, pids=pids)]
+        cutoff = (self._started_at or datetime.now(UTC)) - timedelta(seconds=2)
+        return [
+            ev
+            for ev in events
+            if _matches_target(ev, exe_names=exe_names, pids=pids) and _is_recent(ev.time, cutoff)
+        ]
+
+
+def _is_recent(value: str, cutoff: datetime) -> bool:
+    if not value:
+        return False
+    try:
+        created = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        if created.tzinfo is None:
+            created = created.replace(tzinfo=UTC)
+        return created.astimezone(UTC) >= cutoff
+    except ValueError:
+        return False
 
 
 def _matches_target(ev: WinEvent, *, exe_names: Sequence[str], pids: Collection[int]) -> bool:

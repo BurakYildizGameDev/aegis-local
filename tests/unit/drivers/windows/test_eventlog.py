@@ -3,13 +3,19 @@
 from __future__ import annotations
 
 import subprocess
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from aegis.drivers.windows import win32
-from aegis.drivers.windows.eventlog import EventLogReader, extract_dotnet_exception, parse_events
+from aegis.drivers.windows.eventlog import (
+    EventLogReader,
+    EventLogUnavailable,
+    extract_dotnet_exception,
+    parse_events,
+)
 
 FIXTURES = Path(__file__).resolve().parents[3] / "fixtures" / "windows" / "eventlog"
 
@@ -129,6 +135,7 @@ def test_event_log_reader_cursor_poll_and_filtering(monkeypatch: pytest.MonkeyPa
     monkeypatch.setattr(win32, "IS_WINDOWS", True)
     reader = EventLogReader(timeout_s=5.0, runner=fake_runner)
     assert reader.initialize() == 3939
+    reader._started_at = datetime(2026, 12, 16, 16, 33, 39, tzinfo=UTC)
     assert reader.cursor == 3939
     assert calls[-1][1]["shell"] is False
     assert calls[-1][1]["timeout"] == 5.0
@@ -142,13 +149,15 @@ def test_event_log_reader_cursor_poll_and_filtering(monkeypatch: pytest.MonkeyPa
     # pid=None olan 1026 benzeri olayda exe adı (uzantısız veya uzantılı) eşleşmesi kullanılır.
     no_pid_1026 = """<Event xmlns='http://schemas.microsoft.com/win/2004/08/events/event'>
       <System>
-        <Provider Name='.NET Runtime'/><EventID>1026</EventID><EventRecordID>3950</EventRecordID>
+        <Provider Name='.NET Runtime'/><EventID>1026</EventID>
+        <TimeCreated SystemTime='2026-12-16T16:33:40Z'/><EventRecordID>3950</EventRecordID>
       </System>
       <EventData><Data>Application: AegisTargetWin.exe\nException Info: System.Exception</Data></EventData>
     </Event>"""
     reader2 = EventLogReader(
         runner=lambda cmd, **kw: subprocess.CompletedProcess(cmd, 0, stdout=no_pid_1026, stderr="")
     )
+    reader2._started_at = datetime(2026, 12, 16, 16, 33, 39, tzinfo=UTC)
     res2 = reader2.poll(exe_names=["AegisTargetWin"], pids={99999})
     assert len(res2) == 1
     assert res2[0].record_id == 3950
@@ -163,7 +172,8 @@ def test_event_log_reader_error_and_timeout_tolerance(monkeypatch: pytest.Monkey
         raise subprocess.TimeoutExpired("wevtutil", 5.0)
 
     r_to = EventLogReader(runner=raise_timeout)
-    assert r_to.initialize() == 0
+    with pytest.raises(EventLogUnavailable):
+        r_to.initialize()
     assert r_to.poll(exe_names=["a.exe"]) == []
 
     def raise_os(*args: Any, **kwargs: Any) -> subprocess.CompletedProcess[str]:
@@ -171,11 +181,53 @@ def test_event_log_reader_error_and_timeout_tolerance(monkeypatch: pytest.Monkey
         raise OSError("wevtutil yok")
 
     r_os = EventLogReader(runner=raise_os)
-    assert r_os.initialize() == 0
+    with pytest.raises(EventLogUnavailable):
+        r_os.initialize()
     assert r_os.poll(exe_names=["a.exe"]) == []
 
     r_rc = EventLogReader(
         runner=lambda cmd, **kw: subprocess.CompletedProcess(cmd, 1, stdout="", stderr="err")
     )
-    assert r_rc.initialize() == 0
+    with pytest.raises(EventLogUnavailable):
+        r_rc.initialize()
     assert r_rc.poll(exe_names=["a.exe"]) == []
+
+
+def test_event_log_empty_is_valid_and_old_records_are_filtered(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(win32, "IS_WINDOWS", True)
+    empty = EventLogReader(runner=lambda cmd, **kw: subprocess.CompletedProcess(cmd, 0, stdout="", stderr=""))
+    assert empty.initialize() == 0
+
+    old_xml = """<Event xmlns='http://schemas.microsoft.com/win/2004/08/events/event'>
+      <System><Provider Name='Application Error'/><EventID>1000</EventID>
+      <TimeCreated SystemTime='2026-12-01T00:00:00Z'/><EventRecordID>1</EventRecordID></System>
+      <EventData><Data Name='AppName'>a.exe</Data><Data Name='ExceptionCode'>c0000005</Data></EventData>
+    </Event>"""
+    reader = EventLogReader(
+        runner=lambda cmd, **kw: subprocess.CompletedProcess(cmd, 0, stdout=old_xml, stderr="")
+    )
+    reader.initialize()
+    reader._started_at = datetime(2026, 12, 16, tzinfo=UTC)
+    assert reader.poll(exe_names=["a.exe"]) == []
+
+
+def test_reader_requests_lossless_utf16_output(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Düz wevtutil çıktısı ANSI best-fit ile Türkçe harfleri bozar (koşu 49894324206); /uni:true UTF-16 verir.
+    monkeypatch.setattr(win32, "IS_WINDOWS", True)
+    calls: list[tuple[list[str], dict[str, Any]]] = []
+    sample = (FIXTURES / "event_1026.xml").read_text(encoding="utf-8")
+    encoded = ("\ufeff" + sample).encode("utf-16-le")
+
+    def fake_runner(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        calls.append((cmd, kwargs))
+        # Gerçek subprocess gibi: baytlar verilen kodlamayla çözülür (BOM tüketilir).
+        return subprocess.CompletedProcess(cmd, 0, stdout=encoded.decode(kwargs["encoding"]), stderr="")
+
+    reader = EventLogReader(runner=fake_runner)
+    assert reader.initialize() > 0
+    reader.poll()
+    assert len(calls) == 2
+    for cmd, kwargs in calls:
+        assert "/uni:true" in cmd
+        assert kwargs["encoding"] == "utf-16"
+        assert kwargs["shell"] is False
