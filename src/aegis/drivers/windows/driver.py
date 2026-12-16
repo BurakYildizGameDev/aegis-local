@@ -61,6 +61,8 @@ _CAPABILITIES = frozenset(
         Capability.RESET_RESTART,
         Capability.MEMORY_METRICS,
         Capability.CPU_METRICS,
+        Capability.CRASH_EVENTS,
+        Capability.EXIT_REASON,
     }
 )
 
