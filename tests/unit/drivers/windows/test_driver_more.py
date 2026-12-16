@@ -899,6 +899,11 @@ def test_w5_wer_guard_setup_and_teardown_lifecycle(tmp_path: Path, monkeypatch: 
         def suppress_wer_ui(self) -> None:
             events_called.append("suppress")
 
+        def configure_local_dumps(self, exe_name: str, dumps_dir: Path, *, is_admin: bool) -> dict[str, Any]:
+            del dumps_dir
+            events_called.append(f"dumps:{exe_name}:{is_admin}")
+            return {"name": "wer_local_dumps_disabled", "reason": "not_admin"}
+
         def restore_all(self) -> list[str]:
             events_called.append("restore")
             return []
@@ -912,6 +917,7 @@ def test_w5_wer_guard_setup_and_teardown_lifecycle(tmp_path: Path, monkeypatch: 
         wer_guard_factory=lambda p: FakeGuard(),  # type: ignore[arg-type,return-value]
     )
     drv.setup(target, None)
-    assert events_called == ["suppress"]
+    assert events_called == ["suppress", "dumps:demo.exe:False"]
+    assert any(n["name"] == "wer_local_dumps_disabled" for n in drv.drain_notices())
     drv.teardown()
-    assert events_called == ["suppress", "restore"]
+    assert events_called == ["suppress", "dumps:demo.exe:False", "restore"]

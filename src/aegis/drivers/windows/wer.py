@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib
 import os
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Literal, Protocol
 
@@ -153,11 +154,78 @@ class WindowsRegistryGuard:
         )
         self.backend.set_value("HKCU", WER_KEY, "DontShowUI", 1, REG_DWORD)
 
+    def configure_local_dumps(
+        self, exe_name: str, dumps_dir: Path, *, is_admin: bool
+    ) -> dict[str, Any] | None:
+        """Yalnızca yönetici yetkisi varsa `HKLM\\...\\LocalDumps\\<exe>` yazar (W-K4)."""
+        if not exe_name or "/" in exe_name or "\\" in exe_name or ".." in exe_name:
+            raise ValueError(f"Geçersiz exe adı: {exe_name!r}")
+        if not is_admin:
+            return {"name": "wer_local_dumps_disabled", "reason": "not_admin"}
+        dumps_dir.mkdir(parents=True, exist_ok=True)
+        subkey = f"{LOCAL_DUMPS_ROOT}\\{exe_name}"
+        desired: tuple[tuple[str, str | int, int], ...] = (
+            ("DumpFolder", str(dumps_dir), REG_EXPAND_SZ),
+            ("DumpCount", 2, REG_DWORD),
+            ("DumpType", 1, REG_DWORD),
+        )
+        try:
+            if not self.backend.key_exists("HKLM", LOCAL_DUMPS_ROOT):
+                self._record(
+                    RegGuardEntry(
+                        seq=len(self.data.entries) + 1,
+                        kind="reg_key",
+                        hive="HKLM",
+                        path=LOCAL_DUMPS_ROOT,
+                        existed=False,
+                    )
+                )
+            if not self.backend.key_exists("HKLM", subkey):
+                self._record(
+                    RegGuardEntry(
+                        seq=len(self.data.entries) + 1,
+                        kind="reg_key",
+                        hive="HKLM",
+                        path=subkey,
+                        existed=False,
+                    )
+                )
+            for name, val, reg_type in desired:
+                current = self.backend.get_value("HKLM", subkey, name)
+                orig_val, orig_type = (current[0], current[1]) if current is not None else (None, None)
+                if orig_val is not None and not isinstance(orig_val, (str, int)):
+                    orig_val = str(orig_val)
+                self._record(
+                    RegGuardEntry(
+                        seq=len(self.data.entries) + 1,
+                        kind="reg_value",
+                        hive="HKLM",
+                        path=subkey,
+                        name=name,
+                        original_value=orig_val,
+                        original_type=orig_type,
+                        existed=current is not None,
+                        applied_value=val,
+                        applied_type=reg_type,
+                    )
+                )
+                self.backend.set_value("HKLM", subkey, name, val, reg_type)
+        except OSError as exc:
+            self._restore_entries(lambda entry: entry.hive == "HKLM")
+            return {"name": "wer_local_dumps_disabled", "reason": str(exc)[:200]}
+        return None
+
     def restore_all(self) -> list[str]:
         """Değişiklikleri ters sırada geri yükler; hata olsa da devam eder ve hataları döndürür."""
+        errors = self._restore_entries(lambda _entry: True)
+        self.data.restored = not errors
+        self._save()
+        return errors
+
+    def _restore_entries(self, predicate: Callable[[RegGuardEntry], bool]) -> list[str]:
         errors: list[str] = []
         for entry in reversed(self.data.entries):
-            if entry.restored:
+            if entry.restored or not predicate(entry):
                 continue
             try:
                 if entry.kind == "reg_value":
@@ -176,8 +244,6 @@ class WindowsRegistryGuard:
                 continue
             entry.restored = True
             self._save()
-        self.data.restored = not errors
-        self._save()
         return errors
 
     def _record(self, entry: RegGuardEntry) -> None:

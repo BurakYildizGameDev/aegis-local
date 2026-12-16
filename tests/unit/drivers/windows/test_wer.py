@@ -6,7 +6,14 @@ import json
 from pathlib import Path
 from typing import Any
 
-from aegis.drivers.windows.wer import REG_DWORD, WER_KEY, Hive, WindowsRegistryGuard
+from aegis.drivers.windows.wer import (
+    LOCAL_DUMPS_ROOT,
+    REG_DWORD,
+    REG_EXPAND_SZ,
+    WER_KEY,
+    Hive,
+    WindowsRegistryGuard,
+)
 
 
 class FakeRegistry:
@@ -95,3 +102,39 @@ def test_restore_all_collects_errors_and_continues(tmp_path: Path) -> None:
     errs = g.restore_all()
     assert len(errs) == 1
     assert g.data.restored is False
+
+
+def test_local_dumps_non_admin_and_admin_lifecycle(tmp_path: Path) -> None:
+    reg = FakeRegistry()
+    g = WindowsRegistryGuard(tmp_path / "guard.json", backend=reg)
+    dumps_dir = tmp_path / "dumps"
+
+    # Yönetici değilse HKLM'ye dokunmaz ve bildirim döner.
+    notice = g.configure_local_dumps("demo.exe", dumps_dir, is_admin=False)
+    assert notice == {"name": "wer_local_dumps_disabled", "reason": "not_admin"}
+    assert reg.values == {}
+    assert not dumps_dir.exists()
+
+    # Yöneticiyse anahtarı ve değerleri yazar, teardown'da anahtarı tamamen siler.
+    assert g.configure_local_dumps("demo.exe", dumps_dir, is_admin=True) is None
+    assert dumps_dir.is_dir()
+    subkey = f"{LOCAL_DUMPS_ROOT}\\demo.exe"
+    assert reg.get_value("HKLM", subkey, "DumpFolder") == (str(dumps_dir), REG_EXPAND_SZ)
+    assert reg.get_value("HKLM", subkey, "DumpCount") == (2, REG_DWORD)
+    assert reg.get_value("HKLM", subkey, "DumpType") == (1, REG_DWORD)
+
+    assert g.restore_all() == []
+    assert not reg.key_exists("HKLM", subkey)
+    assert not reg.key_exists("HKLM", LOCAL_DUMPS_ROOT)
+    assert reg.values == {}
+
+    # Anahtar zaten varsa özgün değerlere döner ve anahtar kalır.
+    reg_existing = FakeRegistry({("HKLM", subkey, "DumpCount"): (5, REG_DWORD)})
+    reg_existing.keys.add(("HKLM", LOCAL_DUMPS_ROOT))
+    g2 = WindowsRegistryGuard(tmp_path / "guard2.json", backend=reg_existing)
+    assert g2.configure_local_dumps("demo.exe", dumps_dir, is_admin=True) is None
+    assert reg_existing.get_value("HKLM", subkey, "DumpCount") == (2, REG_DWORD)
+    assert g2.restore_all() == []
+    assert reg_existing.key_exists("HKLM", subkey)
+    assert reg_existing.get_value("HKLM", subkey, "DumpCount") == (5, REG_DWORD)
+    assert reg_existing.get_value("HKLM", subkey, "DumpType") is None

@@ -266,6 +266,14 @@ class WindowsDriver(BaseDriver):
                 guard.suppress_wer_ui()
             except Exception as exc:
                 self._notices.append({"name": "wer_ui_suppress_failed", "error": str(exc)[:300]})
+            if plan.exe is not None:
+                try:
+                    is_admin = bool(win32.self_elevated()) if win32.IS_WINDOWS else False
+                except Exception:
+                    is_admin = False
+                notice = guard.configure_local_dumps(plan.exe.name, self.run_dir / "dumps", is_admin=is_admin)
+                if notice is not None:
+                    self._notices.append(notice)
         uia = self.uia_factory(self.cfg.ui.read_timeout_ms)
         self.uia = uia
         self.performer = WinInputPerformer(
