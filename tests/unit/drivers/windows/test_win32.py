@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import ctypes
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 
+from aegis.core.errors import DriverError
 from aegis.drivers.windows import win32
 
 
@@ -219,3 +221,60 @@ def test_package_family_name_opens_process_handle_and_closes(monkeypatch: pytest
     assert win32.package_family_name(42) is None
     assert ("CloseHandle", 555) in calls
     assert win32.package_family_name(999) is None
+
+
+@pytest.mark.parametrize("vk", [0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x2D, 0x2E])
+def test_send_key_events_sets_extended_flag(monkeypatch: pytest.MonkeyPatch, vk: int) -> None:
+    captured: list[tuple[int, int, int]] = []
+
+    class FakeUser:
+        def SendInput(self, count: int, arr: Any, size: int) -> int:
+            del size
+            for i in range(count):
+                ki = arr[i].ki
+                captured.append((int(ki.wVk), int(ki.wScan), int(ki.dwFlags)))
+            return count
+
+    monkeypatch.setattr(win32, "_user", lambda: FakeUser())
+    win32.send_key_events(
+        [
+            SimpleNamespace(vk=vk, char=0, up=False),
+            SimpleNamespace(vk=vk, char=0, up=True),
+        ]
+    )
+    assert captured == [(vk, 0, 0x0001), (vk, 0, 0x0003)]
+
+
+def test_send_key_events_normal_unicode_and_short_send(monkeypatch: pytest.MonkeyPatch) -> None:
+    captured: list[tuple[int, int, int]] = []
+
+    class FakeUser:
+        def __init__(self, *, short: bool = False) -> None:
+            self.short = short
+
+        def SendInput(self, count: int, arr: Any, size: int) -> int:
+            del size
+            for i in range(count):
+                ki = arr[i].ki
+                captured.append((int(ki.wVk), int(ki.wScan), int(ki.dwFlags)))
+            return 0 if self.short else count
+
+    monkeypatch.setattr(win32, "_user", lambda: FakeUser())
+    win32.send_key_events(
+        [
+            SimpleNamespace(vk=0x41, char=0, up=False),
+            SimpleNamespace(vk=0x41, char=0, up=True),
+            SimpleNamespace(vk=0, char=ord("ğ"), up=False),
+            SimpleNamespace(vk=0, char=ord("ğ"), up=True),
+        ]
+    )
+    assert captured == [
+        (0x41, 0, 0x0000),
+        (0x41, 0, 0x0002),
+        (0, ord("ğ"), 0x0004),
+        (0, ord("ğ"), 0x0006),
+    ]
+
+    monkeypatch.setattr(win32, "_user", lambda: FakeUser(short=True))
+    with pytest.raises(DriverError, match="SendInput"):
+        win32.send_key_events([SimpleNamespace(vk=0x41, char=0, up=False)])
