@@ -47,7 +47,7 @@ def resolve_launch(artifact: Path, app_id: str | None, launch: str) -> LaunchPla
     """Artefaktı güvenli bir başlatma planına dönüştürür."""
     source = artifact.expanduser().resolve()
     if source.suffix.lower() in INSTALLER_SUFFIXES:
-        raise ConfigError("Kurucular ana sistemde çalıştırılmaz; izole kurulum W11")
+        raise ConfigError("Kurucular ana sistemde çalıştırılmaz (W-K1); izole kurulum W11")
     if launch == "shell":
         raise ConfigError("launch: shell W9 kapsamında desteklenmez")
     if launch == "aumid" and (app_id is None or "!" not in app_id):

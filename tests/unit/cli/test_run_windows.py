@@ -146,6 +146,26 @@ def test_windows_rejects_installer_artifact(tmp_path: Path) -> None:
     assert "Kurucular" in result.output
 
 
+def test_windows_installer_rejected_before_driver_on_non_windows(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    installer = tmp_path / "x.msi"
+    installer.write_bytes(b"fake-msi")
+    monkeypatch.setattr("aegis.drivers.windows.win32.IS_WINDOWS", False)
+
+    def unexpected_driver(*args: Any, **kwargs: Any) -> Any:
+        raise AssertionError("Kurucu dosyada sürücü başlatılmamalıydı")
+
+    monkeypatch.setattr(run_cmd, "WindowsDriver", unexpected_driver)
+    result = runner.invoke(
+        app,
+        ["run", "--platform", "windows", "--artifact", str(installer), "--allow-unisolated"],
+    )
+    assert result.exit_code == 3
+    assert "W-K1" in result.output
+    assert "W11" in result.output
+
+
 def test_windows_agent_requires_explicit_confirmation(tmp_path: Path) -> None:
     result = runner.invoke(
         app,
