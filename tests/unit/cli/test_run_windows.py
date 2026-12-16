@@ -10,6 +10,7 @@ from typer.testing import CliRunner
 from aegis.cli.app import app
 from aegis.cli.commands import run as run_cmd
 from aegis.core.models import (
+    Capability,
     DeviceInfo,
     Platform,
     PreflightCheck,
@@ -79,6 +80,7 @@ def test_windows_run_passes_flags_manifest_and_omitted_app_id(
             allow_unisolated: bool = False,
             allow_clear_data: bool = False,
             target_exe: Path | None = None,
+            launch_plan: Any = None,
         ) -> None:
             super().__init__(
                 config,
@@ -87,12 +89,15 @@ def test_windows_run_passes_flags_manifest_and_omitted_app_id(
                 allow_unisolated=allow_unisolated,
                 allow_clear_data=allow_clear_data,
                 target_exe=target_exe,
+                launch_plan=launch_plan,
             )
             driver_calls.append(
                 {
                     "allow_unisolated": self.allow_unisolated,
                     "allow_clear_data": self.allow_clear_data,
                     "target_exe": self.target_exe,
+                    "launch_kind": launch_plan.kind if launch_plan is not None else None,
+                    "supports_clear_data": self.supports(Capability.RESET_CLEAR_DATA),
                 }
             )
 
@@ -135,6 +140,8 @@ def test_windows_run_passes_flags_manifest_and_omitted_app_id(
             "allow_unisolated": True,
             "allow_clear_data": True,
             "target_exe": (app_dir / "DemoApp.exe").resolve(),
+            "launch_kind": "portable",
+            "supports_clear_data": True,
         }
     ]
     assert len(targets) == 1

@@ -215,6 +215,47 @@ def test_capabilities_for_portable_installed_and_aumid(tmp_path: Path) -> None:
     assert drv.supports(Capability.CRASH_EVENTS, Capability.EXIT_REASON)
 
 
+def test_w5_launch_plan_enables_reset_capabilities_before_setup(tmp_path: Path) -> None:
+    portable_exe = tmp_path / "a.exe"
+    portable_plan = LaunchPlan("portable", tmp_path, "a.exe", portable_exe, None, "a", None)
+    drv_portable = driver_mod.WindowsDriver(
+        RunConfig(), FakeClock(), tmp_path, allow_unisolated=True, launch_plan=portable_plan
+    )
+    assert drv_portable.target_exe == portable_exe
+    assert drv_portable.supports(Capability.RESET_CLEAR_DATA, Capability.RESET_REINSTALL)
+
+    installed_plan = LaunchPlan("installed", portable_exe, None, portable_exe, None, "a", None)
+    drv_installed = driver_mod.WindowsDriver(
+        RunConfig(),
+        FakeClock(),
+        tmp_path,
+        allow_unisolated=True,
+        allow_clear_data=False,
+        launch_plan=installed_plan,
+    )
+    assert not drv_installed.supports(Capability.RESET_CLEAR_DATA)
+    assert not drv_installed.supports(Capability.RESET_REINSTALL)
+
+    drv_installed_clear = driver_mod.WindowsDriver(
+        RunConfig(),
+        FakeClock(),
+        tmp_path,
+        allow_unisolated=True,
+        allow_clear_data=True,
+        launch_plan=installed_plan,
+    )
+    assert drv_installed_clear.supports(Capability.RESET_CLEAR_DATA)
+    assert not drv_installed_clear.supports(Capability.RESET_REINSTALL)
+
+    aumid_plan = LaunchPlan("aumid", tmp_path, None, None, "Pkg_1!App", "Pkg", "Pkg_1")
+    drv_aumid = driver_mod.WindowsDriver(
+        RunConfig(), FakeClock(), tmp_path, allow_unisolated=True, launch_plan=aumid_plan
+    )
+    assert drv_aumid.target_exe is None
+    assert not drv_aumid.supports(Capability.RESET_CLEAR_DATA)
+    assert not drv_aumid.supports(Capability.RESET_REINSTALL)
+
+
 def test_setup_rejects_network_preexisting_and_succeeds(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -88,6 +88,7 @@ class WindowsDriver(BaseDriver):
         eventlog_wait_s: float = 10.0,
         wer_guard_factory: Callable[[Path], WindowsRegistryGuard] | None = None,
         target_exe: Path | None = None,
+        launch_plan: LaunchPlan | None = None,
     ) -> None:
         self.config, self.clock, self.run_dir = config, clock, run_dir
         self.cfg = config.platform.windows
@@ -97,7 +98,10 @@ class WindowsDriver(BaseDriver):
         self._eventlog_factory = eventlog_factory
         self._eventlog_wait_s = max(0.0, eventlog_wait_s)
         self._wer_guard_factory = wer_guard_factory
-        self.target_exe = target_exe
+        self._initial_plan = launch_plan
+        self.target_exe = (
+            target_exe if target_exe is not None else (launch_plan.exe if launch_plan is not None else None)
+        )
         self.target: TargetSpec | None = None
         self.plan: LaunchPlan | None = None
         self.proc: AppProcess | None = None
@@ -126,14 +130,15 @@ class WindowsDriver(BaseDriver):
 
     def capabilities(self) -> frozenset[Capability]:
         caps = set(_CAPABILITIES)
-        if self.plan is not None and self.plan.kind == "portable":
+        plan = self.plan or self._initial_plan
+        if plan is not None and plan.kind == "portable":
             caps.update(
                 {
                     Capability.RESET_REINSTALL,
                     Capability.RESET_CLEAR_DATA,
                 }
             )
-        elif self.plan is not None and self.plan.kind == "installed" and self.allow_clear_data:
+        elif plan is not None and plan.kind == "installed" and self.allow_clear_data:
             caps.add(Capability.RESET_CLEAR_DATA)
         return frozenset(caps)
 
