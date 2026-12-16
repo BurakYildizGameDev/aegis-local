@@ -235,6 +235,9 @@ class WindowsDriver(BaseDriver):
         proc.launch(args)
         window = proc.wait_window(15)
         if window is None:
+            code = proc.exit_code()
+            if code is not None:
+                raise DriverError(f"Uygulama pencere açmadan çıktı (çıkış kodu 0x{code & 0xFFFFFFFF:08X})")
             raise DriverError("Uygulama penceresi 15 saniye içinde açılmadı")
         if win32.process_elevated(window.pid) and not win32.self_elevated():
             raise DriverError("Yönetici olarak çalışan uygulamaya UIPI nedeniyle girdi gönderilemez")

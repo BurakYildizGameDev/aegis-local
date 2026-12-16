@@ -15,6 +15,7 @@ from aegis.drivers.windows.win32 import require_windows
 
 _UNAVAILABLE = 0x80040201
 _TIMEOUT = 0x80131505
+_WIN32_TIMEOUT = 0x800705B4
 
 
 class WindowGone(DriverError):
@@ -357,7 +358,8 @@ def _hresult(exc: BaseException) -> int:
 
 def _is_timeout(exc: BaseException) -> bool:
     code = _hresult(exc)
-    return code == _TIMEOUT or (code & 0xFFFF0000) == 0x80010000
+    # UIA_E_TIMEOUT, HRESULT_FROM_WIN32(ERROR_TIMEOUT) = 0x800705B4 ve RPC_E_* (donmuş hedef uygulama)
+    return code in (_TIMEOUT, _WIN32_TIMEOUT) or (code & 0xFFFF0000) == 0x80010000
 
 
 def _convert_error(exc: BaseException) -> DriverError:
