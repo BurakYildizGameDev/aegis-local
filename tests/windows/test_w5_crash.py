@@ -370,57 +370,45 @@ class _Wt01TwiceStrategy(ExplorationStrategy):
         if screen.window_name != "editorForm":
             self._filled_title = False
 
+        # Pencere açılırken UIA ağacı henüz eksik olabilir (GitHub koşu 49913479591: loginForm 2 öğeyle
+        # okundu); beklenen öğe yoksa bekle ve bir sonraki adımda yeniden bak, bayrağı ilerletme.
+        step: tuple[str, str, str | None] | None = None  # (bayrak, resource_id, metin; None → dokun)
         if screen.window_name == "loginForm":
             if not self._filled_email:
-                self._filled_email = True
-                return Action(
-                    action_id=self._next_id(),
-                    type=ActionType.INPUT_TEXT,
-                    target=_find_el(screen, "emailBox").locator,
-                    payload="demo@aegis.test",
-                    origin="explorer",
-                )
-            if not self._filled_password:
-                self._filled_password = True
-                return Action(
-                    action_id=self._next_id(),
-                    type=ActionType.INPUT_TEXT,
-                    target=_find_el(screen, "passwordBox").locator,
-                    payload="Aegis-2026",
-                    origin="explorer",
-                )
-            return Action(
-                action_id=self._next_id(),
-                type=ActionType.TAP,
-                target=_find_el(screen, "loginButton").locator,
-                origin="explorer",
-            )
-
-        if screen.window_name == "mainForm":
-            return Action(
-                action_id=self._next_id(),
-                type=ActionType.TAP,
-                target=_find_el(screen, "newNoteButton").locator,
-                origin="explorer",
-            )
-
-        if screen.window_name == "editorForm":
+                step = ("_filled_email", "emailBox", "demo@aegis.test")
+            elif not self._filled_password:
+                step = ("_filled_password", "passwordBox", "Aegis-2026")
+            else:
+                step = ("", "loginButton", None)
+        elif screen.window_name == "mainForm":
+            step = ("", "newNoteButton", None)
+        elif screen.window_name == "editorForm":
             if not self._filled_title:
-                self._filled_title = True
+                step = ("_filled_title", "titleBox", "A" * 5001)
+            else:
+                step = ("", "saveButton", None)
+        if step is not None:
+            flag, resource_id, text = step
+            element = next((e for e in screen.elements if e.locator.resource_id == resource_id), None)
+            if element is not None:
+                if flag:
+                    setattr(self, flag, True)
+                elif resource_id == "saveButton":
+                    self._filled_title = False
+                if text is None:
+                    return Action(
+                        action_id=self._next_id(),
+                        type=ActionType.TAP,
+                        target=element.locator,
+                        origin="explorer",
+                    )
                 return Action(
                     action_id=self._next_id(),
                     type=ActionType.INPUT_TEXT,
-                    target=_find_el(screen, "titleBox").locator,
-                    payload="A" * 5001,
+                    target=element.locator,
+                    payload=text,
                     origin="explorer",
                 )
-            self._filled_title = False
-            return Action(
-                action_id=self._next_id(),
-                type=ActionType.TAP,
-                target=_find_el(screen, "saveButton").locator,
-                origin="explorer",
-            )
 
         return Action(action_id=self._next_id(), type=ActionType.WAIT, params={"ms": 200}, origin="explorer")
 
