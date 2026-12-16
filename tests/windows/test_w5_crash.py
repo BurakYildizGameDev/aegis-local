@@ -476,5 +476,17 @@ def test_same_crash_deduplicates_to_single_finding(target_dir: Path, tmp_path: P
     assert run_dir.report_json_path.exists()
     report = json.loads(run_dir.report_json_path.read_text(encoding="utf-8"))
     managed = [f for f in report["findings"] if f["rule_id"] == "STAB-CRASH-001"]
-    assert len(managed) == 1
-    assert managed[0]["occurrences"] == 2
+    # Başarısızlıkta neyin olduğunu göster: bulgular, sürücü olayları ve koşunun bitiş nedeni.
+    events = [
+        json.loads(line)
+        for line in run_dir.events_path.read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+    trail = []
+    for e in events:
+        data = e.get("data") or {}
+        if e.get("kind") in {"device_event", "technical", "recovery", "run_finished", "action_performed"}:
+            trail.append((e.get("kind"), (data.get("event") or {}).get("type") or data.get("name")))
+    detail = f"bulgular={[(f['rule_id'], f.get('title')) for f in report['findings']]} olaylar={trail[-60:]}"
+    assert len(managed) == 1, detail
+    assert managed[0]["occurrences"] == 2, detail
