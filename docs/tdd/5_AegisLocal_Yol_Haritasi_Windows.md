@@ -432,7 +432,12 @@ Aracın ekranı "görebilmesi" uygulamanın erişilebilirlik (UI Automation) des
 bırakmadı ve uzak ajan duman testi (`budget_exhausted`: 104 aksiyon, 16 hedef ekran) geçti. `windows-2022`
 (`8 passed, 1 skipped`) ve `windows-11-arm` (`9 passed`, Hesap Makinesi AUMID + UIA öğe dökümü ve tüm sözleşme
 testleri dahil) `windows-uyumluluk` etiketiyle PR #39'da doğrulandı.
-Yabancı pencereye girdi gitmemesi güvenlik kapısıyla sağlandı (sözleşme dışı ek kural).
+Yabancı pencereye girdi gitmemesi güvenlik kapısıyla sağlandı (sözleşme dışı ek kural). Ek sertleştirmelerle:
+`aegis doctor` Windows'ta eksik `comtypes` (UIA) için kurulum uyarısı verir; preflight RDP oturumlarında uyarı,
+kilitli ekranda (`OpenInputDesktop` / `Winlogon`) engelleyici üretir; taşınabilir uygulama kopyalaması 2 GB boyut
+sınırı ve sembolik bağlantı/junction reddiyle korunur; `expand_data_paths` UNC/göreli/kök kenar durumlarını,
+`resolve_launch` ise kurucuları `W-K1` uyarısıyla (`W11`) sürücü kurulmadan reddeder; uzak ajan belgesine Windows VM
+ve güvenlik kılavuzu eklendi.
 Sınırlama (W5'e devredildi): WT12 (açılışta çökme) tetiklenince her yeniden başlatma `0xE0434352` ile biter; çıkış
 kodu henüz çökme olayına çevrilmediği için motor çökme döngüsünü tanıyıp veriyi sıfırlayamaz ve koşu bazı tohumlarda
 `max_recoveries` ile erken biter (tohum 41'de 112 aksiyondan sonra; tohum 42 `budget_exhausted` ile 138 aksiyonda
