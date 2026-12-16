@@ -8,8 +8,12 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 ### Eklendi
 - **W-Faz 4 — Windows sürücüsü** (ADR 0042): Windows masaüstü uygulamaları keşfedilip fuzz edilebilir.
   - `aegis run --platform windows --artifact <klasör | .exe | paket klasörü> [--app-id <.exe | AUMID>]
-    --allow-unisolated`: UI Automation ağacı, gerçek tıklama/klavye, Türkçe metin girişi, ekran görüntüsü, BACK,
-    küçült/geri yükle, RESTART, CLEAR_DATA (`--allow-clear-data` ya da taşınabilir kopya), REINSTALL.
+    --allow-unisolated`: UI Automation ağacı (kısmi ağaç ve atlanan alt öğe sayısı bildirimi dahil), gerçek
+    tıklama/klavye, Türkçe metin girişi, ekran görüntüsü, BACK, küçült/geri yükle, RESTART, CLEAR_DATA
+    (`--allow-clear-data` ya da taşınabilir kopya), REINSTALL.
+  - Paketli (UWP/WinUI) uygulamalarda AUMID ile başlatma (`ActivateApplication`), süreç ailesi takibi ve Windows
+    11 üzerinde çok katmanlı ön plan etkinleştirme yedekleri (`launch` sırasında yeniden deneme ve
+    `activate_failed` teknik bildirimi).
   - Girdi yalnızca hedef uygulamanın penceresine gider; ön planda başka bir pencere varsa BACK onu kapatmaz, hedefi
     öne getirir. Kurucular (.msi, .msix) ana sistemde çalıştırılmaz.
   - `aegis agent serve --driver windows --allow-unisolated` ile uzak ajan olarak.
