@@ -6,6 +6,7 @@ import ctypes
 import sys
 import time
 from collections.abc import Sequence
+from contextlib import suppress
 from ctypes import wintypes
 from typing import Any, Protocol
 
@@ -118,6 +119,20 @@ def _user() -> Any:
     user.BringWindowToTop.restype = wintypes.BOOL
     user.AttachThreadInput.argtypes = [wintypes.DWORD, wintypes.DWORD, wintypes.BOOL]
     user.AttachThreadInput.restype = wintypes.BOOL
+    user.AllowSetForegroundWindow.argtypes = [wintypes.DWORD]
+    user.AllowSetForegroundWindow.restype = wintypes.BOOL
+    user.SwitchToThisWindow.argtypes = [wintypes.HWND, wintypes.BOOL]
+    user.SwitchToThisWindow.restype = None
+    user.SetWindowPos.argtypes = [
+        wintypes.HWND,
+        wintypes.HWND,
+        ctypes.c_int,
+        ctypes.c_int,
+        ctypes.c_int,
+        ctypes.c_int,
+        wintypes.UINT,
+    ]
+    user.SetWindowPos.restype = wintypes.BOOL
     user.GetWindow.argtypes = [wintypes.HWND, wintypes.UINT]
     user.GetWindow.restype = wintypes.HWND
     user.GetAncestor.argtypes = [wintypes.HWND, wintypes.UINT]
@@ -307,6 +322,8 @@ def activate(hwnd: int) -> bool:
     user = _user()
     if user.IsIconic(hwnd):
         restore(hwnd)
+    with suppress(AttributeError):
+        user.AllowSetForegroundWindow(0xFFFFFFFF)
     # Alt tuşunun kısa bas/bırak olayı ön plan kilidini açar.
     _send(
         [INPUT(type=1, ki=KEYBDINPUT(0x12, 0, 0, 0, 0)), INPUT(type=1, ki=KEYBDINPUT(0x12, 0, 0x0002, 0, 0))]
@@ -317,7 +334,7 @@ def activate(hwnd: int) -> bool:
         if root_owner(foreground_window()) == target:
             return True
         if attempt < 2:
-            time.sleep(0.1)
+            time.sleep(0.05)
     # Yedek 1: ön plan / hedef iş parçacığına bağlanarak öne getir, her durumda ayrıl.
     fg = foreground_window()
     fg_tid = int(user.GetWindowThreadProcessId(fg, ctypes.byref(wintypes.DWORD()))) if fg else 0
@@ -341,10 +358,20 @@ def activate(hwnd: int) -> bool:
             user.AttachThreadInput(cur_tid, fg_tid, False)
     if root_owner(foreground_window()) == target:
         return True
-    # Yedek 2 (son çare): yalnızca hedef pencereyi küçültüp geri yükle.
+    # Yedek 2: yalnızca hedef pencere için TOPMOST/NOTOPMOST Z-sırası sıçraması + SwitchToThisWindow.
+    swp_flags = 0x0001 | 0x0002 | 0x0040  # SWP_NOSIZE | SWP_NOMOVE | SWP_SHOWWINDOW
+    user.SetWindowPos(hwnd, ctypes.c_void_p(-1), 0, 0, 0, 0, swp_flags)
+    user.SetWindowPos(hwnd, ctypes.c_void_p(-2), 0, 0, 0, 0, swp_flags)
+    user.SwitchToThisWindow(hwnd, True)
+    user.SetForegroundWindow(hwnd)
+    if root_owner(foreground_window()) == target:
+        return True
+    # Yedek 3 (son çare): yalnızca hedef pencereyi küçültüp geri yükle.
     minimize(hwnd)
+    time.sleep(0.05)
     restore(hwnd)
     user.BringWindowToTop(hwnd)
+    user.SwitchToThisWindow(hwnd, True)
     user.SetForegroundWindow(hwnd)
     return root_owner(foreground_window()) == target
 

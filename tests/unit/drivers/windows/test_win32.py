@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ctypes
 from typing import Any
 
 import pytest
@@ -42,13 +43,30 @@ class _FakeUser32:
         self.calls.append(("SetForegroundWindow", hwnd))
         self._fg_attempts += 1
         attached = any(c[0] == "AttachThreadInput" for c in self.calls)
+        switched = any(c[0] == "SwitchToThisWindow" for c in self.calls)
         restored = ("ShowWindow", hwnd, 9) in self.calls
         if (
             self.succeed_on == "first"
             or (self.succeed_on == "attach" and attached)
+            or (self.succeed_on == "switch" and switched)
             or (self.succeed_on == "restore" and restored)
         ):
             self.fg_hwnd = hwnd
+        return True
+
+    def AllowSetForegroundWindow(self, pid: int) -> bool:
+        self.calls.append(("AllowSetForegroundWindow", pid))
+        return True
+
+    def SwitchToThisWindow(self, hwnd: int, alt_tab: bool) -> None:
+        self.calls.append(("SwitchToThisWindow", hwnd, alt_tab))
+
+    def SetWindowPos(
+        self, hwnd: int, insert_after: Any, x: int, y: int, cx: int, cy: int, flags: int
+    ) -> bool:
+        del x, y, cx, cy
+        after = getattr(insert_after, "value", insert_after)
+        self.calls.append(("SetWindowPos", hwnd, after, flags))
         return True
 
     def BringWindowToTop(self, hwnd: int) -> bool:
@@ -114,6 +132,28 @@ def test_activate_attach_thread_input_order_and_always_detaches(monkeypatch: pyt
     assert ("AttachThreadInput", 100, 200, False) in user2.calls
 
 
+def test_activate_switch_to_this_window_and_zorder_fallback(monkeypatch: pytest.MonkeyPatch) -> None:
+    user = _FakeUser32(succeed_on="switch")
+    monkeypatch.setattr(win32, "IS_WINDOWS", True)
+    monkeypatch.setattr(win32, "_user", lambda: user)
+    monkeypatch.setattr(win32, "_kernel", lambda: _FakeKernel32())
+    monkeypatch.setattr(win32.time, "sleep", lambda _: None)
+
+    assert win32.activate(100) is True
+    assert ("AllowSetForegroundWindow", 0xFFFFFFFF) in user.calls
+    swp_flags = 0x0001 | 0x0002 | 0x0040
+    z_seq = [c for c in user.calls if c[0] in {"SetWindowPos", "SwitchToThisWindow", "SetForegroundWindow"}][
+        4:
+    ]
+    assert z_seq == [
+        ("SetWindowPos", 100, ctypes.c_void_p(-1).value, swp_flags),
+        ("SetWindowPos", 100, ctypes.c_void_p(-2).value, swp_flags),
+        ("SwitchToThisWindow", 100, True),
+        ("SetForegroundWindow", 100),
+    ]
+    assert not any(c[0] == "ShowWindow" for c in user.calls)
+
+
 def test_activate_minimize_restore_only_touches_target_window(monkeypatch: pytest.MonkeyPatch) -> None:
     user = _FakeUser32(succeed_on="restore")
     monkeypatch.setattr(win32, "IS_WINDOWS", True)
@@ -126,7 +166,10 @@ def test_activate_minimize_restore_only_touches_target_window(monkeypatch: pytes
     assert show_calls == [("ShowWindow", 100, 6), ("ShowWindow", 100, 9)]
     # Yabancı pencere (999) için hiçbir pencere/girdi eylemi yapılmaz.
     assert all(
-        c[1] == 100 for c in user.calls if c[0] in {"ShowWindow", "BringWindowToTop", "SetForegroundWindow"}
+        c[1] == 100
+        for c in user.calls
+        if c[0]
+        in {"ShowWindow", "BringWindowToTop", "SetForegroundWindow", "SwitchToThisWindow", "SetWindowPos"}
     )
 
     # Son çare de başarısızsa False döner.
