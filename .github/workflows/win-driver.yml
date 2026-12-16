@@ -11,7 +11,7 @@ on:
       - 'scripts/win_acceptance.py'
       - '.github/workflows/win-driver.yml'
   push:
-    branches: [main, phase/w5-cokme]
+    branches: [main]
   workflow_dispatch:
 
 concurrency:
