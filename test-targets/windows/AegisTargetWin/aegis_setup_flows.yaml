@@ -1,0 +1,12 @@
+setup_flows:
+  login:
+    when: [after_launch, after_clear_data, after_reinstall]
+    only_if: {element: {resource_id: "loginButton"}}
+    steps:
+      - {action: input_text, locator: {resource_id: "emailBox"}, value: "${env:TEST_EMAIL}"}
+      - action: input_text
+        locator: {resource_id: "passwordBox"}
+        value: "${env:TEST_PASSWORD}"
+        secret: true
+      - {action: tap, locator: {resource_id: "loginButton"}}
+      - {expect: {window_name_contains: "mainForm", timeout_s: 15}}  # mainForm pencere adıdır, öğe değil

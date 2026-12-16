@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib.util
 import shutil
 import sys
 from pathlib import Path
@@ -183,6 +184,11 @@ def _check_clean(run_dir: Path) -> int:
     return int(ExitCode.OK) if clean else int(ExitCode.FINDINGS)
 
 
+def _uia_available() -> bool:
+    """Windows UI Automation için `comtypes` paketinin kurulu olup olmadığını denetler."""
+    return importlib.util.find_spec("comtypes") is not None
+
+
 def _windows_section() -> None:
     """Windows makinesinin bilgileri (ADR 0041); algılama hata verirse doctor yine biter."""
     try:
@@ -202,3 +208,5 @@ def _windows_section() -> None:
     )
     typer.echo(f"  Smart App Control: {environment.smart_app_control}")
     typer.echo(f"  oturum: {environment.session}; DPI: {environment.dpi or 'bilinmiyor'}")
+    if not _uia_available():
+        typer.echo("  uyarı: UIA bağımlılığı (comtypes) kurulu değil; kurulum: uv sync --extra windows")
