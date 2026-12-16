@@ -93,3 +93,12 @@ def test_process_death_and_expected_back_close_are_distinct(tmp_path: Path):
     driver._closed_by_back = time.monotonic()
     assert driver.drain_events() == []
     assert driver.drain_notices() == [{"name": "app_closed_by_back", "exit_code": 0}]
+
+
+def test_screenshot_without_target_window_is_placeholder(tmp_path: Path) -> None:
+    """Uygulama çöktüğünde motor ağaçsız ekranın hash'i için görüntü ister; sürücü hata fırlatmamalı ve
+    yabancı pencereyi yakalamamalı."""
+    from aegis.drivers.windows.driver import WindowsDriver
+
+    dest = WindowsDriver._placeholder_shot(tmp_path / "shot.png")
+    assert dest.read_bytes().startswith(b"\x89PNG")

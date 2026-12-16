@@ -378,11 +378,22 @@ class WindowsDriver(BaseDriver):
         info = win32.window_info(fg) if fg else None
         window = info if info and window_owned(info, proc.pids()) else next(iter(proc.windows()), None)
         if window is None:
-            raise DriverError("Ekran görüntüsü için hedef penceresi bulunamadı")
-        path, black = screenshot.capture_window(window.hwnd, dest)
+            return self._placeholder_shot(dest)
+        try:
+            path, black = screenshot.capture_window(window.hwnd, dest)
+        except DriverError:  # pencere yakalanırken kapandı
+            return self._placeholder_shot(dest)
         if black:
             self._secure_windows.add(self._last_screen.window_name if self._last_screen else window.title)
         return path
+
+    @staticmethod
+    def _placeholder_shot(dest: Path) -> Path:
+        """Hedefin penceresi yokken (uygulama çıktı/çöktü) 1×1 siyah PNG. Yabancı pencere ya da kullanıcının
+        masaüstü YAKALANMAZ; motor bunu yalnızca ağaçsız ekranın algısal hash'i için kullanır."""
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(screenshot.encode_png(1, 1, b"\x00\x00\x00\xff"))
+        return dest
 
     def collect_telemetry(self) -> TelemetrySnapshot:
         proc = self._require_proc()
