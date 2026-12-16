@@ -2,9 +2,14 @@
 
 from __future__ import annotations
 
+import subprocess
 from pathlib import Path
+from typing import Any
 
-from aegis.drivers.windows.eventlog import extract_dotnet_exception, parse_events
+import pytest
+
+from aegis.drivers.windows import win32
+from aegis.drivers.windows.eventlog import EventLogReader, extract_dotnet_exception, parse_events
 
 FIXTURES = Path(__file__).resolve().parents[3] / "fixtures" / "windows" / "eventlog"
 
@@ -86,3 +91,77 @@ def test_parse_1002_and_edge_cases() -> None:
     assert hang[0].app_name == "AegisTargetWin.exe"
     assert hang[0].pid == 0x1234
     assert hang[0].app_path.endswith("AegisTargetWin.exe")
+
+
+def test_event_log_reader_cursor_poll_and_filtering(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[tuple[list[str], dict[str, Any]]] = []
+    other_xml = """<Event xmlns='http://schemas.microsoft.com/win/2004/08/events/event'>
+      <System><Provider Name='Other'/><EventID>4096</EventID><EventRecordID>3939</EventRecordID></System>
+    </Event>"""
+    sample_xml = (FIXTURES / "application_events.xml").read_text(encoding="utf-8")
+
+    def fake_runner(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        calls.append((cmd, kwargs))
+        if "/rd:true" in cmd:
+            return subprocess.CompletedProcess(cmd, 0, stdout=other_xml, stderr="")
+        return subprocess.CompletedProcess(cmd, 0, stdout=sample_xml, stderr="")
+
+    monkeypatch.setattr(win32, "IS_WINDOWS", False)
+    reader_linux = EventLogReader(runner=fake_runner)
+    assert reader_linux.initialize() == 0
+    assert reader_linux.poll(exe_names=["AegisTargetWin.exe"]) == []
+    assert calls == []
+
+    monkeypatch.setattr(win32, "IS_WINDOWS", True)
+    reader = EventLogReader(timeout_s=5.0, runner=fake_runner)
+    assert reader.initialize() == 3939
+    assert reader.cursor == 3939
+    assert calls[-1][1]["shell"] is False
+    assert calls[-1][1]["timeout"] == 5.0
+
+    # PIDs verilince yalnızca o PID'ler (8228 == 0x2024) döner, diğer native olaylar elenir.
+    matched = reader.poll(exe_names=["AegisTargetWin"], pids={0x2024})
+    assert [(e.record_id, e.event_id) for e in matched] == [(3940, 1026), (3941, 1000)]
+    assert "EventRecordID>3939" in calls[-1][0][3]
+    assert reader.cursor == 3943
+
+    # pid=None olan 1026 benzeri olayda exe adı (uzantısız veya uzantılı) eşleşmesi kullanılır.
+    no_pid_1026 = """<Event xmlns='http://schemas.microsoft.com/win/2004/08/events/event'>
+      <System>
+        <Provider Name='.NET Runtime'/><EventID>1026</EventID><EventRecordID>3950</EventRecordID>
+      </System>
+      <EventData><Data>Application: AegisTargetWin.exe\nException Info: System.Exception</Data></EventData>
+    </Event>"""
+    reader2 = EventLogReader(
+        runner=lambda cmd, **kw: subprocess.CompletedProcess(cmd, 0, stdout=no_pid_1026, stderr="")
+    )
+    res2 = reader2.poll(exe_names=["AegisTargetWin"], pids={99999})
+    assert len(res2) == 1
+    assert res2[0].record_id == 3950
+    assert reader2.poll(exe_names=["OtherApp.exe"], pids={99999}) == []
+
+
+def test_event_log_reader_error_and_timeout_tolerance(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(win32, "IS_WINDOWS", True)
+
+    def raise_timeout(*args: Any, **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        del args, kwargs
+        raise subprocess.TimeoutExpired("wevtutil", 5.0)
+
+    r_to = EventLogReader(runner=raise_timeout)
+    assert r_to.initialize() == 0
+    assert r_to.poll(exe_names=["a.exe"]) == []
+
+    def raise_os(*args: Any, **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        del args, kwargs
+        raise OSError("wevtutil yok")
+
+    r_os = EventLogReader(runner=raise_os)
+    assert r_os.initialize() == 0
+    assert r_os.poll(exe_names=["a.exe"]) == []
+
+    r_rc = EventLogReader(
+        runner=lambda cmd, **kw: subprocess.CompletedProcess(cmd, 1, stdout="", stderr="err")
+    )
+    assert r_rc.initialize() == 0
+    assert r_rc.poll(exe_names=["a.exe"]) == []

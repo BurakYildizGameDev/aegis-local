@@ -1,10 +1,15 @@
-"""Windows Event Log XML ayrıştırıcısı (Application kanalı: 1000, 1026, 1002)."""
+"""Windows Event Log XML ayrıştırıcısı ve artımlı okuyucusu (Application kanalı: 1000, 1026, 1002)."""
 
 from __future__ import annotations
 
 import re
+import subprocess
 import xml.etree.ElementTree as ET
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass
+from pathlib import PureWindowsPath
+
+from aegis.drivers.windows import win32
 
 _XML_DECL = re.compile(r"^\s*<\?xml[^>]*\?>", re.IGNORECASE)
 _DOTNET_APP = re.compile(r"^\s*Application:\s*(?P<app>.+?)\s*$", re.MULTILINE)
@@ -197,3 +202,116 @@ def parse_events(xml: str) -> list[WinEvent]:
         if item is not None:
             parsed.append(item)
     return parsed
+
+
+def _max_record_id(xml: str) -> int:
+    cleaned = _XML_DECL.sub("", xml.lstrip("\ufeff \t\r\n")).strip()
+    if not cleaned:
+        return 0
+    try:
+        root = ET.fromstring(f"<Events>{cleaned}</Events>")
+    except ET.ParseError:
+        return 0
+    best = 0
+    for elem in root:
+        if _local(elem.tag) != "Event":
+            continue
+        system = _child_by_local(elem, "System")
+        if system is None:
+            continue
+        rec_node = _child_by_local(system, "EventRecordID")
+        rec = _parse_int(rec_node.text if rec_node is not None else None)
+        if rec is not None and rec > best:
+            best = rec
+    return best
+
+
+class EventLogReader:
+    """`wevtutil` ile yalnızca koşu başından sonraki Application kanal kayıtlarını okur."""
+
+    def __init__(
+        self,
+        *,
+        timeout_s: float = 5.0,
+        runner: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
+    ) -> None:
+        self.timeout_s = timeout_s
+        self._runner = runner
+        self._cursor = 0
+
+    @property
+    def cursor(self) -> int:
+        return self._cursor
+
+    def initialize(self) -> int:
+        if not win32.IS_WINDOWS:
+            return 0
+        try:
+            proc = self._runner(
+                ["wevtutil", "qe", "Application", "/rd:true", "/c:1", "/f:xml"],
+                shell=False,
+                timeout=self.timeout_s,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                check=False,
+            )
+        except (subprocess.TimeoutExpired, OSError):
+            return 0
+        if proc.returncode != 0 or not proc.stdout:
+            return 0
+        self._cursor = _max_record_id(proc.stdout)
+        return self._cursor
+
+    def poll(
+        self,
+        *,
+        exe_names: Sequence[str] = (),
+        pids: Collection[int] = (),
+    ) -> list[WinEvent]:
+        if not win32.IS_WINDOWS:
+            return []
+        query = f"*[System[(EventID=1000 or EventID=1026 or EventID=1002) and EventRecordID>{self._cursor}]]"
+        try:
+            proc = self._runner(
+                ["wevtutil", "qe", "Application", f"/q:{query}", "/f:xml", "/c:50"],
+                shell=False,
+                timeout=self.timeout_s,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                check=False,
+            )
+        except (subprocess.TimeoutExpired, OSError):
+            return []
+        if proc.returncode != 0 or not proc.stdout:
+            return []
+        max_seen = _max_record_id(proc.stdout)
+        if max_seen > self._cursor:
+            self._cursor = max_seen
+        events = parse_events(proc.stdout)
+        return [ev for ev in events if _matches_target(ev, exe_names=exe_names, pids=pids)]
+
+
+def _matches_target(ev: WinEvent, *, exe_names: Sequence[str], pids: Collection[int]) -> bool:
+    if not exe_names and not pids:
+        return True
+    pid_set = set(pids)
+    if pid_set and ev.pid is not None:
+        return ev.pid in pid_set
+    if not exe_names:
+        return False
+    wanted = set()
+    for name in exe_names:
+        if not name:
+            continue
+        p = PureWindowsPath(name)
+        wanted.add(p.name.casefold())
+        wanted.add(p.stem.casefold())
+    candidate = ev.app_name or (PureWindowsPath(ev.app_path).name if ev.app_path else "")
+    if not candidate:
+        return False
+    cp = PureWindowsPath(candidate)
+    return cp.name.casefold() in wanted or cp.stem.casefold() in wanted
