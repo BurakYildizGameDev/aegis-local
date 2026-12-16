@@ -70,6 +70,9 @@ _CAPABILITIES = frozenset(
 
 WINDOW_GONE_RETRIES = 3  # okuma sırasında kapanan pencere için yeniden deneme
 WINDOW_GONE_SETTLE_S = 0.2
+HANG_PROBE_TIMEOUT_MS = 250
+HANG_THRESHOLD_S = 5.0
+HANG_PROBE_MIN_INTERVAL_S = 1.0
 
 
 class WindowsDriver(BaseDriver):
@@ -125,6 +128,7 @@ class WindowsDriver(BaseDriver):
         self._death_reported = False
         self._hang_since: float | None = None
         self._hang_reported = False
+        self._last_hang_probe: float | None = None
         self._last_target_hwnd: int | None = None
         self._last_target_window_name = ""
         self._torn_down = False
@@ -345,6 +349,7 @@ class WindowsDriver(BaseDriver):
         self._death_reported = False
         self._hang_since = None
         self._hang_reported = False
+        self._last_hang_probe = None
         self._last_target_hwnd = None
         self._last_target_window_name = ""
         proc = self._require_proc()
@@ -617,6 +622,12 @@ class WindowsDriver(BaseDriver):
     def _check_hang(self) -> DeviceEvent | None:
         if self.proc is None or self._closing or not win32.IS_WINDOWS:
             return None
+        probe_start = self.clock.now()
+        if (
+            self._last_hang_probe is not None
+            and (probe_start - self._last_hang_probe) < HANG_PROBE_MIN_INTERVAL_S
+        ):
+            return None
         pids = self.proc.pids()
         if not pids:
             return None
@@ -632,10 +643,13 @@ class WindowsDriver(BaseDriver):
             target = windows[0] if windows else None
         if target is None:
             return None
-        probe_start = self.clock.now()
         hung_api = win32.is_hung(target.hwnd)
-        responsive = win32.send_message_timeout_null(target.hwnd, 5000)
+        responsive = (
+            False if hung_api else win32.send_message_timeout_null(target.hwnd, HANG_PROBE_TIMEOUT_MS)
+        )
+        smt_timed_out = not hung_api and not responsive
         probe_end = self.clock.now()
+        self._last_hang_probe = probe_end
         if not hung_api and responsive:
             self._hang_since = None
             self._hang_reported = False
@@ -643,9 +657,9 @@ class WindowsDriver(BaseDriver):
         if self._hang_since is None:
             self._hang_since = probe_start
         duration_s = probe_end - self._hang_since
-        if not responsive and (probe_end - probe_start) >= 4.9:
-            duration_s = max(duration_s, 5.0)
-        if duration_s >= 5.0 and not self._hang_reported:
+        if hung_api:
+            duration_s = max(duration_s, HANG_THRESHOLD_S)
+        if (hung_api or duration_s >= HANG_THRESHOLD_S) and not self._hang_reported:
             self._hang_reported = True
             wname = self._last_target_window_name or target.title or target.class_name
             return DeviceEvent(
@@ -657,7 +671,7 @@ class WindowsDriver(BaseDriver):
                     "source": "win32_hung",
                     "duration_s": round(duration_s, 2),
                     "is_hung": hung_api,
-                    "send_message_timeout": not responsive,
+                    "send_message_timeout": smt_timed_out,
                     "hwnd": target.hwnd,
                     "window_name": wname,
                     "activity": wname,
@@ -699,6 +713,7 @@ class WindowsDriver(BaseDriver):
                     "confirmed_by": ["exit_code", "eventlog"],
                     "event_id": 1026,
                     "event_record_id": ev_1026.record_id,
+                    "stack_format": "dotnet",
                 }
             elif ev_1000 is not None:
                 loc = f"{ev_1000.module}+{ev_1000.offset}" if ev_1000.module else ev_1000.text
@@ -735,6 +750,7 @@ class WindowsDriver(BaseDriver):
         if info.kind in {"native_crash", "abort"}:
             found = self._wait_eventlog({1000}, prefer_id=1000)
             ev_1000 = found.get(1000)
+            signal_name = info.code_hex if info.name == "UNKNOWN" else info.name
             if ev_1000 is not None:
                 mod_off = (
                     f"{ev_1000.module}+{ev_1000.offset}"
@@ -742,7 +758,7 @@ class WindowsDriver(BaseDriver):
                     else ev_1000.module
                 )
                 raw = f"{mod_off} ({info.code_hex})\n{ev_1000.text}".strip()[:65536]
-                signal_key = f"{info.code_hex}|{mod_off}" if mod_off else info.code_hex
+                signal_key = f"{signal_name}|{ev_1000.module.lower()}" if ev_1000.module else signal_name
                 meta_ev = {
                     "source": "eventlog",
                     "confirmed_by": ["exit_code", "eventlog"],
@@ -753,7 +769,7 @@ class WindowsDriver(BaseDriver):
                 }
             else:
                 raw = f"{info.name} ({info.code_hex})"
-                signal_key = info.code_hex
+                signal_key = signal_name
                 meta_ev = {"source": "exit_code", "confirmed_by": ["exit_code"]}
             out.append(
                 DeviceEvent(
@@ -898,6 +914,7 @@ class WindowsDriver(BaseDriver):
             self._closing = False
             self._hang_since = None
             self._hang_reported = False
+            self._last_hang_probe = None
             self._torn_down = True
 
     def _require_proc(self) -> AppProcess:

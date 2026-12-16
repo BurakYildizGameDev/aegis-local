@@ -11,7 +11,9 @@ import hashlib
 import re
 from collections.abc import Sequence
 
-FINGERPRINT_VERSION = 2  # 2: APK'ya gömülü native frame'ler + D8/R8 lambda köprüleri (ADR 0019)
+# 2: APK'ya gömülü native frame'ler + D8/R8 lambda köprüleri (ADR 0019);
+# Windows .NET/native anahtarları ADR 0043 (sürüm değişmedi: yeni biçim)
+FINGERPRINT_VERSION = 2
 MAX_FRAMES = 5
 
 # ---------------------------------------------------------------- Java / Kotlin
@@ -81,6 +83,72 @@ def _select_frames(frames: Sequence[str], app_packages: Sequence[str]) -> list[s
         if own:
             return own[:MAX_FRAMES]
     return list(frames[:MAX_FRAMES])
+
+
+# ---------------------------------------------------------------- .NET (ADR 0043)
+_DOTNET_TYPE_PAT = r"[A-Za-z_]\w*(?:`\d+)?(?:\.[A-Za-z_]\w*(?:`\d+)?)+(?:\+[A-Za-z_]\w*(?:`\d+)?)*"
+_DOTNET_EXC_INFO = re.compile(rf"^\s*Exception Info:\s*(?P<cls>{_DOTNET_TYPE_PAT})(?:\[[^\]]*\])?(?::|\s*$)")
+_DOTNET_BARE_EXC = re.compile(rf"^\s*(?P<cls>{_DOTNET_TYPE_PAT})(?:\[[^\]]*\])?(?::|\s*$)")
+_DOTNET_INNER_LINE = re.compile(rf"^\s*--->\s*(?P<cls>{_DOTNET_TYPE_PAT})(?:\[[^\]]*\])?(?::|\s*$)")
+_DOTNET_INNER_INLINE = re.compile(rf"--->\s*(?P<cls>{_DOTNET_TYPE_PAT})(?:\[[^\]]*\])?(?::|\s|$)")
+_DOTNET_AGG_STOP = re.compile(r"^\s*--->\s*\(Inner Exception #\d+\)")
+_DOTNET_END_INNER = re.compile(r"^\s*--- End of inner exception stack trace ---\s*$")
+_DOTNET_END_ASYNC = re.compile(r"^\s*--- End of stack trace from previous location\b.*---\s*$")
+_DOTNET_FRAME = re.compile(r"^\s*at\s+(?P<frame>[^(]+)\(")
+_DOTNET_DROP_PREFIXES = (
+    "System.Runtime.CompilerServices.",
+    "System.Runtime.ExceptionServices.",
+)
+_DOTNET_LAMBDA = re.compile(r"(<[^<>]+>b__)\d+(?:_\d+)?")
+_DOTNET_DISPLAY_CLASS = re.compile(r"<>c__DisplayClass\d+(?:_\d+)?")
+_DOTNET_STATE_MACHINE = re.compile(r"(<[^<>]+>d__)\d+")
+_DOTNET_LOCAL_FUNC = re.compile(r"(<[^<>]+>g__[^|(\s]+)\|\d+(?:_\d+)?")
+
+
+def normalize_dotnet_frame(frame: str) -> str | None:
+    """`.NET` frame'indeki derleyici indekslerini normalize eder; runtime köprülerini atar."""
+    frame = frame.strip()
+    if not frame or frame.startswith(_DOTNET_DROP_PREFIXES):
+        return None
+    frame = _DOTNET_DISPLAY_CLASS.sub("<>c__DisplayClassN", frame)
+    frame = _DOTNET_LAMBDA.sub(r"\1N", frame)
+    frame = _DOTNET_STATE_MACHINE.sub(r"\1N", frame)
+    return _DOTNET_LOCAL_FUNC.sub(r"\1", frame)
+
+
+def normalize_dotnet_stack(text: str, app_namespaces: Sequence[str] = ()) -> str:
+    """.NET yönetilen çökme anahtarı: en içteki istisna tipi + kök bölümün ilk 5 frame'i (ADR 0043)."""
+    headers: list[str] = []
+    sections: list[list[str]] = [[]]
+    for line in text.splitlines():
+        if _DOTNET_AGG_STOP.match(line):
+            break
+        if _DOTNET_END_ASYNC.match(line):
+            continue
+        if _DOTNET_END_INNER.match(line):
+            if headers:
+                sections.append([])
+            continue
+        frame_match = _DOTNET_FRAME.match(line)
+        if frame_match:
+            if headers:
+                normalized = normalize_dotnet_frame(frame_match.group("frame"))
+                if normalized is not None:
+                    sections[-1].append(normalized)
+            continue
+        exc_match = _DOTNET_EXC_INFO.match(line) or _DOTNET_INNER_LINE.match(line)
+        if exc_match is None and not headers:
+            exc_match = _DOTNET_BARE_EXC.match(line)
+        if exc_match is not None:
+            headers.append(exc_match.group("cls"))
+            rest = line[exc_match.end() :]
+            for inline in _DOTNET_INNER_INLINE.finditer(rest):
+                headers.append(inline.group("cls"))
+    if not headers:
+        return "unknown"
+    root_type = headers[-1]
+    frames = next((section for section in sections if section), [])
+    return "|".join([root_type, *_select_frames(frames, app_namespaces)])
 
 
 # ---------------------------------------------------------------- Native
