@@ -94,6 +94,8 @@ class RawTree:
     root: RawNode
     partial_reason: str | None = None
     read_ms: float = 0.0
+    nodes_read: int = 0
+    skipped_children: int = 0
 
 
 @dataclass(frozen=True)
