@@ -492,7 +492,9 @@ def _orchestrate(
             target=TargetSpec(
                 artifact_path=artifact,
                 platform=platform,
-                app_id=target_app_id if target_app_id is not None else app_id,
+                app_id=target_app_id
+                if platform is Platform.WINDOWS
+                else app_id,  # Windows: ham --app-id (None olabilir)
             ),
             report_hook=report_hook,
             run_info=run_info,
