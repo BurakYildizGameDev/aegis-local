@@ -75,7 +75,7 @@ jobs:
             $p3 = Start-Process -FilePath $nativeExe -ArgumentList '--crash', 'stack' -Wait -PassThru
             Write-Host "WN01a exit: $($p3.ExitCode)"
 
-            # 3. WT03 (Donma -> EndTask -> Event 1002 denemesi)
+            # 3. WT03 (Donma -> WM_CLOSE + Ghost üzerinden EndTask -> Event 1002 denemesi)
             New-Item -ItemType Directory -Path $localAppDir -Force | Out-Null
             Set-Content -Path (Join-Path $localAppDir 'session.json') -Value '{"email":"demo@aegis.test"}' -Encoding UTF8
             $pyCode = @'
@@ -84,6 +84,7 @@ jobs:
           from aegis.core.clock import SystemClock
           from aegis.core.config import RunConfig
           from aegis.core.models import Action, ActionType, Platform, TargetSpec
+          from aegis.drivers.windows import win32
           from aegis.drivers.windows.driver import WindowsDriver
 
           with tempfile.TemporaryDirectory() as tmp:
@@ -94,15 +95,20 @@ jobs:
                   screen = drv.get_screen()
                   btn = next(e for e in screen.elements if e.locator.resource_id == "heavyButton")
                   drv.perform(Action(action_id="a1", type=ActionType.TAP, target=btn.locator, origin="explorer"))
-                  time.sleep(8)
+                  time.sleep(6)
                   wins = drv.proc.windows() if drv.proc else []
-                  print("WT03 windows:", [(w.hwnd, w.title) for w in wins])
+                  print("WT03 windows:", [(w.hwnd, w.class_name, w.title) for w in wins])
                   if wins:
                       hwnd = wins[0].hwnd
-                      print("IsHungAppWindow:", ctypes.windll.user32.IsHungAppWindow(hwnd))
-                      ok = ctypes.windll.user32.EndTask(hwnd, False, True)
+                      ctypes.windll.user32.PostMessageW(hwnd, 0x0010, 0, 0)  # WM_CLOSE -> Ghost pencere tetikleme
+                      time.sleep(4)
+                      all_wins = [(w.hwnd, w.class_name, w.process_name, w.title) for w in win32.enum_top_windows()]
+                      print("After WM_CLOSE windows:", all_wins)
+                      ghost = next((w[0] for w in all_wins if w[1] == "Ghost"), hwnd)
+                      print("IsHungAppWindow:", ctypes.windll.user32.IsHungAppWindow(hwnd), "target:", ghost)
+                      ok = ctypes.windll.user32.EndTask(ghost, False, True)
                       print("EndTask:", ok)
-                  time.sleep(2)
+                  time.sleep(3)
               finally:
                   drv.teardown()
           '@
