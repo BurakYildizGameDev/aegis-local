@@ -275,13 +275,16 @@ def window_info(hwnd: int) -> WindowInfo | None:
     pid = _pid(hwnd)
     process = ""
     try:
-        handle = _kernel().OpenProcess(0x1000, False, pid)
+        kernel = _kernel()
+        handle = kernel.OpenProcess(0x1000, False, pid)
         if handle:
-            buf = ctypes.create_unicode_buffer(32768)
-            size = wintypes.DWORD(len(buf))
-            if _kernel().QueryFullProcessImageNameW(handle, 0, buf, ctypes.byref(size)):
-                process = buf.value.rsplit("\\", 1)[-1]
-            _kernel().CloseHandle(handle)
+            try:
+                buf = ctypes.create_unicode_buffer(32768)
+                size = wintypes.DWORD(len(buf))
+                if kernel.QueryFullProcessImageNameW(handle, 0, buf, ctypes.byref(size)):
+                    process = buf.value.rsplit("\\", 1)[-1]
+            finally:
+                kernel.CloseHandle(handle)
     except (AttributeError, OSError):
         pass
     children: list[tuple[str, int]] = []
@@ -567,24 +570,45 @@ def capture_rect(x1: int, y1: int, x2: int, y2: int) -> tuple[int, int, bytes]:
         user.ReleaseDC(0, screen)
 
 
+def _advapi() -> Any:
+    advapi = _dll("advapi32")
+    advapi.OpenProcessToken.argtypes = [wintypes.HANDLE, wintypes.DWORD, ctypes.POINTER(wintypes.HANDLE)]
+    advapi.OpenProcessToken.restype = wintypes.BOOL
+    advapi.GetTokenInformation.argtypes = [
+        wintypes.HANDLE,
+        ctypes.c_int,
+        wintypes.LPVOID,
+        wintypes.DWORD,
+        ctypes.POINTER(wintypes.DWORD),
+    ]
+    advapi.GetTokenInformation.restype = wintypes.BOOL
+    return advapi
+
+
 def process_elevated(pid: int) -> bool:
     require_windows("Süreç belirteci yalnızca Windows'ta")
+    kernel = _kernel()
+    handle: Any = None
+    token = wintypes.HANDLE()
     try:
-        handle = _kernel().OpenProcess(0x1000, False, pid)
+        handle = kernel.OpenProcess(0x1000, False, pid)
         if not handle:
             return True
-        token = wintypes.HANDLE()
-        if not _dll("advapi32").OpenProcessToken(handle, 0x0008, ctypes.byref(token)):
+        advapi = _advapi()
+        if not advapi.OpenProcessToken(handle, 0x0008, ctypes.byref(token)):
             return True
         value, size = wintypes.DWORD(), wintypes.DWORD()
-        ok = _dll("advapi32").GetTokenInformation(
+        ok = advapi.GetTokenInformation(
             token, 20, ctypes.byref(value), ctypes.sizeof(value), ctypes.byref(size)
         )
-        _kernel().CloseHandle(token)
-        _kernel().CloseHandle(handle)
         return bool(value.value) if ok else True
     except OSError:
         return True
+    finally:
+        if token.value:
+            kernel.CloseHandle(token)
+        if handle:
+            kernel.CloseHandle(handle)
 
 
 def self_elevated() -> bool:

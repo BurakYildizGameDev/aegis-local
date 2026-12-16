@@ -424,3 +424,56 @@ def test_manifest_requires_admin_and_read_exe_manifest(
     with pytest.raises(RuntimeError, match="size failed"):
         win32.read_exe_manifest(exe)
     assert calls[-1] == "free:101"
+
+
+def test_process_elevated_closes_handles_on_failure(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(win32, "IS_WINDOWS", True)
+    closed: list[Any] = []
+
+    class FakeKernel:
+        def OpenProcess(self, access: int, inherit: bool, pid: int) -> int:
+            del access, inherit, pid
+            return 1001
+
+        def CloseHandle(self, handle: Any) -> int:
+            closed.append(getattr(handle, "value", handle))
+            return 1
+
+    class FakeAdvapi:
+        def __init__(self, *, open_ok: bool = True, info_ok: bool = True, raise_info: bool = False) -> None:
+            self.open_ok = open_ok
+            self.info_ok = info_ok
+            self.raise_info = raise_info
+
+        def OpenProcessToken(self, handle: Any, access: int, token_ptr: Any) -> int:
+            del handle, access
+            if not self.open_ok:
+                return 0
+            token_ptr._obj.value = 2002
+            return 1
+
+        def GetTokenInformation(self, token: Any, cls: int, val_ptr: Any, size: int, ret_ptr: Any) -> int:
+            del token, cls, size, ret_ptr
+            if self.raise_info:
+                raise OSError("boom")
+            val_ptr._obj.value = 0
+            return 1 if self.info_ok else 0
+
+    monkeypatch.setattr(win32, "_kernel", lambda: FakeKernel())
+
+    # OpenProcessToken başarısız olsa da süreç tutamacı kapatılır.
+    monkeypatch.setattr(win32, "_advapi", lambda: FakeAdvapi(open_ok=False))
+    assert win32.process_elevated(42) is True
+    assert closed == [1001]
+
+    # GetTokenInformation hata fırlatsa da hem belirteç hem süreç tutamacı kapatılır.
+    closed.clear()
+    monkeypatch.setattr(win32, "_advapi", lambda: FakeAdvapi(raise_info=True))
+    assert win32.process_elevated(42) is True
+    assert closed == [2002, 1001]
+
+    # Başarılı çağrıda yükseltilmemiş süreç False döner ve her iki tutamaç kapatılır.
+    closed.clear()
+    monkeypatch.setattr(win32, "_advapi", lambda: FakeAdvapi(open_ok=True, info_ok=True))
+    assert win32.process_elevated(42) is False
+    assert closed == [2002, 1001]
