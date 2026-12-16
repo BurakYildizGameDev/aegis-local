@@ -272,43 +272,52 @@ class WindowsDriver(BaseDriver):
             )
         self._can_manage_process = True
         proc.prepare()
-        if win32.IS_WINDOWS or self._eventlog_factory is not None:
-            try:
-                reader = self._eventlog_factory() if self._eventlog_factory else EventLogReader()
-                reader.initialize()
-                self._eventlog = reader
-            except Exception as exc:
-                self._notices.append({"name": "eventlog_init_failed", "error": str(exc)[:300]})
-        if win32.IS_WINDOWS or self._wer_guard_factory is not None:
-            guard = (
-                self._wer_guard_factory(self.run_dir / "windows_state_guard.json")
-                if self._wer_guard_factory
-                else WindowsRegistryGuard(self.run_dir / "windows_state_guard.json")
-            )
-            self._wer_guard = guard
-            try:
-                guard.suppress_wer_ui()
-            except Exception as exc:
-                self._notices.append({"name": "wer_ui_suppress_failed", "error": str(exc)[:300]})
-            if plan.exe is not None:
+        try:
+            if win32.IS_WINDOWS or self._eventlog_factory is not None:
                 try:
-                    is_admin = bool(win32.self_elevated()) if win32.IS_WINDOWS else False
-                except Exception:
-                    is_admin = False
-                notice = guard.configure_local_dumps(plan.exe.name, self.run_dir / "dumps", is_admin=is_admin)
-                if notice is not None:
-                    self._notices.append(notice)
-        uia = self.uia_factory(self.cfg.ui.read_timeout_ms)
-        self.uia = uia
-        self.performer = WinInputPerformer(
-            proc,
-            uia,
-            self.cfg,
-            self.clock,
-            self.launch,
-            self.reset_app_state,
-            self._note_back_close,
-        )
+                    reader = self._eventlog_factory() if self._eventlog_factory else EventLogReader()
+                    reader.initialize()
+                    self._eventlog = reader
+                except Exception as exc:
+                    self._notices.append({"name": "eventlog_init_failed", "error": str(exc)[:300]})
+            if win32.IS_WINDOWS or self._wer_guard_factory is not None:
+                guard = (
+                    self._wer_guard_factory(self.run_dir / "windows_state_guard.json")
+                    if self._wer_guard_factory
+                    else WindowsRegistryGuard(self.run_dir / "windows_state_guard.json")
+                )
+                self._wer_guard = guard
+                try:
+                    guard.suppress_wer_ui()
+                except Exception as exc:
+                    self._notices.append({"name": "wer_ui_suppress_failed", "error": str(exc)[:300]})
+                if plan.exe is not None:
+                    try:
+                        is_admin = bool(win32.self_elevated()) if win32.IS_WINDOWS else False
+                    except Exception:
+                        is_admin = False
+                    notice = guard.configure_local_dumps(
+                        plan.exe.name, self.run_dir / "dumps", is_admin=is_admin
+                    )
+                    if notice is not None:
+                        self._notices.append(notice)
+            uia = self.uia_factory(self.cfg.ui.read_timeout_ms)
+            self.uia = uia
+            self.performer = WinInputPerformer(
+                proc,
+                uia,
+                self.cfg,
+                self.clock,
+                self.launch,
+                self.reset_app_state,
+                self._note_back_close,
+            )
+        except BaseException:
+            if self._wer_guard is not None:
+                self._wer_guard.restore_all()
+            if proc.plan.kind == "portable":
+                proc.remove_copy()
+            raise
         exe_name = plan.exe.name if plan.exe else plan.app_name
         app_info = AppInfo(
             app_id=plan.aumid or plan.app_name,

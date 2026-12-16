@@ -122,6 +122,8 @@ def _parse_1026(
 ) -> WinEvent | None:
     if event_data is None:
         return None
+    if provider and provider != ".NET Runtime":
+        return None
     chunks = [
         (child.text or "").strip() for child in event_data if _local(child.tag) == "Data" and child.text
     ]
@@ -143,6 +145,8 @@ def _parse_1002(
     record_id: int, provider: str, time_str: str, event_data: ET.Element | None
 ) -> WinEvent | None:
     if event_data is None:
+        return None
+    if provider and provider != "Application Hang":
         return None
     named, pos = _event_data_fields(event_data)
     app_name = named.get("AppName") or (pos[0] if len(pos) > 0 else "")
