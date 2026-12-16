@@ -487,6 +487,8 @@ def test_same_crash_deduplicates_to_single_finding(target_dir: Path, tmp_path: P
         data = e.get("data") or {}
         if e.get("kind") in {"device_event", "technical", "recovery", "run_finished", "action_performed"}:
             trail.append((e.get("kind"), (data.get("event") or {}).get("type") or data.get("name")))
+        if e.get("kind") == "technical" and data.get("name") == "engine_error":
+            trail.append(("engine_error_data", str(data)[:1500]))
     detail = f"bulgular={[(f['rule_id'], f.get('title')) for f in report['findings']]} olaylar={trail[-60:]}"
     assert len(managed) == 1, detail
     assert managed[0]["occurrences"] == 2, detail
