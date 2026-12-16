@@ -114,6 +114,10 @@ def _user() -> Any:
     user.GetForegroundWindow.restype = wintypes.HWND
     user.SetForegroundWindow.argtypes = [wintypes.HWND]
     user.SetForegroundWindow.restype = wintypes.BOOL
+    user.BringWindowToTop.argtypes = [wintypes.HWND]
+    user.BringWindowToTop.restype = wintypes.BOOL
+    user.AttachThreadInput.argtypes = [wintypes.DWORD, wintypes.DWORD, wintypes.BOOL]
+    user.AttachThreadInput.restype = wintypes.BOOL
     user.GetWindow.argtypes = [wintypes.HWND, wintypes.UINT]
     user.GetWindow.restype = wintypes.HWND
     user.GetAncestor.argtypes = [wintypes.HWND, wintypes.UINT]
@@ -145,6 +149,8 @@ def _kernel() -> Any:
     ]
     kernel.QueryFullProcessImageNameW.restype = wintypes.BOOL
     kernel.GetCurrentProcessId.restype = wintypes.DWORD
+    kernel.GetCurrentThreadId.argtypes = []
+    kernel.GetCurrentThreadId.restype = wintypes.DWORD
     kernel.GetPackageFamilyName.argtypes = [wintypes.DWORD, ctypes.POINTER(wintypes.UINT), wintypes.LPWSTR]
     kernel.GetPackageFamilyName.restype = wintypes.LONG
     return kernel
@@ -312,7 +318,35 @@ def activate(hwnd: int) -> bool:
             return True
         if attempt < 2:
             time.sleep(0.1)
-    return False
+    # Yedek 1: ön plan / hedef iş parçacığına bağlanarak öne getir, her durumda ayrıl.
+    fg = foreground_window()
+    fg_tid = int(user.GetWindowThreadProcessId(fg, ctypes.byref(wintypes.DWORD()))) if fg else 0
+    target_tid = int(user.GetWindowThreadProcessId(hwnd, ctypes.byref(wintypes.DWORD())))
+    cur_tid = int(_kernel().GetCurrentThreadId())
+    attached_fg = (
+        bool(user.AttachThreadInput(cur_tid, fg_tid, True)) if fg_tid and fg_tid != cur_tid else False
+    )
+    attached_target = (
+        bool(user.AttachThreadInput(cur_tid, target_tid, True))
+        if target_tid and target_tid not in (cur_tid, fg_tid)
+        else False
+    )
+    try:
+        user.BringWindowToTop(hwnd)
+        user.SetForegroundWindow(hwnd)
+    finally:
+        if attached_target:
+            user.AttachThreadInput(cur_tid, target_tid, False)
+        if attached_fg:
+            user.AttachThreadInput(cur_tid, fg_tid, False)
+    if root_owner(foreground_window()) == target:
+        return True
+    # Yedek 2 (son çare): yalnızca hedef pencereyi küçültüp geri yükle.
+    minimize(hwnd)
+    restore(hwnd)
+    user.BringWindowToTop(hwnd)
+    user.SetForegroundWindow(hwnd)
+    return root_owner(foreground_window()) == target
 
 
 def _mouse(flags: int, x: int = 0, y: int = 0, data: int = 0) -> INPUT:
