@@ -30,6 +30,7 @@ class WindowsEnvironment(ContractModel):
     smart_app_control: str
     session: str
     dpi: int | None
+    screen_locked: bool | None = None
 
 
 def _registry_value(path: str, name: str) -> object | None:
@@ -91,6 +92,11 @@ def _windows_probes() -> dict[str, Callable[[], object]]:
             )
             return machine_arch
 
+        def screen_locked() -> bool | None:
+            from aegis.drivers.windows.win32 import is_screen_locked
+
+            return is_screen_locked()
+
         probes = {
             "is_admin": admin,
             "session": session,
@@ -98,6 +104,7 @@ def _windows_probes() -> dict[str, Callable[[], object]]:
             "native_arch": native_arch,
             "sandbox_installed": sandbox_installed,
             "wsb_available": lambda: shutil.which("wsb") is not None,
+            "screen_locked": screen_locked,
         }
     return probes
 
@@ -166,6 +173,7 @@ def detect(
     session = (
         session_value if isinstance(session_value, str) and session_value in {"console", "rdp"} else "unknown"
     )
+    raw_locked = call("screen_locked", None)
     return WindowsEnvironment(
         build=build,
         version_name=_version_name(build, installation_type),
@@ -179,6 +187,7 @@ def detect(
         smart_app_control=smart,
         session=session,
         dpi=dpi,
+        screen_locked=bool(raw_locked) if isinstance(raw_locked, bool) else None,
     )
 
 

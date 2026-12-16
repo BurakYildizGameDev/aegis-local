@@ -278,3 +278,47 @@ def test_send_key_events_normal_unicode_and_short_send(monkeypatch: pytest.Monke
     monkeypatch.setattr(win32, "_user", lambda: FakeUser(short=True))
     with pytest.raises(DriverError, match="SendInput"):
         win32.send_key_events([SimpleNamespace(vk=0x41, char=0, up=False)])
+
+
+def test_is_screen_locked_cases(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(win32, "IS_WINDOWS", False)
+    assert win32.is_screen_locked() is None
+
+    monkeypatch.setattr(win32, "IS_WINDOWS", True)
+    closed: list[int] = []
+
+    class FakeUser:
+        def __init__(self, *, handle: int = 77, desktop_name: str = "Default") -> None:
+            self.handle = handle
+            self.desktop_name = desktop_name
+
+        def OpenInputDesktop(self, flags: int, inherit: bool, access: int) -> int:
+            del flags, inherit, access
+            return self.handle
+
+        def GetUserObjectInformationW(self, hdesk: int, index: int, buf: Any, size: int, needed: Any) -> int:
+            del hdesk, index, size, needed
+            if not self.desktop_name:
+                return 0
+            buf.value = self.desktop_name
+            return 1
+
+        def CloseDesktop(self, hdesk: int) -> int:
+            closed.append(hdesk)
+            return 1
+
+    monkeypatch.setattr(win32, "_user", lambda: FakeUser(handle=77, desktop_name="Default"))
+    assert win32.is_screen_locked() is False
+    assert closed == [77]
+
+    closed.clear()
+    monkeypatch.setattr(win32, "_user", lambda: FakeUser(handle=88, desktop_name="Winlogon"))
+    assert win32.is_screen_locked() is True
+    assert closed == [88]
+
+    monkeypatch.setattr(win32, "_user", lambda: FakeUser(handle=0))
+    monkeypatch.setattr(win32, "_last_error", lambda: 5)
+    assert win32.is_screen_locked() is True
+
+    monkeypatch.setattr(win32, "_last_error", lambda: 0)
+    assert win32.is_screen_locked() is None

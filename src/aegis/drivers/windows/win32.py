@@ -148,7 +148,24 @@ def _user() -> Any:
     user.ReleaseDC.argtypes = [wintypes.HWND, wintypes.HDC]
     user.EnumWindows.restype = wintypes.BOOL
     user.EnumChildWindows.restype = wintypes.BOOL
+    user.OpenInputDesktop.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    user.OpenInputDesktop.restype = wintypes.HANDLE
+    user.CloseDesktop.argtypes = [wintypes.HANDLE]
+    user.CloseDesktop.restype = wintypes.BOOL
+    user.GetUserObjectInformationW.argtypes = [
+        wintypes.HANDLE,
+        ctypes.c_int,
+        wintypes.LPVOID,
+        wintypes.DWORD,
+        ctypes.POINTER(wintypes.DWORD),
+    ]
+    user.GetUserObjectInformationW.restype = wintypes.BOOL
     return user
+
+
+def _last_error() -> int:
+    getter = getattr(ctypes, "get_last_error", None)
+    return int(getter()) if getter is not None else 0
 
 
 def _kernel() -> Any:
@@ -574,3 +591,22 @@ def process_image_name(pid: int) -> str:
         )
     finally:
         kernel.CloseHandle(handle)
+
+
+def is_screen_locked() -> bool | None:
+    """Etkileşimli masaüstü adını okuyarak ekranın kilitli olup olmadığını bildirir."""
+    if not IS_WINDOWS:
+        return None
+    user = _user()
+    hdesk = user.OpenInputDesktop(0, False, 0x0001)
+    if not hdesk:
+        return True if _last_error() == 5 else None
+    try:
+        buf = ctypes.create_unicode_buffer(256)
+        needed = wintypes.DWORD()
+        ok = user.GetUserObjectInformationW(hdesk, 2, buf, ctypes.sizeof(buf), ctypes.byref(needed))
+        if ok and buf.value:
+            return buf.value.casefold() != "default"
+        return None
+    finally:
+        user.CloseDesktop(hdesk)

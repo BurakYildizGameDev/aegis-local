@@ -120,3 +120,20 @@ def test_doctor_warns_when_comtypes_missing(
     result = CliRunner().invoke(app, ["doctor", "--platform", "fake", "--reports", str(tmp_path)])
     assert result.exit_code == 0
     assert ("uv sync --extra windows" in result.output) is warns
+
+
+def test_environment_records_screen_locked_probe() -> None:
+    locked = detect(
+        registry=make_registry(26200, "Client", "Enterprise"),
+        env={},
+        probes={**PROBES, "screen_locked": lambda: True},
+    )
+    unlocked = detect(
+        registry=make_registry(26200, "Client", "Enterprise"),
+        env={},
+        probes={**PROBES, "screen_locked": lambda: False},
+    )
+    unknown = detect(registry=make_registry(26200, "Client", "Enterprise"), env={}, probes=PROBES)
+    assert locked.screen_locked is True
+    assert unlocked.screen_locked is False
+    assert unknown.screen_locked is None
