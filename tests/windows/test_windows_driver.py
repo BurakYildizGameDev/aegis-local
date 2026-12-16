@@ -142,27 +142,34 @@ def test_foreign_window_is_never_closed_by_back(target_dir: Path, tmp_path: Path
     driver = launch(target_dir, tmp_path)
     before = driver.get_screen()
     button = next(e for e in before.elements if e.clickable)
-    notepad = subprocess.Popen(["notepad.exe"])
+    foreign = subprocess.Popen(
+        [
+            sys.executable,
+            "-c",
+            "import ctypes; ctypes.windll.user32.MessageBoxW(0, 'foreign', 'AegisForeignTest', 0)",
+        ]
+    )
     try:
-        import time
+        from aegis.drivers.windows import win32
 
-        time.sleep(1)
+        foreign_window = None
+        deadline = time.monotonic() + 5.0
+        while time.monotonic() < deadline:
+            foreign_window = next((w for w in win32.enum_top_windows() if w.pid == foreign.pid), None)
+            if foreign_window is not None:
+                break
+            time.sleep(0.1)
+        assert foreign_window is not None
         tap = driver.perform(
             Action(action_id="tap", type=ActionType.TAP, target=button.locator, origin="explorer")
         )
         assert tap.ok or tap.error_code == "TARGET_NOT_FOREGROUND"
-        from aegis.drivers.windows import win32
-
-        notepad_window = next(
-            w
-            for w in win32.enum_top_windows()
-            if w.pid == notepad.pid or w.process_name.casefold() == "notepad.exe"
-        )
-        win32.activate(notepad_window.hwnd)
+        win32.activate(foreign_window.hwnd)
         result = driver.perform(Action(action_id="back", type=ActionType.BACK, origin="explorer"))
         assert result.error_code in {None, "TARGET_NOT_FOREGROUND"}
-        assert notepad.poll() is None
+        assert foreign.poll() is None
+        assert win32.window_info(foreign_window.hwnd) is not None
     finally:
         driver.teardown()
-        notepad.terminate()
-        notepad.wait(timeout=5)
+        foreign.terminate()
+        foreign.wait(timeout=5)
