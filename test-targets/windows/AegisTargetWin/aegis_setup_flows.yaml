@@ -9,4 +9,4 @@ setup_flows:
         value: "${env:TEST_PASSWORD}"
         secret: true
       - {action: tap, locator: {resource_id: "loginButton"}}
-      - {expect: {element: {resource_id: "mainForm"}, timeout_s: 15}}
+      - {expect: {window_name_contains: "mainForm", timeout_s: 15}}  # mainForm pencere adıdır, öğe değil
