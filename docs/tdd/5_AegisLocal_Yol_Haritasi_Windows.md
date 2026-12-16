@@ -200,7 +200,7 @@ Aracın ekranı "görebilmesi" uygulamanın erişilebilirlik (UI Automation) des
 | Win32 (C/C++ standart kontroller), MFC | İyi | Özel çizilmiş kontroller görünmez | AegisTargetNative (W3), gerçek uygulama (W9) |
 | WinForms (.NET Framework 4.8, .NET 8+) | İyi (W4: test edildi) | | AegisTargetWin (W3); W4 keşfi 6/6 pencere, windows-2025 |
 | WPF | İyi | Büyük DataGrid'lerde ağaç yavaş (sınırlar) | Gerçek uygulama (W9) |
-| WinUI 3, UWP, .NET MAUI (Windows) | İyi | Paketli; AUMID ile başlatılır | `windows-11-arm`'daki Hesap Makinesi, gerçek uygulama (W9) |
+| WinUI 3, UWP, .NET MAUI (Windows) | İyi | Paketli; AUMID ile başlatılır | `windows-11-arm` Hesap Makinesi (AUMID, koşu `49695363485` — 9 passed); gerçek uygulama W9 |
 | Electron, CEF, WebView2 | Kısmen → iyi | Chromium 138+ UIA'yı kendisi sunar; web içeriği ağacı bazen yalnızca erişilebilirlik istemcisi algılanınca açılır, gerekirse `--force-renderer-accessibility` ile başlatılır | Gerçek uygulama (W9) |
 | Qt 5.11+, Qt 6 | Kısmen → iyi | Qt 5.11'den beri UIA; özel widget'lar zayıf | Gerçek uygulama (W9) |
 | Qt 5.10 ve öncesi | Sınırlı | Eski MSAA köprüsü | — |
@@ -426,14 +426,18 @@ Aracın ekranı "görebilmesi" uygulamanın erişilebilirlik (UI Automation) des
 - [x] Windows CI işi: sürücü sözleşme testleri ve test uygulamaları üzerinde cihaz testleri (`pytest -m windows`),
       `windows-2025`'te her PR'da, `windows-2022` ve `windows-11-arm`'da etiketle.
 
-**Sonuç (16 Aralık 2026, ADR 0042):** windows-2025'te sürücü ve sözleşme testleri geçti; 300 sn keşif koşusu
-(tohum 41, giriş akışıyla) AegisTargetWin'in 6 penceresinin 6'sına ulaştı (112 aksiyon, koşu süre bitince kapandı).
-windows-2022 ve windows-11-arm (Hesap Makinesi, AUMID) koşuları `windows-uyumluluk` etiketiyle; PR'da işlendi.
+**Sonuç (16 Aralık 2026, ADR 0042):** Koşu `49695363485` üzerinde üç Windows koşucusu da geçti: `windows-2025`
+(`8 passed, 1 skipped`), 300 sn keşif kabul koşularında tohum 41 (`max_recoveries`: 112 aksiyon) ve tohum 42
+(`budget_exhausted`: 138 aksiyon) `AegisTargetWin`'in 6/6 penceresine (`%100.0`) ulaştı, teardown denetimi kalıntı
+bırakmadı ve uzak ajan duman testi (`budget_exhausted`: 104 aksiyon, 16 hedef ekran) geçti. `windows-2022`
+(`8 passed, 1 skipped`) ve `windows-11-arm` (`9 passed`, Hesap Makinesi AUMID + UIA öğe dökümü ve tüm sözleşme
+testleri dahil) `windows-uyumluluk` etiketiyle PR #39'da doğrulandı.
 Yabancı pencereye girdi gitmemesi güvenlik kapısıyla sağlandı (sözleşme dışı ek kural).
 Sınırlama (W5'e devredildi): WT12 (açılışta çökme) tetiklenince her yeniden başlatma `0xE0434352` ile biter; çıkış
 kodu henüz çökme olayına çevrilmediği için motor çökme döngüsünü tanıyıp veriyi sıfırlayamaz ve koşu bazı tohumlarda
-`max_recoveries` ile erken biter (ölçülen iki koşudan birinde, 112 aksiyondan sonra). Donan arayüzde (WT03) UIA
-okumaları zaman aşımına uğrar ve sürücü kurtarmasına düşer; donma tespiti de W5'tedir.
+`max_recoveries` ile erken biter (tohum 41'de 112 aksiyondan sonra; tohum 42 `budget_exhausted` ile 138 aksiyonda
+tamamlandı). Donan arayüzde (WT03) UIA okumaları zaman aşımına uğrar ve sürücü kurtarmasına düşer; donma tespiti
+de W5'tedir.
 
 **Kabul kriterleri:**
 - Sürücü sözleşme testleri üç Windows makinesinde geçiyor.
