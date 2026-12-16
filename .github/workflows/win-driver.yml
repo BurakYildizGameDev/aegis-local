@@ -11,7 +11,7 @@ on:
       - 'scripts/win_acceptance.py'
       - '.github/workflows/win-driver.yml'
   push:
-    branches: [main, phase/w5-cokme]
+    branches: [main]
   workflow_dispatch:
 
 concurrency:
@@ -22,123 +22,7 @@ permissions:
   contents: read
 
 jobs:
-  eventlog-samples:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/phase/w5-cokme'
-    runs-on: windows-2025
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7.0.1
-      - uses: actions/setup-dotnet@v6.1.0
-        with:
-          dotnet-version: '10.0.x'
-      - name: Hedef uygulamaları derle
-        shell: pwsh
-        run: |
-          ./test-targets/windows/AegisTargetWin/build.ps1 -Rid win-x64 -Variant buggy
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          pwsh -NoProfile -File ./test-targets/windows/AegisTargetNative/build.ps1 -Arch x64 -Variant secure
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-      - uses: astral-sh/setup-uv@v10.4.2
-        with:
-          python-version: '3.12'
-          enable-cache: true
-      - run: uv sync --locked --extra dev --extra windows
-      - name: Çökme ve donma tetikle, Event Log XML topla
-        shell: pwsh
-        run: |
-          $werPath = 'HKCU:\Software\Microsoft\Windows\Windows Error Reporting'
-          $hadKey = Test-Path $werPath
-          $hadVal = $false
-          $origVal = $null
-          if ($hadKey) {
-            $props = Get-ItemProperty -Path $werPath -ErrorAction SilentlyContinue
-            if ($null -ne $props.DontShowUI) {
-              $hadVal = $true
-              $origVal = $props.DontShowUI
-            }
-          } else {
-            New-Item -Path $werPath -Force | Out-Null
-          }
-          New-ItemProperty -Path $werPath -Name DontShowUI -Value 1 -PropertyType DWord -Force | Out-Null
-          $localAppDir = Join-Path $env:LOCALAPPDATA 'AegisTargetWin'
-          try {
-            $winExe = (Resolve-Path './test-targets/windows/AegisTargetWin/out/win-x64/buggy/AegisTargetWin.exe').Path
-            $nativeExe = (Resolve-Path './test-targets/windows/AegisTargetNative/out/x64/secure/AegisTargetNative.exe').Path
-
-            # 1. WT01 (.NET 1026 + 1000)
-            $p1 = Start-Process -FilePath $winExe -ArgumentList '--crash', 'title' -Wait -PassThru
-            Write-Host "WT01 exit: $($p1.ExitCode)"
-
-            # 2. WN01 (Native 1000)
-            $p2 = Start-Process -FilePath $nativeExe -ArgumentList '--crash', 'buffer' -Wait -PassThru
-            Write-Host "WN01b exit: $($p2.ExitCode)"
-            $p3 = Start-Process -FilePath $nativeExe -ArgumentList '--crash', 'stack' -Wait -PassThru
-            Write-Host "WN01a exit: $($p3.ExitCode)"
-
-            # 3. WT03 (Donma -> WM_CLOSE + Ghost üzerinden EndTask -> Event 1002 denemesi)
-            New-Item -ItemType Directory -Path $localAppDir -Force | Out-Null
-            Set-Content -Path (Join-Path $localAppDir 'session.json') -Value '{"email":"demo@aegis.test"}' -Encoding UTF8
-            $pyCode = @'
-          import ctypes, tempfile, time
-          from pathlib import Path
-          from aegis.core.clock import SystemClock
-          from aegis.core.config import RunConfig
-          from aegis.core.models import Action, ActionType, Platform, TargetSpec
-          from aegis.drivers.windows import win32
-          from aegis.drivers.windows.driver import WindowsDriver
-
-          with tempfile.TemporaryDirectory() as tmp:
-              drv = WindowsDriver(RunConfig(), SystemClock(), Path(tmp), allow_unisolated=True)
-              try:
-                  drv.setup(TargetSpec(artifact_path=Path(r"./test-targets/windows/AegisTargetWin/out/win-x64/buggy"), platform=Platform.WINDOWS, app_id="AegisTargetWin.exe"), None)
-                  drv.launch()
-                  screen = drv.get_screen()
-                  btn = next(e for e in screen.elements if e.locator.resource_id == "heavyButton")
-                  drv.perform(Action(action_id="a1", type=ActionType.TAP, target=btn.locator, origin="explorer"))
-                  time.sleep(6)
-                  wins = drv.proc.windows() if drv.proc else []
-                  print("WT03 windows:", [(w.hwnd, w.class_name, w.title) for w in wins])
-                  if wins:
-                      hwnd = wins[0].hwnd
-                      ctypes.windll.user32.PostMessageW(hwnd, 0x0010, 0, 0)  # WM_CLOSE -> Ghost pencere tetikleme
-                      time.sleep(4)
-                      all_wins = [(w.hwnd, w.class_name, w.process_name, w.title) for w in win32.enum_top_windows()]
-                      print("After WM_CLOSE windows:", all_wins)
-                      ghost = next((w[0] for w in all_wins if w[1] == "Ghost"), hwnd)
-                      print("IsHungAppWindow:", ctypes.windll.user32.IsHungAppWindow(hwnd), "target:", ghost)
-                      ok = ctypes.windll.user32.EndTask(ghost, False, True)
-                      print("EndTask:", ok)
-                  time.sleep(3)
-              finally:
-                  drv.teardown()
-          '@
-            uv run python -c $pyCode
-
-            Start-Sleep -Seconds 3
-            $outDir = 'reports/eventlog-samples'
-            New-Item -ItemType Directory -Path $outDir -Force | Out-Null
-            wevtutil qe Application /q:"*[System[(EventID=1000 or EventID=1026 or EventID=1002)]]" /f:xml /c:20 | Set-Content -Path "$outDir/application_events.xml" -Encoding UTF8
-            wevtutil qe Application /q:"*[System[(EventID=1000)]]" /f:xml /c:10 | Set-Content -Path "$outDir/event_1000.xml" -Encoding UTF8
-            wevtutil qe Application /q:"*[System[(EventID=1026)]]" /f:xml /c:10 | Set-Content -Path "$outDir/event_1026.xml" -Encoding UTF8
-            wevtutil qe Application /q:"*[System[(EventID=1002)]]" /f:xml /c:10 | Set-Content -Path "$outDir/event_1002.xml" -Encoding UTF8
-            Get-ChildItem $outDir | Select-Object Name, Length
-          } finally {
-            Get-Process -Name AegisTargetWin, AegisTargetNative -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-            Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $localAppDir
-            if ($hadVal) {
-              New-ItemProperty -Path $werPath -Name DontShowUI -Value $origVal -PropertyType DWord -Force | Out-Null
-            } else {
-              Remove-ItemProperty -Path $werPath -Name DontShowUI -ErrorAction SilentlyContinue
-            }
-          }
-      - uses: actions/upload-artifact@v7.0.2
-        if: always()
-        with:
-          name: w5-eventlog-samples
-          path: reports/eventlog-samples
-
   windows:
-    if: github.ref != 'refs/heads/phase/w5-cokme'
     runs-on: windows-2025
     timeout-minutes: 40
     steps:

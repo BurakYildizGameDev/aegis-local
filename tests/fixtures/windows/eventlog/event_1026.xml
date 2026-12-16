@@ -1,0 +1,8 @@
+<Event xmlns='http://schemas.microsoft.com/win/2004/08/events/event'><System><Provider Name='.NET Runtime'/><EventID Qualifiers='0'>1026</EventID><Version>0</Version><Level>2</Level><Task>0</Task><Opcode>0</Opcode><Keywords>0x80000000000000</Keywords><TimeCreated SystemTime='2026-12-16T16:33:39.9028584Z'/><EventRecordID>3940</EventRecordID><Correlation/><Execution ProcessID='8228' ThreadID='0'/><Channel>Application</Channel><Computer>REDACTED</Computer><Security/></System><EventData><Data>Application: AegisTargetWin.exe
+CoreCLR Version: 10.0.1526.53008
+.NET Version: 10.0.15
+Description: The process was terminated due to an unhandled exception.
+Exception Info: System.ArgumentException: title too long
+   at AegisTargetWin.EditorForm.Save() in C:\REDACTED\aegis-local\test-targets\windows\AegisTargetWin\MainForm.cs:line 156
+   at AegisTargetWin.Program.Main(String[] args) in C:\REDACTED\aegis-local\test-targets\windows\AegisTargetWin\Program.cs:line 37
+</Data></EventData></Event>
