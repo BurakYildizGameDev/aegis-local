@@ -6,7 +6,7 @@ expected:
   - {id: WT03, rule_id: null, hint: "Ağır işlem UI thread üzerinde 15 saniye uyur", match: "Thread.Sleep(15000)", status: injected, inject: W3, verify: [W5]}
   - {id: WT04, rule_id: PERF-HANDLE-001, hint: "Sızıntı ekranı açılışlarında 50 GDI fırçası silinmeden tutulur", match: "CreateSolidBrush", status: injected, inject: W3, verify: [W6]}
   - {id: WT05, rule_id: PRIV-STORE-001, hint: "Giriş taslağında parola login_draft.json dosyasına düz yazılır", match: "login_draft.json", status: injected, inject: W3, verify: [W6]}
-  - {id: WT06, rule_id: null, hint: "LastPassword kayıt defterine düz metin yazılır", match: "LastPassword", status: injected, inject: W3, verify: [W6]}
+  - {id: WT06, rule_id: PRIV-STORE-001, hint: "LastPassword kayıt defterine düz metin yazılır", match: "LastPassword", status: injected, inject: W3, verify: [W6]}
   - {id: WT07, rule_id: PRIV-LOG-001, hint: "AegisLogin OutputDebugString mesajı e-posta ve parola içerir", match: "AegisLogin", status: injected, inject: W3, verify: [W6]}
   - {id: WT08, rule_id: STATIC-SECRET-AWS, hint: "Kaynakta kullanılan sahte AWS erişim anahtarı", match: "AKIA4AEGISX7Q2LMN8RT", status: injected, inject: W3, verify: [W7]}
   - {id: WT09, rule_id: null, hint: "Buggy Debug derlemesinde DebuggableAttribute JIT iyileştirmesi kapalı", match: "DebuggableAttribute", status: injected, inject: W3, verify: [W7]}

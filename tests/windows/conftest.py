@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import contextlib
 import os
 import shutil
 import sys
@@ -10,11 +11,21 @@ import pytest
 pytestmark = [pytest.mark.windows, pytest.mark.skipif(sys.platform != "win32", reason="yalnızca Windows")]
 
 
+def _clear_target_registry() -> None:
+    """Hedef uygulamanın HKCU anahtarını siler (yalnızca GitHub Windows makinelerinde, `-m windows`)."""
+    import winreg
+
+    with contextlib.suppress(FileNotFoundError):
+        winreg.DeleteKey(winreg.HKEY_CURRENT_USER, r"Software\AegisTargetWin")
+
+
 @pytest.fixture(autouse=True)
 def clean_target_state():
     for base in (os.environ.get("LOCALAPPDATA"), os.environ.get("APPDATA")):
         if base:
             shutil.rmtree(Path(base) / "AegisTargetWin", ignore_errors=True)
+    if sys.platform == "win32":
+        _clear_target_registry()
 
 
 @pytest.fixture
