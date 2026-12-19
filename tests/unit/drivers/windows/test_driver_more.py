@@ -507,6 +507,7 @@ def test_collect_telemetry_cpu_first_none_and_second_computed(
     monkeypatch.setattr(driver_mod.time, "perf_counter", lambda: next(perf))
     monkeypatch.setattr(driver_mod.win32, "foreground_window", lambda: 1)
     monkeypatch.setattr(driver_mod.win32, "window_info", lambda h: win)
+    monkeypatch.setattr(driver_mod.win32, "gui_resources", lambda pid: (5, 7))
 
     drv = driver_mod.WindowsDriver(RunConfig(), FakeClock(start=1.0), tmp_path, allow_unisolated=True)
     drv.proc = FakeProc(pids={11, 99}, popen_pid=11)  # type: ignore[assignment]
@@ -517,7 +518,14 @@ def test_collect_telemetry_cpu_first_none_and_second_computed(
     assert first.in_foreground is True
     assert first.cpu_percent is None
     assert first.memory_kb == 2048
-    assert first.metrics == {"rss_kb": 4096.0, "threads": 3.0, "processes": 1.0}
+    assert first.metrics == {
+        "rss_kb": 4096.0,
+        "threads": 3.0,
+        "processes": 1.0,
+        "handles": 0.0,
+        "gdi_objects": 5.0,
+        "user_objects": 7.0,
+    }
 
     tick["n"] = 2
     second = drv.collect_telemetry()

@@ -16,6 +16,7 @@ rules:
   PERF-MEM-001: medium          # bellek trendi
   PERF-MEM-002: medium          # Activity nesne sayısı artışı
   PERF-CPU-001: medium
+  PERF-HANDLE-001: medium       # Windows tutamaç / GDI / USER nesne sızıntısı
   UX-STUCK-001: low
   UX-ERRDLG-001: low
   INP-LEN-001: info
