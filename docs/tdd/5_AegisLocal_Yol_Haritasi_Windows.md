@@ -548,6 +548,14 @@ denetimi her nesne oluşturmada yapılır, Event Log metin taraması en sık 2 s
   bulunuyor.
 - Linux ve Windows'ta aynı sonuç.
 
+**Sonuç (19 Aralık 2026, ADR 0045 taslak):** "Windows hedefleri" koşusunda (`50513662465`) CI'da derlenen 10 hedef
+`windows-2025` ve `ubuntu-latest` üzerinde analiz edildi; iki sonuç birebir aynı. WN02: x64/x86 insecure derlemede
+`STATIC-WIN-001`, `003`, `004`, arm64 insecure derlemede `004`; üç secure derlemede sertleştirme bulgusu yok. WT08
+(`STATIC-SECRET-AWS`, `#US` yığınından) her iki AegisTargetWin derlemesinde, WT09 (`STATIC-WIN-008`) yalnız buggy
+derlemede. AegisTargetWin klasöründe 266 çalışma zamanı ikilisi ayrıldı, yalnız `AegisTargetWin.exe` (apphost) ve
+`.dll` kendi ikilisi sayıldı. Bilinen sınır: LZX sıkıştırmalı CAB açılmaz (W9); .NET dizgeleri fuzz sözlüğüne W8'de
+girer.
+
 ---
 
 ### W-Faz 8 — Windows Saldırı Yüzeyi ve Stres
