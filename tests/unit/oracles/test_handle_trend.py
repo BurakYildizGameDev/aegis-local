@@ -1,0 +1,300 @@
+"""HandleTrendOracle (PERF-HANDLE-001) ve Windows Private Bytes MemoryTrendOracle testleri."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from aegis.cli.commands.run import default_oracles
+from aegis.core.clock import FakeClock
+from aegis.core.config import RunConfig, default_config_dir
+from aegis.core.events import RunEvent
+from aegis.core.findings import Confidence, FindingCategory, Severity
+from aegis.core.models import Action
+from aegis.core.severity import load_severity_rules
+from aegis.oracles.base import CanaryLookup
+from aegis.oracles.handle_trend import (
+    PERSIST_SAMPLES,
+    RULE,
+    THRESHOLDS,
+    WARMUP_S,
+    HandleTrendOracle,
+)
+from aegis.oracles.memory_trend import TREND, MemoryTrendOracle
+
+
+class _Ctx:
+    def __init__(self) -> None:
+        self.config = RunConfig()
+        self.clock = FakeClock()
+        self.app_id: str | None = "AegisTargetWin"
+
+    def recent_events(self, kinds: set[str], window_s: float) -> list[RunEvent]:
+        del kinds, window_s
+        return []
+
+    def recent_actions(self, n: int) -> list[Action]:
+        del n
+        return []
+
+    def canary_registry(self) -> CanaryLookup:
+        raise NotImplementedError
+
+
+def _telemetry(
+    seq: int,
+    ts: float,
+    *,
+    pid: int = 100,
+    alive: bool = True,
+    memory_kb: int | None = 50_000,
+    metrics: dict[str, Any] | None = None,
+) -> RunEvent:
+    return RunEvent(
+        seq=seq,
+        ts=ts,
+        kind="telemetry",
+        data={
+            "snapshot": {
+                "timestamp": ts,
+                "process_alive": alive,
+                "pid": pid,
+                "in_foreground": True,
+                "memory_kb": memory_kb,
+                "metrics": metrics if metrics is not None else {},
+            }
+        },
+    )
+
+
+def test_handle_trend_contract_registration_and_severity() -> None:
+    assert HandleTrendOracle.rule_ids == (RULE,)
+    # Android raporunda "kapalı oracle" notu oluşmasın diye yetenek şartı yok (ADR 0044 §2).
+    assert HandleTrendOracle.required_capabilities == frozenset()
+    assert PERSIST_SAMPLES == 3
+    assert WARMUP_S == 10.0
+    assert THRESHOLDS == {"gdi_objects": 100, "user_objects": 100, "handles": 1000}
+    assert any(isinstance(oracle, HandleTrendOracle) for oracle in default_oracles())
+    rules = load_severity_rules(default_config_dir() / "severity_rules.yaml")
+    assert rules.severity_for(RULE) is Severity.MEDIUM
+
+
+def test_step_growth_per_screen_open_emits_finding_once() -> None:
+    oracle = HandleTrendOracle()
+    ctx = _Ctx()
+
+    # Açılış ısınma örneği + ısınma sonrası taban (40) + ekran açılışı başına +50 × 3 ve kalıcılık.
+    points = [
+        (1, 0.0, 40),
+        (2, 10.0, 40),
+        (3, 15.0, 90),
+        (4, 20.0, 140),
+        (5, 25.0, 190),
+        (6, 30.0, 190),
+        (7, 35.0, 240),
+    ]
+    emitted = []
+    for seq, ts, gdi in points:
+        emitted.extend(oracle.on_event(ctx, _telemetry(seq, ts, metrics={"gdi_objects": float(gdi)})))
+    emitted.extend(oracle.finalize(ctx))
+
+    assert len(emitted) == 1
+    finding = emitted[0]
+    assert finding.rule_id == RULE
+    assert finding.category is FindingCategory.PERFORMANCE
+    assert finding.confidence is Confidence.POSSIBLE
+    assert finding.fingerprint_key == "PERF-HANDLE-001|gdi_objects"
+    assert finding.related_seqs == (2, 3, 4, 5, 6)
+    assert "40" in finding.description
+    assert "190" in finding.description
+    assert "+150" in finding.description
+    assert "40 → 90 → 140 → 190 → 190" in finding.description
+
+
+def test_user_objects_and_handles_thresholds_are_separate_per_series() -> None:
+    oracle = HandleTrendOracle()
+    ctx = _Ctx()
+
+    # handles +500 eşik (1000) altında kalır → bulgu yok; user_objects +100 kalıcı → bulgu var.
+    emitted = []
+    samples = [
+        (1, 0.0, 20, 200),
+        (2, 10.0, 20, 200),
+        (3, 15.0, 120, 700),
+        (4, 20.0, 130, 700),
+        (5, 25.0, 140, 700),
+    ]
+    for seq, ts, usr, handles in samples:
+        emitted.extend(
+            oracle.on_event(
+                ctx,
+                _telemetry(seq, ts, metrics={"user_objects": float(usr), "handles": float(handles)}),
+            )
+        )
+    assert [f.fingerprint_key for f in emitted] == ["PERF-HANDLE-001|user_objects"]
+
+    # handles +1000 kalıcı olunca ayrı seri olarak kendi bulgusunu üretir.
+    more = [
+        (6, 30.0, 150, 1200),
+        (7, 35.0, 160, 1250),
+        (8, 40.0, 170, 1300),
+    ]
+    for seq, ts, usr, handles in more:
+        emitted.extend(
+            oracle.on_event(
+                ctx,
+                _telemetry(seq, ts, metrics={"user_objects": float(usr), "handles": float(handles)}),
+            )
+        )
+    emitted.extend(oracle.finalize(ctx))
+    assert [f.fingerprint_key for f in emitted] == [
+        "PERF-HANDLE-001|user_objects",
+        "PERF-HANDLE-001|handles",
+    ]
+
+
+def test_growth_then_release_back_to_baseline_produces_no_finding() -> None:
+    oracle = HandleTrendOracle()
+    ctx = _Ctx()
+    points = [
+        (1, 0.0, 50),
+        (2, 10.0, 50),
+        (3, 15.0, 180),
+        (4, 20.0, 220),
+        (5, 25.0, 50),
+        (6, 30.0, 50),
+        (7, 35.0, 50),
+    ]
+    found = []
+    for seq, ts, gdi in points:
+        found.extend(oracle.on_event(ctx, _telemetry(seq, ts, metrics={"gdi_objects": float(gdi)})))
+    found.extend(oracle.finalize(ctx))
+    assert found == []
+
+
+def test_warmup_growth_only_produces_no_finding() -> None:
+    oracle = HandleTrendOracle()
+    ctx = _Ctx()
+    points = [
+        (1, 0.0, 20),
+        (2, 3.0, 100),
+        (3, 6.0, 190),
+        (4, 9.0, 260),
+        (5, 10.0, 260),
+        (6, 15.0, 260),
+        (7, 20.0, 260),
+        (8, 25.0, 260),
+    ]
+    found = []
+    for seq, ts, gdi in points:
+        found.extend(oracle.on_event(ctx, _telemetry(seq, ts, metrics={"gdi_objects": float(gdi)})))
+    found.extend(oracle.finalize(ctx))
+    assert found == []
+
+
+def test_pid_change_resets_series_and_baseline() -> None:
+    oracle = HandleTrendOracle()
+    ctx = _Ctx()
+    found = []
+    # PID 100'de 2 yüksek örnek var ama henüz 3 kalıcı örnek yok.
+    for seq, ts, gdi in [(1, 0.0, 40), (2, 10.0, 40), (3, 15.0, 180), (4, 20.0, 200)]:
+        found.extend(oracle.on_event(ctx, _telemetry(seq, ts, pid=100, metrics={"gdi_objects": float(gdi)})))
+    # Yeni süreç PID 200 200'den başlar ve sabit kalır: önceki PID tabanı taşınmaz → bulgu yok.
+    for seq, ts, gdi in [
+        (5, 25.0, 200),
+        (6, 35.0, 200),
+        (7, 40.0, 200),
+        (8, 45.0, 200),
+        (9, 50.0, 200),
+    ]:
+        found.extend(oracle.on_event(ctx, _telemetry(seq, ts, pid=200, metrics={"gdi_objects": float(gdi)})))
+    assert found == []
+
+    # PID 200 kendi tabanından (200) kalıcı olarak +100 artarsa bulgu üretir.
+    for seq, ts, gdi in [(10, 55.0, 300), (11, 60.0, 320), (12, 65.0, 350)]:
+        found.extend(oracle.on_event(ctx, _telemetry(seq, ts, pid=200, metrics={"gdi_objects": float(gdi)})))
+    assert len(found) == 1
+    assert found[0].extra["pid"] == 200
+    assert found[0].extra["base"] == 200
+
+
+def test_android_style_snapshot_and_inactive_events_produce_nothing() -> None:
+    oracle = HandleTrendOracle()
+    ctx = _Ctx()
+    found = []
+    found.extend(oracle.on_event(ctx, RunEvent(seq=1, ts=0.0, kind="screen_observed", data={})))
+    found.extend(oracle.on_event(ctx, _telemetry(2, 0.0, alive=False, metrics={"gdi_objects": 500.0})))
+    for i in range(6):
+        found.extend(
+            oracle.on_event(
+                ctx,
+                _telemetry(
+                    3 + i,
+                    float(i * 10),
+                    metrics={
+                        "java_heap_kb": float(10_000 + i * 500),
+                        "native_heap_kb": 8_000.0,
+                        "threads": 20.0,
+                        "activities": float(1 + i),
+                    },
+                ),
+            )
+        )
+    found.extend(oracle.finalize(ctx))
+    assert found == []
+
+
+def test_memory_trend_oracle_works_with_windows_private_bytes_snapshots() -> None:
+    oracle = MemoryTrendOracle()
+    ctx = _Ctx()
+    found = []
+    # İlk örnek süreci başlatır (WARMUP_S=120 sn sayılmaz).
+    found.extend(
+        oracle.on_event(
+            ctx,
+            _telemetry(
+                1,
+                0.0,
+                pid=500,
+                memory_kb=40_000,
+                metrics={
+                    "rss_kb": 60_000.0,
+                    "threads": 12.0,
+                    "processes": 1.0,
+                    "handles": 350.0,
+                    "gdi_objects": 50.0,
+                    "user_objects": 30.0,
+                },
+            ),
+        )
+    )
+    # 120..480 sn arasında 30 sn arayla +2048 KB (4096 KB/dk > varsayılan 2048 KB/dk, R²=1.0 > 0.8).
+    for i in range(13):
+        ts = 120.0 + i * 30.0
+        private_kb = 50_000 + i * 2048
+        found.extend(
+            oracle.on_event(
+                ctx,
+                _telemetry(
+                    2 + i,
+                    ts,
+                    pid=500,
+                    memory_kb=private_kb,
+                    metrics={
+                        "rss_kb": float(private_kb + 15_000),
+                        "threads": 12.0,
+                        "processes": 1.0,
+                        "handles": 350.0,
+                        "gdi_objects": 50.0,
+                        "user_objects": 30.0,
+                    },
+                ),
+            )
+        )
+    found.extend(oracle.finalize(ctx))
+
+    assert len(found) == 1
+    assert found[0].rule_id == TREND
+    assert found[0].category is FindingCategory.PERFORMANCE
+    assert found[0].confidence is Confidence.POSSIBLE
+    assert found[0].extra["slope_kb_per_min"] > ctx.config.telemetry.memory_trend.slope_kb_per_min
+    assert found[0].extra["r2"] > ctx.config.telemetry.memory_trend.r2

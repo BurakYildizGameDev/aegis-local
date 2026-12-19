@@ -1,0 +1,147 @@
+"""Windows tutamaç, GDI ve USER nesne sızıntısı oracle'ı — ADR 0044 §2 (PERF-HANDLE-001).
+
+Yetenek şartı yoktur: serileri yalnızca `HANDLE_METRICS` bildiren sürücü (Windows) üretir; Android anlık
+görüntülerinde bu seriler bulunmadığından oracle sessiz kalır ve raporda "kapalı oracle" notu oluşmaz
+(`DeepLinkRedirectOracle`'ın Windows'taki durumu gibi). Seri başına (`gdi_objects`,
+`user_objects`, `handles`) ve süreç başına (`pid` değişince sıfırlanır) çalışır:
+
+- Sürecin ilk `WARMUP_S` saniyesi taban sayılmaz (pencere açılırken nesneler doğal olarak artar).
+- Karar `PERF-MEM-002`'deki gibi kalıcılığa bakar, tek sıçramaya değil: son `PERSIST_SAMPLES`
+  örneğin en düşüğü, sürecin o seriye ait en düşük değerinden en az eşik kadar yüksekse sızıntıdır.
+- Eşikler: GDI ≥ 100, USER ≥ 100, çekirdek tutamacı ≥ 1000.
+- Seri başına koşu başına en fazla bir bulgu üretilir; karar hem her telemetri olayında hem de
+  süreç değişiminde / `finalize` aşamasında verilir.
+"""
+
+from __future__ import annotations
+
+from typing import Any, ClassVar
+
+from aegis.core.events import RunEvent
+from aegis.core.findings import Confidence, FindingCandidate, FindingCategory
+from aegis.oracles.base import Oracle, OracleContext
+
+RULE = "PERF-HANDLE-001"
+PERSIST_SAMPLES = 3
+WARMUP_S = 10.0
+SERIES_SHOWN = 24
+THRESHOLDS: dict[str, int] = {
+    "gdi_objects": 100,
+    "user_objects": 100,
+    "handles": 1000,
+}
+_SERIES_LABELS: dict[str, str] = {
+    "gdi_objects": "GDI nesnesi",
+    "user_objects": "USER nesnesi",
+    "handles": "Çekirdek tutamacı",
+}
+
+
+class HandleTrendOracle(Oracle):
+    rule_ids: ClassVar[tuple[str, ...]] = (RULE,)
+
+    def __init__(self) -> None:
+        self._pid: int | None = None
+        self._started: float | None = None
+        self._series: dict[str, list[tuple[int, int]]] = {name: [] for name in THRESHOLDS}
+        self._reported: set[str] = set()
+
+    def on_event(self, ctx: OracleContext, event: RunEvent) -> list[FindingCandidate]:
+        del ctx
+        if event.kind != "telemetry":
+            return []
+        snapshot: dict[str, Any] = event.data.get("snapshot") or {}
+        if not snapshot.get("process_alive"):
+            return []
+        out: list[FindingCandidate] = []
+        raw_ts = snapshot.get("timestamp")
+        ts = float(event.ts if raw_ts is None else raw_ts)
+        raw_pid = snapshot.get("pid")
+        pid = int(raw_pid) if raw_pid is not None else None
+        if self._started is None or pid != self._pid:
+            if self._started is not None:
+                out += self._judge_process(clear=True)
+            self._pid = pid
+            self._started = ts
+            self._reset_series()
+        if ts - self._started < WARMUP_S:
+            return out
+        metrics: dict[str, Any] = snapshot.get("metrics") or {}
+        for series_name in THRESHOLDS:
+            raw = metrics.get(series_name)
+            if raw is None:
+                continue
+            self._series[series_name].append((round(float(raw)), event.seq))
+        out += self._judge_process(clear=False)
+        return out
+
+    def finalize(self, ctx: OracleContext) -> list[FindingCandidate]:
+        del ctx
+        return self._judge_process(clear=True)
+
+    def _reset_series(self) -> None:
+        self._series = {name: [] for name in THRESHOLDS}
+
+    def _judge_process(self, *, clear: bool) -> list[FindingCandidate]:
+        out: list[FindingCandidate] = []
+        for series_name, threshold in THRESHOLDS.items():
+            samples = self._series[series_name]
+            if series_name in self._reported or len(samples) < PERSIST_SAMPLES + 1:
+                continue
+            values = [v for v, _ in samples]
+            base = min(values)
+            held = min(values[-PERSIST_SAMPLES:])
+            if held - base < threshold:
+                continue
+            self._reported.add(series_name)
+            out.append(self._build_candidate(series_name, samples, base, held, threshold))
+        if clear:
+            self._reset_series()
+        return out
+
+    def _build_candidate(
+        self,
+        series_name: str,
+        samples: list[tuple[int, int]],
+        base: int,
+        held: int,
+        threshold: int,
+    ) -> FindingCandidate:
+        values = [v for v, _ in samples]
+        last = values[-1]
+        growth = last - base
+        persisted = held - base
+        start = values.index(base)
+        shown = values[start:]
+        if len(shown) > SERIES_SHOWN:
+            half = SERIES_SHOWN // 2
+            series_text = " → ".join(map(str, shown[:half])) + " → … → "
+            series_text += " → ".join(map(str, shown[-half:]))
+        else:
+            series_text = " → ".join(map(str, shown))
+        label = _SERIES_LABELS[series_name]
+        return FindingCandidate(
+            rule_id=RULE,
+            title=f"{label} sızıntısı olası: {base} → {last} (+{growth})",
+            category=FindingCategory.PERFORMANCE,
+            confidence=Confidence.POSSIBLE,
+            fingerprint_key=f"{RULE}|{series_name}",
+            description=(
+                f"`{series_name}` ({label}) sayısı taban {base} değerinden son ölçümde {last} değerine "
+                f"çıktı (artış +{growth}, son {PERSIST_SAMPLES} ölçümde en az {held} / kalıcı artış "
+                f"+{persisted}, eşik {threshold}). Sürecin ilk {WARMUP_S:.0f} sn'si taban sayılmadı. "
+                f"Örnekler: {series_text}."
+            ),
+            related_seqs=tuple(seq for _, seq in samples[start:]),
+            extra={
+                "series": series_name,
+                "base": base,
+                "last": last,
+                "held": held,
+                "growth": growth,
+                "persisted_growth": persisted,
+                "threshold": threshold,
+                "pid": self._pid,
+                "values": values[start:],
+            },
+        )
