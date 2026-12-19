@@ -261,6 +261,25 @@ def test_scan_files_temp_ignores_old_files_and_scans_new_files(tmp_path: Path) -
     assert res.skipped == ()
 
 
+def test_scan_files_temp_skips_excluded_run_dir(tmp_path: Path) -> None:
+    temp_dir = tmp_path / "temp"
+    run_dir = temp_dir / "aegis-run"
+    (run_dir / "evidence").mkdir(parents=True)
+    (run_dir / "events.jsonl").write_text(f'{{"payload": "{CANARY_PWD}"}}', encoding="utf-8")
+    (run_dir / "evidence" / "log.txt").write_text(CANARY_PWD, encoding="utf-8")
+    (temp_dir / "app_draft.tmp").write_text(CANARY_PWD, encoding="utf-8")
+
+    res = scan_files(
+        [ScanRoot(temp_dir, "%TEMP%", only_since=True)],
+        (CANARY_PWD,),
+        since=0.0,
+        exclude_dirs=(run_dir,),
+    )
+    assert [h.path for h in res.hits] == [r"%TEMP%\app_draft.tmp"]
+    assert res.files_scanned == 1
+    assert res.skipped == ()
+
+
 def test_scan_registry_types_subkeys_and_errors() -> None:
     backend = FakeRegistryBackend(
         values={
@@ -384,6 +403,10 @@ def test_windows_driver_scan_storage_end_to_end_and_error_handling(
     )
     portable_copy.mkdir(parents=True)
     (portable_copy / "portable_note.txt").write_text(f"mail={CANARY_EMAIL}", encoding="utf-8")
+    # Uygulamanın kendi ikilisi kopyalandığında mtime korunur: sabit metin içerse de taranmaz.
+    shipped = portable_copy / "AegisTargetWin.dll"
+    shipped.write_bytes(CANARY_PWD.encode("utf-16-le"))
+    os.utime(shipped, (1_700_000_000.0, 1_700_000_000.0))
     temp_dir.mkdir(parents=True)
     old_tmp = temp_dir / "before.tmp"
     old_tmp.write_text(CANARY_PWD, encoding="utf-8")
@@ -437,6 +460,7 @@ def test_windows_driver_scan_storage_end_to_end_and_error_handling(
         h.store == "files" and h.path.endswith("portable_note.txt") and h.value == CANARY_EMAIL
         for h in scan.hits
     )
+    assert not any(h.path.endswith("AegisTargetWin.dll") for h in scan.hits)
 
     # Plan yoksa veya arka uç beklenmeyen hata verirse istisna fırlatmaz, error döner.
     no_plan_driver = WindowsDriver(RunConfig(), FakeClock(), run_dir, allow_unisolated=True)

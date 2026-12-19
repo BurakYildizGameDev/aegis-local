@@ -903,7 +903,7 @@ class WindowsDriver(BaseDriver):
                 include_temp=True,
             )
             since = self._setup_time if self._setup_time is not None else self._wall()
-            file_scan = scan_files(roots, values, since=since, env=env)
+            file_scan = scan_files(roots, values, since=since, env=env, exclude_dirs=(self.run_dir,))
             reg_keys = expand_registry_keys(self.cfg.privacy_registry_keys, plan.app_name)
             reg_hits: tuple[StorageHit, ...] = ()
             reg_skipped: tuple[str, ...] = ()
