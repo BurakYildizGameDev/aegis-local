@@ -499,11 +499,24 @@ sonraki takılmada yığın günlükte kalır.
 ### W-Faz 6 — Telemetri, Sızıntı ve Gizlilik
 
 **Görevler:**
-- [ ] Telemetri: Private Bytes, RSS, handle sayısı, GDI ve USER nesneleri (`GetGuiResources`), thread sayısı, CPU.
-- [ ] `PERF-HANDLE-001` ve `PERF-MEM-001`'in Windows ölçüleriyle çalışması.
-- [ ] Canary kanalları: AppData (Roaming, Local, LocalLow), ProgramData, TEMP, uygulama klasörü, `HKCU\Software`,
-      Event Log, `OutputDebugString` (`DBWIN_BUFFER` yakalayıcı, oturum içi), çökme dökümleri.
-- [ ] Gizlilik oracle'larının Windows kanallarıyla çalışması; Credential Manager ve DPAPI kullanımı negatif kontrol.
+- [x] Telemetri: Private Bytes, RSS, handle sayısı, GDI ve USER nesneleri (`GetGuiResources`), thread sayısı, CPU.
+- [x] `PERF-HANDLE-001` ve `PERF-MEM-001`'in Windows ölçüleriyle çalışması.
+- [x] Canary kanalları: AppData (Roaming, Local, LocalLow), ProgramData, TEMP, uygulama klasörü, `HKCU\Software`,
+      Event Log, `OutputDebugString` (`DBWIN_BUFFER` yakalayıcı, oturum içi). Çökme dökümleri ADR 0044 §3 kararıyla
+      taranmaz (süreç belleğinin tamamını içerir; her canary'yi bulur ve anlamlı bulgu vermez).
+- [x] Gizlilik oracle'larının Windows kanallarıyla çalışması; Credential Manager ve DPAPI kullanımı negatif kontrol.
+
+**Sonuç (19 Aralık 2026, ADR 0044 taslak):** `windows-2025` koşusunda (`50501615017`) `tests/windows` + sözleşme
+testleri `18 passed, 1 skipped`: WT04 (sızıntı ekranı 3 kez açılınca GDI ≥ +140, tek `PERF-HANDLE-001`), WT05/WT06
+(`%APPDATA%\AegisTargetWin\login_draft.json` ve `HKCU\Software\AegisTargetWin` `LastPassword`), WT07
+(`OutputDebugString` → `LOG_MATCH`, `channel=debug_output`, `own`) ve düzeltilmiş derleme (DPAPI `secure.bin` +
+`CredWrite`: parola bulgusu ve log eşleşmesi yok). Kabul koşularında `oracles_disabled=[]`; tohum 41 ve 42 `%100`
+(6/6), ikisinde de `PRIV-STORE-001` ×2, `PRIV-STORE-002`, `PRIV-LOG-001`, `STAB-ANR-001` ve `STAB-CRASH-001`.
+Uzak ajan duman testi (15 hedef ekran) ve teardown denetimi geçti. İnceleme düzeltmeleri: taşınabilir kopya ve
+`%TEMP%` yalnızca koşu sırasında değişen dosyalarla taranır (kopya mtime'ı korur; aksi halde uygulamanın kendi
+`.dll`'sindeki sabit parola düzeltilmiş derlemede sahte bulgu verirdi), `%TEMP%` altındaki koşu dizini taranmaz,
+`HandleTrendOracle` yetenek şartı koymaz (Android raporlarına "kapalı oracle" notu düşmesin), DBWIN "zaten var"
+denetimi her nesne oluşturmada yapılır, Event Log metin taraması en sık 2 sn'de bir.
 
 **Kabul kriterleri:**
 - WT04, WT05, WT06, WT07 bulunuyor; negatif kontroller bulgu üretmiyor.
