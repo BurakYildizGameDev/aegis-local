@@ -19,6 +19,7 @@ from aegis.core.models import (
     Action,
     ActionResult,
     AppInfo,
+    AppLogLine,
     Capability,
     DeviceEvent,
     DeviceEventType,
@@ -34,6 +35,7 @@ from aegis.core.models import (
 )
 from aegis.drivers.base import BaseDriver
 from aegis.drivers.windows import dialogs, environment, ntstatus, screenshot, tree, win32
+from aegis.drivers.windows.dbwin import DebugOutputCapture
 from aegis.drivers.windows.eventlog import EventLogReader, WinEvent, extract_dotnet_exception
 from aegis.drivers.windows.input import WinInputPerformer
 from aegis.drivers.windows.process import (
@@ -77,6 +79,9 @@ _CAPABILITIES = frozenset(
         Capability.APP_STORAGE_READ,
     }
 )
+LOG_LINE_MAX = 64 * 1024  # LOG_MATCH ham metni ve kanıt log satırı üst sınırı (Android RAW_LIMIT ile aynı)
+LOG_LINES_KEPT = 500  # drain_log_lines arasında tutulan en çok satır
+EVENTLOG_TEXT_POLL_S = 2.0  # Event Log canary taraması en sık bu aralıkla (her biri bir wevtutil süreci)
 
 
 WINDOW_GONE_RETRIES = 3  # okuma sırasında kapanan pencere için yeniden deneme
@@ -99,6 +104,7 @@ class WindowsDriver(BaseDriver):
         allow_clear_data: bool = False,
         uia_factory: Callable[[int], UiaClient] = UiaClient,
         eventlog_factory: Callable[[], EventLogReader] | None = None,
+        dbwin_factory: Callable[[], DebugOutputCapture] | None = None,
         eventlog_wait_s: float = 10.0,
         wer_guard_factory: Callable[[Path], WindowsRegistryGuard] | None = None,
         target_exe: Path | None = None,
@@ -114,6 +120,7 @@ class WindowsDriver(BaseDriver):
         self.unrestored_runs = tuple(unrestored_runs)
         self.uia_factory = uia_factory
         self._eventlog_factory = eventlog_factory
+        self._dbwin_factory = dbwin_factory
         self._eventlog_wait_s = max(0.0, eventlog_wait_s)
         self._wer_guard_factory = wer_guard_factory
         self._registry_backend = registry_backend
@@ -129,6 +136,10 @@ class WindowsDriver(BaseDriver):
         self.uia: UiaClient | None = None
         self.performer: WinInputPerformer | None = None
         self._eventlog: EventLogReader | None = None
+        self._dbwin: DebugOutputCapture | None = None
+        self._watch_values: tuple[str, ...] = ()
+        self._log_lines: list[AppLogLine] = []
+        self._next_eventlog_text_poll = 0.0
         self._wer_guard: WindowsRegistryGuard | None = None
         self._app_info: AppInfo | None = None
         self._last_screen: ScreenState | None = None
@@ -306,6 +317,11 @@ class WindowsDriver(BaseDriver):
         self._can_manage_process = True
         proc.prepare()
         try:
+            if win32.IS_WINDOWS or self._dbwin_factory is not None:
+                capture = self._dbwin_factory() if self._dbwin_factory else DebugOutputCapture()
+                self._dbwin = capture
+                if not capture.start():
+                    self._notices.append({"name": "dbwin_unavailable", "reason": capture.reason})
             if win32.IS_WINDOWS or self._eventlog_factory is not None:
                 try:
                     reader = self._eventlog_factory() if self._eventlog_factory else EventLogReader()
@@ -643,6 +659,7 @@ class WindowsDriver(BaseDriver):
 
     def drain_events(self) -> list[DeviceEvent]:
         result, self._events = self._events, []
+        result.extend(self._log_match_events())
         proc = self.proc
         if proc and not self._closing:
             if proc.pids():
@@ -659,6 +676,65 @@ class WindowsDriver(BaseDriver):
                     self._death_reported = True
                     result.extend(self._exit_events(code))
         return sorted(result, key=lambda event: event.timestamp)
+
+    def watch_strings(self, values: tuple[str, ...]) -> None:
+        self._watch_values = tuple(dict.fromkeys(v for v in values if v))
+
+    def drain_log_lines(self) -> list[AppLogLine]:
+        lines, self._log_lines = self._log_lines, []
+        return lines
+
+    def _log_match_events(self) -> list[DeviceEvent]:
+        """DBWIN ve Event Log metinlerinde izlenen değerler → `LOG_MATCH` (ADR 0044 §4)."""
+        out: list[DeviceEvent] = []
+        pids = set(self.proc.pids()) if self.proc is not None else set()
+        if self._dbwin is not None:
+            images: dict[int, str] = {}
+            for pid, line in self._dbwin.drain():
+                own = pid in pids
+                if own and line:
+                    self._log_lines.append(AppLogLine(timestamp=self.clock.now(), text=line[:LOG_LINE_MAX]))
+                for value in (v for v in self._watch_values if v in line):
+                    if pid not in images:
+                        images[pid] = self._image_name(pid)
+                    out.append(self._log_match(value, line, pid, images[pid], own, "debug_output"))
+            del self._log_lines[:-LOG_LINES_KEPT]
+        now = time.monotonic()
+        if self._eventlog is not None and self._watch_values and now >= self._next_eventlog_text_poll:
+            self._next_eventlog_text_poll = now + EVENTLOG_TEXT_POLL_S
+            names = self._own_names()
+            for _record_id, provider, ev_pid, text, value in self._eventlog.poll_text(self._watch_values):
+                own = (ev_pid is not None and ev_pid in pids) or any(n in provider.casefold() for n in names)
+                out.append(self._log_match(value, text, ev_pid, provider, own, "eventlog"))
+        return out
+
+    def _log_match(
+        self, value: str, line: str, pid: int | None, tag: str, own: bool, channel: str
+    ) -> DeviceEvent:
+        return DeviceEvent(
+            type=DeviceEventType.LOG_MATCH,
+            timestamp=self.clock.now(),
+            pid=pid,
+            summary=f"{channel}: izlenen değer görüldü ({tag or 'etiketsiz'})",
+            raw=line[:LOG_LINE_MAX],
+            metadata={"value": value, "tag": tag, "own": own, "channel": channel},
+        )
+
+    def _own_names(self) -> set[str]:
+        plan = self.plan
+        if plan is None:
+            return set()
+        names = {plan.app_name.casefold()}
+        if plan.exe is not None:
+            names |= {plan.exe.name.casefold(), plan.exe.stem.casefold()}
+        return {n for n in names if n}
+
+    @staticmethod
+    def _image_name(pid: int) -> str:
+        try:
+            return win32.process_image_name(pid) if win32.IS_WINDOWS else ""
+        except Exception:
+            return ""
 
     def _check_hang(self) -> DeviceEvent | None:
         if self.proc is None or self._closing or not win32.IS_WINDOWS:
@@ -979,6 +1055,8 @@ class WindowsDriver(BaseDriver):
         if self._torn_down:
             return
         self._closing = True
+        if self._dbwin:
+            self._dbwin.stop()
         try:
             if self.proc and self._can_manage_process:
                 self.proc.kill()
