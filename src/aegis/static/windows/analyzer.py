@@ -28,13 +28,13 @@ from aegis.static.windows.model import (
     MAX_NESTED_DEPTH,
     MAX_OWN_BINARIES,
     MAX_PE_BYTES,
+    PACKAGE_SUFFIXES,
+    PE_SUFFIXES,
+    SUPPORTED_SUFFIXES,
     ExtractedFile,
 )
 from aegis.static.windows.strings import find_urls
 
-PE_SUFFIXES = frozenset({".exe", ".dll"})
-PACKAGE_SUFFIXES = frozenset({".msix", ".appx", ".msixbundle", ".appxbundle"})
-SUPPORTED_SUFFIXES = PE_SUFFIXES | PACKAGE_SUFFIXES | {".msi"}
 # ADR 0045 §3: ada göre çalışma zamanı (küçük harf, fnmatch)
 RUNTIME_NAMES = (
     "api-ms-win-*.dll",

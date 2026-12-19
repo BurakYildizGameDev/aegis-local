@@ -10,7 +10,15 @@ from typing import Annotated
 
 import typer
 
-from aegis.cli.commands.run import FailOn, over_threshold, static_lines, write_hints, write_run_manifest
+from aegis.cli.commands.run import (
+    WINDOWS_STATIC_DEPS,
+    FailOn,
+    load_windows_analyzer,
+    over_threshold,
+    static_lines,
+    write_hints,
+    write_run_manifest,
+)
 from aegis.cli.output import (
     FORMAT_HELP,
     SUPPRESSIONS_HELP,
@@ -32,8 +40,7 @@ from aegis.reporting.builder import build_report
 from aegis.static.android_apk import AndroidApkAnalyzer
 from aegis.static.base import StaticAnalyzer, StaticContext, UnsafeArchive
 from aegis.static.scope import suggest_scope
-from aegis.static.windows.analyzer import SUPPORTED_SUFFIXES as WINDOWS_SUFFIXES
-from aegis.static.windows.analyzer import WindowsStaticAnalyzer
+from aegis.static.windows.model import SUPPORTED_SUFFIXES as WINDOWS_SUFFIXES
 
 
 def static(
@@ -128,9 +135,11 @@ def _static(
     if not artifact.exists():
         raise ConfigError(f"uygulama dosyası bulunamadı: {artifact}")
     platform = static_platform(artifact, platform_opt)
-    analyzer: StaticAnalyzer = (
-        AndroidApkAnalyzer() if platform is Platform.ANDROID else WindowsStaticAnalyzer()
+    analyzer: StaticAnalyzer | None = (
+        AndroidApkAnalyzer() if platform is Platform.ANDROID else load_windows_analyzer()
     )
+    if analyzer is None:
+        raise ConfigError(WINDOWS_STATIC_DEPS)
     ctx = StaticContext(config.static)
     result = analyzer.analyze(artifact, ctx)  # dizin oluşturmadan önce: geçersiz girdi iz bırakmaz
     run_dir = create_run_dir(Path(config.run.output_dir), result.app.app_id, datetime.now(UTC))
