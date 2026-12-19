@@ -6,6 +6,20 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 ## [Unreleased]
 
 ### Eklendi
+- **W-Faz 7 — Windows statik analiz** (ADR 0045):
+  - `aegis static` Windows girdilerini kabul eder (taşınabilir klasör, `.exe`, `.dll`, `.msi`, `.msix`/`.appx`,
+    bundle'lar; Electron klasöründeki `app.asar`); platform uzantıdan seçilir, `--platform` ile zorlanır. Analiz saf Python'dur (`pefile`,
+    `dnfile`, `olefile`, `asn1crypto`; `--extra windows`) ve Linux'ta aynı sonucu verir.
+  - Yeni kurallar `STATIC-WIN-001`…`006`, `008`…`016`: PE sertleştirmesi (ASLR, yüksek entropili ASLR, DEP, CFG,
+    SafeSEH), imza yokluğu ve süresi geçmiş imza, .NET Debug derlemesi, tehlikeli içe aktarmalar,
+    `requireAdministrator`, MSIX `runFullTrust` ve geniş yetkiler, Electron `nodeIntegration`/`contextIsolation`/
+    `webSecurity`, MSI'da yükseltilmiş özel eylem.
+  - ASCII/UTF-16LE dizgeler, .NET `#US` yığını, tek dosya .NET paketlerinin içi, ASAR betikleri, MSI tabloları ve
+    MSZIP CAB içeriği `STATIC-SECRET-*` tarayıcısından geçer. Çalışma zamanı ikilileri (Microsoft, VC++, .NET,
+    Chromium) ve .NET apphost'u sertleştirme kurallarına girmez.
+  - `aegis run --platform windows` artık STATIC fazını çalıştırır; MSIX protokolleri ve dosya türleri
+    (`file_types`, yeni ipucu alanı) W8 için ipucuna yazılır.
+  - Bilinen sınır: LZX sıkıştırmalı CAB (WiX varsayılanı) açılmaz, eksik analiz olarak bildirilir (W9).
 - **W-Faz 6 — Windows telemetri, sızıntı ve gizlilik** (ADR 0044):
   - Telemetriye süreç ailesi toplamı olarak `handles`, `gdi_objects`, `user_objects` (`GetGuiResources`) eklendi;
     yeni `PERF-HANDLE-001` (orta) kalıcı artışı bildirir: son 3 ölçümün en düşüğü tabandan GDI/USER için ≥ 100,
