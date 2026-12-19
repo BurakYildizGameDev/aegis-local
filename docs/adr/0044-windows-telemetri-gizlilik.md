@@ -27,7 +27,9 @@ bulunamıyor. Negatif kontroller: DPAPI ile şifrelenmiş `secure.bin` ve Kimlik
 - Sürücü `Capability.HANDLE_METRICS` bildirir (çekirdekte zaten tanımlı).
 
 ### 2. `PERF-HANDLE-001` — `HandleTrendOracle` (`oracles/handle_trend.py`, yeni)
-- Gerekli yetenek `HANDLE_METRICS`; Android'de oracle kapalıdır (yeteneği yok).
+- Yetenek şartı yoktur: serileri yalnızca `HANDLE_METRICS` bildiren sürücü (Windows) üretir. Android anlık
+  görüntülerinde bu seriler bulunmadığından oracle sessiz kalır; şart konsaydı her Android raporuna yanıltıcı
+  bir "kapalı oracle" notu düşerdi.
 - Seri başına (`gdi_objects`, `user_objects`, `handles`) ve süreç başına (`pid` değişince sıfırlanır) çalışır.
   Karar `PERF-MEM-002`'deki gibi kalıcılığa bakar, tek sıçramaya değil: son `PERSIST_SAMPLES=3` örneğin en
   düşüğü, sürecin o seriye ait en düşük değerinden en az eşik kadar yüksekse sızıntıdır. Eşikler:
@@ -40,7 +42,8 @@ bulunamıyor. Negatif kontroller: DPAPI ile şifrelenmiş `secure.bin` ve Kimlik
 ### 3. Depolama taraması (`APP_STORAGE_READ`, `drivers/windows/storage.py`, yeni)
 - Kapsam (her yolda `{app}` = `LaunchPlan.app_name`): `platform.windows.privacy_scan_paths` (varsayılan
   `%APPDATA%\{app}`, `%LOCALAPPDATA%\{app}`, `%USERPROFILE%\AppData\LocalLow\{app}`, `%PROGRAMDATA%\{app}`),
-  taşınabilir uygulamanın kopya klasörü, `%TEMP%` (yalnızca koşu başından sonra değişen dosyalar) ve
+  taşınabilir uygulamanın kopya klasörü ve `%TEMP%` (ikisinde de yalnızca koşu başından sonra değişen dosyalar;
+  kopya mtime'ı korur, böylece uygulamanın kendi ikilileri taranmaz — onlar W7 statik analizinin işi) ve
   `platform.windows.privacy_registry_keys` (varsayılan `Software\{app}`, `HKCU` altında, alt anahtarlarla).
 - Dosyalar: değer UTF-8 ve UTF-16LE baytlarıyla aranır; dosya ≤ 20 MB, tarama başına toplam ≤ 200 MB, en çok
   5000 dosya; sembolik bağlantı/junction izlenmez (W4 kopya kuralı). Aşılanlar `skipped`'e yazılır.
