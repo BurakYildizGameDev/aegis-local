@@ -85,6 +85,7 @@ from aegis.oracles.ui_stuck import UiStuckOracle
 from aegis.reporting.builder import SEVERITY_ORDER, build_report
 from aegis.static.android_apk import AndroidApkAnalyzer
 from aegis.static.base import StaticContext
+from aegis.static.windows.analyzer import WindowsStaticAnalyzer
 
 FALLBACK_STRATEGY = "random_walk"
 
@@ -458,6 +459,16 @@ def _orchestrate(
         def static_runner() -> StaticResult:
             with metrics.measure(f"static_{config.static.depth}"):
                 return AndroidApkAnalyzer().analyze(artifact, StaticContext(config.static))
+
+    elif platform is Platform.WINDOWS and config.static.enabled:
+        # ADR 0045 §2: taşınabilir klasör ya da .exe'nin klasörü (yanındaki DLL'ler ve paket dosyalarıyla).
+        windows_target = (
+            artifact.parent if artifact.is_file() and artifact.suffix.lower() == ".exe" else artifact
+        )
+
+        def static_runner() -> StaticResult:
+            with metrics.measure("static_windows"):
+                return WindowsStaticAnalyzer().analyze(windows_target, StaticContext(config.static))
 
     hosts = first_party_hosts(config) if wants_capture else ()
     if wants_capture:
