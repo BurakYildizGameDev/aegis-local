@@ -69,8 +69,9 @@ Klasördeki her PE sınıflanır; **çalışma zamanı** sayılanlara kural uygu
 ### 5. Dizgeler ve sırlar
 - PE'den ASCII ve UTF-16LE dizgeler (en az 6 karakter), .NET `#US` yığını, MSIX manifesti, Electron JavaScript'i ve
   MSI tabloları ortak `SecretScanner`'a verilir. Dizge çıkarma ikili başına 64 MB okuma ve 200 000 dizgeyle sınırlıdır.
-- URL'ler `urls_in_code`/`candidate_hosts` ipuçlarına; .NET kullanıcı dizgelerinden sır kalıbına uymayanlar
-  `input_constants`'a (fuzz sözlüğü, Android ile aynı kural) gider.
+- URL'ler `urls_in_code`/`candidate_hosts` ipuçlarına gider. .NET kullanıcı dizgeleri fuzz sözlüğüne
+  (`input_constants`) **bu fazda girmez**: Android'deki gibi karşılaştırmada kullanıldığı bilinmeden bütün `#US`
+  dizgeleri sözlüğü arayüz metinleriyle doldurur; IL karşılaştırma analizi W8'de değerlendirilir.
 
 ### 6. İpuçları
 - `DynamicHints` yeni alan alır: `file_types: tuple[str, ...]` (MSIX `FileTypeAssociation` uzantıları; W8 için).
