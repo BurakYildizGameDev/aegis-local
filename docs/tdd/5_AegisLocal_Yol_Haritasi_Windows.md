@@ -506,7 +506,7 @@ sonraki takılmada yığın günlükte kalır.
       taranmaz (süreç belleğinin tamamını içerir; her canary'yi bulur ve anlamlı bulgu vermez).
 - [x] Gizlilik oracle'larının Windows kanallarıyla çalışması; Credential Manager ve DPAPI kullanımı negatif kontrol.
 
-**Sonuç (19 Aralık 2026, ADR 0044 taslak):** `windows-2025` koşusunda (`50501615017`) `tests/windows` + sözleşme
+**Sonuç (19 Aralık 2026, ADR 0044 kabul edildi):** `windows-2025` koşusunda (`50501615017`) `tests/windows` + sözleşme
 testleri `18 passed, 1 skipped`: WT04 (sızıntı ekranı 3 kez açılınca GDI ≥ +140, tek `PERF-HANDLE-001`), WT05/WT06
 (`%APPDATA%\AegisTargetWin\login_draft.json` ve `HKCU\Software\AegisTargetWin` `LastPassword`), WT07
 (`OutputDebugString` → `LOG_MATCH`, `channel=debug_output`, `own`) ve düzeltilmiş derleme (DPAPI `secure.bin` +

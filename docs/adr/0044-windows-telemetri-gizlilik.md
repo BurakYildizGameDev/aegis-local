@@ -2,7 +2,7 @@
 
 | Alan | Değer |
 |---|---|
-| **Durum** | Taslak |
+| **Durum** | Kabul edildi |
 | **Tarih** | 2026-12-17 |
 | **Faz** | W6 |
 | **İlgili** | ADR 0010 (canary), ADR 0017 (`watch_strings`), ADR 0022 (log penceresi), ADR 0038/0039 (bellek oracle'ları), ADR 0042, ADR 0043; Doküman 5 W-Faz 6 |
