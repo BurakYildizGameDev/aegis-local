@@ -11,6 +11,7 @@ from typing import Any
 
 import psutil
 
+from aegis.core.canary import StorageHit, StorageScan
 from aegis.core.clock import Clock
 from aegis.core.config import RunConfig
 from aegis.core.errors import DriverError, DriverTimeout, InstallFailed
@@ -42,6 +43,14 @@ from aegis.drivers.windows.process import (
     resolve_launch,
     window_owned,
 )
+from aegis.drivers.windows.storage import (
+    ReadOnlyRegistryBackend,
+    WinRegReadOnlyBackend,
+    build_scan_roots,
+    expand_registry_keys,
+    scan_files,
+    scan_registry,
+)
 from aegis.drivers.windows.uia import UiaClient, WindowGone
 from aegis.drivers.windows.wer import WindowsRegistryGuard
 
@@ -65,6 +74,7 @@ _CAPABILITIES = frozenset(
         Capability.HANDLE_METRICS,
         Capability.CRASH_EVENTS,
         Capability.EXIT_REASON,
+        Capability.APP_STORAGE_READ,
     }
 )
 
@@ -94,6 +104,8 @@ class WindowsDriver(BaseDriver):
         target_exe: Path | None = None,
         launch_plan: LaunchPlan | None = None,
         unrestored_runs: Sequence[Path] = (),
+        registry_backend: ReadOnlyRegistryBackend | None = None,
+        wall: Callable[[], float] = time.time,
     ) -> None:
         self.config, self.clock, self.run_dir = config, clock, run_dir
         self.cfg = config.platform.windows
@@ -104,6 +116,9 @@ class WindowsDriver(BaseDriver):
         self._eventlog_factory = eventlog_factory
         self._eventlog_wait_s = max(0.0, eventlog_wait_s)
         self._wer_guard_factory = wer_guard_factory
+        self._registry_backend = registry_backend
+        self._wall = wall
+        self._setup_time: float | None = None
         self._initial_plan = launch_plan
         self.target_exe = (
             target_exe if target_exe is not None else (launch_plan.exe if launch_plan is not None else None)
@@ -277,6 +292,7 @@ class WindowsDriver(BaseDriver):
         if network is not None:
             raise DriverError("Windows ağ yakalama W13 kapsamında desteklenmiyor")
         self.target = target
+        self._setup_time = self._wall()
         win32.set_dpi_awareness()
         plan = resolve_launch(target.artifact_path, target.app_id, self.cfg.launch)
         self.plan = plan
@@ -866,6 +882,47 @@ class WindowsDriver(BaseDriver):
     def drain_notices(self) -> list[dict[str, Any]]:
         out, self._notices = self._notices, []
         return out
+
+    def scan_storage(self, values: tuple[str, ...]) -> StorageScan:
+        """Uygulama veri dizinlerini, taşınabilir kopyayı, %TEMP%'i ve HKCU kayıt defterini tarar."""
+        try:
+            plan = self.plan or self._initial_plan
+            if plan is None:
+                return StorageScan(supported=True, error="depolama taraması için hedef planı kurulmamış")
+            env = os.environ
+            portable_dir: Path | None = None
+            if self.proc is not None and self.proc.plan.kind == "portable":
+                portable_dir = self.proc.work_dir / "app"
+            elif plan.kind == "portable":
+                portable_dir = self.run_dir / "work" / "app"
+            roots = build_scan_roots(
+                self.cfg.privacy_scan_paths,
+                plan.app_name,
+                env=env,
+                portable_dir=portable_dir,
+                include_temp=True,
+            )
+            since = self._setup_time if self._setup_time is not None else self._wall()
+            file_scan = scan_files(roots, values, since=since, env=env)
+            reg_keys = expand_registry_keys(self.cfg.privacy_registry_keys, plan.app_name)
+            reg_hits: tuple[StorageHit, ...] = ()
+            reg_skipped: tuple[str, ...] = ()
+            if reg_keys and (self._registry_backend is not None or win32.IS_WINDOWS):
+                backend: ReadOnlyRegistryBackend = (
+                    self._registry_backend if self._registry_backend is not None else WinRegReadOnlyBackend()
+                )
+                reg_res = scan_registry(backend, reg_keys, values)
+                reg_hits = reg_res.hits
+                reg_skipped = reg_res.skipped
+            return StorageScan(
+                supported=True,
+                files_scanned=file_scan.files_scanned,
+                bytes_scanned=file_scan.bytes_scanned,
+                skipped=file_scan.skipped + reg_skipped,
+                hits=file_scan.hits + reg_hits,
+            )
+        except Exception as exc:
+            return StorageScan(supported=True, error=f"{type(exc).__name__}: {exc}"[:300])
 
     def reset_app_state(self, level: ResetLevel) -> None:
         proc = self._require_proc()
