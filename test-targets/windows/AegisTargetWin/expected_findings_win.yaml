@@ -9,7 +9,7 @@ expected:
   - {id: WT06, rule_id: PRIV-STORE-001, hint: "LastPassword kayıt defterine düz metin yazılır", match: "LastPassword", status: injected, inject: W3, verify: [W6]}
   - {id: WT07, rule_id: PRIV-LOG-001, hint: "AegisLogin OutputDebugString mesajı e-posta ve parola içerir", match: "AegisLogin", status: injected, inject: W3, verify: [W6]}
   - {id: WT08, rule_id: STATIC-SECRET-AWS, hint: "Kaynakta kullanılan sahte AWS erişim anahtarı", match: "AKIA4AEGISX7Q2LMN8RT", status: injected, inject: W3, verify: [W7]}
-  - {id: WT09, rule_id: null, hint: "Buggy Debug derlemesinde DebuggableAttribute JIT iyileştirmesi kapalı", match: "DebuggableAttribute", status: injected, inject: W3, verify: [W7]}
+  - {id: WT09, rule_id: STATIC-WIN-008, hint: "Buggy Debug derlemesinde DebuggableAttribute JIT iyileştirmesi kapalı", match: "DebuggableAttribute", status: injected, inject: W3, verify: [W7]}
   - {id: WT10, rule_id: STAB-CRASH-001, hint: "aegisnotes bağlantısındaki abc kimliği int.Parse ile okunur", match: "FormatException", status: injected, inject: W3, verify: [W8]}
   - {id: WT11, rule_id: STAB-CRASH-001, hint: "Bozuk aegisnote JSON dosyası JsonException oluşturur", match: "JsonException", status: injected, inject: W3, verify: [W8]}
   - {id: WT12, rule_id: STAB-CRASH-001, hint: "Önbelleğe kesik JSON yazılır ve açılışta okunur", match: "cache.json", status: injected, inject: W3, verify: [W8]}
