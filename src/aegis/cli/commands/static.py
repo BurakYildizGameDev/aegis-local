@@ -1,6 +1,6 @@
 """`aegis static --artifact X [--depth full] [--format json,html,sarif,junit] [--suggest-scope]` — yalnızca
-statik analiz (TDD-2 §8, §14). Cihaz gerekmez. Çıktı sıradan bir koşu dizinidir (`mode: static`): rapor, HTML,
-SARIF ve `aegis diff` aynen çalışır; ipuçları `static/hints.json`'a yazılır."""
+statik analiz (TDD-2 §8, §14; Windows: ADR 0045). Cihaz gerekmez. Çıktı sıradan bir koşu dizinidir
+(`mode: static`): rapor, HTML, SARIF ve `aegis diff` aynen çalışır; ipuçları `static/hints.json`'a yazılır."""
 
 from __future__ import annotations
 
@@ -30,12 +30,24 @@ from aegis.core.severity import load_severity_rules
 from aegis.engine.static_phase import run_static_only, static_summary
 from aegis.reporting.builder import build_report
 from aegis.static.android_apk import AndroidApkAnalyzer
-from aegis.static.base import StaticContext, UnsafeArchive
+from aegis.static.base import StaticAnalyzer, StaticContext, UnsafeArchive
 from aegis.static.scope import suggest_scope
+from aegis.static.windows.analyzer import SUPPORTED_SUFFIXES as WINDOWS_SUFFIXES
+from aegis.static.windows.analyzer import WindowsStaticAnalyzer
 
 
 def static(
-    artifact: Annotated[Path, typer.Option("--artifact", "-a", help="APK (ya da split APK klasörü).")],
+    artifact: Annotated[
+        Path,
+        typer.Option(
+            "--artifact",
+            "-a",
+            help="APK (ya da split APK klasörü); Windows: .exe, .dll, .msi, .msix/.appx, klasör.",
+        ),
+    ],
+    platform: Annotated[
+        str, typer.Option("--platform", help="auto (uzantıdan), android ya da windows.")
+    ] = "auto",
     depth: Annotated[
         str | None, typer.Option("--depth", help="manifest (saniyeler) | full (DEX kod kuralları).")
     ] = None,
@@ -57,10 +69,12 @@ def static(
         FailOn, typer.Option("--fail-on", help="Bu şiddet ve üstü bulguda çıkış 1.")
     ] = FailOn.HIGH,
 ) -> None:
-    """Uygulamayı çalıştırmadan APK'yı analiz eder."""
+    """Uygulamayı çalıştırmadan APK'yı ya da Windows uygulamasını analiz eder."""
     try:
         wanted = parse_formats(fmt)
-        code = _static(artifact, depth, wanted, timeout, suggest, config_file, out, fail_on, suppressions)
+        code = _static(
+            artifact, platform, depth, wanted, timeout, suggest, config_file, out, fail_on, suppressions
+        )
     except UnsafeArchive as exc:
         typer.echo(f"hata: güvenli olmayan arşiv: {exc}", err=True)
         raise typer.Exit(int(ExitCode.CONFIG_ERROR)) from exc
@@ -70,8 +84,31 @@ def static(
     raise typer.Exit(code)
 
 
+def static_platform(artifact: Path, requested: str = "auto") -> Platform:
+    """`--platform auto`: `.apk` ya da APK klasörü Android; Windows uzantıları ya da PE içeren klasör
+    Windows."""
+    if requested in ("android", "windows"):
+        return Platform(requested)
+    if requested != "auto":
+        raise ConfigError(f"--platform {requested}: auto, android ya da windows olmalı")
+    suffix = artifact.suffix.lower()
+    if suffix == ".apk":
+        return Platform.ANDROID
+    if suffix in WINDOWS_SUFFIXES:
+        return Platform.WINDOWS
+    if artifact.is_dir():
+        if any(artifact.glob("*.apk")):
+            return Platform.ANDROID
+        if (artifact / "AppxManifest.xml").is_file() or any(
+            p.suffix.lower() in WINDOWS_SUFFIXES for p in artifact.rglob("*") if p.is_file()
+        ):
+            return Platform.WINDOWS
+    raise ConfigError(f"{artifact}: platform anlaşılamadı; --platform android|windows verin")
+
+
 def _static(
     artifact: Path,
+    platform_opt: str,
     depth: str | None,
     wanted: tuple[str, ...],
     timeout: float | None,
@@ -90,11 +127,14 @@ def _static(
     rules = read_suppressions(suppressions, config.report.suppressions_file)
     if not artifact.exists():
         raise ConfigError(f"uygulama dosyası bulunamadı: {artifact}")
-    analyzer = AndroidApkAnalyzer()
+    platform = static_platform(artifact, platform_opt)
+    analyzer: StaticAnalyzer = (
+        AndroidApkAnalyzer() if platform is Platform.ANDROID else WindowsStaticAnalyzer()
+    )
     ctx = StaticContext(config.static)
-    result = analyzer.analyze(artifact, ctx)  # dizin oluşturmadan önce: APK değilse iz bırakmaz
+    result = analyzer.analyze(artifact, ctx)  # dizin oluşturmadan önce: geçersiz girdi iz bırakmaz
     run_dir = create_run_dir(Path(config.run.output_dir), result.app.app_id, datetime.now(UTC))
-    write_run_manifest(run_dir, config, artifact, Platform.ANDROID, 0, {"mode": "static"})
+    write_run_manifest(run_dir, config, artifact, platform, 0, {"mode": "static"})
     save_suppressions(run_dir, rules)
     clock = SystemClock()
     severity = load_severity_rules(default_config_dir() / "severity_rules.yaml")
@@ -109,7 +149,10 @@ def _static(
     for line in static_lines(static_summary(result)):
         typer.echo(line)
     stats = result.stats
-    typer.echo(f"  süre: manifest {stats.get('manifest_s')} sn, toplam {stats.get('total_s')} sn")
+    if "manifest_s" in stats:
+        typer.echo(f"  süre: manifest {stats.get('manifest_s')} sn, toplam {stats.get('total_s')} sn")
+    else:
+        typer.echo(f"  süre: toplam {stats.get('total_s')} sn")
     for finding in report.findings:
         typer.echo(f"  [{finding.severity.value}] {finding.finding_id} {finding.rule_id}: {finding.title}")
     print_suppressed(report)

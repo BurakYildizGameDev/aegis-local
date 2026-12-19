@@ -34,7 +34,7 @@ Test hedeflerinde bilerek eklenen statik hatalar: WN02 (AegisTargetNative `insec
 Klasördeki her PE sınıflanır; **çalışma zamanı** sayılanlara kural uygulanmaz (yalnızca sayılır, raporda "atlandı"):
 - Sürüm kaynağında `CompanyName` "Microsoft Corporation" olanlar (.NET çalışma zamanı, `System.*.dll`,
   `Microsoft.*.dll`, VC++ çalışma zamanı, `createdump.exe`).
-- Ad listesi: `api-ms-win-*`, `ucrtbase.dll`, `vcruntime*.dll`, `msvcp*.dll`, `concrt*.dll`, `coreclr.dll`,
+- Ad listesi: `System.*.dll`, `Microsoft.*.dll` (sürüm bilgisi olmayan .NET kaynak DLL'leri için), `api-ms-win-*`, `ucrtbase.dll`, `vcruntime*.dll`, `msvcp*.dll`, `concrt*.dll`, `coreclr.dll`,
   `clrjit.dll`, `hostfxr.dll`, `hostpolicy.dll`, `libEGL.dll`, `libGLESv2.dll`, `ffmpeg.dll`, `d3dcompiler_*.dll`,
   `vk_swiftshader.dll`, `vulkan-1.dll` (Electron/Chromium bileşenleri).
 - **.NET apphost:** aynı adlı `.dll` kardeşinde CLR başlığı bulunan ve `hostfxr` dizgesini içeren yerel `.exe`
