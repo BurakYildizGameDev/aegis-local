@@ -557,3 +557,33 @@ def test_gui_resources_reads_gdi_user_and_always_closes_handle(monkeypatch: pyte
     with pytest.raises(OSError, match="gui query failed"):
         win32.gui_resources(42)
     assert calls[-1] == ("CloseHandle", 777)
+
+
+def test_window_info_returns_none_when_window_closes_during_query(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Pencere IsWindow denetiminden sonra kapanırsa (iletişim kutusu kapanırken) hata değil None döner."""
+    monkeypatch.setattr(win32, "IS_WINDOWS", True)
+    alive = iter([True, False])
+
+    class FakeUser:
+        def IsWindow(self, hwnd: int) -> bool:
+            return next(alive)
+
+    def rect_fails(hwnd: int) -> tuple[int, int, int, int]:
+        raise DriverError("GetWindowRect başarısız")
+
+    monkeypatch.setattr(win32, "_user", lambda: FakeUser())
+    monkeypatch.setattr(win32, "_pid", lambda hwnd: 42)
+    monkeypatch.setattr(win32, "_kernel", lambda: (_ for _ in ()).throw(OSError("yok")))
+    monkeypatch.setattr(win32, "_class", lambda hwnd: "WindowsForms10.Window")
+    monkeypatch.setattr(win32, "window_rect", rect_fails)
+    assert win32.window_info(7) is None
+
+    still = iter([True, True])
+
+    class AliveUser:
+        def IsWindow(self, hwnd: int) -> bool:
+            return next(still)
+
+    monkeypatch.setattr(win32, "_user", lambda: AliveUser())
+    with pytest.raises(DriverError):
+        win32.window_info(7)

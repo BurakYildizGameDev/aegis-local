@@ -296,7 +296,12 @@ def window_info(hwnd: int) -> WindowInfo | None:
             return True
 
         user.EnumChildWindows(hwnd, callback_type(visit), 0)
-    rect = window_rect(hwnd)
+    try:
+        rect = window_rect(hwnd)
+    except DriverError:
+        if not user.IsWindow(hwnd):
+            return None  # pencere sorgu sırasında kapandı (ör. iletişim kutusu kapanırken ön plandaydı)
+        raise
     cloaked = wintypes.DWORD()
     try:
         dwm = _windll_type()("dwmapi", use_last_error=True)
