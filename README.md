@@ -3,7 +3,11 @@
 Yerel-öncelikli güvenlik, stres ve kaos testi orkestratörü. Bir APK'yı yerel Android
 emülatöründe kurar; statik analiz, ekran keşfi, girdi fuzzing'i, stres, ağ kaosu ve
 yetkilendirme (IDOR) testlerini **tek bir olay zaman çizelgesinde** birleştirir ve her
-bulguyu kanıt + tekrar üretme komutuyla raporlar.
+bulguyu kanıt + tekrar üretme komutuyla raporlar. Windows masaüstü uygulamaları için sürücü geliştiriliyor.
+
+**Durum:** Android **v1.0.1** yayımlandı (A-Faz 0–17). Windows geliştiriliyor: W-Faz 0–5 tamam (uzak ajan,
+Windows sürücüsü, çökme ve donma tespiti); sıradaki W6 telemetri ve gizlilik, hedef W10 sonunda **v1.1.0**.
+Ayrıntı: [Windows yol haritası](docs/tdd/5_AegisLocal_Yol_Haritasi_Windows.md).
 
 **Ne bulur?**
 
@@ -17,7 +21,15 @@ bulguyu kanıt + tekrar üretme komutuyla raporlar.
 Her bulgunun kanıtı (ekran görüntüsü, stack trace, maskelenmiş log) ve tekrar üretme komutu vardır. Rapor neyin
 **denenemediğini** de yazar. Android 11+ (API 30+) emülatörlerinde çalışır; API 34 önerilir.
 
+**Windows (önizleme):** Windows 10/11 masaüstü uygulamalarını UI Automation ve gerçek fare/klavye girdisiyle
+keşfeder ve fuzz eder (WinForms ve native Win32 test uygulamalarıyla doğrulandı; paketli UWP/WinUI uygulamaları AUMID
+ile başlatılır, diğer çatılar W9'da denenecek); çökme (.NET ve native), donma ve çıkış nedenini
+Event Log ve NTSTATUS ile bulur. Henüz izolasyon yoktur: gerçek masaüstünde çalışır ve `--allow-unisolated` onayı
+ister. Telemetri/gizlilik (W6), statik PE analizi (W7) ve ağ (W13) henüz yok; ayrıntılar
+[Windows belgesinde](docs/kullanim/12-windows.md).
+
 Başlamak için: [5 dakikada demo](docs/kullanim/demo.md) · [Kullanım belgeleri](docs/kullanim/README.md) ·
+[Windows](docs/kullanim/12-windows.md) · [Uzak ajan](docs/kullanim/11-uzak-ajan.md) ·
 [Bilinen sınırlamalar](docs/yapilanlar.md#bilinen-sınırlamalar)
 
 ## Hızlı başlangıç
@@ -35,6 +47,15 @@ docker build -t aegis-local -f docker/Dockerfile .       # kurulumsuz: emülatö
 uv run aegis net record                                  # yalnızca ağ kaydı + OpenAPI (--extra network gerekir)
 ```
 
+Windows'ta (`uv sync --extra windows`; koşu boyunca fare ve klavyeyi kullanmayın):
+
+```powershell
+uv run aegis doctor --platform windows                  # UIA bağımlılığı, oturum, yarıda kalan koşu kontrolü
+uv run aegis run --platform windows --artifact .\uygulama_klasoru --app-id Uygulama.exe --allow-unisolated --duration 60
+uv run aegis doctor --restore reports/<koşu_dizini>     # yarıda kalan koşunun kayıt defteri ayarlarını geri yükle
+uv run aegis agent serve --driver windows --allow-unisolated --token-file ajan.token --port 7700  # uzaktan sürmek için
+```
+
 Her koşu `reports/<paket>_<zaman>/` altına `report.html`, `report.json`, `findings.json`, `events.jsonl`,
 `run.json` ve `evidence/` yazar; `aegis report <koşu dizini>` raporu olaylardan yeniden üretir. `--fail-on high` (varsayılan) bu şiddette bulgu varsa çıkış kodunu 1 yapar (CI için).
 
@@ -49,13 +70,16 @@ root tespiti atlatma hedef değildir. Hiçbir veri dışarı gönderilmez.
 
 Gereksinimler: Python 3.12+ ([uv](https://docs.astral.sh/uv/) Python'ı kendisi indirebilir),
 Android SDK + emülatör (bkz. [docs/dev-setup-android.md](docs/dev-setup-android.md)), JDK 17+
-(yalnızca AegisTarget derlemek için).
+(yalnızca AegisTarget derlemek için). Windows hedef uygulamaları için .NET SDK 10, Visual Studio C/C++ derleme
+araçları ve MSI paketi için WiX 5.
 
 ```bash
-uv sync --extra dev --extra android --extra network   # geliştirme ortamı
+uv sync --extra dev --extra android --extra network   # geliştirme ortamı (Windows'ta ayrıca --extra windows)
 uv run aegis --version
 uv run pytest -m "not device and not e2e and not windows"   # birim + entegrasyon testleri
 uv run pytest -m device                 # gerçek emülatör testleri (AegisTarget derlenmiş olmalı)
+uv run pytest -m windows                # Windows UI otomasyonu: fareyi/klavyeyi kullanır, yalnızca GitHub
+                                        # Windows makinelerinde çalıştırılır (win-driver.yml)
 uv run ruff check . && uv run ruff format --check .
 uv run mypy
 uv run lint-imports                     # katman sınırları (.importlinter)
@@ -68,7 +92,7 @@ uv run pre-commit install               # commit öncesi kontroller
 |---|---|
 | [docs/kullanim/](docs/kullanim/README.md) | Kullanım: kurulum, ilk koşu, raporu okumak, sık sorunlar |
 | [docs/tdd/2_AegisLocal_TDD_Android.md](docs/tdd/2_AegisLocal_TDD_Android.md) | Android teknik tasarımı (bu sürümün dayanağı) |
-| [docs/tdd/4_AegisLocal_Yol_Haritasi_Android.md](docs/tdd/4_AegisLocal_Yol_Haritasi_Android.md) | Android yol haritası: A-Faz 0–16 |
+| [docs/tdd/4_AegisLocal_Yol_Haritasi_Android.md](docs/tdd/4_AegisLocal_Yol_Haritasi_Android.md) | Android yol haritası: A-Faz 0–17 (tamamlandı) |
 | [docs/tdd/5_AegisLocal_Yol_Haritasi_Windows.md](docs/tdd/5_AegisLocal_Yol_Haritasi_Windows.md) | Windows yol haritası ve destek matrisi: W-Faz 0–14 (geliştiriliyor) |
 | [docs/tdd/1_AegisLocal_TDD_Tam_Proje.md](docs/tdd/1_AegisLocal_TDD_Tam_Proje.md) | Tam proje (Android + Windows + iOS) tasarımı |
 | [docs/tdd/3_AegisLocal_Yol_Haritasi_Tam_Proje.md](docs/tdd/3_AegisLocal_Yol_Haritasi_Tam_Proje.md) | Tam proje yol haritası |
@@ -79,16 +103,19 @@ uv run pre-commit install               # commit öncesi kontroller
 
 ## Çalışma biçimi
 
-Her yol haritası fazı tek bir PR'dır (`phase/aN-...` dalı → `main`). Faz tamamlanma tanımı
-Doküman 4 §0.4'tedir; kırmızı çizgiler (Ek B) `tests/unit/test_red_lines.py` ve
-`.importlinter` ile otomatik denetlenir.
+Her yol haritası fazı tek bir PR'dır (`phase/aN-...` ya da `phase/wN-...` dalı → `main`). Faz tamamlanma
+tanımı Android için Doküman 4 §0.4'te, Windows için Doküman 5 §0.4'tedir; kırmızı çizgiler
+`tests/unit/test_red_lines.py` ve `.importlinter` ile, motorun platformdan bağımsızlığı
+`scripts/check_platform_neutral.py` ile otomatik denetlenir. Windows UI testleri fareyi ve klavyeyi kullandığı için
+yalnızca GitHub Windows makinelerinde koşar.
 
 ## Dizin yapısı
 
 ```text
 src/aegis/        cli · core · engine · oracles · drivers · static · network · evidence · reporting · llm
 tests/            unit · contract · integration · e2e · fixtures
-test-targets/     android/AegisTarget (bilerek hatalı hedef uygulama) · backend (FastAPI)
-docs/             tdd · adr · schemas · yapilanlar.md · dev-setup-android.md
-scripts/          setup-android-sdk.ps1
+test-targets/     bilerek hatalı hedef uygulamalar: android/AegisTarget · windows/AegisTargetWin (WinForms)
+                  · windows/AegisTargetNative (C) · backend (FastAPI)
+docs/             tdd · adr · schemas · kullanim · yapilanlar.md · dev-setup-android.md
+scripts/          setup-android-sdk.ps1 · win_acceptance.py · check_platform_neutral.py · config_reference.py
 ```
