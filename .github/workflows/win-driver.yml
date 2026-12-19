@@ -82,12 +82,13 @@ jobs:
             foreach ($base in $env:LOCALAPPDATA, $env:APPDATA) {
               if ($base) { Remove-Item -Recurse -Force -ErrorAction SilentlyContinue (Join-Path $base 'AegisTargetWin') }
             }
+            Remove-Item -Path 'HKCU:\Software\AegisTargetWin' -Recurse -Force -ErrorAction SilentlyContinue
             $outDir = "reports/win/seed-$seed"
             uv run aegis run --platform windows --artifact $artifact --config test-targets/windows/AegisTargetWin/aegis_setup_flows.yaml --duration 300 --seed $seed --allow-unisolated --out $outDir
             if ($LASTEXITCODE -notin 0, 1) { exit $LASTEXITCODE }
-            uv run python scripts/win_acceptance.py $outDir --min 0.8
-            if ($LASTEXITCODE) { exit $LASTEXITCODE }
             uv run python -c 'import collections, json, pathlib, sys; evs = [json.loads(l) for p in pathlib.Path(sys.argv[1]).rglob("events.jsonl") for l in p.read_text(encoding="utf-8").splitlines() if l.strip()]; disabled = next((e["data"]["oracles"] for e in evs if e.get("kind") == "technical" and e.get("data", {}).get("name") == "oracles_disabled"), []); fin = next((e["data"] for e in reversed(evs) if e.get("kind") == "run_finished"), {}); reason = fin.get("reason"); loops = sum(1 for e in evs if e.get("kind") == "recovery" and e.get("data", {}).get("step") == "crash_loop_detected"); counts = collections.Counter(e["data"]["finding"]["rule_id"] for e in evs if e.get("kind") == "finding" and e.get("data", {}).get("new")); print(f"Kabul tani (seed {sys.argv[2]}): oracles_disabled={disabled} reason={reason} crash_loops={loops} findings={dict(counts)}")' $outDir $seed
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            uv run python scripts/win_acceptance.py $outDir --min 0.8 --require-rule PRIV-STORE-001 --require-rule PRIV-LOG-001 --no-disabled-oracles
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
       - name: Uzak ajan duman testi

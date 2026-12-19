@@ -16,7 +16,7 @@ CanaryKind = Literal["password", "email", "phone", "number", "free_text", "searc
 # fuzzer: fuzz payload'u; explorer: keşif sırasında satır içi fuzz; valid_value: formu geçirmek için
 # diğer alanlara yazılan geçerli değer; setup_flow: setup flow'daki `secret: true` değer (ADR 0010).
 CanaryOrigin = Literal["fuzzer", "explorer", "valid_value", "setup_flow", "stress"]
-StoreKind = Literal["prefs", "db", "files", "other"]
+StoreKind = Literal["prefs", "db", "files", "registry", "other"]
 
 # Biçim: `AGC-<ad alanı 6 hex>-<sıra ≥4 hane>-<crc 2>`; parola sürümü `Agc!…` (büyük/küçük harf,
 # rakam ve sembol içerir: parola kurallarını geçer).

@@ -1433,6 +1433,20 @@
           "title": "Launch",
           "type": "string"
         },
+        "privacy_registry_keys": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Privacy Registry Keys",
+          "type": "array"
+        },
+        "privacy_scan_paths": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Privacy Scan Paths",
+          "type": "array"
+        },
         "ui": {
           "$ref": "#/$defs/WindowsUiConfig"
         }

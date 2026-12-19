@@ -75,6 +75,7 @@ from aegis.oracles.cpu_hang import CpuHangOracle
 from aegis.oracles.crash import CrashOracle
 from aegis.oracles.deep_link import DeepLinkRedirectOracle
 from aegis.oracles.error_dialog import ErrorDialogOracle
+from aegis.oracles.handle_trend import HandleTrendOracle
 from aegis.oracles.input_length import InputLengthOracle
 from aegis.oracles.memory_trend import MemoryTrendOracle
 from aegis.oracles.process_death import ProcessDeathOracle
@@ -114,6 +115,7 @@ def default_oracles(network: bool = False, first_party: Sequence[str] = ()) -> l
         AnrOracle(),
         ProcessDeathOracle(),
         MemoryTrendOracle(),
+        HandleTrendOracle(),
         CpuHangOracle(),
         UiStuckOracle(),
         ErrorDialogOracle(),

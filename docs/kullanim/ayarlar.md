@@ -216,4 +216,6 @@ Giriş adımları (`setup_flows`) için: [İlk koşu](02-ilk-kosu.md).
 | `platform.windows.confirm_button_names` | `["OK", "Tamam", "Yes", "Evet", "Save", "Kaydet", "Open", …` | liste (metin) | Onay düğmelerinde tanınan adlar |
 | `platform.windows.cancel_button_names` | `["Cancel", "İptal", "No", "Hayır", "Close", "Kapat"]` | liste (metin) | İptal düğmelerinde tanınan adlar |
 | `platform.windows.app_data_paths` | `["%APPDATA%\\{app}", "%LOCALAPPDATA%\\{app}"]` | liste (metin) | Uygulama verisi yolları; {app} uygulama adıyla değiştirilir |
+| `platform.windows.privacy_scan_paths` | `["%APPDATA%\\{app}", "%LOCALAPPDATA%\\{app}", "%USERPROFI…` | liste (metin) | Gizlilik taramasında taranacak veri dizinleri; {app} uygulama adıyla değiştirilir |
+| `platform.windows.privacy_registry_keys` | `["Software\\{app}"]` | liste (metin) | HKCU altında taranacak kayıt defteri anahtarları; {app} uygulama adıyla değiştirilir |
 | `platform.windows.launch` | `exe` | `exe`, `aumid`, `shell` | Uygulamayı başlatma yöntemi |

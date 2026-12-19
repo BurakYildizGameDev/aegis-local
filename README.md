@@ -5,8 +5,9 @@ emülatöründe kurar; statik analiz, ekran keşfi, girdi fuzzing'i, stres, ağ 
 yetkilendirme (IDOR) testlerini **tek bir olay zaman çizelgesinde** birleştirir ve her
 bulguyu kanıt + tekrar üretme komutuyla raporlar. Windows masaüstü uygulamaları için sürücü geliştiriliyor.
 
-**Durum:** Android **v1.0.1** yayımlandı (A-Faz 0–17). Windows geliştiriliyor: W-Faz 0–5 tamam (uzak ajan,
-Windows sürücüsü, çökme ve donma tespiti); sıradaki W6 telemetri ve gizlilik, hedef W10 sonunda **v1.1.0**.
+**Durum:** Android **v1.0.1** yayımlandı (A-Faz 0–17). Windows geliştiriliyor: W-Faz 0–6 tamam (uzak ajan,
+Windows sürücüsü, çökme ve donma tespiti, telemetri ve gizlilik); sıradaki W7 statik analiz, hedef W10 sonunda
+**v1.1.0**.
 Ayrıntı: [Windows yol haritası](docs/tdd/5_AegisLocal_Yol_Haritasi_Windows.md).
 
 **Ne bulur?**
@@ -23,10 +24,10 @@ Her bulgunun kanıtı (ekran görüntüsü, stack trace, maskelenmiş log) ve te
 
 **Windows (önizleme):** Windows 10/11 masaüstü uygulamalarını UI Automation ve gerçek fare/klavye girdisiyle
 keşfeder ve fuzz eder (WinForms ve native Win32 test uygulamalarıyla doğrulandı; paketli UWP/WinUI uygulamaları AUMID
-ile başlatılır, diğer çatılar W9'da denenecek); çökme (.NET ve native), donma ve çıkış nedenini
-Event Log ve NTSTATUS ile bulur. Henüz izolasyon yoktur: gerçek masaüstünde çalışır ve `--allow-unisolated` onayı
-ister. Telemetri/gizlilik (W6), statik PE analizi (W7) ve ağ (W13) henüz yok; ayrıntılar
-[Windows belgesinde](docs/kullanim/12-windows.md).
+ile başlatılır, diğer çatılar W9'da denenecek). Çökme (.NET ve native), donma ve çıkış nedenini Event Log ve NTSTATUS
+ile bulur; tutamaç/GDI sızıntısını ve dosyaya, kayıt defterine, `OutputDebugString`'e ya da Event Log'a düz yazılan
+parolayı yakalar. Henüz izolasyon yoktur: gerçek masaüstünde çalışır ve `--allow-unisolated` onayı ister. Statik PE
+analizi (W7) ve ağ (W13) henüz yok; ayrıntılar [Windows belgesinde](docs/kullanim/12-windows.md).
 
 Başlamak için: [5 dakikada demo](docs/kullanim/demo.md) · [Kullanım belgeleri](docs/kullanim/README.md) ·
 [Windows](docs/kullanim/12-windows.md) · [Uzak ajan](docs/kullanim/11-uzak-ajan.md) ·
