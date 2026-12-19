@@ -85,6 +85,22 @@ rules:
   STATIC-AND-SIG-001: medium
   STATIC-AND-SIG-002: high
   STATIC-AND-NATIVE-001: info
+  # ---- Windows statik (ADR 0045)
+  STATIC-WIN-001: medium        # ASLR yok
+  STATIC-WIN-002: low           # yüksek entropili ASLR yok (64 bit)
+  STATIC-WIN-003: medium        # DEP/NX yok
+  STATIC-WIN-004: low           # CFG yok
+  STATIC-WIN-005: low           # SafeSEH yok (x86)
+  STATIC-WIN-006: info          # imzasız ikili
+  STATIC-WIN-008: low           # .NET debug yapılandırması
+  STATIC-WIN-009: info          # tehlikeli içe aktarmalar
+  STATIC-WIN-010: info          # requireAdministrator
+  STATIC-WIN-011: info          # MSIX runFullTrust
+  STATIC-WIN-012: low           # MSIX geniş kısıtlı yetki
+  STATIC-WIN-013: medium        # Electron Node erişimi
+  STATIC-WIN-014: medium        # Electron web güvenliği kapalı
+  STATIC-WIN-015: low           # MSI yükseltilmiş özel eylem
+  STATIC-WIN-016: low           # süresi geçmiş imza
   # ---- ortak sır tarayıcı (desene göre özelleştirilebilir, ör. STATIC-SECRET-AWS: critical)
   STATIC-SECRET-*: high
   STATIC-SECRET-GOOGLE-API: low     # istemcide olağan; kısıtlamaları kontrol edin (TDD-1 §13.5)
