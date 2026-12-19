@@ -1,6 +1,8 @@
 """Windows tutamaç, GDI ve USER nesne sızıntısı oracle'ı — ADR 0044 §2 (PERF-HANDLE-001).
 
-Gerekli yetenek `HANDLE_METRICS` (Android'de oracle kapalıdır). Seri başına (`gdi_objects`,
+Yetenek şartı yoktur: serileri yalnızca `HANDLE_METRICS` bildiren sürücü (Windows) üretir; Android anlık
+görüntülerinde bu seriler bulunmadığından oracle sessiz kalır ve raporda "kapalı oracle" notu oluşmaz
+(`DeepLinkRedirectOracle`'ın Windows'taki durumu gibi). Seri başına (`gdi_objects`,
 `user_objects`, `handles`) ve süreç başına (`pid` değişince sıfırlanır) çalışır:
 
 - Sürecin ilk `WARMUP_S` saniyesi taban sayılmaz (pencere açılırken nesneler doğal olarak artar).
@@ -17,7 +19,6 @@ from typing import Any, ClassVar
 
 from aegis.core.events import RunEvent
 from aegis.core.findings import Confidence, FindingCandidate, FindingCategory
-from aegis.core.models import Capability
 from aegis.oracles.base import Oracle, OracleContext
 
 RULE = "PERF-HANDLE-001"
@@ -38,7 +39,6 @@ _SERIES_LABELS: dict[str, str] = {
 
 class HandleTrendOracle(Oracle):
     rule_ids: ClassVar[tuple[str, ...]] = (RULE,)
-    required_capabilities: ClassVar[frozenset[Capability]] = frozenset({Capability.HANDLE_METRICS})
 
     def __init__(self) -> None:
         self._pid: int | None = None

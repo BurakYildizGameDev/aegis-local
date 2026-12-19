@@ -9,7 +9,7 @@ from aegis.core.clock import FakeClock
 from aegis.core.config import RunConfig, default_config_dir
 from aegis.core.events import RunEvent
 from aegis.core.findings import Confidence, FindingCategory, Severity
-from aegis.core.models import Action, Capability
+from aegis.core.models import Action
 from aegis.core.severity import load_severity_rules
 from aegis.oracles.base import CanaryLookup
 from aegis.oracles.handle_trend import (
@@ -68,7 +68,8 @@ def _telemetry(
 
 def test_handle_trend_contract_registration_and_severity() -> None:
     assert HandleTrendOracle.rule_ids == (RULE,)
-    assert HandleTrendOracle.required_capabilities == frozenset({Capability.HANDLE_METRICS})
+    # Android raporunda "kapalı oracle" notu oluşmasın diye yetenek şartı yok (ADR 0044 §2).
+    assert HandleTrendOracle.required_capabilities == frozenset()
     assert PERSIST_SAMPLES == 3
     assert WARMUP_S == 10.0
     assert THRESHOLDS == {"gdi_objects": 100, "user_objects": 100, "handles": 1000}
