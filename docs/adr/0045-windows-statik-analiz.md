@@ -81,7 +81,8 @@ Klasördeki her PE sınıflanır; **çalışma zamanı** sayılanlara kural uygu
   üretmez, `skipped`'e nedenle yazılır, analiz sürer.
 - Klasörde en çok 2000 kendi ikilisi; ZIP tabanlı paketler `check_archive` ile (üye sayısı, açılmış boyut, yol geçişi).
 - MSI: `olefile` ile tablolar (`Property`, `File`, `Component`, `CustomAction`, `Binary`, `Media`); gömülü CAB
-  yalnızca MSZIP ile açılır (LZX/Quantum → "atlandı" notu), toplam açılmış boyut 2 GB, üye 20 000.
+  yalnızca MSZIP ile açılır (LZX/Quantum → "atlandı" notu; WiX'in varsayılanı LZX olduğundan gerçek kurucular
+  için LZX açıcı W9 gerçek uygulama turunda değerlendirilir), toplam açılmış boyut 2 GB, üye 20 000.
 - .NET tek dosya paketi: başlık imzası bulunursa giriş tablosu okunur, girdiler bellekte; sıkıştırılmış girdi
   `zlib` ile 256 MB sınırında açılır.
 - Hiçbir dosya çalıştırılmaz ya da diske açılmaz.
