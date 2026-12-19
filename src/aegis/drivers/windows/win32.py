@@ -169,6 +169,8 @@ def _user() -> Any:
         ctypes.POINTER(wintypes.DWORD),
     ]
     user.GetUserObjectInformationW.restype = wintypes.BOOL
+    user.GetGuiResources.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+    user.GetGuiResources.restype = wintypes.DWORD
     return user
 
 
@@ -294,7 +296,12 @@ def window_info(hwnd: int) -> WindowInfo | None:
             return True
 
         user.EnumChildWindows(hwnd, callback_type(visit), 0)
-    rect = window_rect(hwnd)
+    try:
+        rect = window_rect(hwnd)
+    except DriverError:
+        if not user.IsWindow(hwnd):
+            return None  # pencere sorgu sırasında kapandı (ör. iletişim kutusu kapanırken ön plandaydı)
+        raise
     cloaked = wintypes.DWORD()
     try:
         dwm = _windll_type()("dwmapi", use_last_error=True)
@@ -651,6 +658,27 @@ def process_image_name(pid: int) -> str:
             if kernel.QueryFullProcessImageNameW(handle, 0, buf, ctypes.byref(size))
             else ""
         )
+    finally:
+        kernel.CloseHandle(handle)
+
+
+PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+GR_GDIOBJECTS = 0
+GR_USEROBJECTS = 1
+
+
+def gui_resources(pid: int) -> tuple[int, int] | None:
+    """Sürecin (GDI, USER) nesne sayılarını döndürür; süreç açılamazsa None."""
+    require_windows("GUI kaynak sorgusu yalnızca Windows'ta")
+    kernel = _kernel()
+    handle = kernel.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+    if not handle:
+        return None
+    try:
+        user = _user()
+        gdi = int(user.GetGuiResources(handle, GR_GDIOBJECTS))
+        usr = int(user.GetGuiResources(handle, GR_USEROBJECTS))
+        return gdi, usr
     finally:
         kernel.CloseHandle(handle)
 

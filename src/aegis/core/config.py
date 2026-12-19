@@ -602,6 +602,17 @@ class WindowsSection(ConfigModel):
     )
     # Uygulama verisi yolları; {app} uygulama adıyla değiştirilir
     app_data_paths: list[str] = Field(default_factory=lambda: [r"%APPDATA%\{app}", r"%LOCALAPPDATA%\{app}"])
+    # Gizlilik taramasında taranacak veri dizinleri; {app} uygulama adıyla değiştirilir
+    privacy_scan_paths: list[str] = Field(
+        default_factory=lambda: [
+            r"%APPDATA%\{app}",
+            r"%LOCALAPPDATA%\{app}",
+            r"%USERPROFILE%\AppData\LocalLow\{app}",
+            r"%PROGRAMDATA%\{app}",
+        ]
+    )
+    # HKCU altında taranacak kayıt defteri anahtarları; {app} uygulama adıyla değiştirilir
+    privacy_registry_keys: list[str] = Field(default_factory=lambda: [r"Software\{app}"])
     # Uygulamayı başlatma yöntemi
     launch: Literal["exe", "aumid", "shell"] = "exe"
 
