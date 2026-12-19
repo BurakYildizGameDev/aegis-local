@@ -1,0 +1,20 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="AegisMsiTest" Manufacturer="AegisLocal Test" Version="1.2.3" UpgradeCode="6f1c2a52-8d3e-4b7a-9c11-2a6e0b7d4c01" Scope="perMachine">
+    <MediaTemplate EmbedCab="yes" CompressionLevel="mszip" />
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="AegisMsiTest">
+        <Component Id="Files" Guid="a1b2c3d4-0000-4000-8000-000000000001">
+          <File Id="ConfigIni" Source="config.ini" />
+          <File Id="Readme" Source="readme.txt" />
+        </Component>
+      </Directory>
+    </StandardDirectory>
+    <Feature Id="Main"><ComponentRef Id="Files" /></Feature>
+    <CustomAction Id="ElevatedCmd" Directory="INSTALLFOLDER" ExeCommand="[SystemFolder]cmd.exe /c echo aegis" Execute="deferred" Impersonate="no" Return="ignore" />
+    <CustomAction Id="PlainCmd" Directory="INSTALLFOLDER" ExeCommand="[SystemFolder]cmd.exe /c echo plain" Execute="immediate" Return="ignore" />
+    <InstallExecuteSequence>
+      <Custom Action="ElevatedCmd" Before="InstallFinalize" />
+      <Custom Action="PlainCmd" After="InstallFinalize" />
+    </InstallExecuteSequence>
+  </Package>
+</Wix>

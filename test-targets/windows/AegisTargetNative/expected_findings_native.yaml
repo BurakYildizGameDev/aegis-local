@@ -9,6 +9,6 @@ app: AegisTargetNative
 expected:
   - {id: WN01a, rule_id: STAB-CRASH-002, hint: "'Yığın taşması' düğmesi sonsuz özyineleme (4 KB yerel dizi) → 0xC00000FD", match: "0xC00000FD", via: explore, status: injected, inject: W3, verify: [W5]}
   - {id: WN01b, rule_id: STAB-CRASH-002, hint: "'Tampon taşması' düğmesi 16 baytlık diziye sınırsız strcpy; >64 karakterde /GS çerezi bozulur → 0xC0000409", match: "0xC0000409", via: fuzz, status: injected, inject: W3, verify: [W5]}
-  - {id: WN02, rule_id: null, hint: "insecure derlemede /GS-, /DYNAMICBASE:NO, /NXCOMPAT:NO, /FIXED (CFG yok; arm64te yalnızca /GS- ve CFG yok); statik PE kuralı W7'de adlandırılacak", via: static, status: injected, inject: W3, verify: [W7]}
+  - {id: WN02, rule_id: STATIC-WIN-001, hint: "insecure derlemede /GS-, /DYNAMICBASE:NO, /NXCOMPAT:NO, /FIXED, CFG yok → STATIC-WIN-001, 003, 004 (arm64te ASLR/DEP kapatılamaz: yalnız 004; /GS için ayrı kural yok, ADR 0045)", via: static, status: injected, inject: W3, verify: [W7]}
 negative:
-  - {rule_id: null, match: "AegisTargetNative", reason: "secure derlemede ASLR, DEP, CFG ve /GS açık (WN02 negatif kontrolü; kural kimliği W7'de adlandırılacak)", status: injected, inject: W3, verify: [W7]}
+  - {rule_id: STATIC-WIN-001, match: "AegisTargetNative", reason: "secure derlemede ASLR, DEP, CFG ve /GS açık: STATIC-WIN-001…005 bulgusu yok (WN02 negatif kontrolü)", status: injected, inject: W3, verify: [W7]}

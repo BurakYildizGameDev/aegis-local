@@ -25,9 +25,50 @@ için ayrıca `--allow-clear-data` gerekir; yalnızca `app_data_paths` altında 
 BACK önce iptal düğmesini, sonra Esc'i, gerekirse pencere kapatmayı dener. Yabancı pencere ön plandaysa
 yalnızca hedefi öne getirir.
 
-Windows'ta proxy/ağ yakalama W13 kapsamındadır. Çökme, donma ve çıkış nedeni W5 ile, telemetri ve gizlilik W6 ile
-etkindir.
+Windows'ta proxy/ağ yakalama W13 kapsamındadır. Çökme, donma ve çıkış nedeni W5 ile, telemetri ve gizlilik W6 ile,
+statik analiz W7 ile etkindir.
 UIPI nedeniyle yönetici olarak çalışan uygulama, araç da yönetici değilse başlatılamaz.
+
+## Statik analiz
+
+`aegis static` uygulamayı çalıştırmadan inceler; Windows bağımlılığı (`--extra windows`) gerekir ama Windows
+gerekmez: aynı girdi Linux'ta da aynı bulguları verir.
+
+```powershell
+aegis static --artifact .\uygulama\          # taşınabilir klasör
+aegis static --artifact Kurulum.msi --format json,html,sarif
+aegis static --artifact Paket.msixbundle --platform windows
+```
+
+Platform uzantıdan seçilir (`.exe`, `.dll`, `.msi`, `.msix`, `.appx`, `.msixbundle`, `.appxbundle` ya da bunları
+içeren klasör; Electron uygulamasında `resources/app.asar` klasörle birlikte incelenir); `--platform android|windows` ile zorlanabilir. `aegis run --platform windows` de
+`static.enabled` açıksa koşudan önce aynı analizi yapar (`.exe` verildiyse klasörüyle birlikte).
+
+| Kural | Ne zaman |
+|---|---|
+| `STATIC-WIN-001` | ASLR yok (`DYNAMIC_BASE` yok ya da yeniden konumlandırma tablosu silinmiş) |
+| `STATIC-WIN-002` | 64 bit ikilide `HIGH_ENTROPY_VA` yok |
+| `STATIC-WIN-003` | DEP/NX yok |
+| `STATIC-WIN-004` | Control Flow Guard yok (salt IL .NET derlemelerinde aranmaz) |
+| `STATIC-WIN-005` | 32 bit x86'da SafeSEH yok |
+| `STATIC-WIN-006` | Authenticode imzası yok (bilgi) |
+| `STATIC-WIN-008` | .NET derlemesi Debug yapılandırmasında |
+| `STATIC-WIN-009` | `strcpy`, `sprintf` gibi sınır denetimsiz içe aktarmalar |
+| `STATIC-WIN-010` | Manifest `requireAdministrator` istiyor |
+| `STATIC-WIN-011`, `012` | MSIX `runFullTrust`; geniş kısıtlı yetkiler |
+| `STATIC-WIN-013`, `014` | Electron `nodeIntegration`/`contextIsolation: false`; `webSecurity: false` |
+| `STATIC-WIN-015` | MSI'da yükseltilmiş haklarla çalışan ertelenmiş özel eylem |
+| `STATIC-WIN-016` | Authenticode imza sertifikasının süresi geçmiş (imza doğrulanmaz) |
+
+İkililerden, .NET kullanıcı dizgelerinden, manifestlerden, Electron betiklerinden ve MSI tablolarından çıkarılan
+dizgeler sır tarayıcıdan geçer (`STATIC-SECRET-*`). URL'ler, MSIX protokolleri ve dosya türleri ipucu olarak
+`static/hints.json`'a yazılır.
+
+Uygulamanın kendi ikilileri çalışma zamanından ayrılır: şirket adı "Microsoft Corporation" olanlar, `System.*.dll`,
+`Microsoft.*.dll`, VC++ ve .NET çalışma zamanı ile Chromium/Electron dosyaları kurallara girmez. Kardeş `.dll`'si olan
+.NET başlatıcısına (apphost) sertleştirme kuralları uygulanmaz. Paketler diske açılmaz; boyut, üye sayısı ve iç içe
+derinlik sınırlıdır, yol geçişi içeren paket atlanır. MSI içindeki CAB'ler yalnızca MSZIP ise açılır; LZX (WiX'in
+varsayılanı) W9'a kadar "eksik analiz" olarak bildirilir.
 
 ## Çökme, donma ve WER
 

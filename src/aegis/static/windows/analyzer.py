@@ -1,0 +1,379 @@
+"""Windows statik analizcisi: girdi türü yönlendirmesi, kendi ikilisi/çalışma zamanı ayrımı, iç içe paketler,
+sır taraması ve dinamik ipuçları — ADR 0045 §2, §3, §5, §6.
+
+Biçim modülleri bayt alır; dosya sistemi yalnız buradadır. Hiçbir şey çalıştırılmaz ya da diske açılmaz.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import fnmatch
+import io
+import os
+import time
+import zipfile
+from collections.abc import Iterator
+from dataclasses import dataclass, field
+from pathlib import Path, PurePosixPath
+from typing import Any, ClassVar
+from urllib.parse import urlsplit
+
+from aegis.core.errors import ConfigError
+from aegis.core.hints import DynamicHints, StaticFinding, StaticResult
+from aegis.core.models import AppInfo, Platform
+from aegis.static.base import StaticAnalyzer, StaticContext, UnsafeArchive, check_zip_infos
+from aegis.static.secrets import SecretScanner, SecretSource, load_patterns
+from aegis.static.windows import dotnet, electron, msi, msix, pe
+from aegis.static.windows.model import (
+    MAX_NESTED_DEPTH,
+    MAX_OWN_BINARIES,
+    MAX_PE_BYTES,
+    PACKAGE_SUFFIXES,
+    PE_SUFFIXES,
+    SUPPORTED_SUFFIXES,
+    ExtractedFile,
+)
+from aegis.static.windows.strings import find_urls
+
+# ADR 0045 §3: ada göre çalışma zamanı (küçük harf, fnmatch)
+RUNTIME_NAMES = (
+    "api-ms-win-*.dll",
+    "system.*.dll",  # .NET çalışma zamanı derlemeleri (sürüm bilgisi olmayan kaynak DLL'leri dahil)
+    "microsoft.*.dll",
+    "ucrtbase.dll",
+    "vcruntime*.dll",
+    "msvcp*.dll",
+    "concrt*.dll",
+    "coreclr.dll",
+    "clrjit.dll",
+    "hostfxr.dll",
+    "hostpolicy.dll",
+    "libegl.dll",
+    "libglesv2.dll",
+    "ffmpeg.dll",
+    "d3dcompiler_*.dll",
+    "vk_swiftshader.dll",
+    "vulkan-1.dll",
+)
+RUNTIME_COMPANIES = frozenset({"microsoft corporation"})
+HARDENING_RULES = frozenset(
+    {
+        "STATIC-WIN-001",
+        "STATIC-WIN-002",
+        "STATIC-WIN-003",
+        "STATIC-WIN-004",
+        "STATIC-WIN-005",
+        "STATIC-WIN-009",
+    }
+)
+MAX_TEXT_FILE_BYTES = 4 * 1024 * 1024  # paket içi .json/.config/.ini gibi metinler (sır taraması)
+TEXT_SUFFIXES = frozenset(
+    {".json", ".config", ".ini", ".xml", ".txt", ".yaml", ".yml", ".env", ".properties"}
+)
+MAX_LIMITATION_LINES = 20
+# Hemen her ikilide geçen, uygulamaya ait olmayan hostlar (ipucu gürültüsü)
+_NOISE_HOSTS = (
+    "schemas.microsoft.com",
+    "www.w3.org",
+    "go.microsoft.com",
+    "aka.ms",
+    "www.microsoft.com",
+    "microsoft.com",
+    "digicert.com",
+    "verisign.com",
+    "symantec.com",
+    "sectigo.com",
+    "globalsign.com",
+    "globalsign.net",
+    "usertrust.com",
+    "comodoca.com",
+    "openssl.org",
+    "chromium.org",
+    "electronjs.org",
+    "github.com",
+)
+
+
+@dataclass
+class _State:
+    today: dt.date
+    findings: list[StaticFinding] = field(default_factory=list)
+    sources: list[SecretSource] = field(default_factory=list)
+    urls: list[str] = field(default_factory=list)
+    skipped: list[str] = field(default_factory=list)
+    protocols: set[str] = field(default_factory=set)
+    file_types: set[str] = field(default_factory=set)
+    own: list[str] = field(default_factory=list)
+    runtime: int = 0
+    identity: str | None = None
+    version: str | None = None
+    main_exe: str | None = None
+
+
+class WindowsStaticAnalyzer(StaticAnalyzer):
+    platform: ClassVar[Platform] = Platform.WINDOWS
+
+    def __init__(self, today: dt.date | None = None) -> None:
+        self.today = today or dt.date.today()
+
+    def analyze(self, artifact: Path, ctx: StaticContext) -> StaticResult:
+        started = time.monotonic()
+        st = _State(today=self.today)
+        if artifact.is_dir():
+            self._folder(artifact, st)
+        elif artifact.is_file():
+            suffix = artifact.suffix.lower()
+            if suffix not in SUPPORTED_SUFFIXES:
+                raise ConfigError(
+                    f"{artifact.name}: Windows statik analizi .exe, .dll, .msi, .msix/.appx bekler"
+                )
+            self._file(ExtractedFile(artifact.name, _read(artifact, st)), st, depth=0, siblings=frozenset())
+        else:
+            raise ConfigError(f"uygulama bulunamadı: {artifact}")
+
+        scanner = SecretScanner(load_patterns(ctx.secret_patterns))
+        st.findings += scanner.scan(st.sources)
+        urls = list(dict.fromkeys(st.urls))
+        hints = DynamicHints(
+            deep_link_patterns=tuple(sorted(f"{p}://*" for p in st.protocols)),
+            file_types=tuple(sorted(st.file_types)),
+            candidate_hosts=tuple(_hosts(urls)),
+            urls_in_code=tuple(sorted(urls))[:500],
+        )
+        limitations = _limitations(st)
+        app = AppInfo(
+            app_id=st.identity or (Path(st.main_exe).stem if st.main_exe else artifact.stem or artifact.name),
+            version_name=st.version,
+            launcher_entry=st.main_exe,
+        )
+        return StaticResult(
+            app=app,
+            findings=tuple(_dedup_sorted(st.findings)),
+            hints=hints,
+            depth="full",
+            complete=not st.skipped,
+            limitations=tuple(limitations),
+            stats={
+                "binaries_own": len(st.own),
+                "binaries_runtime": st.runtime,
+                "secret_sources": len(st.sources),
+                "secrets_skipped": dict(scanner.skipped),
+                "skipped": len(st.skipped),
+                "total_s": round(time.monotonic() - started, 2),
+            },
+        )
+
+    # ------------------------------------------------------------------ girdi türleri
+    def _folder(self, root: Path, st: _State) -> None:
+        files = sorted(_walk(root, st), key=lambda p: p.relative_to(root).as_posix().casefold())
+        rels = {p.relative_to(root).as_posix().casefold() for p in files}
+        manifest = root / "AppxManifest.xml"
+        if manifest.is_file():
+            self._manifest(ExtractedFile("AppxManifest.xml", _read(manifest, st)), st)
+        for path in files:
+            rel = path.relative_to(root).as_posix()
+            suffix = path.suffix.lower()
+            if suffix in SUPPORTED_SUFFIXES or suffix == ".asar" or _is_text(rel):
+                self._file(ExtractedFile(rel, _read(path, st)), st, depth=0, siblings=frozenset(rels))
+
+    def _file(self, item: ExtractedFile, st: _State, *, depth: int, siblings: frozenset[str]) -> None:
+        suffix = PurePosixPath(item.rel_path.rsplit("!/", 1)[-1]).suffix.lower()
+        if not item.data:
+            return
+        if suffix in PE_SUFFIXES:
+            self._pe(item, st, depth=depth, siblings=siblings)
+        elif suffix == ".msi":
+            self._msi(item, st, depth=depth)
+        elif suffix in PACKAGE_SUFFIXES:
+            self._package(item, st, depth=depth)
+        elif suffix == ".asar":
+            report = electron.analyze_asar(item.data, item.rel_path)
+            st.findings += report.findings
+            st.skipped += report.skipped
+            for path, text in report.scripts:
+                st.sources.append(SecretSource(f"{item.rel_path}!/{path}", "script", text))
+                st.urls += find_urls([text])
+        elif _is_text(item.rel_path):
+            text = item.data[:MAX_TEXT_FILE_BYTES].decode("utf-8", errors="replace")
+            st.sources.append(SecretSource(item.rel_path, "text", text))
+            st.urls += find_urls([text])
+
+    def _pe(self, item: ExtractedFile, st: _State, *, depth: int, siblings: frozenset[str]) -> None:
+        name = PurePosixPath(item.rel_path.rsplit("!/", 1)[-1]).name.casefold()
+        report = pe.analyze_pe(item.data, item.rel_path, today=st.today)
+        st.skipped += report.skipped
+        if report.skipped and not report.machine:
+            return  # PE değil ya da bozuk
+        if any(fnmatch.fnmatch(name, pat) for pat in RUNTIME_NAMES) or (
+            (report.company or "").strip().casefold() in RUNTIME_COMPANIES
+        ):
+            st.runtime += 1
+            return
+        if len(st.own) >= MAX_OWN_BINARIES:
+            st.skipped.append(f"{item.rel_path}: kendi ikilisi sınırı aşıldı ({MAX_OWN_BINARIES})")
+            return
+        st.own.append(item.rel_path)
+        findings = report.findings
+        if (
+            report.is_apphost
+            and f"{PurePosixPath(item.rel_path).with_suffix('.dll').as_posix().casefold()}" in (siblings)
+        ):
+            findings = [f for f in findings if f.candidate.rule_id not in HARDENING_RULES]
+        st.findings += findings
+        if report.strings:
+            st.sources.append(SecretSource(item.rel_path, "strings", "\n".join(report.strings)))
+            st.urls += find_urls(report.strings)
+        if name.endswith(".exe") and not report.is_dll and st.main_exe is None and depth == 0:
+            st.main_exe = item.rel_path
+        if report.is_dotnet or report.has_bundle:
+            net = dotnet.analyze_dotnet(item.data, item.rel_path)
+            st.findings += net.findings
+            st.skipped += net.skipped
+            if net.user_strings:
+                st.sources.append(SecretSource(item.rel_path, "#US", "\n".join(net.user_strings)))
+                st.urls += find_urls(net.user_strings)
+            if net.bundle_entries:
+                if depth >= MAX_NESTED_DEPTH:
+                    st.skipped.append(f"{item.rel_path}: iç içe paket derinliği sınırı ({MAX_NESTED_DEPTH})")
+                else:
+                    inner = frozenset(e.rel_path.casefold() for e in net.bundle_entries)
+                    for entry in net.bundle_entries:
+                        self._file(entry, st, depth=depth + 1, siblings=inner)
+
+    def _msi(self, item: ExtractedFile, st: _State, *, depth: int) -> None:
+        report = msi.analyze_msi(item.data, item.rel_path)
+        st.findings += report.findings
+        st.skipped += report.skipped
+        if report.strings:
+            st.sources.append(SecretSource(item.rel_path, "tables", "\n".join(report.strings)))
+            st.urls += find_urls(report.strings)
+        if depth == 0:
+            st.identity = st.identity or report.product_name
+            st.version = st.version or report.product_version
+        if report.files:
+            if depth >= MAX_NESTED_DEPTH:
+                st.skipped.append(f"{item.rel_path}: iç içe paket derinliği sınırı ({MAX_NESTED_DEPTH})")
+                return
+            inner = frozenset(f.rel_path.casefold() for f in report.files)
+            for entry in report.files:
+                self._file(entry, st, depth=depth + 1, siblings=inner)
+
+    def _package(self, item: ExtractedFile, st: _State, *, depth: int) -> None:
+        try:
+            archive = zipfile.ZipFile(io.BytesIO(item.data))
+            infos = archive.infolist()
+            check_zip_infos(infos, item.rel_path)
+        except (zipfile.BadZipFile, UnsafeArchive, OSError) as exc:
+            st.skipped.append(f"{item.rel_path}: paket açılamadı ({exc})")
+            return
+        with archive:
+            members = [i for i in infos if not i.is_dir()]
+            names = frozenset(f"{item.rel_path}!/{i.filename}".casefold() for i in members)
+            for info in sorted(members, key=lambda i: i.filename.casefold()):
+                inner_name = info.filename
+                suffix = PurePosixPath(inner_name).suffix.lower()
+                rel = f"{item.rel_path}!/{inner_name}"
+                wanted = (
+                    inner_name.casefold() == "appxmanifest.xml"
+                    or suffix in PE_SUFFIXES | PACKAGE_SUFFIXES
+                    or suffix == ".asar"
+                    or _is_text(inner_name)
+                )
+                if not wanted:
+                    continue
+                if info.file_size > MAX_PE_BYTES:
+                    st.skipped.append(f"{rel}: boyut sınırı aşıldı")
+                    continue
+                try:
+                    data = archive.read(info)
+                except (zipfile.BadZipFile, OSError, RuntimeError, ValueError) as exc:
+                    st.skipped.append(f"{rel}: okunamadı ({type(exc).__name__})")
+                    continue
+                if inner_name.casefold() == "appxmanifest.xml":
+                    self._manifest(ExtractedFile(rel, data), st)
+                elif suffix in PACKAGE_SUFFIXES:
+                    if depth >= MAX_NESTED_DEPTH:
+                        st.skipped.append(f"{rel}: iç içe paket derinliği sınırı ({MAX_NESTED_DEPTH})")
+                    else:
+                        self._package(ExtractedFile(rel, data), st, depth=depth + 1)
+                else:
+                    self._file(ExtractedFile(rel, data), st, depth=depth + 1, siblings=names)
+
+    def _manifest(self, item: ExtractedFile, st: _State) -> None:
+        report = msix.analyze_manifest(item.data, item.rel_path)
+        st.findings += report.findings
+        st.skipped += report.skipped
+        st.protocols.update(report.protocols)
+        st.file_types.update(report.file_types)
+        st.identity = st.identity or report.identity
+        if report.strings:
+            st.sources.append(SecretSource(item.rel_path, "manifest", "\n".join(report.strings)))
+            st.urls += find_urls(report.strings)
+
+
+# ---------------------------------------------------------------------- yardımcılar
+def _walk(root: Path, st: _State) -> Iterator[Path]:
+    """Sembolik bağlantı ve junction izlenmez (W4 kopya kuralı)."""
+    is_junction: Any = getattr(os.path, "isjunction", None)
+    for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
+        current = Path(dirpath)
+        kept = []
+        for d in sorted(dirnames):
+            full = current / d
+            if os.path.islink(full) or (is_junction is not None and is_junction(full)):
+                st.skipped.append(f"{full.relative_to(root).as_posix()}: bağlantı izlenmedi")
+                continue
+            kept.append(d)
+        dirnames[:] = kept
+        for f in sorted(filenames):
+            full = current / f
+            if not os.path.islink(full):
+                yield full
+
+
+def _read(path: Path, st: _State) -> bytes:
+    try:
+        size = path.stat().st_size
+        if size > MAX_PE_BYTES:
+            st.skipped.append(f"{path.name}: {size // 1024**2} MB, boyut sınırı aşıldı")
+            return b""
+        return path.read_bytes()
+    except OSError as exc:
+        st.skipped.append(f"{path.name}: okunamadı ({type(exc).__name__})")
+        return b""
+
+
+def _is_text(rel: str) -> bool:
+    return PurePosixPath(rel.rsplit("!/", 1)[-1]).suffix.lower() in TEXT_SUFFIXES
+
+
+def _hosts(urls: list[str]) -> list[str]:
+    out = set()
+    for url in urls:
+        try:
+            host = (urlsplit(url).hostname or "").lower()
+        except ValueError:
+            continue
+        if host and "." in host and not any(host == n or host.endswith("." + n) for n in _NOISE_HOSTS):
+            out.add(host)
+    return sorted(out)
+
+
+def _dedup_sorted(findings: list[StaticFinding]) -> list[StaticFinding]:
+    seen: dict[tuple[str, str], StaticFinding] = {}
+    for f in findings:
+        seen.setdefault((f.candidate.rule_id, f.candidate.fingerprint_key), f)
+    return sorted(seen.values(), key=lambda f: (f.candidate.rule_id, f.location.file, f.location.element))
+
+
+def _limitations(st: _State) -> list[str]:
+    out = []
+    if st.runtime:
+        out.append(
+            f"{st.runtime} çalışma zamanı ikilisi (Microsoft, VC++/.NET/Chromium bileşenleri) incelenmedi."
+        )
+    for line in st.skipped[:MAX_LIMITATION_LINES]:
+        out.append(f"Atlandı: {line}")
+    if len(st.skipped) > MAX_LIMITATION_LINES:
+        out.append(f"… ve {len(st.skipped) - MAX_LIMITATION_LINES} atlama daha.")
+    return out
