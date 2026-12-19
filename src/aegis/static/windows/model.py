@@ -11,6 +11,11 @@ from dataclasses import dataclass, field
 
 from aegis.static.base import StaticFinding
 
+# Girdi uzantıları burada: CLI platform seçimi biçim kütüphanelerini (--extra windows) yüklemeden kullanır.
+PE_SUFFIXES = frozenset({".exe", ".dll"})
+PACKAGE_SUFFIXES = frozenset({".msix", ".appx", ".msixbundle", ".appxbundle"})
+SUPPORTED_SUFFIXES = PE_SUFFIXES | PACKAGE_SUFFIXES | {".msi"}
+
 # ---- sınırlar (ADR 0045 §5, §7)
 MAX_PE_BYTES = 512 * 1024 * 1024
 MAX_OWN_BINARIES = 2000

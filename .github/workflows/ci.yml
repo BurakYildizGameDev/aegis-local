@@ -24,7 +24,7 @@ jobs:
         with:
           python-version: "3.12"
           enable-cache: true
-      - run: uv sync --locked --extra dev --extra android --extra network
+      - run: uv sync --locked --extra dev --extra android --extra network --extra windows
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run mypy
@@ -57,7 +57,7 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
           enable-cache: true
-      - run: uv sync --locked --extra dev --extra android --extra network
+      - run: uv sync --locked --extra dev --extra android --extra network --extra windows
       # Cihaz (-m device) ve uçtan uca (-m e2e) testler bu aşamada CI'da çalışmaz.
       - run: uv run pytest -m "not device and not e2e and not windows" --cov=aegis --cov-report=term
       - name: RPC arkasındaki fake sürücü
