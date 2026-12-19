@@ -62,6 +62,7 @@ _CAPABILITIES = frozenset(
         Capability.RESET_RESTART,
         Capability.MEMORY_METRICS,
         Capability.CPU_METRICS,
+        Capability.HANDLE_METRICS,
         Capability.CRASH_EVENTS,
         Capability.EXIT_REASON,
     }
@@ -565,17 +566,34 @@ class WindowsDriver(BaseDriver):
         memory = 0
         rss = 0
         threads = 0
+        handles = 0
+        gdi_objects = 0
+        user_objects = 0
         for process_id in sorted(pids):
             try:
                 p = psutil.Process(process_id)
                 m = p.memory_info()
-                memory += int(getattr(m, "private", m.rss))
-                rss += m.rss
-                threads += p.num_threads()
-                cpu += sum(p.cpu_times()[:2])
-                rows.append(p)
+                proc_memory = int(getattr(m, "private", m.rss))
+                proc_rss = m.rss
+                proc_threads = p.num_threads()
+                proc_cpu = sum(p.cpu_times()[:2])
+                num_handles = getattr(p, "num_handles", None)
+                proc_handles = int(num_handles()) if callable(num_handles) else 0
             except (psutil.NoSuchProcess, psutil.AccessDenied):
                 continue
+            memory += proc_memory
+            rss += proc_rss
+            threads += proc_threads
+            cpu += proc_cpu
+            handles += proc_handles
+            rows.append(p)
+            try:
+                gui = win32.gui_resources(process_id)
+            except (DriverError, OSError):
+                gui = None
+            if gui is not None:
+                gdi_objects += gui[0]
+                user_objects += gui[1]
         now = time.perf_counter()
         cpu_value: float | None = None
         if self._cpu_previous:
@@ -593,7 +611,14 @@ class WindowsDriver(BaseDriver):
             in_foreground=owned,
             cpu_percent=cpu_value,
             memory_kb=memory // 1024,
-            metrics={"rss_kb": rss / 1024, "threads": float(threads), "processes": float(len(rows))},
+            metrics={
+                "rss_kb": rss / 1024,
+                "threads": float(threads),
+                "processes": float(len(rows)),
+                "handles": float(handles),
+                "gdi_objects": float(gdi_objects),
+                "user_objects": float(user_objects),
+            },
         )
 
     def _started_pid(self) -> int | None:
