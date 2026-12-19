@@ -6,7 +6,20 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 ## [Unreleased]
 
 ### Eklendi
-- **W-Faz 5 — Windows çökme, donma ve çıkış nedeni** (ADR 0043):
+- **W-Faz 6 — Windows telemetri, sızıntı ve gizlilik** (ADR 0044):
+  - Telemetriye süreç ailesi toplamı olarak `handles`, `gdi_objects`, `user_objects` (`GetGuiResources`) eklendi;
+    yeni `PERF-HANDLE-001` (orta) kalıcı artışı bildirir: son 3 ölçümün en düşüğü tabandan GDI/USER için ≥ 100,
+    çekirdek tutamacı için ≥ 1000 yüksekse; sürecin ilk 10 sn'si taban sayılmaz. `PERF-MEM-001` Windows'ta Private
+    Bytes ile çalışır.
+  - Depolama gizlilik taraması (`PRIV-STORE-001/002` artık Windows'ta da açık): `platform.windows.privacy_scan_paths`
+    (AppData Roaming/Local/LocalLow, ProgramData), taşınabilir kopya ve `%TEMP%` (bu ikisinde yalnızca koşu sırasında
+    değişen dosyalar) UTF-8 ve UTF-16LE olarak; `platform.windows.privacy_registry_keys` altındaki HKCU değerleri
+    (`REG_SZ`, `REG_EXPAND_SZ`, `REG_MULTI_SZ`, `REG_BINARY`) salt okunur. Bulgu başlığında "kayıt defteri" görünür.
+    Sınırlar: dosya 20 MB, tarama 200 MB, 5000 dosya; sembolik bağlantı/junction izlenmez; çökme dökümleri taranmaz.
+  - Log gizliliği (`PRIV-LOG-001/002/003`): `OutputDebugString` (oturumdaki DBWIN arabelleği; başka bir hata ayıklama
+    izleyicisi çalışıyorsa açılmaz ve `dbwin_unavailable` bildirilir) ve Windows Event Log `Application` kanalı
+    canary için taranır. Bulgu başlığı kanalı söyler; hedefin hata ayıklama satırları kanıt log penceresine girer.
+  - Şema: `StoreKind` += `registry`; iki yeni ayar.
   - NTSTATUS/çıkış kodu çözümleme (`EXIT_INFO` → `CRASH_MANAGED` / `CRASH_NATIVE` / `PROCESS_DIED`), `CRASH_EVENTS` ve
     `EXIT_REASON` yetenekleri; `EventLogReader` ile `Application` kanalında artımlı 1000 (`Application Error`),
     1026 (`.NET Runtime` yığın izi) ve 1002 (`Application Hang`) ayrıştırması (UTF-16, Türkçe metin kayıpsız).
