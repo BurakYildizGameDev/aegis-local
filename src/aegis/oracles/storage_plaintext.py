@@ -25,7 +25,12 @@ from aegis.oracles.base import Oracle, OracleContext
 RULE_PASSWORD = "PRIV-STORE-001"
 RULE_OTHER = "PRIV-STORE-002"
 
-_STORE_NAMES = {"prefs": "SharedPreferences", "db": "veritabanı", "files": "uygulama dosyası"}
+_STORE_NAMES = {
+    "prefs": "SharedPreferences",
+    "db": "veritabanı",
+    "files": "uygulama dosyası",
+    "registry": "kayıt defteri",
+}
 
 
 class StoragePlaintextOracle(Oracle):
