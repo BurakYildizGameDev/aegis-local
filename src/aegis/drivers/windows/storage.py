@@ -214,7 +214,9 @@ def build_scan_roots(
         _add(target, label, only_since=False)
 
     if portable_dir is not None:
-        _add(portable_dir, shorten_path(portable_dir, env_map), only_since=False)
+        # Kopya mtime'ı korur (copy2): uygulamanın kendi ikilileri taranmaz (onlar statik analizin işi, W7);
+        # yalnızca koşu sırasında yazılan ya da değişen dosyalar taranır.
+        _add(portable_dir, shorten_path(portable_dir, env_map), only_since=True)
 
     if include_temp:
         temp_raw = env_fold.get("temp") or env_fold.get("tmp")
@@ -364,9 +366,14 @@ def scan_files(
     since: float | None = None,
     limits: ScanLimits | None = None,
     env: Mapping[str, str] | None = None,
+    exclude_dirs: Sequence[Path] = (),
 ) -> StorageScan:
-    """Verilen dosya köklerinde UTF-8 ve UTF-16LE bayt araması yapar."""
+    """Verilen dosya köklerinde UTF-8 ve UTF-16LE bayt araması yapar.
+
+    `exclude_dirs` altındaki dizinlere yürüyüşte girilmez (ör. `%TEMP%` altındaki Aegis koşu dizini).
+    """
     lim = limits or ScanLimits()
+    excluded = {os.path.normcase(os.path.abspath(d)) for d in exclude_dirs}
     needles = _compile_needles(values)
     if not needles:
         return StorageScan(supported=True)
@@ -453,6 +460,8 @@ def scan_files(
             kept_dirs: list[str] = []
             for dname in dirnames:
                 dpath = current_dir / dname
+                if os.path.normcase(os.path.abspath(dpath)) in excluded:
+                    continue
                 if is_symlink_or_junction(dpath):
                     dlabel = _display_path(root_label, root.path, dpath)
                     skipped.append(f"{dlabel}: sembolik bağlantı/junction atlandı")
