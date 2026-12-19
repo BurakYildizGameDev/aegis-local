@@ -36,6 +36,7 @@ class WinEvent:
 # `wevtutil` düz çıktısı ANSI "best fit" kod sayfasındadır ve veri kaybeder (GitHub windows-2025 ölçümü,
 # koşu 49894324206: "çğıöşü 测试" → "çgiösü ??"). `/uni:true` BOM'lu UTF-16 verir; `utf-16` BOM'u tüketir.
 WEVTUTIL_ENCODING = "utf-16"
+TEXT_POLL_BATCH = 200  # bir Event Log canary yoklamasında okunan en çok kayıt
 
 
 class EventLogUnavailable(DriverError):
@@ -253,6 +254,7 @@ class EventLogReader:
         self.timeout_s = timeout_s
         self._runner = runner
         self._cursor = 0
+        self._text_cursor = 0
         self._started_at: datetime | None = None
 
     @property
@@ -282,6 +284,7 @@ class EventLogReader:
             self._cursor = 0
             return 0
         self._cursor = _max_record_id(proc.stdout)
+        self._text_cursor = self._cursor
         return self._cursor
 
     def poll(
@@ -318,6 +321,66 @@ class EventLogReader:
             for ev in events
             if _matches_target(ev, exe_names=exe_names, pids=pids) and _is_recent(ev.time, cutoff)
         ]
+
+    def poll_text(self, values: Sequence[str]) -> list[tuple[int, str, int | None, str, str]]:
+        """İkinci imleçten sonraki bütün Application kayıtlarında izlenen değerleri arar (ADR 0044 §4).
+
+        Dönüş: `(kayıt no, sağlayıcı, pid, metin, eşleşen değer)`; büyük/küçük harf duyarsız. Okuma hatasında
+        boş liste döner ve imleç ilerlemez.
+        """
+        wanted = tuple(dict.fromkeys(v for v in values if v))
+        if not win32.IS_WINDOWS or not wanted:
+            return []
+        query = f"*[System[EventRecordID>{self._text_cursor}]]"
+        try:
+            proc = self._runner(
+                [
+                    "wevtutil",
+                    "qe",
+                    "Application",
+                    f"/q:{query}",
+                    "/f:xml",
+                    f"/c:{TEXT_POLL_BATCH}",
+                    "/uni:true",
+                ],
+                shell=False,
+                timeout=self.timeout_s,
+                capture_output=True,
+                text=True,
+                encoding=WEVTUTIL_ENCODING,
+                errors="replace",
+                check=False,
+            )
+        except (subprocess.TimeoutExpired, OSError):
+            return []
+        if proc.returncode or not proc.stdout:
+            return []
+        cleaned = _XML_DECL.sub("", proc.stdout.lstrip("\ufeff \t\r\n")).strip()
+        try:
+            root = ET.fromstring(f"<Events>{cleaned}</Events>")
+        except ET.ParseError:
+            return []
+        self._text_cursor = max(self._text_cursor, _max_record_id(proc.stdout))
+        found: list[tuple[int, str, int | None, str, str]] = []
+        for elem in root:
+            system = _child_by_local(elem, "System")
+            if system is None:
+                continue
+            rec_node = _child_by_local(system, "EventRecordID")
+            rec = _parse_int(rec_node.text if rec_node is not None else None)
+            if rec is None:
+                continue
+            prov = _child_by_local(system, "Provider")
+            provider = prov.attrib.get("Name", "") if prov is not None else ""
+            exec_node = _child_by_local(system, "Execution")
+            pid = _parse_int(exec_node.attrib.get("ProcessID") if exec_node is not None else None)
+            data = _child_by_local(elem, "EventData")
+            if data is None:
+                continue
+            text = "\n".join((x.text or "").strip() for x in data.iter() if _local(x.tag) == "Data")
+            folded = text.casefold()
+            found.extend((rec, provider, pid, text, value) for value in wanted if value.casefold() in folded)
+        return found
 
 
 def _is_recent(value: str, cutoff: datetime) -> bool:

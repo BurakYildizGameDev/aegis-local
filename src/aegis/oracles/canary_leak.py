@@ -32,6 +32,11 @@ _TITLES = {
     RULE_OTHER: "Kullanıcı girdisi sistem loguna yazılıyor",
     RULE_FOREIGN: "Kullanıcı girdisi başka bir sistem sürecinin logunda",
 }
+# Windows kanalları (ADR 0044 §4); Android LOG_MATCH olaylarında `channel` yoktur ("log").
+_CHANNEL_NAMES = {
+    "debug_output": "hata ayıklama çıktısı (OutputDebugString)",
+    "eventlog": "Windows Event Log",
+}
 
 
 class CanaryLeakOracle(Oracle):
@@ -58,6 +63,8 @@ class CanaryLeakOracle(Oracle):
         else:
             rule = RULE_OTHER
         tag = str(meta.get("tag") or "")
+        channel = str(meta.get("channel") or "log")
+        channel_name = _CHANNEL_NAMES.get(channel)
         line = str(device.get("raw") or device.get("summary") or "")[:300]
         shown = info.canary if info is not None else value
         source = "setup flow sırrı" if origin == "setup_flow" else f"{kind} canary'si"
@@ -65,12 +72,13 @@ class CanaryLeakOracle(Oracle):
         return [
             FindingCandidate(
                 rule_id=rule,
-                title=f"{_TITLES[rule]} ({tag or 'etiketsiz'})",
+                title=f"{_TITLES[rule]} ({tag or 'etiketsiz'})"
+                + (f" — {channel_name}" if channel_name else ""),
                 category=FindingCategory.PRIVACY,
                 confidence=Confidence.CONFIRMED,
-                fingerprint_key=f"{rule}|log|{kind}",
+                fingerprint_key=f"{rule}|{channel}|{kind}",
                 description=(
-                    f"Alana girilen {source} ({shown}) {where} log satırında göründü"
+                    f"Alana girilen {source} ({shown}) {where} {channel_name or 'log'} satırında göründü"
                     f"{f' (etiket {tag})' if tag else ''}: {line!r}. Sistem logları aynı cihazdaki "
                     "yetkili araçlarca okunabilir ve hata raporlarına eklenir; hassas veri loglanmamalı."
                 ),
@@ -79,7 +87,7 @@ class CanaryLeakOracle(Oracle):
                 cwe="CWE-532",
                 masvs="MASVS-STORAGE-2",
                 extra={
-                    "channel": "log",
+                    "channel": channel,
                     "tag": tag,
                     "own_process": own,
                     "canary": shown,

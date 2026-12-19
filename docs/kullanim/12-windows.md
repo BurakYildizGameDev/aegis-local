@@ -25,7 +25,8 @@ için ayrıca `--allow-clear-data` gerekir; yalnızca `app_data_paths` altında 
 BACK önce iptal düğmesini, sonra Esc'i, gerekirse pencere kapatmayı dener. Yabancı pencere ön plandaysa
 yalnızca hedefi öne getirir.
 
-Windows'ta proxy/ağ yakalama W13 kapsamındadır. Çökme, donma ve çıkış nedeni W5 ile etkindir; ek telemetri ve gizlilik W6 kapsamındadır.
+Windows'ta proxy/ağ yakalama W13 kapsamındadır. Çökme, donma ve çıkış nedeni W5 ile, telemetri ve gizlilik W6 ile
+etkindir.
 UIPI nedeniyle yönetici olarak çalışan uygulama, araç da yönetici değilse başlatılamaz.
 
 ## Çökme, donma ve WER
@@ -51,6 +52,25 @@ UIPI nedeniyle yönetici olarak çalışan uygulama, araç da yönetici değilse
   `<run_dir>/dumps` rapora ve kanıt paketine eklenmez; koşu klasörünü başkasıyla paylaşacaksanız bu klasörü silin.
 - **UAC manifest uyarısı:** Hedef `.exe`'nin gömülü manifesti salt okunur biçimde incelenir; `requireAdministrator`
   varsa `preflight` sırasında `uac` uyarısı verilir.
+
+## Telemetri ve gizlilik
+
+- **Tutamaç ve GUI nesneleri (`PERF-HANDLE-001`):** Telemetri süreç ailesinin çekirdek tutamacı, GDI ve USER nesne
+  sayılarını toplar. Bir seride son 3 ölçümün en düşüğü, tabandan GDI/USER için en az 100, tutamaç için en az 1000
+  yüksekse olası sızıntı bildirilir. Sürecin ilk 10 sn'si taban sayılmaz; tek seferlik sıçramalar bulgu değildir.
+  Bellek trendi (`PERF-MEM-001`) Windows'ta Private Bytes ile ölçülür.
+- **Depolama (`PRIV-STORE-001/002`):** Form gönderiminden sonra, belirli aralıklarla ve koşu sonunda girilen
+  canary'ler ve setup flow sırları UTF-8 ve UTF-16LE olarak aranır:
+  - `platform.windows.privacy_scan_paths` (varsayılan `%APPDATA%\{app}`, `%LOCALAPPDATA%\{app}`,
+    `%USERPROFILE%\AppData\LocalLow\{app}`, `%PROGRAMDATA%\{app}`);
+  - taşınabilir uygulamanın kopya klasörü ve `%TEMP%` (bu ikisinde yalnızca koşu sırasında yazılan dosyalar);
+  - `HKCU` altında `platform.windows.privacy_registry_keys` (varsayılan `Software\{app}`), yalnızca okunarak.
+
+  DPAPI ile şifrelenmiş veri ve Windows Kimlik Bilgisi Yöneticisi bulgu üretmez. Sınırlar: dosya 20 MB, tarama
+  200 MB, 5000 dosya; aşılanlar raporda "atlandı" olarak yazılır.
+- **Loglar (`PRIV-LOG-001/002/003`):** `OutputDebugString` çıktısı (DBWIN) ve Event Log `Application` kanalı izlenir.
+  DebugView ya da bir hata ayıklayıcı açıksa DBWIN yakalaması açılamaz; rapor `dbwin_unavailable` teknik bildirimini
+  gösterir. DBWIN metni ANSI'dir: Türkçe karakterler `?` görünebilir (ASCII canary'ler etkilenmez).
 
 ## Yarıda kalan koşu
 
