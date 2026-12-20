@@ -18,12 +18,14 @@ from aegis.core.errors import DriverError, DriverTimeout, InstallFailed
 from aegis.core.models import (
     Action,
     ActionResult,
+    ActionType,
     AppInfo,
     AppLogLine,
     Capability,
     DeviceEvent,
     DeviceEventType,
     DeviceInfo,
+    EntryPoints,
     NetworkSpec,
     Platform,
     PreflightCheck,
@@ -34,7 +36,7 @@ from aegis.core.models import (
     TelemetrySnapshot,
 )
 from aegis.drivers.base import BaseDriver
-from aegis.drivers.windows import dialogs, environment, ntstatus, screenshot, tree, win32
+from aegis.drivers.windows import dialogs, environment, ntstatus, screenshot, surface, tree, win32
 from aegis.drivers.windows.dbwin import DebugOutputCapture
 from aegis.drivers.windows.eventlog import EventLogReader, WinEvent, extract_dotnet_exception
 from aegis.drivers.windows.input import WinInputPerformer
@@ -76,6 +78,8 @@ _CAPABILITIES = frozenset(
         Capability.HANDLE_METRICS,
         Capability.CRASH_EVENTS,
         Capability.EXIT_REASON,
+        Capability.DEEP_LINK,
+        Capability.COMPONENT_LAUNCH,
         Capability.APP_STORAGE_READ,
     }
 )
@@ -111,6 +115,7 @@ class WindowsDriver(BaseDriver):
         launch_plan: LaunchPlan | None = None,
         unrestored_runs: Sequence[Path] = (),
         registry_backend: ReadOnlyRegistryBackend | None = None,
+        classes_reader: surface.ClassesReader | None = None,
         wall: Callable[[], float] = time.time,
     ) -> None:
         self.config, self.clock, self.run_dir = config, clock, run_dir
@@ -124,6 +129,7 @@ class WindowsDriver(BaseDriver):
         self._eventlog_wait_s = max(0.0, eventlog_wait_s)
         self._wer_guard_factory = wer_guard_factory
         self._registry_backend = registry_backend
+        self._classes_reader = classes_reader
         self._wall = wall
         self._setup_time: float | None = None
         self._initial_plan = launch_plan
@@ -141,6 +147,7 @@ class WindowsDriver(BaseDriver):
         self._log_lines: list[AppLogLine] = []
         self._next_eventlog_text_poll = 0.0
         self._wer_guard: WindowsRegistryGuard | None = None
+        self._entry_points: EntryPoints | None = None
         self._app_info: AppInfo | None = None
         self._last_screen: ScreenState | None = None
         self._events: list[DeviceEvent] = []
@@ -307,6 +314,7 @@ class WindowsDriver(BaseDriver):
         win32.set_dpi_awareness()
         plan = resolve_launch(target.artifact_path, target.app_id, self.cfg.launch)
         self.plan = plan
+        self._entry_points = None
         proc = AppProcess(plan, self.run_dir / "work")
         self.proc = proc
         existing = proc.preexisting()
@@ -352,6 +360,7 @@ class WindowsDriver(BaseDriver):
                     )
                     if notice is not None:
                         self._notices.append(notice)
+                self._snapshot_entry_point_trees(guard, self.entry_points())
             uia = self.uia_factory(self.cfg.ui.read_timeout_ms)
             self.uia = uia
             self.performer = WinInputPerformer(
@@ -362,6 +371,8 @@ class WindowsDriver(BaseDriver):
                 self.launch,
                 self.reset_app_state,
                 self._note_back_close,
+                self._relaunch_with,
+                self.entry_points,
             )
         except BaseException:
             if self._wer_guard is not None:
@@ -1029,10 +1040,148 @@ class WindowsDriver(BaseDriver):
             self.launch()
             return
 
+    def entry_points(self) -> EntryPoints:
+        """Kurulum sonrası hedef ikiliye bağlı kayıtlı protokol şemalarını ve dosya türlerini döndürür."""
+        if self.plan is None:
+            return EntryPoints()
+        if self._entry_points is not None:
+            return self._entry_points
+        reader: surface.ClassesReader = (
+            self._classes_reader if self._classes_reader is not None else surface.WinClassesReader()
+        )
+        try:
+            discovered = surface.discover(reader, self.plan.exe, self.plan.package_family)
+        except Exception as exc:
+            self._notices.append({"name": "entry_points_failed", "error": str(exc)[:300]})
+            discovered = EntryPoints()
+        self._entry_points = discovered
+        return discovered
+
+    def _snapshot_entry_point_trees(self, guard: WindowsRegistryGuard, ep: EntryPoints) -> None:
+        if not ep.schemes and not ep.file_types:
+            return
+        reader: surface.ClassesReader = (
+            self._classes_reader if self._classes_reader is not None else surface.WinClassesReader()
+        )
+        keys: list[str] = []
+        seen: set[str] = set()
+
+        def _add_key(name: str) -> None:
+            key_path = f"{surface.CLASSES_PATH}\\{name}"
+            folded = key_path.casefold()
+            if folded not in seen:
+                seen.add(folded)
+                keys.append(key_path)
+
+        for scheme in ep.schemes:
+            _add_key(scheme)
+        for ext in ep.file_types:
+            _add_key(ext)
+            try:
+                progids = surface.extension_progids(reader, ext)
+            except Exception as exc:
+                self._notices.append({"name": "entry_points_failed", "ext": ext, "error": str(exc)[:300]})
+                continue
+            for progid in progids:
+                _add_key(progid)
+
+        for key_path in keys:
+            try:
+                guard.snapshot_tree("HKCU", key_path)
+            except Exception as exc:
+                self._notices.append(
+                    {
+                        "name": "registry_snapshot_failed",
+                        "key": f"HKCU\\{key_path}",
+                        "error": str(exc)[:300],
+                    }
+                )
+
+    def _relaunch_with(self, args: Sequence[str], settle_ms: int) -> dict[str, Any]:
+        proc = self._require_proc()
+        self._closing = True
+        try:
+            proc.kill()
+        finally:
+            self._closing = False
+        self._death_reported = False
+        self._hang_since = None
+        self._hang_reported = False
+        self._last_hang_probe = None
+        self._last_target_hwnd = None
+        self._last_target_window_name = ""
+        self._closed_by_back = 0.0
+
+        args_tuple = tuple(args)
+        try:
+            pid = proc.launch(args_tuple)
+        except InstallFailed as exc:
+            if isinstance(exc.__cause__, OSError):
+                raise exc.__cause__ from exc
+            raise OSError(str(exc)) from exc
+        self._known_pids = {pid}
+
+        deadline = self.clock.now() + max(0, settle_ms) / 1000.0
+        exited = False
+        exit_code: int | None = None
+        while True:
+            pids = proc.pids()
+            self._known_pids.update(pids)
+            if not pids:
+                exited = True
+                exit_code = proc.exit_code()
+                break
+            remaining = deadline - self.clock.now()
+            if remaining <= 0:
+                break
+            self.clock.sleep(min(0.1, remaining))
+
+        has_window = False
+        if not exited:
+            windows = proc.windows()
+            if windows:
+                window = windows[0]
+                has_window = True
+                self._last_target_hwnd = window.hwnd
+                self._last_target_window_name = window.title
+                if not self._activate_with_retry(window.hwnd):
+                    self._notices.append({"name": "activate_failed"})
+
+        exit_kind = ntstatus.describe(exit_code).kind if exited and exit_code is not None else None
+        return {
+            "pid": pid,
+            "exited": exited,
+            "exit_code": exit_code,
+            "exit_kind": exit_kind,
+            "window": has_window,
+            "args_chars": sum(len(item) for item in args_tuple),
+        }
+
     def perform(self, action: Action) -> ActionResult:
         if self.performer is None:
             raise DriverError("Windows sürücüsü kurulmamış")
-        return self.performer.perform(action, self._last_screen or self.get_screen())
+        screen = self._last_screen
+        if screen is None:
+            relaunch_action = action.type in {ActionType.OPEN_DEEP_LINK, ActionType.START_COMPONENT} or (
+                action.type is ActionType.FOREGROUND
+                and action.params.get("via") == "recents"
+                and self.proc is not None
+                and not self.proc.pids()
+            )
+            if relaunch_action:
+                screen = ScreenState(
+                    screen_hash="s:none",
+                    abstraction_level=1,
+                    foreground_app="",
+                    window_name="",
+                    is_target_app=False,
+                    elements=(),
+                    tree_available=False,
+                    captured_at=self.clock.now(),
+                )
+            else:
+                screen = self.get_screen()
+        return self.performer.perform(action, screen)
 
     def reconnect(self) -> bool:
         if self.uia:
@@ -1048,6 +1197,8 @@ class WindowsDriver(BaseDriver):
                 self.launch,
                 self.reset_app_state,
                 self._note_back_close,
+                self._relaunch_with,
+                self.entry_points,
             )
         return True
 
