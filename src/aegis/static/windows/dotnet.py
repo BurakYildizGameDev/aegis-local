@@ -102,6 +102,25 @@ def analyze_dotnet(data: bytes, rel_path: str) -> DotnetReport:
     return report
 
 
+def assembly_refs(data: bytes) -> list[str]:
+    """(W9) CLR AssemblyRef adları; bozuk ya da .NET olmayan görüntüde boş liste."""
+    dn: Any = None
+    try:
+        import dnfile
+
+        dn_pe: Any = dnfile.dnPE
+        dn = dn_pe(data=data)
+        table = getattr(getattr(getattr(dn, "net", None), "mdtables", None), "AssemblyRef", None)
+        rows = getattr(table, "rows", ()) if table is not None else ()
+        return [str(row.Name.value) for row in rows if getattr(row, "Name", None) is not None]
+    except Exception:
+        return []
+    finally:
+        close_fn = getattr(dn, "close", None)
+        if callable(close_fn):
+            close_fn()
+
+
 # ---------------------------------------------------------------- CLR üst verisi
 def _dn_str(value: Any) -> str | None:
     if value is None:

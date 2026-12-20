@@ -24,6 +24,7 @@ from aegis.core.models import AppInfo, Platform
 from aegis.static.base import StaticAnalyzer, StaticContext, UnsafeArchive, check_zip_infos
 from aegis.static.secrets import SecretScanner, SecretSource, load_patterns
 from aegis.static.windows import dotnet, electron, msi, msix, pe
+from aegis.static.windows.frameworks import detect_frameworks
 from aegis.static.windows.model import (
     MAX_NESTED_DEPTH,
     MAX_OWN_BINARIES,
@@ -110,6 +111,8 @@ class _State:
     identity: str | None = None
     version: str | None = None
     main_exe: str | None = None
+    file_names: list[str] = field(default_factory=list)
+    dotnet_refs: list[str] = field(default_factory=list)
 
 
 class WindowsStaticAnalyzer(StaticAnalyzer):
@@ -142,6 +145,7 @@ class WindowsStaticAnalyzer(StaticAnalyzer):
             candidate_hosts=tuple(_hosts(urls)),
             urls_in_code=tuple(sorted(urls))[:500],
             cli_flags=tuple(st.flags[:200]),
+            ui_frameworks=detect_frameworks(st.file_names, st.dotnet_refs),
         )
         limitations = _limitations(st)
         app = AppInfo(
@@ -170,6 +174,7 @@ class WindowsStaticAnalyzer(StaticAnalyzer):
     def _folder(self, root: Path, st: _State) -> None:
         files = sorted(_walk(root, st), key=lambda p: p.relative_to(root).as_posix().casefold())
         rels = {p.relative_to(root).as_posix().casefold() for p in files}
+        st.file_names.extend(rels)
         manifest = root / "AppxManifest.xml"
         if manifest.is_file():
             self._manifest(ExtractedFile("AppxManifest.xml", _read(manifest, st)), st)
@@ -180,6 +185,7 @@ class WindowsStaticAnalyzer(StaticAnalyzer):
                 self._file(ExtractedFile(rel, _read(path, st)), st, depth=0, siblings=frozenset(rels))
 
     def _file(self, item: ExtractedFile, st: _State, *, depth: int, siblings: frozenset[str]) -> None:
+        st.file_names.append(item.rel_path)
         suffix = PurePosixPath(item.rel_path.rsplit("!/", 1)[-1]).suffix.lower()
         if not item.data:
             return
@@ -233,6 +239,7 @@ class WindowsStaticAnalyzer(StaticAnalyzer):
         if report.is_dotnet or report.has_bundle:
             net = dotnet.analyze_dotnet(item.data, item.rel_path)
             st.findings += net.findings
+            st.dotnet_refs.extend(dotnet.assembly_refs(item.data))
             st.skipped += net.skipped
             if net.user_strings:
                 st.flags.extend(f for f in find_cli_flags(net.user_strings) if f not in st.flags)
