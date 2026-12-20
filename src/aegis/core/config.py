@@ -239,8 +239,8 @@ class FuzzSection(ConfigModel):
     max_dictionary_per_field: int = Field(default=4, ge=0)
     # Payload yazıldıktan sonra form gönderilir
     submit_after_input: bool = True
-    # (W8) Formdaki onay kutuları ve anahtarlar her ikinci vakada gönderimden önce tersine çevrilir: seçenek
-    # açıkken çalışan kod yolları da denensin
+    # (W8) Formun ilk vakasından sonra onay kutuları ve anahtarlar varsayılanın tersine çevrilip öyle
+    # bırakılır: seçenek açıkken çalışan kod yolları da (başka ekranlarda da) denensin
     toggle_options: bool = True
     # explore.inline_fuzz: keşif yeni bir form ekranı görünce o ekranda hemen çalıştırılan vaka sayısı
     inline_cases_per_screen: int = Field(default=2, ge=0)

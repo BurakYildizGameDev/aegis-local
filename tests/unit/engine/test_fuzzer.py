@@ -323,12 +323,12 @@ SETTINGS = _screen(
 )
 
 
-def test_options_are_toggled_every_second_case_before_submit() -> None:
-    """(W8) Seçenek açıkken çalışan kod yolu da denensin: her ikinci vakada kutular gönderimden önce çevrilir;
-    tehlikeli adlı kutu (hesabı sil) çevrilmez."""
+def test_options_leave_default_once_and_stay_there() -> None:
+    """(W8) İlk vaka varsayılanla gider; sonraki vaka kutuyu çevirir; kutu kalıcıysa bir daha dokunulmaz
+    (çift sayıda çevirme seçeneği yine kapatırdı). Tehlikeli adlı kutu (hesabı sil) hiç çevrilmez."""
     fuzzer = Fuzzer(
         LIBRARY,
-        FuzzSection.model_validate({"max_payloads_per_field": 3}),
+        FuzzSection.model_validate({"max_payloads_per_field": 6}),
         CanaryRegistry(CanaryFactory("abcdef")),
         5,
         CAPS,
@@ -341,6 +341,19 @@ def test_options_are_toggled_every_second_case_before_submit() -> None:
     assert [t.target.resource_id for t in toggles if t.target] == ["p:id/cache"]
     assert second[-1].params == {"submit": True}
     assert second.index(toggles[0]) < len(second) - 1  # gönderimden önce
+    persisted = _screen(
+        "s:settings",
+        _el("server", editable=True, hint="Sunucu adresi", y=100),
+        _check("cache", "Deneysel önbellek", 150, checked=True),
+        _check("wipe", "Hesabı sil", 200),
+        _el("save", text="Kaydet", y=300),
+    )
+    third = _drain_case(fuzzer, persisted)
+    assert not any(s.params.get("toggle_option") for s in third)
+    fourth = _drain_case(fuzzer, SETTINGS)  # form ayarı tutmuyor: yine varsayılandan çevrilir
+    assert [s.target.resource_id for s in fourth if s.params.get("toggle_option") and s.target] == [
+        "p:id/cache"
+    ]
 
 
 def test_options_toggle_can_be_disabled() -> None:
