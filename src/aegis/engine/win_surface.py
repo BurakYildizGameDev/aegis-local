@@ -269,15 +269,21 @@ class WinSurfaceFuzzer:
             self._exhausted.add((component, group))
 
     def summary(self) -> dict[str, Any]:
+        """ComponentFuzzer.summary ile aynı anahtarlar (CLI ve rapor ikisini de okur) + Windows'a özgü alanlar."""
+        stats = self.stats
         return {
             "targets": list(self.targets),
+            "kinds": {c.component: c.kind for c in self.cases},
+            "cases_by_component": dict(sorted(stats.cases.items())),
+            "system_refusals": 0,
             "cases_planned": len(self.cases),
-            "cases_run": sum(self.stats.cases.values()),
-            "launched": dict(sorted(self.stats.launched.items())),
-            "crashed": dict(sorted(self.stats.crashed.items())),
-            "errors": dict(sorted(self.stats.errors.items())),
-            "skipped": dict(sorted(self.skipped.items())),
-            "skipped_repeat": self.stats.skipped_repeat,
+            "cases_run": sum(stats.cases.values()),
+            "launched": dict(sorted(stats.launched.items())),
+            "crashes": dict(sorted(stats.crashed.items())),
+            "errors": dict(sorted(stats.errors.items())),
+            "delivered_to_existing": 0,
+            "skipped_repeat": stats.skipped_repeat,
+            "skipped_components": dict(sorted(self.skipped.items())),
             "denied_flags": list(self.denied_flags),
             "files_written": dict(sorted(self._written.items())),
         }

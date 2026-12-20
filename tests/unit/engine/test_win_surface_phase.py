@@ -200,7 +200,7 @@ def test_crash_is_attached_to_surface_case(tmp_path: Path) -> None:
     assert "aegisnotes://abc" in component["input"]
     summary = orch._component_summary()
     assert summary is not None
-    assert summary["crashed"] == {"aegisnotes": 1}
+    assert summary["crashes"] == {"aegisnotes": 1}
 
 
 def test_budget_limits_cases(tmp_path: Path) -> None:
