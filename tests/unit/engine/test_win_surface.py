@@ -9,9 +9,12 @@ import pytest
 from aegis.core.config import WindowsSurfaceConfig
 from aegis.core.hints import DynamicHints
 from aegis.core.models import Action, ActionResult, ActionType, EntryPoints
-from aegis.engine.component_fuzzer import describe_input, load_extra_dictionary
+from aegis.engine.component_fuzzer import ComponentFuzzer, describe_input, load_extra_dictionary
 from aegis.engine.win_files import SAMPLE_IDS
 from aegis.engine.win_surface import ARG_VALUES, SurfaceCase, WinSurfaceFuzzer, WinSurfaceSetup
+
+from .test_component_fuzzer import APP
+from .test_component_fuzzer import setup as android_setup
 
 REPO = Path(__file__).resolve().parents[3]
 LINKS = load_extra_dictionary(REPO / "payloads" / "intent_extras.yaml").links
@@ -259,18 +262,9 @@ def test_summary_keys(tmp_path: Path) -> None:
     assert case is not None
     f.on_result(case.to_action(0), _ok(case.to_action(0)))
     s = f.summary()
-    assert set(s) == {
-        "targets",
-        "cases_planned",
-        "cases_run",
-        "launched",
-        "crashed",
-        "errors",
-        "skipped",
-        "skipped_repeat",
-        "denied_flags",
-        "files_written",
-    }
+    android = ComponentFuzzer(android_setup(), DynamicHints(), APP, 1).summary()
+    assert set(android) <= set(s)  # CLI ve rapor Android anahtarlarını okur
+    assert {"denied_flags", "files_written"} <= set(s)
     assert s["cases_run"] == 1
     assert s["launched"] == {"aegisnotes": 1}
     assert s["denied_flags"] == ["--logout", "--register", "/Uninstall"]
