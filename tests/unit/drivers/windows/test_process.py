@@ -70,8 +70,9 @@ def test_target_pids_and_window_owned() -> None:
         ProcInfo(7, 6, "C:\\Else\\orphan-grandchild.exe", "orphan-grandchild"),
     ]
     ids = target_pids(procs, root_pids={1}, app_dir="c:\\APP", package_family="fam")
-    assert ids == {1, 2, 3, 4, 5}
-    # Çıkmış kök kümede kalmaz (pid yeniden kullanılabilir); alt süreçleri yine bulunur.
+    # (W9) Kök yaşarken klasör dışındaki alt süreç (2, 3) başka bir uygulamadır.
+    assert ids == {1, 4, 5}
+    # Çıkmış kök kümede kalmaz (pid yeniden kullanılabilir); alt süreçleri yine bulunur (başlatıcı devri).
     assert target_pids(procs, root_pids={99}, app_dir=None, package_family=None) == {6, 7}
 
     frame = WindowInfo(
@@ -130,3 +131,25 @@ def test_portable_folder_ignores_runtime_helpers(tmp_path: Path) -> None:
     (tmp_path / "createdump.exe").write_bytes(b"MZ")
     plan = resolve_launch(tmp_path, None, "exe")
     assert plan.exe_relative == "App.exe"
+
+
+def test_browser_opened_by_running_app_is_not_target() -> None:
+    """(W9, ADR 0047 §2) İlk gerçek uygulama turunda uygulamanın açtığı bağlantı Edge'i hedef yapmıştı; araç
+    web sayfalarına yazmıştı. Klasör içi yardımcılar ve devirdeki başlatıcı alt süreçleri etkilenmez."""
+    procs = [
+        ProcInfo(1, 0, "C:\\App\\app.exe", "app.exe"),
+        ProcInfo(2, 1, "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe", "msedge.exe"),
+        ProcInfo(3, 2, "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe", "msedge.exe"),
+        ProcInfo(4, 1, "C:\\App\\runtime\\bin\\javaw.exe", "javaw.exe"),
+        ProcInfo(5, 1, "C:\\Windows\\explorer.exe", "explorer.exe"),
+    ]
+    assert target_pids(procs, root_pids={1}, app_dir="C:\\App", package_family=None) == {1, 4}
+    # Başlatıcı çıktı, işi klasör dışındaki bir sürece devretti: o süreç hedeftir; tarayıcı yine değildir.
+    handoff = [
+        ProcInfo(6, 99, "C:\\Users\\u\\AppData\\Local\\Temp\\x\\Real.exe", "Real.exe"),
+        ProcInfo(7, 99, "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe", "chrome.exe"),
+    ]
+    assert target_pids(handoff, root_pids={99}, app_dir="C:\\App", package_family=None) == {6}
+    # Uygulamanın kendisi tarayıcıysa (klasörde) hedeftir.
+    own_browser = [ProcInfo(8, 0, "C:\\App\\chrome.exe", "chrome.exe")]
+    assert target_pids(own_browser, root_pids={8}, app_dir="C:\\App", package_family=None) == {8}
