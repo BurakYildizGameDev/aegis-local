@@ -32,24 +32,28 @@ class CoordinateGrid(ExplorationStrategy):
     def on_device(self, device: DeviceInfo) -> None:
         self.size = (device.screen_width, device.screen_height)
 
-    def cells(self) -> list[tuple[str, Bounds]]:
-        width, height = self.size
-        top = int(height * TOP_MARGIN)
+    def cells(self, viewport: Bounds | None = None) -> list[tuple[str, Bounds]]:
+        if viewport is None:
+            x0, y0 = 0, int(self.size[1] * TOP_MARGIN)
+            x1, y1 = self.size[0], self.size[1]
+        else:
+            x0, y0, x1, y1 = viewport.x1, viewport.y1, viewport.x2, viewport.y2
+        width, height = x1 - x0, y1 - y0
         cell_w = width / self.cols
-        cell_h = (height - top) / self.rows
+        cell_h = height / self.rows
         out = []
         for r in range(self.rows):
             for c in range(self.cols):
                 bounds = Bounds(
-                    x1=int(c * cell_w),
-                    y1=int(top + r * cell_h),
-                    x2=int((c + 1) * cell_w),
-                    y2=int(top + (r + 1) * cell_h),
+                    x1=x0 + int(c * cell_w),
+                    y1=y0 + int(r * cell_h),
+                    x2=x0 + int((c + 1) * cell_w),
+                    y2=y0 + int((r + 1) * cell_h),
                 )
                 out.append((f"grid/{r}/{c}", bounds))
         return out
 
-    def actions(self) -> list[Action]:
+    def actions(self, viewport: Bounds | None = None) -> list[Action]:
         return [
             Action(
                 action_id="",
@@ -57,13 +61,13 @@ class CoordinateGrid(ExplorationStrategy):
                 target=Locator(class_name="grid", structural_path=path, bounds=bounds),
                 origin="explorer",
             )
-            for path, bounds in self.cells()
+            for path, bounds in self.cells(viewport)
         ]
 
     def next_action(
         self, screen: ScreenState, graph: ScreenGraphView, rng: random.Random, budget: BudgetView
     ) -> Action | None:
-        actions = self.actions()
+        actions = self.actions(screen.viewport)
         if self._can_back:
             actions.append(Action(action_id="", type=ActionType.BACK, origin="explorer"))
         if not actions:

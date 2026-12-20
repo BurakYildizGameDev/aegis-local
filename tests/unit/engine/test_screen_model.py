@@ -318,6 +318,29 @@ def test_coordinate_grid_cells_skip_status_bar() -> None:
     assert len(seen) == 6  # denenmemiş hücreler önce
 
 
+def test_coordinate_grid_stays_inside_the_window_viewport() -> None:
+    """(W9) Windows'ta ızgara hedef pencerenin istemci alanına kurulur (üst pay yok)."""
+    grid = CoordinateGrid(CAPS, ExploreSection(grid={"rows": 2, "cols": 2}))
+    viewport = Bounds(x1=100, y1=200, x2=500, y2=600)
+    cells = grid.cells(viewport)
+    assert [p for p, _ in cells] == ["grid/0/0", "grid/0/1", "grid/1/0", "grid/1/1"]
+    assert cells[0][1] == Bounds(x1=100, y1=200, x2=300, y2=400)
+    assert cells[-1][1] == Bounds(x1=300, y1=400, x2=500, y2=600)
+    action = grid.next_action(
+        screen(tree=False).model_copy(update={"viewport": viewport}),
+        ScreenGraph(),
+        random.Random(1),
+        _Budget(),
+    )
+    assert action is not None
+    assert action.target is not None
+    if action.type is ActionType.TAP:
+        assert action.target.bounds is not None
+        x, y = action.target.bounds.center
+        assert 100 <= x < 500
+        assert 200 <= y < 600
+
+
 def test_average_hash_distinguishes_images() -> None:
     from io import BytesIO
 

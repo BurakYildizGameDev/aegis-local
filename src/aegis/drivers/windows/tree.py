@@ -105,6 +105,29 @@ def _intersects(a: tuple[int, int, int, int], b: tuple[int, int, int, int]) -> b
     return a[2] > b[0] and b[2] > a[0] and a[3] > b[1] and b[3] > a[1]
 
 
+_CAPTION_BUTTON_IDS = frozenset({"Minimize", "Maximize", "Restore", "Close"})
+
+
+def is_window_chrome(node: RawNode) -> bool:
+    """(W9, ADR 0047 §3) Pencere çerçevesi: başlık çubuğu, sistem menüsü, küçült/büyüt/kapat düğmeleri.
+
+    Alt ağacıyla birlikte atılır: keşif bunlara dokunmamalı (kapat, küçült, sistem menüsü) ve boş bir tuval
+    ya da oyun penceresi çerçevesi yüzünden "okunabilir ağaç" sayılmamalı. Pencere kaydırma çubukları zaten
+    `ScrollBar` olarak atılır."""
+    kind = control_type_name(node.control_type)
+    if kind == "TitleBar":
+        return True
+    if kind == "MenuBar" and node.automation_id == "SystemMenuBar":
+        return True
+    return kind == "Button" and node.automation_id in _CAPTION_BUTTON_IDS
+
+
+def has_actionable(elements: tuple[UIElement, ...]) -> bool:
+    """(W9) Ağaçta dokunulabilir, yazılabilir, işaretlenebilir ya da kaydırılabilir öğe var mı? Yoksa ekran
+    kör moddadır: tek bir boş bölme (Swing, oyun, tuval) okunabilir ağaç sayılmaz."""
+    return any(e.clickable or e.editable or e.checkable or e.scrollable for e in elements)
+
+
 def _to_ui_element(node: RawNode, path: str) -> UIElement:
     ct_name = control_type_name(node.control_type)
     el_type = element_type(node)
@@ -181,7 +204,7 @@ def to_elements(tree: RawTree, *, max_depth: int, max_elements: int) -> TreeResu
             record_reason("max_depth")
             return True
         ct_name = control_type_name(node.control_type)
-        if ct_name in _DROPPED_CONTROL_TYPES or node.offscreen:
+        if ct_name in _DROPPED_CONTROL_TYPES or is_window_chrome(node) or node.offscreen:
             return True
         valid_rect = _is_valid_rect(node.rect)
         if valid_rect and root_rect_valid and not _intersects(node.rect, root_rect):

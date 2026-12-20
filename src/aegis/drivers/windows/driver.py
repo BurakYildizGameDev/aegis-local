@@ -21,6 +21,7 @@ from aegis.core.models import (
     ActionType,
     AppInfo,
     AppLogLine,
+    Bounds,
     Capability,
     DeviceEvent,
     DeviceEventType,
@@ -57,6 +58,7 @@ from aegis.drivers.windows.storage import (
 )
 from aegis.drivers.windows.stress_ops import StressApi, WinStressOps
 from aegis.drivers.windows.stress_win32 import WinStressApi
+from aegis.drivers.windows.types import WindowInfo
 from aegis.drivers.windows.uia import UiaClient, WindowGone
 from aegis.drivers.windows.wer import GuardThemeSetter, WindowsRegistryGuard
 
@@ -101,6 +103,17 @@ WINDOW_GONE_SETTLE_S = 0.2
 HANG_PROBE_TIMEOUT_MS = 250
 HANG_THRESHOLD_S = 5.0
 HANG_PROBE_MIN_INTERVAL_S = 1.0
+
+
+def _viewport(info: WindowInfo) -> Bounds:
+    """(W9, ADR 0047 §3) Kör mod ızgarasının alanı: hedef pencerenin istemci alanı; okunamazsa
+    pencerenin kendisi."""
+    try:
+        rect = win32.client_rect_screen(info.hwnd)
+    except DriverError:
+        rect = None
+    x1, y1, x2, y2 = rect or info.rect
+    return Bounds(x1=x1, y1=y1, x2=x2, y2=y2)
 
 
 class WindowsDriver(BaseDriver):
@@ -554,9 +567,11 @@ class WindowsDriver(BaseDriver):
                     window_name=name,
                     is_target_app=True,
                     elements=elements,
-                    tree_available=bool(elements),
+                    # (W9, ADR 0047 §3) Çerçeve ağaçtan atıldı; etkileşimli öğe yoksa ekran kör moddadır.
+                    tree_available=tree.has_actionable(elements),
                     secure_window=name in self._secure_windows,
                     captured_at=self.clock.now(),
+                    viewport=_viewport(current),
                 )
                 self._last_screen = screen
                 return screen
