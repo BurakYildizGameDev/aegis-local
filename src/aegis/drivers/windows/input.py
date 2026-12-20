@@ -10,10 +10,13 @@ from typing import Any
 
 from aegis.core.clock import Clock
 from aegis.core.config import WindowsSection
+from aegis.core.errors import DriverError
 from aegis.core.models import (
+    SYSTEM_COMMANDS,
     Action,
     ActionResult,
     ActionType,
+    Capability,
     ElementType,
     EntryPoints,
     ResetLevel,
@@ -23,10 +26,12 @@ from aegis.drivers.base import UNSUPPORTED
 from aegis.drivers.locator import LocatorResolver, Resolution
 from aegis.drivers.windows import dialogs, keys, surface, win32
 from aegis.drivers.windows.process import AppProcess, window_owned
+from aegis.drivers.windows.stress_ops import StressRefused, StressTarget, WinStressOps
 from aegis.drivers.windows.uia import UiaClient
 
 ELEMENT_NOT_FOUND = "ELEMENT_NOT_FOUND"
 TARGET_NOT_FOREGROUND = "TARGET_NOT_FOREGROUND"
+TARGET_IN_FOREGROUND = "TARGET_IN_FOREGROUND"
 FILE_NOT_FOUND = "FILE_NOT_FOUND"
 LAUNCH_FAILED = "LAUNCH_FAILED"
 
@@ -43,12 +48,18 @@ class WinInputPerformer:
         on_back_close: Callable[[], None] | None = None,
         relaunch_with: Callable[[Sequence[str], int], dict[str, Any]] | None = None,
         entry_points: Callable[[], EntryPoints] | None = None,
+        stress_ops: WinStressOps | None = None,
+        kill_background: Callable[[], None] | None = None,
+        capabilities: Callable[[], frozenset[Capability]] | None = None,
     ) -> None:
         self.proc, self.uia, self.cfg, self.clock = proc, uia, cfg, clock
         self.launch, self.reset = launch, reset
         self.on_back_close = on_back_close
         self.relaunch_with = relaunch_with
         self.entry_points = entry_points
+        self.stress_ops = stress_ops
+        self.kill_background = kill_background
+        self.capabilities = capabilities
 
     def perform(self, action: Action, screen: ScreenState) -> ActionResult:
         started = self.clock.now()
@@ -83,8 +94,10 @@ class WinInputPerformer:
                 raise _Refused(UNSUPPORTED)
             self.reset(ResetLevel(str(action.params.get("level", "restart"))))
             return {}
-        if kind in {ActionType.ROTATE, ActionType.SYSTEM}:
+        if kind is ActionType.ROTATE:
             raise _Refused(UNSUPPORTED)
+        if kind is ActionType.SYSTEM:
+            return self._system(action, screen)
         if kind is ActionType.OPEN_DEEP_LINK:
             return self._open_deep_link(action)
         if kind is ActionType.START_COMPONENT:
@@ -361,6 +374,87 @@ class WinInputPerformer:
             return self.relaunch_with(args, settle_ms)
         except OSError as exc:
             raise _Refused(LAUNCH_FAILED, f"Uygulama başlatılamadı: {exc}") from exc
+
+    def _system(self, action: Action, screen: ScreenState) -> dict[str, Any]:
+        raw_cmd = action.params.get("command")
+        command = str(raw_cmd) if raw_cmd else ""
+        required_name = SYSTEM_COMMANDS.get(command)
+        if required_name is None:
+            raise _Refused(UNSUPPORTED, f"Bilinmeyen sistem komutu: {command or '?'}")
+        if self.capabilities is not None and Capability(required_name) not in self.capabilities():
+            raise _Refused(UNSUPPORTED, f"Gerekli yetenek yok: {required_name}")
+        if command == "kill_background":
+            if self.kill_background is None:
+                raise _Refused(UNSUPPORTED, "Arka plan süreç sonlandırma desteklenmiyor")
+            if self._is_target_in_foreground():
+                raise _Refused(
+                    TARGET_IN_FOREGROUND,
+                    "Hedef pencere ön planda; yalnızca arka plandaki süreç öldürülür",
+                )
+            self.kill_background()
+            return {"achieved": {"killed": True}}
+        if self.stress_ops is None:
+            raise _Refused(UNSUPPORTED, "Windows stres bileşeni kurulmamış")
+        extra: dict[str, Any] = {}
+        if command == "paste" and action.target is not None:
+            if not self._ensure_target():
+                raise _Refused(TARGET_NOT_FOREGROUND)
+            found = self._resolve(action, screen)
+            assert found is not None
+            x, y = found.bounds.center
+            win32.mouse_click(x, y)
+            extra = self._resolved(found)
+        target = self._stress_target()
+        try:
+            achieved = self.stress_ops.run(command, action.params, action.payload, target)
+        except StressRefused as exc:
+            raise _Refused(exc.code, exc.detail) from exc
+        return {**extra, "achieved": achieved}
+
+    def _is_target_in_foreground(self) -> bool:
+        pids = self.proc.pids()
+        if not pids:
+            return False
+        fg = win32.foreground_window()
+        if not fg:
+            return False
+        info = win32.window_info(fg)
+        if info is None or not window_owned(info, pids):
+            return False
+        if not info.visible or info.minimized:
+            return False
+        return not win32.is_iconic(info.hwnd)
+
+    def _stress_target(self) -> StressTarget:
+        pids = self.proc.pids()
+        exe_path = self.proc.plan.exe
+        return StressTarget(
+            hwnd=self._target_hwnd(pids),
+            pid=self._main_pid(pids),
+            exe=str(exe_path) if exe_path is not None else None,
+            cwd=str(exe_path.parent) if exe_path is not None else None,
+        )
+
+    def _target_hwnd(self, pids: set[int]) -> int | None:
+        if pids:
+            try:
+                fg = win32.foreground_window()
+                fg_info = win32.window_info(fg) if fg else None
+            except DriverError:
+                fg_info = None
+            if fg_info is not None and window_owned(fg_info, pids):
+                return fg_info.hwnd
+        try:
+            windows = self.proc.windows()
+        except DriverError:
+            windows = []
+        return windows[0].hwnd if windows else None
+
+    def _main_pid(self, pids: set[int]) -> int | None:
+        started: Any = getattr(getattr(self.proc, "_popen", None), "pid", None)
+        if isinstance(started, int) and started in pids:
+            return started
+        return min(pids) if pids else None
 
 
 class _Refused(Exception):

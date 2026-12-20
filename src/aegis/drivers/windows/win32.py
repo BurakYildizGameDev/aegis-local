@@ -364,6 +364,10 @@ def is_hung(hwnd: int) -> bool:
     return bool(_user().IsHungAppWindow(hwnd))
 
 
+def is_iconic(hwnd: int) -> bool:
+    return bool(_user().IsIconic(hwnd))
+
+
 WM_NULL = 0x0000
 SMTO_ABORTIFHUNG = 0x0002
 

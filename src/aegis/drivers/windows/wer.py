@@ -31,6 +31,8 @@ class TreeTooLarge(Exception):
 
 WER_KEY = r"Software\Microsoft\Windows\Windows Error Reporting"
 LOCAL_DUMPS_ROOT = r"SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps"
+THEME_KEY = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"
+THEME_VALUE = "AppsUseLightTheme"
 
 Hive = Literal["HKCU", "HKLM"]
 
@@ -251,6 +253,50 @@ class WindowsRegistryGuard:
         guard.data = WindowsGuardFile.model_validate_json(path.read_text(encoding="utf-8"))
         return guard
 
+    def set_value(self, hive: Hive, path: str, name: str, value: str | int, reg_type: int) -> None:
+        """Kayıt defteri değerini guard'lı yazar; aynı değer için ilk özgün kayıt korunur."""
+        if not self._has_active_value_entry(hive, path, name):
+            current = self.backend.get_value(hive, path, name)
+            if not self.backend.key_exists(hive, path):
+                self._record(
+                    RegGuardEntry(
+                        seq=len(self.data.entries) + 1,
+                        kind="reg_key",
+                        hive=hive,
+                        path=path,
+                        existed=False,
+                    )
+                )
+            orig_val, orig_type = (current[0], current[1]) if current is not None else (None, None)
+            self._record(
+                RegGuardEntry(
+                    seq=len(self.data.entries) + 1,
+                    kind="reg_value",
+                    hive=hive,
+                    path=path,
+                    name=name,
+                    original_value=orig_val,
+                    original_type=orig_type,
+                    existed=current is not None,
+                    applied_value=value,
+                    applied_type=reg_type,
+                )
+            )
+        self.backend.set_value(hive, path, name, value, reg_type)
+
+    def _has_active_value_entry(self, hive: Hive, path: str, name: str) -> bool:
+        path_fold = path.casefold()
+        name_fold = name.casefold()
+        return any(
+            entry.kind == "reg_value"
+            and not entry.restored
+            and entry.hive == hive
+            and entry.path.casefold() == path_fold
+            and entry.name is not None
+            and entry.name.casefold() == name_fold
+            for entry in self.data.entries
+        )
+
     def suppress_wer_ui(self) -> dict[str, Any] | None:
         """`HKCU\\...\\Windows Error Reporting\\DontShowUI=1` değerini guard'lı ayarlar."""
         current = self.backend.get_value("HKCU", WER_KEY, "DontShowUI")
@@ -258,32 +304,7 @@ class WindowsRegistryGuard:
             return None
         if current is not None and current[1] not in {REG_SZ, REG_EXPAND_SZ, REG_DWORD}:
             return {"name": "wer_ui_suppress_skipped", "reason": "unexpected_type", "type": int(current[1])}
-        if not self.backend.key_exists("HKCU", WER_KEY):
-            self._record(
-                RegGuardEntry(
-                    seq=len(self.data.entries) + 1,
-                    kind="reg_key",
-                    hive="HKCU",
-                    path=WER_KEY,
-                    existed=False,
-                )
-            )
-        orig_val, orig_type = (current[0], current[1]) if current is not None else (None, None)
-        self._record(
-            RegGuardEntry(
-                seq=len(self.data.entries) + 1,
-                kind="reg_value",
-                hive="HKCU",
-                path=WER_KEY,
-                name="DontShowUI",
-                original_value=orig_val,
-                original_type=orig_type,
-                existed=current is not None,
-                applied_value=1,
-                applied_type=REG_DWORD,
-            )
-        )
-        self.backend.set_value("HKCU", WER_KEY, "DontShowUI", 1, REG_DWORD)
+        self.set_value("HKCU", WER_KEY, "DontShowUI", 1, REG_DWORD)
         return None
 
     def configure_local_dumps(
@@ -436,6 +457,39 @@ class WindowsRegistryGuard:
             fh.flush()
             os.fsync(fh.fileno())
         os.replace(tmp, self.path)
+
+
+class GuardThemeSetter:
+    """Uygulama temasını (`AppsUseLightTheme`) guard üzerinden okuyup yazar (ADR 0046 §4)."""
+
+    def __init__(
+        self,
+        guard: WindowsRegistryGuard,
+        backend: RegistryBackend | None = None,
+    ) -> None:
+        self.guard = guard
+        self._backend = backend
+
+    def _read_backend(self) -> RegistryBackend | None:
+        if self._backend is not None:
+            return self._backend
+        backend: RegistryBackend | None = getattr(self.guard, "backend", None)
+        return backend
+
+    def get(self) -> int | None:
+        backend = self._read_backend()
+        if backend is None:
+            return None
+        current = backend.get_value("HKCU", THEME_KEY, THEME_VALUE)
+        if current is None:
+            return 1
+        value, reg_type = current
+        if reg_type != REG_DWORD or not isinstance(value, int):
+            return None
+        return int(value)
+
+    def set(self, value: int) -> None:
+        self.guard.set_value("HKCU", THEME_KEY, THEME_VALUE, int(value), REG_DWORD)
 
 
 def unrestored_windows_guard(path: Path) -> bool:
