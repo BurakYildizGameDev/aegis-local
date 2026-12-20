@@ -3,21 +3,32 @@
 from __future__ import annotations
 
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from itertools import pairwise
+from pathlib import Path
 from typing import Any
 
 from aegis.core.clock import Clock
 from aegis.core.config import WindowsSection
-from aegis.core.models import Action, ActionResult, ActionType, ElementType, ResetLevel, ScreenState
+from aegis.core.models import (
+    Action,
+    ActionResult,
+    ActionType,
+    ElementType,
+    EntryPoints,
+    ResetLevel,
+    ScreenState,
+)
 from aegis.drivers.base import UNSUPPORTED
 from aegis.drivers.locator import LocatorResolver, Resolution
-from aegis.drivers.windows import dialogs, keys, win32
+from aegis.drivers.windows import dialogs, keys, surface, win32
 from aegis.drivers.windows.process import AppProcess, window_owned
 from aegis.drivers.windows.uia import UiaClient
 
 ELEMENT_NOT_FOUND = "ELEMENT_NOT_FOUND"
 TARGET_NOT_FOREGROUND = "TARGET_NOT_FOREGROUND"
+FILE_NOT_FOUND = "FILE_NOT_FOUND"
+LAUNCH_FAILED = "LAUNCH_FAILED"
 
 
 class WinInputPerformer:
@@ -30,10 +41,14 @@ class WinInputPerformer:
         launch: Callable[[], None] | None = None,
         reset: Callable[[ResetLevel], None] | None = None,
         on_back_close: Callable[[], None] | None = None,
+        relaunch_with: Callable[[Sequence[str], int], dict[str, Any]] | None = None,
+        entry_points: Callable[[], EntryPoints] | None = None,
     ) -> None:
         self.proc, self.uia, self.cfg, self.clock = proc, uia, cfg, clock
         self.launch, self.reset = launch, reset
         self.on_back_close = on_back_close
+        self.relaunch_with = relaunch_with
+        self.entry_points = entry_points
 
     def perform(self, action: Action, screen: ScreenState) -> ActionResult:
         started = self.clock.now()
@@ -68,15 +83,19 @@ class WinInputPerformer:
                 raise _Refused(UNSUPPORTED)
             self.reset(ResetLevel(str(action.params.get("level", "restart"))))
             return {}
-        if kind in {
-            ActionType.ROTATE,
-            ActionType.OPEN_DEEP_LINK,
-            ActionType.START_COMPONENT,
-            ActionType.SYSTEM,
-        }:
+        if kind in {ActionType.ROTATE, ActionType.SYSTEM}:
             raise _Refused(UNSUPPORTED)
+        if kind is ActionType.OPEN_DEEP_LINK:
+            return self._open_deep_link(action)
+        if kind is ActionType.START_COMPONENT:
+            return self._start_component(action)
         if kind is ActionType.BACK:
             return self._back(action, screen)
+        if kind is ActionType.FOREGROUND and action.params.get("via") == "recents" and not self.proc.pids():
+            if self.launch is None:
+                raise _Refused(UNSUPPORTED)
+            self.launch()
+            return {"achieved": {"method": "relaunch"}}
         if kind in {ActionType.BACKGROUND, ActionType.FOREGROUND}:
             if not self._ensure_target():
                 raise _Refused(TARGET_NOT_FOREGROUND)
@@ -284,6 +303,64 @@ class WinInputPerformer:
         y = (y1 + y2) // 2
         a, b = round(x1 + (x2 - x1) * 0.8), round(x1 + (x2 - x1) * 0.2)
         return (a, y, b, y) if direction == "left" else (b, y, a, y)
+
+    def _open_deep_link(self, action: Action) -> dict[str, Any]:
+        if self.relaunch_with is None:
+            raise _Refused(UNSUPPORTED)
+        base = action.payload or ""
+        pad = max(0, int(action.params.get("pad", 0) or 0))
+        value = base + ("A" * pad)
+        scheme = base.split(":", 1)[0].strip().lower() if ":" in base else ""
+        if not scheme:
+            scheme = str(action.params.get("component") or "").strip().lower()
+        args = self._expand_for_key(scheme, value)
+        settle_ms = max(0, int(action.params.get("settle_ms", self.cfg.surface.settle_ms)))
+        return {"achieved": self._run_relaunch(args, settle_ms)}
+
+    def _start_component(self, action: Action) -> dict[str, Any]:
+        if self.relaunch_with is None:
+            raise _Refused(UNSUPPORTED)
+        comp_kind = action.params.get("kind")
+        settle_ms = max(0, int(action.params.get("settle_ms", self.cfg.surface.settle_ms)))
+        if comp_kind == "file":
+            raw_file = action.params.get("file")
+            if not raw_file or not isinstance(raw_file, str | Path):
+                raise _Refused(FILE_NOT_FOUND, "Dosya yolu belirtilmedi")
+            file_path = Path(raw_file)
+            if not file_path.is_file():
+                raise _Refused(FILE_NOT_FOUND, f"Dosya bulunamadı: {file_path}")
+            ext = file_path.suffix.lower()
+            if not ext:
+                ext = str(action.params.get("component") or "").strip().lower()
+            args = self._expand_for_key(ext, str(file_path))
+            return {"achieved": self._run_relaunch(args, settle_ms)}
+        if comp_kind == "argv":
+            raw_args = action.params.get("args")
+            if raw_args is None:
+                argv: list[str] = []
+            elif isinstance(raw_args, list | tuple):
+                argv = [str(item) for item in raw_args]
+            else:
+                raise _Refused(UNSUPPORTED, "argv listesi geçersiz")
+            return {"achieved": self._run_relaunch(argv, settle_ms)}
+        raise _Refused(UNSUPPORTED, f"Bileşen türü desteklenmiyor: {comp_kind!r}")
+
+    def _expand_for_key(self, key: str, value: str) -> list[str]:
+        if key and self.entry_points is not None:
+            commands = self.entry_points().commands
+            template = commands.get(key) or commands.get(key.lower())
+            if template:
+                parsed = surface.parse_command(template)
+                if parsed is not None:
+                    return list(surface.expand_command(parsed, value)[1:])
+        return [value]
+
+    def _run_relaunch(self, args: Sequence[str], settle_ms: int) -> dict[str, Any]:
+        assert self.relaunch_with is not None
+        try:
+            return self.relaunch_with(args, settle_ms)
+        except OSError as exc:
+            raise _Refused(LAUNCH_FAILED, f"Uygulama başlatılamadı: {exc}") from exc
 
 
 class _Refused(Exception):
