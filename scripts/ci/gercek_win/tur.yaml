@@ -1,0 +1,15 @@
+# W-Faz 9 (ADR 0047 §2): Windows gerçek uygulama turu ayar dosyası.
+# Koşucuda Windows Güvenlik Duvarı uygulamanın giden ağ bağlantısını engeller; fuzz açık,
+# diğer ayarlar varsayılan, statik analiz tam derinliktedir.
+# Not: "send"/"gönder" burada yasaklanmaz (form fuzz gönderimini bozar).
+static:
+  depth: full
+explore:
+  avoid_patterns:
+    - '(?i)upload|yükle'
+    - '(?i)check for updates?|update|güncelle(?:me)?'
+    - '(?i)donate|bağ[ıI]ş|sponsor'
+    - '(?i)sign[ -]?in|log[ -]?in|oturum aç|g[iİ]r[iİ]ş yap'
+    - '(?i)\bsync|eş[iİ]tle'
+    - '(?i)feedback|ger[iİ] b[iİ]ld[iİ]r[iİ]m|report a bug'
+    - '(?i)telemetry|telemetr[iİ]'
