@@ -65,6 +65,10 @@ class DynamicHints(ContractModel):
     file_types: tuple[str, ...] = ()  # (W7, ADR 0045) MSIX dosya ilişkilendirmeleri: ".aegisnote"
     # (W8, ADR 0046) Windows ikililerinin dizgelerinden komut satırı bayrakları: "--logout", "/safe"
     cli_flags: tuple[str, ...] = ()
+    # (W9, ADR 0047) Statik olarak tanınan arayüz çatıları: "electron", "cef", "webview2", "wpf", "winforms",
+    # "qt", "javafx", "swing", "flutter", "avalonia", "winui", "win32". Kesin değildir; rapora ve
+    # Chromium erişilebilirlik kararına girer.
+    ui_frameworks: tuple[str, ...] = ()
 
 
 class StaticLocation(ContractModel):

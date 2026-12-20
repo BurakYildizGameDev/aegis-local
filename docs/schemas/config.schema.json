@@ -1445,6 +1445,16 @@
           "title": "Cancel Button Names",
           "type": "array"
         },
+        "chromium_accessibility": {
+          "default": "auto",
+          "enum": [
+            "auto",
+            "always",
+            "never"
+          ],
+          "title": "Chromium Accessibility",
+          "type": "string"
+        },
         "confirm_button_names": {
           "items": {
             "type": "string"
