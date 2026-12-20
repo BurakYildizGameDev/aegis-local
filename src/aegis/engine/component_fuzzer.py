@@ -268,14 +268,28 @@ def describe_input(action: Action, limit: int = 6) -> str:
         verb = "okuma" if params.get("op") == "read" else "sorgu"
         named = [f"{k} `{params[k]}`" for k in ("projection", "where") if k in params]
         return ", ".join([f"{verb} `{params.get('uri')}`", *named])
+    if params.get("kind") == "argv":
+        shown = []
+        for arg in params.get("args") or ():
+            value = str(arg)
+            shown.append(f"`{value[:80]}`" + (f"…(+{len(value) - 80})" if len(value) > 80 else ""))
+        return "argümanlar: " + " ".join(shown)
+    if params.get("kind") == "file":
+        path = str(params.get("file") or "")
+        name = path.replace("\\", "/").rsplit("/", 1)[-1]
+        try:
+            size = Path(path).stat().st_size
+        except OSError:
+            return f"dosya `{name}`"
+        return f"dosya `{name}` ({size} bayt)"
     extras = [IntentExtra.model_validate(e) for e in params.get("extras") or ()]
     parts = []
     if params.get("action"):
         parts.append(f"aksiyon {params['action']}")
     if extras:
-        shown = ", ".join(e.preview() for e in extras[:limit])
+        shown_extras = ", ".join(e.preview() for e in extras[:limit])
         more = f" ve {len(extras) - limit} extra daha" if len(extras) > limit else ""
-        parts.append(f"extra'lar: {shown}{more}")
+        parts.append(f"extra'lar: {shown_extras}{more}")
     return "; ".join(parts) or "extra'sız başlatma"
 
 
