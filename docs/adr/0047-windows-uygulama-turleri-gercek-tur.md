@@ -1,0 +1,130 @@
+# ADR 0047 — Windows uygulama türleri, kör mod ve gerçek uygulama turu
+
+- **Durum:** Taslak
+- **Tarih:** 2026-12-20
+- **Faz:** W9 (Doküman 5, W-Faz 9; §1.5, Ek B; K-4)
+
+## Bağlam
+
+Destek matrisindeki (Doküman 5 §1.5) "ekran okuma" seviyeleri, WinForms ve Hesap Makinesi dışında ölçülmemiş
+varsayımlardır. Android v1.0'da doğrulamanın çoğu kendi test uygulamamıza karşı yapıldı; gerçek uygulama turu (A17)
+ancak sürümden sonra geldi. W9 bunu Windows'ta v1.1.0'dan önce yapar.
+
+Kodda gördüğümüz durum:
+
+- Ağaçsız ekranlar için Android'den gelen `coordinate_grid` ve görüntü hash'i var; rapor "UI ağacı okunamadı"
+  notunu yazıyor. Ama Windows'ta iki boşluk var: (1) pencere çerçevesi (başlık çubuğu, küçült/büyüt/kapat
+  düğmeleri, sistem menüsü) etkileşimli öğe sayıldığı için boş bir oyun ya da tuval penceresi bile "ağaç var"
+  görünür ve kör moda hiç geçilmez; (2) ızgara bütün ekrana kurulur (Android'de üst %8 durum çubuğu), Windows'ta
+  ise hedef pencere ekranın bir parçasıdır: ızgara hücreleri masaüstüne, görev çubuğuna ya da başka uygulamalara
+  denk gelir.
+- Chromium 138+ UIA'yı kendisi sunar, ama web içeriği ağacı bazen yalnızca bir erişilebilirlik istemcisi
+  algılanınca kurulur.
+- Java: JavaFX UIA'yı kendisi sunar. Swing/AWT'nin erişilebilirliği **Java Access Bridge** üzerindendir; bu ayrı bir
+  API'dir (`WindowsAccessBridge-64.dll`), UIA'ya köprülenmez. Matristeki "JAB açık olmalı" notu bir UIA istemcisi
+  için yanlıştır: JAB açık olsa da UIA tek bir boş pencere görür.
+- W8'den kalanlar: sürükle-bırak girdisi; .NET fuzz sözlüğü (W7'de `#US` dizgeleri okunuyor ama A16'daki gibi
+  karşılaştırılan sabitler seçilmiyor).
+
+## Karar
+
+### 1. Gerçek uygulama listesi (K-4)
+
+Ek B'deki adaylardan, her uygulama türünden biri; açık kaynak, GitHub sürümlerinden, **sürüm ve SHA-256 sabit**
+(`scripts/ci/gercek_win/uygulamalar.yaml`; özet GitHub'ın sürüm dosyası özetidir). Yalnız taşınabilir paketler: araç
+ana sisteme MSI/MSIX kurmaz (Doküman 5 §1.6).
+
+| Tür | Uygulama | Sürüm | Paket |
+|---|---|---|---|
+| Win32 | Notepad++ | 8.9.9.1 | taşınabilir zip |
+| WinForms | ShareX | 22.5.0 | taşınabilir zip |
+| WPF | ScreenToGif | 2.43.2 | taşınabilir zip (kendi çalışma zamanıyla) |
+| WinUI/UWP | Hesap Makinesi | sistem | kurulu, AUMID (`windows-11-arm`) |
+| Electron | Joplin | 3.7.24 | taşınabilir exe, 7z ile açılır |
+| Qt | KeePassXC | 2.8.0 | taşınabilir zip |
+| JavaFX | JabRef | 6.0 | taşınabilir zip (kendi Java'sıyla) |
+| Swing | muCommander | 1.6.2-1 | taşınabilir zip |
+| Flutter | AppFlowy | 0.15.3 | zip |
+| Avalonia | PixiEditor | 2.1.2.5 | zip |
+
+Ek B'deki Files (WinUI 3) yalnız MSIX olarak dağıtılıyor; W11'de Sandbox içinde kurulunca tura girer. jEdit'in
+yerine GitHub'da taşınabilir paketi olan muCommander (Swing) seçildi.
+
+### 2. Turun düzeni
+
+- `win-gercek.yml`, yalnız elle başlatılır (`workflow_dispatch`, Android'deki `only: gercek` gibi); uygulama başına
+  bir iş, 600 sn, tohum 1, `--fail-on none`.
+- **Ağ kapalı:** Windows'ta ağ yakalama W13'tedir; başkalarının sunucularına fuzz yükü gitmesin diye koşucuda
+  Windows Güvenlik Duvarı açılır ve uygulama klasöründeki her `.exe` için giden bağlantı engellenir. Bu yüzden
+  Android'deki "çevrimiçi" biçim Windows'ta yoktur.
+- Tur ayarı (`scripts/ci/gercek_win/tur.yaml`): yükleme, güncelleme, bağış, oturum açma, eşitleme, geri bildirim
+  düğmeleri `avoid`; fuzz açık; uygulama verisi koşucuda kalır.
+- Özet (`scripts/ci/gercek_win/ozet.py`): koşu raporla bitti mi, çıkış kodu, aksiyon hızı, ulaşılan pencereler,
+  ağaç kalitesi (§4), kör ekran sayısı, kural kimliği ve sayısına göre bulgular. Başlıklar ve kanıtlar üçüncü
+  taraf uygulamalar hakkındadır; yalnız koşu çıktısında kalır.
+
+### 3. Kör mod (Windows)
+
+- **Anlamlı ağaç:** Hedef pencerede çerçeve dışında (başlık çubuğu, `TitleBar` alt ağacı, küçült/büyüt/kapat,
+  sistem menüsü, pencere kaydırma çubukları) en az bir etkileşimli öğe yoksa `tree_available=False`. Ekran kimliği
+  o zaman görüntü hash'idir (mevcut yol).
+- **`ScreenState.viewport`:** Hedef pencerenin ekran koordinatlarındaki dikdörtgeni. `coordinate_grid` ızgarayı
+  bunun içine kurar (üst pay yok; Android'de `viewport=None` → bugünkü davranış). Sürücü, hedef pencerenin dışına
+  düşen koordinatlı dokunuşu reddeder (`OUTSIDE_TARGET`): kör modda bile başka uygulamaya tıklanmaz.
+- Rapor notu bugünkü "UI ağacı okunamadı" notudur. Swing için ayrıca "Java Swing arayüzü UIA ile okunamıyor (Java
+  Access Bridge istemcisi yok)" sınırlaması yazılır (§5).
+
+### 4. Ağaç kalitesi ölçümü
+
+`screen_observed` olayına hedef ekranlarda `actionable_count` (tıklanabilir, düzenlenebilir, işaretlenebilir) ve
+`named_actionable_count` (metni, açıklaması ya da ipucu olan) eklenir. Rapor ve tur özeti bunlardan şunları çıkarır:
+hedef ekran sayısı, kör ekran sayısı, ekran başına etkileşimli öğe medyanı ve adlı öğe oranı. Destek matrisi bu
+ölçümlerle güncellenir.
+
+### 5. Çatı tanıma ve Chromium erişilebilirliği
+
+- **Statik tanıma** (`DynamicHints.ui_frameworks`, makineden bağımsız): `resources/app.asar` ya da `electron.exe`
+  sürüm bilgisi → `electron`; `libcef.dll` → `cef`; `WebView2Loader.dll` / `Microsoft.Web.WebView2.*.dll` →
+  `webview2`; .NET derlemesinin başvuruları `PresentationFramework` → `wpf`, `System.Windows.Forms` → `winforms`,
+  `Avalonia*` → `avalonia`, `Microsoft.WinUI` → `winui`; `Qt5Core.dll`/`Qt6Core.dll` → `qt`; `flutter_windows.dll`
+  → `flutter`; `jvm.dll` ile `javafx*.jar`/`jfxrt`/`glass.dll` → `javafx`, yalnız `jvm.dll`/`awt.dll` → `swing`.
+  Rapor "uygulama türü" satırında gösterir.
+- **`platform.windows.chromium_accessibility`** (`auto` varsayılan): `always` → her başlatmaya
+  `--force-renderer-accessibility` argümanı ve `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--force-renderer-accessibility`
+  ortam değişkeni eklenir. `auto` → çatı `electron`/`cef`/`webview2` ise ya da ilk hedef ekranda
+  `Chrome_RenderWidgetHostHWND` bulunup etkileşimli öğe sayısı 3'ün altındaysa uygulama **bir kez** bu argümanla
+  yeniden başlatılır ve teknik olay `chromium_accessibility` yazılır; sonraki başlatmalar da argümanla yapılır.
+  `never` → dokunulmaz.
+- **Swing:** Java Access Bridge istemcisi bu fazın kapsamında değildir (ayrı bir okuma katmanı; W12'de isteğe
+  bağlı). Swing kör modla koşar; matris seviyesi ölçüme göre yazılır.
+
+### 6. .NET fuzz sözlüğü
+
+W7'den gelen `#US` dizgeleri ham olarak sözlüğe girmez (gürültü, A16/ADR 0034). IL yöntem gövdelerinde bir
+`ldstr` sabitinin birkaç komut içinde `String.Equals`, `op_Equality`, `StartsWith`, `EndsWith`, `Contains`,
+`String.Compare` ya da `switch` dizge karşılaştırmasına girdiği yerler aranır; bu sabitler `input_constants`'a girer
+(kaynak `dotnet_il`, sır kalıbına uyanlar çıkarılır, üst sınır Android'deki gibi). Yalnız uygulamanın kendi
+derlemeleri taranır (W7'deki çalışma zamanı ayrımı).
+
+### 7. Sürükle-bırak
+
+Başka bir sürece OLE sürükle-bırak, ya Explorer penceresinden gerçek fare sürüklemesi (kırılgan, başka uygulamayı
+sürmek) ya da hedefte bellek ayırarak `WM_DROPFILES` göndermek (süreçler arası bellek yazımı) ister. İkisi de bu
+fazın riskine değmez; W12'de isteğe bağlı. Bozuk dosya girdisi W8'de dosya ilişkilendirmesiyle zaten deneniyor.
+
+### 8. Kabul ölçütlerinin ölçümü
+
+- "Koşu raporla bitiyor": her uygulamada `report.json` var, motor hatası yok.
+- "İyi türlerde ekranların ≥ %60'ı": kapsam = ulaşılan farklı hedef pencere adı / `pencereler` referans listesi.
+  Referans listesi ilk turdan sonra, ekran görüntüleri ve uygulamanın menüleri incelenerek yazılır; ölçülen oran
+  listeden sonraki turdur. Tutmayan türün seviyesi matriste düşürülür.
+- Yanlış pozitif triyajı: her bulgu koşu çıktısından elle incelenir; yol haritasına yalnız kural başına
+  doğru/yanlış/belirsiz sayıları yazılır. Bilinen yanlış pozitifler düzeltilir ya da sınırlama olarak belgelenir.
+
+## Sonuçlar
+
+- Kör mod Windows'ta gerçekten çalışır hâle gelir ve başka uygulamaya tıklamaz.
+- Matristeki seviyeler ölçüme dayanır; Swing için yanlış varsayım düzeltilir.
+- Tur elle başlatılır; düzenli CI'a girmez (süre ve üçüncü taraf indirmeleri).
+- Riskler: koşucu imajı değişince (Store paketleri, Java) sonuçlar oynayabilir; liste SHA ile sabit, makine imajı
+  değildir.
