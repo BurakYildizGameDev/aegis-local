@@ -25,6 +25,7 @@ from aegis.core.models import (
     SCHEMA_VERSION,
     Action,
     Capability,
+    EntryPoints,
     NetworkSpec,
     Platform,
     ResetLevel,
@@ -174,6 +175,9 @@ class RpcDriverClient(BaseDriver):
 
     def scan_storage(self, values: tuple[str, ...]) -> StorageScan:
         return cast(StorageScan, self._call("scan_storage", {"values": values}))
+
+    def entry_points(self) -> EntryPoints:
+        return cast(EntryPoints, self._call("entry_points"))
 
     def reconnect(self) -> bool:
         """Kurtarmanın "bağlantıyı yenile" adımı. Uzak sürücüde ilk yenilenecek bağlantı RPC'nin kendisi:

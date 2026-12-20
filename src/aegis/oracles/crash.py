@@ -36,7 +36,19 @@ EVIDENCE = ("screenshot_now", "log_window:-5s:+2s")
 
 def _component_text(name: str, component: dict[str, Any], summary: str) -> str:
     entered = component.get("input")
-    if component.get("kind") == "deep_link":
+    kind = component.get("kind")
+    if kind == "file":  # (W8) Windows dosya ilişkilendirmesi
+        return (
+            f"`{name}` dosyaları bu uygulamayla açılıyor. Şu dosya açılınca uygulama çöktü: {entered}. Dosya "
+            "içeriği doğrulanmıyor; e-postayla ya da indirilerek gelen bozuk bir dosya uygulamayı "
+            f"çökertebilir.\n{summary}"
+        )
+    if kind == "argv":  # (W8) Windows komut satırı
+        return (
+            f"Uygulama şu komut satırıyla başlatılınca çöktü: {entered}. Argümanlar doğrulanmıyor; kısayol, "
+            f"betik ya da başka bir uygulama aynı argümanlarla uygulamayı çökertebilir.\n{summary}"
+        )
+    if kind == "deep_link":
         who = (
             "bir web sayfası ya da başka bir uygulama" if component.get("browsable") else "başka bir uygulama"
         )
@@ -99,11 +111,14 @@ class CrashOracle(Oracle):
             name = str(component.get("name"))
             origin = "deep_link" if component.get("kind") == "deep_link" else "component"
             summary = _component_text(name, component, summary)
-            title = (
-                f"Deep link uygulamayı çökertti: {name.rsplit('.', 1)[-1]} ({root})"
-                if origin == "deep_link"
-                else f"Dışa açık bileşen çöktü: {name.rsplit('.', 1)[-1]} ({root})"
-            )
+            if origin == "deep_link":
+                title = f"Deep link uygulamayı çökertti: {name.rsplit('.', 1)[-1]} ({root})"
+            elif component.get("kind") == "file":
+                title = f"Bozuk dosya uygulamayı çökertti: {name} ({root})"
+            elif component.get("kind") == "argv":
+                title = f"Komut satırı argümanı uygulamayı çökertti ({root})"
+            else:
+                title = f"Dışa açık bileşen çöktü: {name.rsplit('.', 1)[-1]} ({root})"
         return [
             FindingCandidate(
                 rule_id=rule,

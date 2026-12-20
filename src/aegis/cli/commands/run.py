@@ -68,6 +68,7 @@ from aegis.engine.orchestrator import Orchestrator, RunResult
 from aegis.engine.payloads import PayloadLibrary, load_library, resolve_payload_path
 from aegis.engine.state_machine import RunState
 from aegis.engine.strategies.registry import STRATEGIES
+from aegis.engine.win_surface import WinSurfaceSetup
 from aegis.oracles.anr import AnrOracle
 from aegis.oracles.base import Oracle
 from aegis.oracles.canary_leak import CanaryLeakOracle
@@ -104,6 +105,17 @@ def component_setup(config: RunConfig) -> ComponentSetup:
         config=components,
         extras=load_extra_dictionary(resolve_payload_path(components.extras_file)),
         library_prefixes=tuple(config.static.ignore_packages),
+    )
+
+
+def surface_setup(config: RunConfig, run_dir: RunDir) -> WinSurfaceSetup:
+    surface = config.platform.windows.surface
+    components = config.platform.android.components
+    return WinSurfaceSetup(
+        config=surface,
+        links=load_extra_dictionary(resolve_payload_path(components.extras_file)).links,
+        # Mutlak yol: uygulama kendi klasöründe çalışır, göreli yol orada çözülürdü (--out göreliyse).
+        files_dir=(run_dir.scratch_dir / "surface_files").resolve(),
     )
 
 
@@ -526,6 +538,7 @@ def _orchestrate(
             evidence_root=run_dir.root,
             static=static_runner,
             components=components,
+            surface=surface_setup(config, run_dir) if platform is Platform.WINDOWS else None,
             capture=capture,
             authz=tester,
         )

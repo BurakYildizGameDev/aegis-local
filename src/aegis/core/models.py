@@ -63,6 +63,12 @@ class Capability(StrEnum):
     HANDLE_METRICS = "handle_metrics"  # Windows handle/GDI sayaçları
     MEMORY_PRESSURE = "memory_pressure"  # bellek baskısı bildirimi (Android send-trim-memory)
     PROCESS_KILL = "process_kill"  # arka plandaki hedef süreci öldür + son görevden geri dön
+    # (W8, ADR 0046) Windows stres komutları (`ActionType.SYSTEM`)
+    WINDOW_RESIZE = "window_resize"  # pencereyi uç boyutlara getir
+    DPI_CHANGE = "dpi_change"  # pencereye DPI değişimi bildir (WM_DPICHANGED)
+    THEME_CHANGE = "theme_change"  # açık/koyu uygulama temasını guard'lı değiştir
+    SECOND_INSTANCE = "second_instance"  # uygulamanın ikinci örneğini başlat
+    CLIPBOARD = "clipboard"  # panoya metin koyup odaktaki alana yapıştır (pano geri yüklenir)
 
 
 # ---------------------------------------------------------------- UI
@@ -172,6 +178,12 @@ class ActionType(StrEnum):
 SYSTEM_COMMANDS: dict[str, str] = {
     "trim_memory": "memory_pressure",  # params.level: RUNNING_CRITICAL, BACKGROUND, COMPLETE…
     "kill_background": "process_kill",  # yalnızca hedef ARKA PLANDAYKEN; önde ise reddedilir
+    # (W8, ADR 0046) Windows
+    "resize": "window_resize",  # params.size: "min" | "max" | "restore" | [genişlik, yükseklik]
+    "dpi_change": "dpi_change",  # params.dpi: 96…480
+    "theme_toggle": "theme_change",  # açık ↔ koyu; ikinci çağrı geri alır, teardown her durumda geri yükler
+    "second_instance": "second_instance",  # params.wait_ms; yeni örnek(ler) sonra kapatılır
+    "paste": "clipboard",  # payload = yapıştırılacak metin; hedef = odaklanacak alan (isteğe bağlı)
 }
 
 
@@ -278,6 +290,17 @@ class AppInfo(ContractModel):
     launcher_entry: str | None = None  # Android launcher Activity
     declared_screens: tuple[str, ...] = ()  # Android: manifest Activity listesi (kapsama ölçümü)
     debuggable: bool | None = None
+
+
+class EntryPoints(ContractModel):
+    """(W8, ADR 0046) Uygulamanın sistemde kayıtlı giriş noktaları: sürücü çalışma anında bulur (Windows:
+    `HKCU`/`HKLM\\Software\\Classes` altında komutu hedef ikiliyi gösteren protokol şemaları ve dosya
+    uzantıları; MSIX paketinde paket bildirimi). Yalnızca okunur; kayıt defterine yazılmaz."""
+
+    schemes: tuple[str, ...] = ()  # küçük harf, "://" olmadan: "aegisnotes"
+    file_types: tuple[str, ...] = ()  # küçük harf, noktalı: ".aegisnote"
+    # şema ya da uzantı → kayıtlı açma komutu şablonu (ör. '"C:\\x\\app.exe" --url "%1"'); bilgi amaçlı
+    commands: dict[str, str] = Field(default_factory=dict)
 
 
 class DeviceInfo(ContractModel):
