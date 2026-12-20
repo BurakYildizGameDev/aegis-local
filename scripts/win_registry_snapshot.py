@@ -219,6 +219,9 @@ def _build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     """Komut satırı giriş noktası."""
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")  # GitHub Windows koşucusunda varsayılan cp1252
     args = _build_parser().parse_args(argv)
     if args.command == "save":
         if not IS_WINDOWS:
