@@ -494,6 +494,25 @@ def _component_limitations(started: RunEvent | None, finished: RunEvent | None) 
     summary = finished.data.get("components") or {}
     if "elapsed_s" not in summary:
         return [LIMITATION_NO_COMPONENTS]
+    if "denied_flags" in summary:
+        notes = [
+            "Windows saldırı yüzeyi: komut satırı argümanları, protokol adresleri ve dosya "
+            "ilişkilendirmeleri uygulama yeniden başlatılarak denendi; sürükle-bırak ve paketli "
+            "uygulamanın protokol etkinleştirmesi denenmedi."
+        ]
+        denied = summary.get("denied_flags") or []
+        if denied:
+            notes.append(
+                f"Sistemi ya da kullanıcı verisini değiştirebileceği için {len(denied)} bayrak "
+                f"denenmedi: {', '.join(denied[:5])}."
+            )
+        missing = int(summary["cases_planned"]) - int(summary["cases_run"]) - int(summary["skipped_repeat"])
+        if missing > 0:
+            notes.append(
+                f"Bileşen fazı bütçesi ({summary['budget_s']} sn) doldu: planlanan "
+                f"{summary['cases_planned']} vakadan {missing} tanesi denenmedi."
+            )
+        return notes
     notes = [LIMITATION_COMPONENTS_SCOPE]
     if summary.get("system_refusals"):
         notes.append(

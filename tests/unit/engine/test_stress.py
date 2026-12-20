@@ -10,9 +10,11 @@ import pytest
 import yaml
 from pydantic import ValidationError
 
+from aegis.core.clock import FakeClock
 from aegis.core.config import RunConfig, StressSection
 from aegis.core.models import Action, ActionType, Capability, ScreenState
 from aegis.drivers.fake.app_model import FakeAppModel
+from aegis.drivers.fake.driver import FakeDriver
 from aegis.engine.navigation import find_path
 from aegis.engine.screen_graph import ScreenGraph
 from aegis.engine.stress import StressEngine
@@ -26,6 +28,13 @@ from .helpers import run_fake
 
 FIXTURE = Path(__file__).parents[2] / "fixtures" / "fake_apps" / "stress.yaml"
 ALL = frozenset(Capability)
+ANDROID_CAPS = ALL - {
+    Capability.WINDOW_RESIZE,
+    Capability.DPI_CHANGE,
+    Capability.THEME_CHANGE,
+    Capability.SECOND_INSTANCE,
+    Capability.CLIPBOARD,
+}
 
 
 def model(**changes: Any) -> FakeAppModel:
@@ -49,10 +58,13 @@ def cfg(stress: dict[str, Any] | None = None, duration: int = 120) -> RunConfig:
 
 
 def test_weights_follow_capabilities_and_remainder_goes_to_rapid_tap() -> None:
-    engine = StressEngine(StressSection(), 1, ALL)
+    # Windows-only capabilities must not alter the established Android distribution.
+    engine = StressEngine(StressSection(), 1, ANDROID_CAPS)
     assert engine.weights["rapid_tap"] == pytest.approx(0.55)
     assert engine.weights["process_death"] == pytest.approx(0.10)
-    limited = StressEngine(StressSection(), 1, ALL - {Capability.PROCESS_KILL, Capability.MEMORY_PRESSURE})
+    limited = StressEngine(
+        StressSection(), 1, ANDROID_CAPS - {Capability.PROCESS_KILL, Capability.MEMORY_PRESSURE}
+    )
     assert limited.weights["process_death"] == 0
     assert limited.weights["memory_pressure"] == 0
     assert limited.weights["rapid_tap"] == pytest.approx(0.55)  # pay başka senaryoya kaymaz
@@ -382,8 +394,19 @@ def test_process_death_runs_without_recovery_and_reports_restore(tmp_path: Path)
 def test_rapid_tap_summary_and_determinism(tmp_path: Path) -> None:
     stress = {"rotate_probability": 0.0, "background_probability": 0.2, "process_death_probability": 0.0,
               "rapid_back_probability": 0.1, "memory_pressure_probability": 0.1}  # fmt: skip
-    first, events1, _ = run_fake(tmp_path, model(bugs=[]), seed=9, cfg=cfg(stress), name="a.jsonl")
-    second, _, _ = run_fake(tmp_path, model(bugs=[]), seed=9, cfg=cfg(stress), name="b.jsonl")
+
+    class AndroidFakeDriver(FakeDriver):
+        def capabilities(self) -> frozenset[Capability]:
+            return ANDROID_CAPS
+
+    first_driver = AndroidFakeDriver(model(bugs=[]), FakeClock())
+    second_driver = AndroidFakeDriver(model(bugs=[]), FakeClock())
+    first, events1, _ = run_fake(
+        tmp_path, model(bugs=[]), seed=9, cfg=cfg(stress), name="a.jsonl", driver=first_driver
+    )
+    second, _, _ = run_fake(
+        tmp_path, model(bugs=[]), seed=9, cfg=cfg(stress), name="b.jsonl", driver=second_driver
+    )
     assert (tmp_path / "a.jsonl").read_bytes() == (tmp_path / "b.jsonl").read_bytes()
     summary = first.stress or {}
     rapid = summary["rapid_tap"]
@@ -467,3 +490,282 @@ def test_cli_stress_lines_are_console_safe() -> None:
     for line in lines:
         line.encode("cp1254")  # Windows konsolu (borulu çıktı) UnicodeEncodeError vermemeli
     assert _stress_lines(None) == []
+
+
+# W8 öncesi (main f89a7c0) kodla üretilmiş Android seçim dizisi: Windows senaryoları eklenince değişmemeli.
+ANDROID_SEQUENCE = [
+    (
+        1,
+        ["rapid_back", "tap_rotate", "memory_pressure", "rapid_tap", "process_death", "background"],
+        [
+            "background",
+            "tap_rotate",
+            "rapid_tap",
+            "rapid_tap",
+            "tap_rotate",
+            "background",
+            "rapid_tap",
+            "rapid_tap",
+            "rapid_tap",
+            "rapid_tap",
+            "memory_pressure",
+            "process_death",
+            "tap_rotate",
+            "rapid_tap",
+            "rapid_back",
+            "tap_rotate",
+            "rapid_tap",
+            "rapid_tap",
+            "background",
+            "rapid_tap",
+            "tap_rotate",
+            "rapid_tap",
+            "tap_rotate",
+            "rapid_tap",
+            "memory_pressure",
+            "tap_rotate",
+            "tap_rotate",
+            "process_death",
+            "rapid_tap",
+            "tap_rotate",
+        ],
+    ),
+    (
+        7,
+        ["rapid_back", "tap_rotate", "memory_pressure", "background", "rapid_tap", "process_death"],
+        [
+            "rapid_tap",
+            "rapid_tap",
+            "rapid_tap",
+            "rapid_tap",
+            "rapid_tap",
+            "process_death",
+            "rapid_tap",
+            "rapid_tap",
+            "background",
+            "rapid_back",
+            "rapid_back",
+            "rapid_tap",
+            "rapid_tap",
+            "rapid_tap",
+            "rapid_tap",
+            "rapid_tap",
+            "rapid_tap",
+            "rapid_tap",
+            "tap_rotate",
+            "rapid_tap",
+            "process_death",
+            "rapid_tap",
+            "rapid_tap",
+            "rapid_tap",
+            "memory_pressure",
+            "rapid_tap",
+            "memory_pressure",
+            "rapid_tap",
+            "process_death",
+            "process_death",
+        ],
+    ),
+    (
+        42,
+        ["process_death", "background", "tap_rotate", "rapid_back", "rapid_tap", "memory_pressure"],
+        [
+            "memory_pressure",
+            "rapid_tap",
+            "memory_pressure",
+            "background",
+            "tap_rotate",
+            "process_death",
+            "tap_rotate",
+            "rapid_tap",
+            "rapid_tap",
+            "rapid_tap",
+            "rapid_tap",
+            "rapid_tap",
+            "background",
+            "rapid_tap",
+            "tap_rotate",
+            "memory_pressure",
+            "rapid_tap",
+            "background",
+            "rapid_tap",
+            "process_death",
+            "rapid_back",
+            "background",
+            "tap_rotate",
+            "rapid_tap",
+            "background",
+            "rapid_tap",
+            "rapid_tap",
+            "tap_rotate",
+            "rapid_tap",
+            "rapid_tap",
+        ],
+    ),
+]
+
+
+def test_android_selection_is_unchanged_by_windows_scenarios() -> None:
+    for seed, first, picks in ANDROID_SEQUENCE:
+        engine = StressEngine(StressSection(), seed, ANDROID_CAPS)
+        assert engine._first_pass == first
+        engine._first_pass = []
+        assert [engine._pick() for _ in range(30)] == picks
+
+
+WINDOWS_CAPS = frozenset(
+    {
+        Capability.TAP,
+        Capability.INPUT_TEXT,
+        Capability.BACK,
+        Capability.BACKGROUND_FOREGROUND,
+        Capability.MEMORY_PRESSURE,
+        Capability.PROCESS_KILL,
+        Capability.WINDOW_RESIZE,
+        Capability.DPI_CHANGE,
+        Capability.THEME_CHANGE,
+        Capability.SECOND_INSTANCE,
+        Capability.CLIPBOARD,
+    }
+)
+
+
+def test_windows_weights_use_their_own_probabilities() -> None:
+    engine = StressEngine(StressSection(), 1, WINDOWS_CAPS)
+    w = engine.weights
+    assert w["resize"] == pytest.approx(0.05)
+    assert w["dpi_change"] == pytest.approx(0.03)
+    assert w["theme_change"] == pytest.approx(0.03)
+    assert w["second_instance"] == pytest.approx(0.03)
+    assert w["paste"] == pytest.approx(0.05)
+    assert w["tap_rotate"] == 0  # Windows'ta döndürme yok
+    # rapid = 1 − (Android beşi + yetenekli Windows senaryoları)
+    assert w["rapid_tap"] == pytest.approx(1 - 0.45 - 0.19)
+    custom = StressEngine(StressSection(resize_probability=0.2, paste_probability=0.0), 1, WINDOWS_CAPS)
+    assert custom.weights["resize"] == pytest.approx(0.2)
+    assert custom.weights["paste"] == 0
+
+
+def test_windows_weights_are_scaled_when_over_one() -> None:
+    section = StressSection(
+        rotate_probability=0.0,
+        rapid_back_probability=0.0,
+        memory_pressure_probability=0.0,
+        background_probability=0.5,
+        process_death_probability=0.4,
+        resize_probability=0.5,
+        paste_probability=0.4,
+    )
+    engine = StressEngine(section, 1, WINDOWS_CAPS)
+    w = engine.weights
+    assert w["rapid_tap"] == 0
+    total = sum(v for k, v in w.items() if k != "rapid_tap")
+    assert total == pytest.approx(1.0)
+    assert w["resize"] / w["background"] == pytest.approx(1.0)
+
+
+def _win_screen(editable: bool) -> ScreenState:
+    from aegis.core.models import Bounds, ElementType, Locator, UIElement
+
+    elements = (
+        (
+            UIElement(
+                element_id="e1",
+                element_type=ElementType.INPUT,
+                locator=Locator(
+                    resource_id="title",
+                    class_name="Edit",
+                    structural_path="0/1",
+                    bounds=Bounds(x1=0, y1=0, x2=100, y2=20),
+                ),
+                text="",
+                enabled=True,
+                editable=True,
+                clickable=True,
+                bounds=Bounds(x1=0, y1=0, x2=100, y2=20),
+            ),
+        )
+        if editable
+        else ()
+    )
+    return ScreenState(
+        screen_hash="w",
+        abstraction_level=1,
+        foreground_app="AegisTargetWin",
+        window_name="editorForm",
+        is_target_app=True,
+        elements=elements,
+        captured_at=0.0,
+    )
+
+
+@pytest.mark.parametrize(
+    ("scenario", "commands"),
+    [
+        ("dpi_change", ["dpi_change", "dpi_change"]),
+        ("theme_change", ["theme_toggle", None, "theme_toggle"]),
+        ("second_instance", ["second_instance"]),
+    ],
+)
+def test_windows_scenario_steps(scenario: str, commands: list[str | None]) -> None:
+    engine = StressEngine(StressSection(), 1, WINDOWS_CAPS)
+    steps = engine._build(scenario, _win_screen(False))
+    assert [s.action.params.get("command") for s in steps] == commands
+    assert all(s.action.params["stress"] == scenario for s in steps)
+    if scenario == "dpi_change":
+        assert steps[1].action.params["dpi"] == 96  # geri döner
+    if scenario == "theme_change":
+        assert steps[1].action.type is ActionType.WAIT
+
+
+def test_resize_min_is_followed_by_restore() -> None:
+    sizes = set()
+    for seed in range(40):
+        engine = StressEngine(StressSection(), seed, WINDOWS_CAPS)
+        steps = engine._build("resize", _win_screen(False))
+        size = steps[0].action.params["size"]
+        sizes.add(size)
+        if size == "min":
+            assert [s.action.params["size"] for s in steps] == ["min", "restore"]
+            assert steps[1].background_ok
+        else:
+            assert len(steps) == 1
+    assert sizes == {"tiny", "huge", "max", "min", "restore"}
+
+
+def test_paste_needs_an_editable_field() -> None:
+    engine = StressEngine(StressSection(), 1, WINDOWS_CAPS)
+    assert engine._build("paste", _win_screen(False)) == []
+    steps = engine._build("paste", _win_screen(True))
+    assert [s.action.type for s in steps] == [ActionType.TAP, ActionType.SYSTEM]
+    paste = steps[1].action
+    assert paste.params["command"] == "paste"
+    assert paste.target is not None
+    assert paste.payload
+
+
+def test_windows_summary_from_achieved() -> None:
+    from aegis.core.models import ActionResult
+
+    engine = StressEngine(StressSection(), 1, WINDOWS_CAPS)
+
+    def done(params: dict[str, Any], achieved: dict[str, Any], payload: str | None = None) -> None:
+        action = Action(
+            action_id="A1", type=ActionType.SYSTEM, params=params, payload=payload, origin="stress"
+        )
+        engine.stats.scenarios[params["stress"]] += 1
+        engine.on_result(
+            action, ActionResult(action_id="A1", ok=True, started_at=0.0, ended_at=0.1, achieved=achieved)
+        )
+
+    done({"command": "resize", "size": "huge", "stress": "resize"}, {})
+    done({"command": "dpi_change", "stress": "dpi_change"}, {"from": 96, "to": 144})
+    done({"command": "theme_toggle", "stress": "theme_change"}, {"apps_light": 0})
+    done({"command": "second_instance", "stress": "second_instance"}, {"second_stayed": True})
+    done({"command": "paste", "stress": "paste"}, {"chars": 3}, payload="abc")
+    windows = engine.summary()["windows"]
+    assert windows["resize_sizes"] == {"huge": 1}
+    assert windows["dpi_values"] == [144]
+    assert windows["theme_toggles"] == 1
+    assert windows["second_instance"] == {"runs": 1, "stayed": 1}
+    assert windows["paste_chars"] == [3]
