@@ -3,7 +3,7 @@ from __future__ import annotations
 from aegis.core.clock import FakeClock
 from aegis.core.config import WindowsSection
 from aegis.core.models import Action, ActionType, Bounds, ElementType, Locator, ScreenState, UIElement
-from aegis.drivers.windows.input import TARGET_NOT_FOREGROUND, WinInputPerformer
+from aegis.drivers.windows.input import OUTSIDE_TARGET, TARGET_NOT_FOREGROUND, WinInputPerformer
 
 
 class Proc:
@@ -158,3 +158,33 @@ def test_back_uses_cancel_button_before_escape(monkeypatch):
     assert result.ok
     assert result.achieved["method"] == "cancel_button"
     assert clicks == [(50, 60)]
+
+
+def test_grid_tap_outside_target_window_is_refused(monkeypatch):
+    """(W9, ADR 0047 §3) Kör modda bile hedef pencerenin dışına tıklanmaz."""
+    import aegis.drivers.windows.input as module
+    from aegis.drivers.windows.types import WindowInfo
+
+    target = WindowInfo(1, 11, "app.exe", "Form", "form", (100, 100, 500, 500))
+    clicks: list[tuple[int, int]] = []
+    monkeypatch.setattr(module.win32, "foreground_window", lambda: 1)
+    monkeypatch.setattr(module.win32, "window_info", lambda hwnd: target)
+    monkeypatch.setattr(module.win32, "mouse_click", lambda x, y, *rest: clicks.append((x, y)))
+    performer = WinInputPerformer(Proc(), Uia(), WindowsSection(), FakeClock())
+    blind = screen().model_copy(
+        update={"elements": (), "tree_available": False, "viewport": Bounds(x1=100, y1=130, x2=500, y2=500)}
+    )
+
+    def grid_tap(x1: int, y1: int) -> Action:
+        bounds = Bounds(x1=x1, y1=y1, x2=x1 + 40, y2=y1 + 40)
+        locator = Locator(class_name="grid", structural_path="grid/0/0", bounds=bounds)
+        return Action(action_id="", type=ActionType.TAP, target=locator, origin="explorer")
+
+    inside = performer.perform(grid_tap(200, 200), blind)
+    assert inside.ok, inside
+    assert clicks == [(220, 220)]
+    outside = performer.perform(grid_tap(600, 200), blind)
+    assert outside.error_code == OUTSIDE_TARGET
+    title_bar = performer.perform(grid_tap(200, 100), blind)  # istemci alanının üstü: başlık çubuğu
+    assert title_bar.error_code == OUTSIDE_TARGET
+    assert clicks == [(220, 220)]

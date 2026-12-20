@@ -9,6 +9,8 @@ from aegis.drivers.windows.tree import (
     TEXT_LIMIT,
     control_type_name,
     element_type,
+    has_actionable,
+    is_window_chrome,
     to_elements,
     window_name,
 )
@@ -336,3 +338,29 @@ def test_password_truncation_element_fields_and_stable_id() -> None:
     assert (el_indet.checkable, el_indet.checked) == (True, False)
     assert (el_scroll.scrollable, el_scroll.clickable, el_scroll.long_clickable) == (True, True, False)
     assert el_prog.attributes["progress"] is True
+
+
+def test_window_chrome_is_dropped_with_subtree() -> None:
+    """(W9) Başlık çubuğu, sistem menüsü, küçült/büyüt/kapat düğmeleri ağaca girmez: keşif dokunmaz."""
+    tree = _win(
+        _node(CT_MENUBAR, automation_id="SystemMenuBar", children=(_node(CT_MENUITEM, name="Sistem"),)),
+        _node(CT_BUTTON, automation_id="Minimize", name="Simge durumuna küçült"),
+        _node(CT_BUTTON, automation_id="Close", name="Kapat"),
+        _node(CT_MENUBAR, automation_id="MenuStrip", children=(_node(CT_MENUITEM, name="Dosya"),)),
+        _node(CT_BUTTON, automation_id="closeButton", name="Kapat"),
+    )
+    result = to_elements(tree, max_depth=10, max_elements=100)
+    assert [e.locator.resource_id for e in result.elements] == ["MenuStrip", None, "closeButton"]
+    assert is_window_chrome(_node(CT_TITLEBAR))
+    assert not is_window_chrome(_node(CT_BUTTON, automation_id="okButton"))
+
+
+def test_frame_only_window_has_no_actionable_tree() -> None:
+    """(W9) Yalnız çerçevesi ve boş bir bölmesi olan pencere (tuval, oyun, Swing) kör moddadır."""
+    blank = _win(
+        _node(CT_TITLEBAR, children=(_node(CT_BUTTON, automation_id="Close"),)),
+        _node(CT_PANE, name="Tuval"),
+    )
+    assert not has_actionable(to_elements(blank, max_depth=10, max_elements=100).elements)
+    form = _win(_node(CT_PANE, children=(_node(CT_BUTTON, name="Kaydet", patterns=frozenset({"invoke"})),)))
+    assert has_actionable(to_elements(form, max_depth=10, max_elements=100).elements)

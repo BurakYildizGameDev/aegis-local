@@ -266,6 +266,22 @@ def window_rect(hwnd: int) -> tuple[int, int, int, int]:
     return rect.left, rect.top, rect.right, rect.bottom
 
 
+def client_rect_screen(hwnd: int) -> tuple[int, int, int, int] | None:
+    """(W9) Pencerenin istemci alanı (başlık çubuğu ve kenarlık hariç), ekran koordinatlarında; olmazsa
+    None."""
+    require_windows("İstemci alanı yalnızca Windows'ta")
+    rect = wintypes.RECT()
+    origin = wintypes.POINT(0, 0)
+    user = _user()
+    if not user.GetClientRect(hwnd, ctypes.byref(rect)) or not user.ClientToScreen(
+        hwnd, ctypes.byref(origin)
+    ):
+        return None
+    if rect.right <= 0 or rect.bottom <= 0:
+        return None
+    return origin.x, origin.y, origin.x + rect.right, origin.y + rect.bottom
+
+
 def window_info(hwnd: int) -> WindowInfo | None:
     require_windows("Pencere sorgusu yalnızca Windows'ta")
     user = _user()

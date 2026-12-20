@@ -34,6 +34,7 @@ TARGET_NOT_FOREGROUND = "TARGET_NOT_FOREGROUND"
 TARGET_IN_FOREGROUND = "TARGET_IN_FOREGROUND"
 FILE_NOT_FOUND = "FILE_NOT_FOUND"
 LAUNCH_FAILED = "LAUNCH_FAILED"
+OUTSIDE_TARGET = "OUTSIDE_TARGET"
 
 
 class WinInputPerformer:
@@ -131,6 +132,14 @@ class WinInputPerformer:
             found = self._resolve(action, screen)
             assert found is not None
             x, y = found.bounds.center
+            if (
+                screen.viewport is not None
+                and action.target is not None
+                and action.target.class_name == "grid"
+            ):
+                area = screen.viewport
+                if not (area.x1 <= x < area.x2 and area.y1 <= y < area.y2):
+                    raise _Refused(OUTSIDE_TARGET)
             if kind is ActionType.TAP:
                 win32.mouse_click(x, y)
             elif kind is ActionType.LONG_PRESS:

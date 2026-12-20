@@ -15,6 +15,7 @@ from aegis.core.errors import DriverError, DriverTimeout, InstallFailed
 from aegis.core.models import (
     Action,
     ActionType,
+    Bounds,
     Capability,
     DeviceEvent,
     DeviceEventType,
@@ -1010,3 +1011,30 @@ def test_w5_preflight_warns_when_exe_requires_admin(tmp_path: Path, monkeypatch:
         RunConfig(), FakeClock(), tmp_path, allow_unisolated=True, target_exe=tmp_path / "user.exe"
     )
     assert not any(c.name == "uac" for c in drv_normal.preflight().checks)
+
+
+def test_get_screen_frame_only_window_is_blind_with_client_viewport(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """(W9, ADR 0047 §3) Yalnız çerçeve + boş bölme → kör mod; viewport istemci alanı (yoksa pencere)."""
+    win = WindowInfo(1, 11, "app.exe", "SunAwtFrame", "Tuval", (100, 100, 500, 400))
+    title = _node(50037, children=(_node(50000, automation_id="Close", patterns=frozenset({"invoke"})),))
+    canvas = _node(50033, name="Tuval", rect=(110, 140, 490, 390))
+    blank = RawTree(root=RawNode(control_type=50032, rect=(100, 100, 500, 400), children=(title, canvas)))
+    monkeypatch.setattr(driver_mod.win32, "foreground_window", lambda: 1)
+    monkeypatch.setattr(driver_mod.win32, "window_info", lambda h: win)
+    monkeypatch.setattr(driver_mod.win32, "client_rect_screen", lambda h: (108, 131, 492, 392))
+    drv = driver_mod.WindowsDriver(RunConfig(), FakeClock(start=5.0), tmp_path, allow_unisolated=True)
+    drv.proc = FakeProc(windows=[win])  # type: ignore[assignment]
+    drv.uia = FakeUiaClient({1: blank})  # type: ignore[assignment]
+    shot = drv.get_screen()
+    assert shot.is_target_app
+    assert shot.tree_available is False
+    assert all(e.attributes.get("automation_id") != "Close" for e in shot.elements)
+    assert shot.viewport == Bounds(x1=108, y1=131, x2=492, y2=392)
+
+    def no_client(h: int) -> None:
+        raise DriverError("yok")
+
+    monkeypatch.setattr(driver_mod.win32, "client_rect_screen", no_client)
+    assert drv.get_screen().viewport == Bounds(x1=100, y1=100, x2=500, y2=400)
