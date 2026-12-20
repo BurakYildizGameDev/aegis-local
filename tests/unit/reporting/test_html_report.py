@@ -146,6 +146,53 @@ def test_automatic_limitations(tmp_path: Path) -> None:
     assert any("Kanıt kotası (500 MB) aşıldı" in item and "7 kanıt" in item for item in limits)
 
 
+def _windows_events(run_dir: RunDir, frameworks: list[str], named: int) -> None:
+    """Sahte koşuyu Windows koşusu gibi gösterir: hedef ekranlar yalnız iki eklenen ekrandır (biri kör)."""
+    patched = []
+    for line in run_dir.events_path.read_text(encoding="utf-8").splitlines():
+        event = json.loads(line)
+        data = event["data"]
+        if event["kind"] == "run_started":
+            data["platform"] = "windows"
+        if event["kind"] == "screen_observed":
+            data["is_target_app"] = False
+        if event["kind"] == "run_finished":
+            for screen_hash, blind in (("img:kor", True), ("s:form", False)):
+                observed = {
+                    "screen_hash": screen_hash,
+                    "is_target_app": True,
+                    "tree_available": not blind,
+                    "actionable_count": 0 if blind else 4,
+                    "named_actionable_count": 0 if blind else named,
+                }
+                patched.append(json.dumps({**event, "kind": "screen_observed", "data": observed}))
+            static = {"name": "static_summary", "hints": {"ui_frameworks": frameworks}}
+            patched.append(json.dumps({**event, "kind": "technical", "data": static}))
+        patched.append(json.dumps(event, ensure_ascii=False))
+    run_dir.events_path.write_text("\n".join(patched) + "\n", encoding="utf-8")
+
+
+def test_windows_ui_tree_quality_and_notes(tmp_path: Path) -> None:
+    """(W9, ADR 0047 §4) ui_tree özeti; Swing + kör ekran notu; adlı öğe oranı düşükse not."""
+    _, _, run_dir = _run(tmp_path)
+    _windows_events(run_dir, ["swing"], named=1)
+    report = build_report(run_dir)
+    tree = report.coverage["ui_tree"]
+    assert tree["blind_screens"] == 1
+    assert tree["target_screens"] == 2
+    assert tree["median_actionable"] == 2
+    assert tree["named_ratio"] == 0.25
+    assert any("Java Swing" in item for item in report.limitations)
+    assert any("%25'inin adı var" in item for item in report.limitations)
+
+
+def test_windows_notes_absent_when_tree_is_good(tmp_path: Path) -> None:
+    _, _, run_dir = _run(tmp_path)
+    _windows_events(run_dir, ["winforms"], named=4)
+    limits = build_report(run_dir).limitations
+    assert not any("Java Swing" in item or "adı var" in item for item in limits)
+
+
 def test_collector_ui_tree_is_redacted_and_log_window_waits(tmp_path: Path) -> None:
     from aegis.core.clock import FakeClock
     from aegis.core.config import EvidenceSection

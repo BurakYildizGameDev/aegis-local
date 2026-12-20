@@ -215,3 +215,11 @@ def test_aegis_static_cli_windows_exe(tmp_path: Path) -> None:
     findings = json.loads((run_dir / "findings.json").read_text(encoding="utf-8"))
     rules = {f["rule_id"] for f in (findings["findings"] if isinstance(findings, dict) else findings)}
     assert {"STATIC-WIN-001", "STATIC-WIN-003", "STATIC-WIN-004"} <= rules
+
+
+def test_collects_electron_asar_path_for_framework_hint(tmp_path: Path) -> None:
+    app_dir = tmp_path / "app"
+    (app_dir / "resources").mkdir(parents=True)
+    (app_dir / "resources" / "app.asar").write_bytes(b"invalid but named archive")
+    (app_dir / "foo.exe").write_bytes((PE / "native" / "x64-insecure.exe").read_bytes())
+    assert _analyze(app_dir).hints.ui_frameworks == ("electron",)
