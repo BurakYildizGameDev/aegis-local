@@ -1,6 +1,6 @@
 # ADR 0045 — Windows statik analizi: PE, .NET, MSIX, Electron, MSI
 
-- **Durum:** Taslak
+- **Durum:** Kabul edildi
 - **Tarih:** 2026-12-19
 - **Faz:** W7 (Doküman 5, W-Faz 7; TDD-1 §13.3, §13.5)
 
