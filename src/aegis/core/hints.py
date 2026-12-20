@@ -62,6 +62,7 @@ class DynamicHints(ContractModel):
     candidate_hosts: tuple[str, ...] = ()  # koddaki URL'lerden çıkarılan hostlar
     urls_in_code: tuple[str, ...] = ()
     input_constants: tuple[InputConstant, ...] = ()  # (A16) fuzz sözlüğü; sır kalıbına uyanlar yoktur
+    file_types: tuple[str, ...] = ()  # (W7, ADR 0045) MSIX dosya ilişkilendirmeleri: ".aegisnote"
 
 
 class StaticLocation(ContractModel):

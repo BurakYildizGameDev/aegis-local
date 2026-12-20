@@ -36,6 +36,7 @@ __all__ = [
     "StaticResult",
     "UnsafeArchive",
     "check_archive",
+    "check_zip_infos",
     "finding",
 ]
 
@@ -68,17 +69,24 @@ def check_archive(path: Path, max_members: int = MAX_MEMBERS, max_total: int = M
             infos = archive.infolist()
     except (zipfile.BadZipFile, OSError) as exc:
         raise UnsafeArchive(f"{path.name}: ZIP okunamadı: {exc}") from exc
+    return check_zip_infos(infos, path.name, max_members, max_total)
+
+
+def check_zip_infos(
+    infos: list[zipfile.ZipInfo], name: str, max_members: int = MAX_MEMBERS, max_total: int = MAX_TOTAL_BYTES
+) -> int:
+    """`check_archive` denetiminin kendisi; bellekte açılan iç içe paketler için de kullanılır (ADR 0045)."""
     if len(infos) > max_members:
-        raise UnsafeArchive(f"{path.name}: {len(infos)} üye (sınır {max_members})")
+        raise UnsafeArchive(f"{name}: {len(infos)} üye (sınır {max_members})")
     total = 0
     for info in infos:
-        name = info.filename.replace("\\", "/")
-        parts = PurePosixPath(name).parts
-        if name.startswith("/") or ".." in parts or (parts and parts[0].endswith(":")):
-            raise UnsafeArchive(f"{path.name}: yol geçişi içeren üye: {info.filename!r}")
+        member = info.filename.replace("\\", "/")
+        parts = PurePosixPath(member).parts
+        if member.startswith("/") or ".." in parts or (parts and parts[0].endswith(":")):
+            raise UnsafeArchive(f"{name}: yol geçişi içeren üye: {info.filename!r}")
         total += info.file_size
         if total > max_total:
-            raise UnsafeArchive(f"{path.name}: açılmış boyut {max_total // 1024**2} MB sınırını aşıyor")
+            raise UnsafeArchive(f"{name}: açılmış boyut {max_total // 1024**2} MB sınırını aşıyor")
     return total
 
 

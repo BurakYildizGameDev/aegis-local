@@ -528,23 +528,33 @@ denetimi her nesne oluşturmada yapılır, Event Log metin taraması en sık 2 s
 **Amaç:** `aegis static --artifact <exe | klasör | msix | msi>` (TDD-1 §13.3); cihaz gerekmez, Linux'ta da çalışır.
 
 **Görevler:**
-- [ ] `static/windows_pe.py`: `pefile` ile `STATIC-WIN-001`…`010` (x86, x64, ARM64, ARM64EC); Authenticode imzasının
+- [x] `static/windows/pe.py`: `pefile` ile `STATIC-WIN-001`…`006`, `009`, `010`, `016` (007 yerine ortak `STATIC-SECRET-*`; x86, x64, ARM64, ARM64EC); Authenticode imzasının
       varlığı ve süresi.
-- [ ] .NET: `dnfile` ile debug yapılandırması, kullanıcı string'leri; tek dosya paketlerinin (single-file bundle) içi.
-- [ ] MSIX/APPX: `AppxManifest.xml` kuralları (geniş yetkiler, `runFullTrust`, protokol ve dosya ilişkilendirmeleri →
+- [x] .NET: `dnfile` ile debug yapılandırması, kullanıcı string'leri; tek dosya paketlerinin (single-file bundle) içi.
+- [x] MSIX/APPX: `AppxManifest.xml` kuralları (geniş yetkiler, `runFullTrust`, protokol ve dosya ilişkilendirmeleri →
       W8 için ipucu).
-- [ ] Electron: `app.asar` içindeki JavaScript'te sırlar; güvenlik ayarları (`nodeIntegration`, `contextIsolation`)
+- [x] Electron: `app.asar` içindeki JavaScript'te sırlar; güvenlik ayarları (`nodeIntegration`, `contextIsolation`)
       en iyi çabayla.
-- [ ] MSI: temel bilgiler (ürün, özel eylemler, kurulacak dosyalar) ve içerideki ikililerin analizi.
-- [ ] String çıkarma (ASCII + UTF-16LE) → sır tarayıcı (`STATIC-SECRET-*`); fuzz sözlüğü.
-- [ ] Taşınabilir klasörde uygulamanın kendi ikilileri ile çalışma zamanı DLL'leri ayrılır (gürültü yapmaz).
-- [ ] SARIF konumları; `aegis run` (Windows) için STATIC fazı ve ipuçları (protokoller, dosya türleri, hostlar).
-- [ ] Güvenli dosya sınırları (boyut, bölüm sayısı, bozuk PE, ZIP/CAB bombası).
+- [x] MSI: temel bilgiler (ürün, özel eylemler, kurulacak dosyalar) ve içerideki ikililerin analizi (yalnız
+      MSZIP CAB; LZX W9).
+- [x] String çıkarma (ASCII + UTF-16LE) → sır tarayıcı (`STATIC-SECRET-*`); fuzz sözlüğü W8'e bırakıldı
+      (ADR 0045).
+- [x] Taşınabilir klasörde uygulamanın kendi ikilileri ile çalışma zamanı DLL'leri ayrılır (gürültü yapmaz).
+- [x] SARIF konumları; `aegis run` (Windows) için STATIC fazı ve ipuçları (protokoller, dosya türleri, hostlar).
+- [x] Güvenli dosya sınırları (boyut, bölüm sayısı, bozuk PE, ZIP/CAB bombası).
 
 **Kabul kriterleri:**
 - Kurallar AegisTargetNative'in bayraklı ve bayraksız derlemelerinde doğru (yanlış pozitif yok); WT08, WT09, WN02
   bulunuyor.
 - Linux ve Windows'ta aynı sonuç.
+
+**Sonuç (19 Aralık 2026, ADR 0045 kabul edildi):** "Windows hedefleri" koşusunda (`50513662465`) CI'da derlenen 10 hedef
+`windows-2025` ve `ubuntu-latest` üzerinde analiz edildi; iki sonuç birebir aynı. WN02: x64/x86 insecure derlemede
+`STATIC-WIN-001`, `003`, `004`, arm64 insecure derlemede `004`; üç secure derlemede sertleştirme bulgusu yok. WT08
+(`STATIC-SECRET-AWS`, `#US` yığınından) her iki AegisTargetWin derlemesinde, WT09 (`STATIC-WIN-008`) yalnız buggy
+derlemede. AegisTargetWin klasöründe 266 çalışma zamanı ikilisi ayrıldı, yalnız `AegisTargetWin.exe` (apphost) ve
+`.dll` kendi ikilisi sayıldı. Bilinen sınır: LZX sıkıştırmalı CAB açılmaz (W9); .NET dizgeleri fuzz sözlüğüne W8'de
+girer.
 
 ---
 
