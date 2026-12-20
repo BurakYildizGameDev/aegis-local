@@ -2,7 +2,12 @@
 
 Kullanım:
     python scripts/win_registry_snapshot.py save <dosya.json>
-    python scripts/win_registry_snapshot.py compare <önce.json> <sonra.json> [--ignore KEY]...
+    python scripts/win_registry_snapshot.py compare <önce.json> <sonra.json> \
+        [--ignore KEY]... [--added-under KEY]...
+
+`--added-under` verilirse eklemeler yalnız bu öneklerin altında sayılır; silinen ve değişen girdiler her
+yerde sayılır. Koşu sırasında Windows kendi paketlerini (Store güncellemeleri) `Classes` altına kaydeder:
+bunlar aracın bıraktığı iz değildir, ama aracın bir girdiyi silmesi ya da değiştirmesi her yerde hatadır.
 """
 
 from __future__ import annotations
@@ -105,8 +110,12 @@ def compare_snapshots(
     after: Mapping[str, Any],
     *,
     ignore: Sequence[str] = (),
+    added_under: Sequence[str] = (),
 ) -> DiffResult:
-    """İki düzleştirilmiş anlık görüntüyü karşılaştırır; `--ignore` öneklerini hariç tutar."""
+    """İki düzleştirilmiş anlık görüntüyü karşılaştırır; `--ignore` öneklerini hariç tutar.
+
+    `added_under` boş değilse eklemeler yalnız bu öneklerin altında sayılır.
+    """
 
     def _index(snap: Mapping[str, Any]) -> dict[str, tuple[str, list[Any]]]:
         return {
@@ -116,7 +125,11 @@ def compare_snapshots(
         }
 
     b_map, a_map = _index(before), _index(after)
-    added = {a_map[k][0]: a_map[k][1] for k in sorted(a_map.keys() - b_map.keys())}
+    added = {
+        a_map[k][0]: a_map[k][1]
+        for k in sorted(a_map.keys() - b_map.keys())
+        if not added_under or is_ignored(a_map[k][0], added_under)
+    }
     removed = {b_map[k][0]: b_map[k][1] for k in sorted(b_map.keys() - a_map.keys())}
     changed = {
         a_map[k][0]: (b_map[k][1], a_map[k][1])
@@ -214,6 +227,13 @@ def _build_parser() -> argparse.ArgumentParser:
     cmp_p.add_argument("before", type=Path, help="Önceki anlık görüntü dosyası.")
     cmp_p.add_argument("after", type=Path, help="Sonraki anlık görüntü dosyası.")
     cmp_p.add_argument("--ignore", action="append", default=[], metavar="KEY", help="Yoksayılan önek.")
+    cmp_p.add_argument(
+        "--added-under",
+        action="append",
+        default=[],
+        metavar="KEY",
+        help="Eklemeler yalnız bu öneklerin altında sayılır (silinen/değişen her yerde sayılır).",
+    )
     return parser
 
 
@@ -241,7 +261,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Hata: anlık görüntü okunamadı: {exc}", file=sys.stderr)
         return 2
 
-    diff = compare_snapshots(before, after, ignore=args.ignore)
+    diff = compare_snapshots(before, after, ignore=args.ignore, added_under=args.added_under)
     print(format_diff(diff))
     return 1 if diff.has_diff else 0
 

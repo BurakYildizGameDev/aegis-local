@@ -123,7 +123,10 @@ jobs:
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
             # `Classes\Local Settings` kabuğun kendi önbelleğidir (MuiCache: her yeni exe yolu için uygulama adı;
             # AppModel zaman damgaları): yeni bir exe başlatılınca Windows yazar, ilişkilendirme değildir.
-            uv run python scripts/win_registry_snapshot.py compare reports/w8/kayit-once.json reports/w8/kayit-sonra.json --ignore 'HKCU\Software\Classes\Local Settings'
+            # Eklemeler yalnız hedefin giriş noktalarında sayılır: koşu sırasında Windows Store paketlerini
+            # (Geri Bildirim Merkezi, Ekran Okuyucu) Classes altına kaydeder. Silme/değişiklik her yerde sayılır.
+            $addedUnder = @('aegisnotes', '.aegisnote', 'AegisTargetWin.Note', 'Applications') | ForEach-Object { '--added-under'; "HKCU\Software\Classes\$_" }
+            uv run python scripts/win_registry_snapshot.py compare reports/w8/kayit-once.json reports/w8/kayit-sonra.json --ignore 'HKCU\Software\Classes\Local Settings' @addedUnder
             if ($LASTEXITCODE) { throw "Koşu kayıt defterini değiştirdi (HKCR/HKCU)" }
             uv run python scripts/detection_matrix.py @runs --expected test-targets/windows/AegisTargetWin/expected_findings_win.yaml --ids WT10,WT11,WT12 --min-ratio 1.0 --min-runs 2
             if ($LASTEXITCODE) { exit $LASTEXITCODE }

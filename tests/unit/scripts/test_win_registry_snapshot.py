@@ -113,3 +113,17 @@ def test_cli_compare_exit_codes_and_non_windows_save(
     monkeypatch.setattr(snap_mod, "IS_WINDOWS", False)
     assert snap_mod.main(["save", str(tmp_path / "out.json")]) == 2
     assert "Windows" in capsys.readouterr().err
+
+
+def test_added_under_limits_only_additions() -> None:
+    """Windows'un koşu sırasında kaydettiği paketler sayılmaz; silme ve değişiklik her yerde sayılır."""
+    before = {"HKCU\\Software\\Classes\\txtfile\\(Default)": [1, "Metin"], "HKCU\\Other\\v": [1, "a"]}
+    after = {
+        "HKCU\\Software\\Classes\\AppXabc\\(Default)": [1, "Feedback Hub"],
+        "HKCU\\Software\\Classes\\.aegisnote\\(Default)": [1, "AegisTargetWin.Note"],
+        "HKCU\\Other\\v": [1, "b"],
+    }
+    diff = snap_mod.compare_snapshots(before, after, added_under=["HKCU\\Software\\Classes\\.aegisnote"])
+    assert list(diff.added) == ["HKCU\\Software\\Classes\\.aegisnote\\(Default)"]
+    assert list(diff.removed) == ["HKCU\\Software\\Classes\\txtfile\\(Default)"]
+    assert list(diff.changed) == ["HKCU\\Other\\v"]

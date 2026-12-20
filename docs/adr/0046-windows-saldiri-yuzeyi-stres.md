@@ -64,7 +64,10 @@ tohum)'a bağlıdır (K3).
   anahtarları `scripts/win_registry_snapshot.py` ile karşılaştırılır; uygulamanın kendi veri anahtarı
   (`HKCU\Software\<uygulama>`) hariç fark olmamalıdır. `HKCU\Software\Classes\Local Settings` de hariçtir: kabuğun
   önbelleğidir (MuiCache her yeni exe yolu için uygulama adını, AppModel zaman damgalarını yazar), ilişkilendirme
-  değildir; ilk CI koşusunda yalnız bunlar değişti.
+  değildir; ilk CI koşusunda yalnız bunlar değişti. Eklemeler yalnız hedefin giriş noktası ağaçlarında sayılır
+  (`--added-under`): ikinci CI koşusunda Windows, koşu sırasında Store paketlerini (Geri Bildirim Merkezi, Ekran
+  Okuyucu) `Classes` altına kaydetti (383 ekleme). Silinen ve değişen girdiler her yerde sayılır: aracın bozabileceği
+  şey budur.
 
 ### 4. Windows stresi
 `ActionType.SYSTEM` komutları yeni yeteneklere bağlıdır; stres motoru yeteneği olmayan senaryoyu seçmez ve yeni
