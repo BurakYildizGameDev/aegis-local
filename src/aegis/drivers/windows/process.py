@@ -190,6 +190,32 @@ def _within(path: PureWindowsPath, root: PureWindowsPath) -> bool:
     return left.startswith(right + "/")
 
 
+def build_launch_env(
+    extra_env: Mapping[str, str],
+    base_env: Mapping[str, str] | None = None,
+) -> dict[str, str]:
+    """Çocuk süreç ortamını `base_env` (varsayılan `os.environ`) kopyasıyla kurar; ana ortamı değiştirmez.
+
+    Var olan bir değişken boş değilse ek değer boşlukla birleştirilir (aynı değer zaten varsa yinelenmez).
+    """
+    merged = dict(os.environ if base_env is None else base_env)
+    by_fold = {key.casefold(): key for key in merged}
+    for key, value in extra_env.items():
+        if not value:
+            continue
+        existing_key = by_fold.get(key.casefold())
+        if existing_key is not None:
+            existing_val = merged[existing_key].strip()
+            if not existing_val:
+                merged[existing_key] = value
+            elif value not in existing_val.split():
+                merged[existing_key] = f"{existing_val} {value}"
+        else:
+            merged[key] = value
+            by_fold[key.casefold()] = key
+    return merged
+
+
 def is_junction(path: Path) -> bool:
     checker = getattr(os.path, "isjunction", None)
     return bool(checker(path)) if checker is not None else False
@@ -248,7 +274,12 @@ class AppProcess:
             or (self.plan.package_family and p.package_family == self.plan.package_family)
         ]
 
-    def launch(self, args: Sequence[str] = ()) -> int:
+    def launch(
+        self,
+        args: Sequence[str] = (),
+        *,
+        env: Mapping[str, str] | None = None,
+    ) -> int:
         require_windows("Uygulama başlatma yalnızca Windows'ta")
         if self.plan.kind == "aumid":
             import ctypes
@@ -333,7 +364,19 @@ class AppProcess:
         if self.plan.exe is None:
             raise DriverError("Başlatılacak exe yok")
         try:
-            self._popen = subprocess.Popen([str(self.plan.exe), *args], cwd=self.plan.exe.parent, shell=False)
+            if env:
+                self._popen = subprocess.Popen(
+                    [str(self.plan.exe), *args],
+                    cwd=self.plan.exe.parent,
+                    shell=False,
+                    env=build_launch_env(env),
+                )
+            else:
+                self._popen = subprocess.Popen(
+                    [str(self.plan.exe), *args],
+                    cwd=self.plan.exe.parent,
+                    shell=False,
+                )
         except OSError as exc:
             raise InstallFailed(f"Uygulama başlatılamadı: {exc}") from exc
         self._root_pids = {self._popen.pid}

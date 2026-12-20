@@ -26,6 +26,7 @@ from aegis.core.models import (
     DeviceEvent,
     DeviceEventType,
     DeviceInfo,
+    ElementType,
     EntryPoints,
     NetworkSpec,
     Platform,
@@ -35,6 +36,7 @@ from aegis.core.models import (
     ScreenState,
     TargetSpec,
     TelemetrySnapshot,
+    UIElement,
 )
 from aegis.drivers.base import BaseDriver
 from aegis.drivers.windows import dialogs, environment, ntstatus, screenshot, surface, tree, win32
@@ -58,7 +60,7 @@ from aegis.drivers.windows.storage import (
 )
 from aegis.drivers.windows.stress_ops import StressApi, WinStressOps
 from aegis.drivers.windows.stress_win32 import WinStressApi
-from aegis.drivers.windows.types import WindowInfo
+from aegis.drivers.windows.types import RawTree, WindowInfo
 from aegis.drivers.windows.uia import UiaClient, WindowGone
 from aegis.drivers.windows.wer import GuardThemeSetter, WindowsRegistryGuard
 
@@ -103,6 +105,25 @@ WINDOW_GONE_SETTLE_S = 0.2
 HANG_PROBE_TIMEOUT_MS = 250
 HANG_THRESHOLD_S = 5.0
 HANG_PROBE_MIN_INTERVAL_S = 1.0
+CHROMIUM_A11Y_FLAG = "--force-renderer-accessibility"
+WEBVIEW2_ARGS_ENV = "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"
+CHROMIUM_AUTO_MIN_ACTIONABLE = 3
+
+
+def _has_chromium_webview(raw: RawTree, elements: Sequence[UIElement]) -> bool:
+    if any(el.element_type is ElementType.WEBVIEW for el in elements):
+        return True
+    stack = [raw.root]
+    while stack:
+        node = stack.pop()
+        if not node.offscreen and tree.element_type(node) is ElementType.WEBVIEW:
+            return True
+        stack.extend(node.children)
+    return False
+
+
+def _actionable_count(elements: Sequence[UIElement]) -> int:
+    return sum(1 for el in elements if el.clickable or el.editable or el.checkable)
 
 
 def _viewport(info: WindowInfo) -> Bounds:
@@ -191,6 +212,9 @@ class WindowsDriver(BaseDriver):
         self._last_target_window_name = ""
         self._torn_down = False
         self._can_manage_process = False
+        self._extra_launch_args: tuple[str, ...] = ()
+        self._extra_env: dict[str, str] = {}
+        self._chromium_a11y_decided = self.cfg.chromium_accessibility == "never"
 
     def capabilities(self) -> frozenset[Capability]:
         caps = set(_CAPABILITIES)
@@ -353,6 +377,7 @@ class WindowsDriver(BaseDriver):
                 f"uygulamanın açık bir örneği var: pid {existing[0]}; kapatıp yeniden deneyin"
             )
         self._can_manage_process = True
+        self._configure_chromium_accessibility(plan)
         proc.prepare()
         try:
             if win32.IS_WINDOWS or self._dbwin_factory is not None:
@@ -440,7 +465,7 @@ class WindowsDriver(BaseDriver):
         self._last_target_window_name = ""
         proc = self._require_proc()
         args = self.target.launch_args if self.target else ()
-        pid = proc.launch(args)
+        pid = self._launch_proc(proc, args)
         self._known_pids = {pid}
         window = proc.wait_window(15)
         if window is None:
@@ -551,6 +576,8 @@ class WindowsDriver(BaseDriver):
                         current = updated
                     continue
                 elements = result.elements
+                if self._maybe_enable_chromium_accessibility(raw, elements):
+                    return self._read_screen_once()
                 parts = [current.process_name, name]
                 occurrences: dict[str, int] = {}
                 for element in elements:
@@ -1158,7 +1185,7 @@ class WindowsDriver(BaseDriver):
 
         args_tuple = tuple(args)
         try:
-            pid = proc.launch(args_tuple)
+            pid = self._launch_proc(proc, args_tuple)
         except InstallFailed as exc:
             if isinstance(exc.__cause__, OSError):
                 raise exc.__cause__ from exc
@@ -1305,3 +1332,91 @@ class WindowsDriver(BaseDriver):
         if self.uia is None:
             raise DriverError("UI Automation istemcisi kurulmamış")
         return self.uia
+
+    def _enable_chromium_accessibility(self) -> None:
+        self._extra_launch_args = (CHROMIUM_A11Y_FLAG,)
+        self._extra_env = {WEBVIEW2_ARGS_ENV: CHROMIUM_A11Y_FLAG}
+
+    def _configure_chromium_accessibility(self, plan: LaunchPlan | None) -> None:
+        mode = self.cfg.chromium_accessibility
+        if mode == "never":
+            self._extra_launch_args = ()
+            self._extra_env = {}
+            self._chromium_a11y_decided = True
+            return
+        if mode == "always":
+            self._chromium_a11y_decided = True
+            if plan is not None and plan.kind == "aumid":
+                self._extra_launch_args = ()
+                self._extra_env = {}
+                self._notices.append(
+                    {
+                        "name": "chromium_accessibility",
+                        "applied": False,
+                        "reason": "aumid",
+                    }
+                )
+            else:
+                self._enable_chromium_accessibility()
+            return
+        self._extra_launch_args = ()
+        self._extra_env = {}
+        self._chromium_a11y_decided = False
+
+    def _effective_launch_args(self, args: Sequence[str], plan: LaunchPlan | None) -> tuple[str, ...]:
+        base = tuple(args)
+        if not self._extra_launch_args or (plan is not None and plan.kind == "aumid"):
+            return base
+        extra = tuple(arg for arg in self._extra_launch_args if arg not in base)
+        return (*extra, *base)
+
+    def _launch_proc(self, proc: AppProcess, args: Sequence[str]) -> int:
+        plan: LaunchPlan | None = self.plan if self.plan is not None else getattr(proc, "plan", None)
+        if self.cfg.chromium_accessibility == "always" and not self._chromium_a11y_decided:
+            self._configure_chromium_accessibility(plan)
+        launch_args = self._effective_launch_args(args, plan)
+        if self._extra_env and (plan is None or plan.kind != "aumid"):
+            return proc.launch(launch_args, env=self._extra_env)
+        return proc.launch(launch_args)
+
+    def _maybe_enable_chromium_accessibility(self, raw: RawTree, elements: Sequence[UIElement]) -> bool:
+        if self._chromium_a11y_decided or self.cfg.chromium_accessibility != "auto":
+            return False
+        if not _has_chromium_webview(raw, elements):
+            return False  # yerel pencere (giriş, ayar diyaloğu): karar web içeriği görülünce verilir
+        self._chromium_a11y_decided = True
+        actionable = _actionable_count(elements)
+        if actionable >= CHROMIUM_AUTO_MIN_ACTIONABLE:
+            return False
+        proc = self._require_proc()
+        plan: LaunchPlan | None = self.plan if self.plan is not None else getattr(proc, "plan", None)
+        if plan is not None and plan.kind == "aumid":
+            self._notices.append(
+                {
+                    "name": "chromium_accessibility",
+                    "applied": False,
+                    "reason": "aumid",
+                }
+            )
+            return False
+        self._enable_chromium_accessibility()
+        self._notices.append(
+            {
+                "name": "chromium_accessibility",
+                "applied": True,
+                "reason": "empty_web_tree",
+                "actionable_before": actionable,
+            }
+        )
+        self._restart_for_chromium_accessibility()
+        return True
+
+    def _restart_for_chromium_accessibility(self) -> None:
+        proc = self._require_proc()
+        self._closing = True
+        try:
+            proc.kill()
+            self._closed_by_back = 0.0
+            self.launch()
+        finally:
+            self._closing = False

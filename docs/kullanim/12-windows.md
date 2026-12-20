@@ -136,6 +136,23 @@ sınırı uygular. Olasılıklar `stress.*_probability`, ayrıntılar `platform.
 ([ayarlar](ayarlar.md)). Tema değişimi kayıt defteri guard'ıyla yapılır; koşu yarıda kalırsa
 `aegis doctor --restore` onu da geri yükler.
 
+## Electron ve WebView2
+
+Electron, CEF ve WebView2 uygulamalarında web içeriğinin UI Automation ağacı bazen yalnızca bir erişilebilirlik
+istemcisi algılandığında kurulur. `platform.windows.chromium_accessibility` ayarı (`auto` varsayılan, `always`,
+`never`) hedef süreci `--force-renderer-accessibility` bayrağı ve yalnızca başlatılan sürece verilen
+`WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--force-renderer-accessibility` ortam değişkeniyle çalıştırır:
+
+- **`auto`:** Ağaçta ilk kez bir Chromium web görünümü (`Chrome_RenderWidgetHostHWND` veya
+  `Chrome` çatılı Pane/Document) görüldüğünde ekrandaki etkileşimli öğe sayısı 3'ten azsa uygulama bu bayrak ve
+  ortam değişkeniyle bir kez yeniden başlatılır (`chromium_accessibility` teknik olayı yazılır); sonraki
+  başlatmalarda da aynı ekler korunur.
+- **`always`:** Kurulumdan başlayarak her `.exe` başlatmasına eklenir.
+- **`never`:** Ek argüman veya ortam değişkeni kullanılmaz.
+
+AUMID ile başlatılan paket uygulamalarına komut satırı bayrağı eklenemediği için bu mekanizma uygulanmaz ve
+`chromium_accessibility` olayı `reason: aumid` ile kaydedilir.
+
 ## Yarıda kalan koşu
 
 Aegis koşu sırasında çöker ya da kapatılırsa (Ctrl+C iki kez, görev yöneticisi, elektrik kesintisi) kayıt
