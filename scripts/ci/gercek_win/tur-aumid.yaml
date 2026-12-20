@@ -1,0 +1,16 @@
+# W-Faz 9 (ADR 0047 §2): AUMID ile başlatılan paketli Windows uygulamaları (örn. Hesap Makinesi).
+# Koşu ayarları tur.yaml ile aynıdır; ek olarak platform.windows.launch: aumid açılır.
+static:
+  depth: full
+explore:
+  avoid_patterns:
+    - '(?i)upload|yükle'
+    - '(?i)check for updates?|update|güncelle(?:me)?'
+    - '(?i)donate|bağ[ıI]ş|sponsor'
+    - '(?i)sign[ -]?in|log[ -]?in|oturum aç|g[iİ]r[iİ]ş yap'
+    - '(?i)\bsync|eş[iİ]tle'
+    - '(?i)feedback|ger[iİ] b[iİ]ld[iİ]r[iİ]m|report a bug'
+    - '(?i)telemetry|telemetr[iİ]'
+platform:
+  windows:
+    launch: aumid
