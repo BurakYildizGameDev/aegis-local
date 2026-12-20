@@ -49,6 +49,9 @@ tohum)'a bağlıdır (K3).
   Kabuk (`ShellExecute`) kullanılmaz: başka bir kayıtlı uygulama açılmasın ve süreç bizim olsun. Paketli
   uygulamada `ActivateApplication` argümanla çağrılır (en iyi çabayla; protokol etkinleştirmesi W9).
 - Fazın sonunda uygulama normal biçimde yeniden başlatılır (Android'deki gibi).
+- Vaka sırasındaki çökme Android'deki gibi `CMP-CRASH-001`'dir (bozuk girdiyle başlatmada çökme); bu yüzden WT10 ve
+  WT11'in beklenen kuralı `CMP-CRASH-001`, yeniden açılışta çöken WT12'ninki `STAB-CRASH-001`'dir. Vakadan sonra
+  temizlik `BACK`'i gönderilmez (sonraki vaka zaten yeniden başlatır); ekran okunur (kanıt ve kapsam).
 
 ### 3. Kayıt defteri
 - Faz kayıt defterine yazmaz. Tehlikeli bayraklar deny listesiyle elenir; yine de uygulamanın kendisi bir girdiyle

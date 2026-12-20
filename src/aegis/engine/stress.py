@@ -43,6 +43,11 @@ SCENARIOS: tuple[str, ...] = (
     "rapid_back",
     "memory_pressure",
     "process_death",
+    "resize",
+    "dpi_change",
+    "theme_change",
+    "second_instance",
+    "paste",
 )
 _NEEDS_TARGET = frozenset({"rapid_tap", "tap_rotate"})
 MAX_NAV_FAILURES = 2
@@ -80,6 +85,12 @@ class _Stats:
     kill_refused: int = 0
     restore_methods: Counter[str] = field(default_factory=Counter)
     restores: list[dict[str, Any]] = field(default_factory=list)
+    resize_sizes: Counter[str] = field(default_factory=Counter)
+    dpi_values: list[int] = field(default_factory=list)
+    theme_toggles: int = 0
+    second_runs: int = 0
+    second_stayed: int = 0
+    paste_chars: list[int] = field(default_factory=list)
 
 
 class StressEngine:
@@ -140,6 +151,13 @@ class StressEngine:
             if {Capability.PROCESS_KILL, Capability.BACKGROUND_FOREGROUND} <= caps
             else 0.0,
         }
+        windows = {
+            "resize": c.resize_probability if Capability.WINDOW_RESIZE in caps else 0.0,
+            "dpi_change": c.dpi_change_probability if Capability.DPI_CHANGE in caps else 0.0,
+            "theme_change": c.theme_change_probability if Capability.THEME_CHANGE in caps else 0.0,
+            "second_instance": c.second_instance_probability if Capability.SECOND_INSTANCE in caps else 0.0,
+            "paste": c.paste_probability if {Capability.CLIPBOARD, Capability.INPUT_TEXT} <= caps else 0.0,
+        }
         configured = (
             c.rotate_probability
             + c.background_probability
@@ -147,8 +165,14 @@ class StressEngine:
             + c.memory_pressure_probability
             + c.process_death_probability
         )
+        configured += sum(windows.values())
+        if configured > 1:
+            scale = 1 / configured
+            others = {k: v * scale for k, v in others.items()}
+            windows = {k: v * scale for k, v in windows.items()}
+            configured = 1.0
         rapid = max(0.0, 1.0 - configured) if Capability.TAP in caps else 0.0
-        return {"rapid_tap": rapid, **others}
+        return {"rapid_tap": rapid, **others, **windows}
 
     # ------------------------------------------------------------ gözlem
     def observe(self, screen: ScreenState) -> None:
@@ -357,6 +381,52 @@ class StressEngine:
             ]
         if scenario == "process_death":
             return self._process_death(screen)
+        if scenario == "resize":
+            size = self.rng.choice(("tiny", "huge", "max", "min", "restore"))
+            steps = [_Step(_bare(ActionType.SYSTEM, {"command": "resize", "size": size, "stress": scenario}))]
+            if size == "min":
+                steps.append(
+                    _Step(
+                        _bare(
+                            ActionType.SYSTEM, {"command": "resize", "size": "restore", "stress": scenario}
+                        ),
+                        background_ok=True,
+                    )
+                )
+            return steps
+        if scenario == "dpi_change":
+            return [
+                _Step(_bare(ActionType.SYSTEM, {"command": "dpi_change", "stress": scenario})),
+                _Step(_bare(ActionType.SYSTEM, {"command": "dpi_change", "dpi": 96, "stress": scenario})),
+            ]
+        if scenario == "theme_change":
+            return [
+                _Step(_bare(ActionType.SYSTEM, {"command": "theme_toggle", "stress": scenario})),
+                _Step(_bare(ActionType.WAIT, {"ms": 1500, "stress": scenario})),
+                _Step(_bare(ActionType.SYSTEM, {"command": "theme_toggle", "stress": scenario})),
+            ]
+        if scenario == "second_instance":
+            return [_Step(_bare(ActionType.SYSTEM, {"command": "second_instance", "stress": scenario}))]
+        if scenario == "paste":
+            element = next((e for e in screen.elements if e.enabled and e.editable), None)
+            if element is None:
+                return []
+            payload = self.rng.choice(
+                ("A" * 100000, "%s%n" * 1000, "\u202e" * 5000, "' OR '1'='1" * 200, "\r\n" * 20000)
+            )
+            return [
+                _Step(_action(ActionType.TAP, element, {"stress": scenario})),
+                _Step(
+                    Action(
+                        action_id="",
+                        type=ActionType.SYSTEM,
+                        target=element.locator,
+                        payload=payload,
+                        params={"command": "paste", "stress": scenario},
+                        origin="stress",
+                    )
+                ),
+            ]
         return []
 
     def _rapid_tap(self, element: UIElement, submit: bool) -> list[_Step]:
@@ -439,6 +509,17 @@ class StressEngine:
                     self.stats.kill_refused += 1
                     if self._restore is not None:  # öldürülmedi: geri yükleme ölçülmez
                         self._restore = None
+            elif result.ok and command == "resize":
+                self.stats.resize_sizes[str(action.params.get("size"))] += 1
+            elif result.ok and command == "dpi_change":
+                self.stats.dpi_values.append(int(achieved.get("to") or action.params.get("dpi") or 0))
+            elif result.ok and command == "theme_toggle":
+                self.stats.theme_toggles += 1
+            elif command == "second_instance":
+                self.stats.second_runs += 1
+                self.stats.second_stayed += int(bool(achieved.get("second_stayed")))
+            elif result.ok and command == "paste":
+                self.stats.paste_chars.append(len(action.payload or ""))
         elif action.type is ActionType.FOREGROUND and kind == "process_death":
             self.stats.restore_methods[
                 str(achieved.get("method") or ("failed" if not result.ok else "?"))
@@ -499,6 +580,14 @@ class StressEngine:
             }
         if s.failures:
             out["failures"] = dict(sorted(s.failures.items()))
+        if any(s.scenarios.get(n) for n in SCENARIOS[6:]):
+            out["windows"] = {
+                "resize_sizes": dict(s.resize_sizes),
+                "dpi_values": s.dpi_values,
+                "theme_toggles": s.theme_toggles,
+                "second_instance": {"runs": s.second_runs, "stayed": s.second_stayed},
+                "paste_chars": s.paste_chars,
+            }
         return out
 
 

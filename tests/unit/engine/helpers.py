@@ -51,6 +51,7 @@ def run_fake(
     severity: SeverityRules | None = None,
     capture: NetworkCapture | None = None,
     static: Any = None,
+    surface: Any = None,
 ) -> tuple[RunResult, list[RunEvent], Orchestrator]:
     clock = driver.clock if isinstance(driver, FakeDriver) else FakeClock()
     app = model if isinstance(model, FakeAppModel) else FakeAppModel.model_validate(model)
@@ -85,6 +86,7 @@ def run_fake(
             replay=replay,
             capture=capture,
             static=static,
+            surface=surface,
         )
         if on_orchestrator is not None:
             on_orchestrator(orch)

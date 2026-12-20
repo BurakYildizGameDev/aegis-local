@@ -58,6 +58,7 @@ from aegis.core.models import (
     DeviceEventType,
     DeviceInfo,
     ElementType,
+    EntryPoints,
     NetworkMode,
     NetworkSpec,
     ResetLevel,
@@ -89,6 +90,7 @@ from aegis.engine.static_phase import StaticRunner, emit_static, static_summary
 from aegis.engine.strategies.base import ExplorationStrategy
 from aegis.engine.strategies.candidates import ActionPolicy
 from aegis.engine.stress import StressEngine
+from aegis.engine.win_surface import WinSurfaceFuzzer, WinSurfaceSetup
 from aegis.oracles.base import CanaryLookup, Oracle
 
 RECENT_EVENTS = 500
@@ -117,6 +119,8 @@ _FAULT_TYPES = frozenset({"crash_managed", "crash_native", "anr"})
 LOG_TEXT_MAX = 1000
 # Ekrandan bağımsız aksiyonlar: bileşeni ya da adresi doğrudan açar (COMPONENTS fazı, A12).
 _DIRECT_STARTS = frozenset({ActionType.START_COMPONENT, ActionType.OPEN_DEEP_LINK})
+# (W8) Windows yüzey vakaları uygulamayı girdiyle yeniden başlatır: temizlik BACK'i gönderilmez.
+_WIN_SURFACE_KINDS = frozenset({"argv", "uri", "file"})
 # Bileşen vakasının ilk maliyet tahmini (settle'a ek): başlatma + iki ekran okuması + BACK. Sonra ölçülür.
 COMPONENT_OVERHEAD_S = 1.5
 BACKGROUND_OVERHEAD_S = 1.0  # ekranı olmayan bileşen: ekran okunmaz, BACK yok
@@ -209,6 +213,7 @@ class Orchestrator:
         replay: ReplayPlan | None = None,
         static: StaticRunner | None = None,
         components: ComponentSetup | None = None,
+        surface: WinSurfaceSetup | None = None,
         authz: AuthzRunner | None = None,
     ) -> None:
         self.driver = driver
@@ -218,6 +223,7 @@ class Orchestrator:
         self.static = static
         self.hints: DynamicHints | None = None  # (A11) STATIC fazının ipuçları; COMPONENTS fazı (A12) tüketir
         self.component_setup = components
+        self.surface_setup = surface
         self.components: ComponentFuzzer | None = None  # (A12) ipuçları gelince kurulur
         self._component_budget: dict[str, float] = {}
         self._crashed_cases: set[str] = set()  # çöken doğrudan başlatmalar (aksiyon kimliği)
@@ -647,16 +653,41 @@ class Orchestrator:
     def _components_phase(self) -> None:
         """COMPONENTS: dışa açık bileşenleri bozuk girdilerle doğrudan başlatır (TDD-2 §9, ADR 0026)."""
         setup = self.component_setup
-        if setup is None or not setup.config.enabled or Capability.COMPONENT_LAUNCH not in self.caps:
+        surface = self.surface_setup
+        windows = (
+            setup is None
+            and surface is not None
+            and surface.config.enabled
+            and bool({Capability.COMPONENT_LAUNCH, Capability.DEEP_LINK} & self.caps)
+        )
+        if not windows and (
+            setup is None or not setup.config.enabled or Capability.COMPONENT_LAUNCH not in self.caps
+        ):
             return
-        if self.hints is None or self.app is None:
+        if not windows and (self.hints is None or self.app is None):
             return
-        fuzzer = ComponentFuzzer(setup, self.hints, self.app, self.ctx.master_seed)
+        fuzzer: Any
+        phase_config: Any
+        if windows:
+            assert surface is not None
+            try:
+                entry = self.driver.entry_points()
+            except DriverError:
+                entry = EntryPoints()
+                self._emit("technical", {"name": "entry_points_failed"})
+            fuzzer = WinSurfaceFuzzer(surface, self.hints or DynamicHints(), entry, self.ctx.master_seed)
+            phase_config = surface.config
+        else:
+            assert setup is not None
+            assert self.hints is not None
+            assert self.app is not None
+            fuzzer = ComponentFuzzer(setup, self.hints, self.app, self.ctx.master_seed)
+            phase_config = setup.config
         self.components = fuzzer
-        if not fuzzer.cases or setup.config.budget_ratio <= 0:
+        if not fuzzer.cases or phase_config.budget_ratio <= 0:
             return
         began = self.ctx.clock.now()
-        budget = self.budget.begin_components(setup.config.budget_ratio)
+        budget = self.budget.begin_components(phase_config.budget_ratio)
         self._component_budget = {"budget_s": round(budget, 1)}
         self._go(RunState.COMPONENTS)
         self._emit(
@@ -664,7 +695,7 @@ class Orchestrator:
             {
                 "name": "component_plan",
                 "budget_s": round(budget, 1),
-                "targets": [t.name for t in fuzzer.targets],
+                "targets": (list(fuzzer.targets) if windows else [target.name for target in fuzzer.targets]),
                 "cases": len(fuzzer.cases),
                 "skipped_components": dict(sorted(fuzzer.skipped.items())),
             },
@@ -675,11 +706,12 @@ class Orchestrator:
             case = fuzzer.next_case()
             if case is None:
                 break
-            action = case.to_action(setup.config.settle_ms)
-            kind = "redirect" if case.redirect_host else case.kind
+            action = case.to_action(phase_config.settle_ms)
+            redirect_host = getattr(case, "redirect_host", None)  # yalnız Android vakası
+            kind = "redirect" if redirect_host else case.kind
             overhead = COMPONENT_OVERHEAD_S if _opens_screen(action) else BACKGROUND_OVERHEAD_S
             estimate = int(action.params["settle_ms"]) / 1000 + overhead
-            cost = costs.setdefault(kind, estimate + (WEB_LOAD_WAIT_S if case.redirect_host else 0))
+            cost = costs.setdefault(kind, estimate + (WEB_LOAD_WAIT_S if redirect_host else 0))
             # Faz sonundaki yeniden başlatma da bütçeden düşer. Sığmayan vaka denenmeden geçilir: kalan
             # süreye daha kısa bir tür (ör. provider sorgusu) sığabilir.
             if not self.budget.component_fits(cost + restart):
@@ -742,7 +774,11 @@ class Orchestrator:
         if result.ok and action.params.get("redirect_host"):
             after = self._await_web_page(after, found)
         self._drain(context=None)
-        if result.ok and sum(fuzzer.stats.crashed.values()) == before:
+        if (
+            result.ok
+            and sum(fuzzer.stats.crashed.values()) == before
+            and action.params.get("kind") not in _WIN_SURFACE_KINDS
+        ):
             # Temizlik: açılan bileşen (ya da açtığı dış uygulama) kapatılır. Çökmede kapatacak şey yok.
             self._perform(
                 Action(
@@ -1557,9 +1593,11 @@ def _is_rapid(action: Action) -> bool:
 
 
 def _opens_screen(action: Action) -> bool:
-    """Doğrudan başlatma bir ekran açar mı (activity, deep link)? Servis, receiver ve provider açmaz."""
+    """Doğrudan başlatma bir ekran açar mı (activity, deep link; Windows'ta argüman ve dosyayla yeniden
+    başlatma)? Servis, receiver ve provider açmaz."""
     return action.type is ActionType.OPEN_DEEP_LINK or (
-        action.type is ActionType.START_COMPONENT and action.params.get("kind", "activity") == "activity"
+        action.type is ActionType.START_COMPONENT
+        and action.params.get("kind", "activity") in {"activity", *_WIN_SURFACE_KINDS}
     )
 
 
