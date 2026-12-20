@@ -185,7 +185,7 @@ def test_crash_is_attached_to_surface_case(tmp_path: Path) -> None:
     crashes = [
         e.data["finding"]
         for e in events
-        if e.kind == "finding" and e.data["finding"]["rule_id"] == "CMP-CRASH-001"
+        if e.kind == "finding" and e.data.get("finding", {}).get("rule_id") == "CMP-CRASH-001"
     ]
     assert crashes, "yüzey vakasının çökmesi bulgu olmalı"
     text = f"{crashes[0]['title']} {crashes[0]['description']}"
@@ -209,3 +209,27 @@ def test_budget_limits_cases(tmp_path: Path) -> None:
     summary = orch._component_summary()
     assert summary is not None
     assert 0 < summary["cases_run"] < summary["cases_planned"]
+
+
+def _crash_titles(tmp_path: Path, kind: str, name: str) -> dict[str, str]:
+    driver = WinFake(
+        EntryPoints(file_types=(".aegisnote",)), crash_when=lambda a: a.params.get("kind") == kind
+    )
+    _, events, _ = _run(tmp_path, driver, _setup(tmp_path, flags=["--open"]), name=name)
+    return {
+        e.data["finding"]["title"]: e.data["finding"]["description"]
+        for e in events
+        if e.kind == "finding" and e.data.get("finding", {}).get("rule_id") == "CMP-CRASH-001"
+    }
+
+
+def test_file_and_argv_crash_wording(tmp_path: Path) -> None:
+    files = _crash_titles(tmp_path, "file", "dosya.jsonl")
+    (file_title,) = files
+    assert file_title.startswith("Bozuk dosya uygulamayı çökertti: .aegisnote")
+    assert "dosyaları bu uygulamayla açılıyor" in files[file_title]
+    assert "cihazdaki her uygulama" not in files[file_title]
+    argv = _crash_titles(tmp_path, "argv", "argv.jsonl")
+    (argv_title,) = argv
+    assert argv_title.startswith("Komut satırı argümanı uygulamayı çökertti")
+    assert "komut satırıyla başlatılınca çöktü" in argv[argv_title]

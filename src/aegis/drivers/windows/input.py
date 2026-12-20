@@ -339,7 +339,7 @@ class WinInputPerformer:
             raw_file = action.params.get("file")
             if not raw_file or not isinstance(raw_file, str | Path):
                 raise _Refused(FILE_NOT_FOUND, "Dosya yolu belirtilmedi")
-            file_path = Path(raw_file)
+            file_path = Path(raw_file).resolve()  # uygulama kendi klasöründe çalışır: göreli yol bozulur
             if not file_path.is_file():
                 raise _Refused(FILE_NOT_FOUND, f"Dosya bulunamadı: {file_path}")
             ext = file_path.suffix.lower()

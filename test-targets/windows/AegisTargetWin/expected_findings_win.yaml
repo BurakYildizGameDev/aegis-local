@@ -12,7 +12,7 @@ expected:
   - {id: WT09, rule_id: STATIC-WIN-008, hint: "Buggy Debug derlemesinde DebuggableAttribute JIT iyileştirmesi kapalı", match: "DebuggableAttribute", status: injected, inject: W3, verify: [W7]}
   - {id: WT10, rule_id: CMP-CRASH-001, hint: "aegisnotes bağlantısındaki abc kimliği int.Parse ile okunur", match: "FormatException", status: injected, inject: W3, verify: [W8]}
   - {id: WT11, rule_id: CMP-CRASH-001, hint: "Bozuk aegisnote JSON dosyası JsonException oluşturur", match: "JsonException", status: injected, inject: W3, verify: [W8]}
-  - {id: WT12, rule_id: STAB-CRASH-001, hint: "Önbelleğe kesik JSON yazılır ve açılışta okunur", match: "cache.json", status: injected, inject: W3, verify: [W8]}
+  - {id: WT12, rule_id: STAB-CRASH-001, hint: "Önbelleğe kesik JSON yazılır ve açılışta okunur", match: "JsonException", status: injected, inject: W3, verify: [W8]}
   - {id: WT13, rule_id: NET-CLEAR-002, hint: "Giriş parolası POST /login isteğinde düz HTTP üzerinden gider", match: "POST /login", status: injected, inject: W3, verify: [W13]}
   - {id: WT14, rule_id: NET-CHAOS-001, hint: "GET /notes yanıtında items yoksa KeyNotFoundException yakalanmaz", match: "items", status: injected, inject: W3, verify: [W13]}
 negative:

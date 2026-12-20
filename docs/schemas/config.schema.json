@@ -737,6 +737,11 @@
           "title": "Submit After Input",
           "type": "boolean"
         },
+        "toggle_options": {
+          "default": true,
+          "title": "Toggle Options",
+          "type": "boolean"
+        },
         "valid_values": {
           "additionalProperties": {
             "type": "string"

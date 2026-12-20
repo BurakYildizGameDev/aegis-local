@@ -296,3 +296,54 @@ def test_unknown_button_below_the_fields_is_the_submit() -> None:
     assert _submitted(_screen("s:b", menu, field, run, _el("save", text="Kaydet", y=600))) == "p:id/save"
     assert _submitted(_screen("s:c", menu, field)) is None  # alanın üstündeki düğme gönderim değildir
     assert _submitted(_screen("s:d", field, _el("logout", text="Hesabı sil", y=200))) is None  # tehlikeli
+
+
+def _check(rid: str, text: str, y: int, checked: bool = False) -> UIElement:
+    bounds = Bounds(x1=0, y1=y, x2=500, y2=y + 40)
+    return UIElement(
+        element_id=rid,
+        element_type=ElementType.CHECKBOX,
+        text=text,
+        bounds=bounds,
+        clickable=True,
+        checkable=True,
+        checked=checked,
+        locator=Locator(
+            resource_id=f"p:id/{rid}", text=text, class_name="W", structural_path=rid, bounds=bounds
+        ),
+    )
+
+
+SETTINGS = _screen(
+    "s:settings",
+    _el("server", editable=True, hint="Sunucu adresi", y=100),
+    _check("cache", "Deneysel önbellek", 150),
+    _check("wipe", "Hesabı sil", 200),
+    _el("save", text="Kaydet", y=300),
+)
+
+
+def test_options_are_toggled_every_second_case_before_submit() -> None:
+    """(W8) Seçenek açıkken çalışan kod yolu da denensin: her ikinci vakada kutular gönderimden önce çevrilir;
+    tehlikeli adlı kutu (hesabı sil) çevrilmez."""
+    fuzzer = Fuzzer(
+        LIBRARY,
+        FuzzSection.model_validate({"max_payloads_per_field": 3}),
+        CanaryRegistry(CanaryFactory("abcdef")),
+        5,
+        CAPS,
+        ActionPolicy.from_config(ExploreSection()),
+    )
+    first = _drain_case(fuzzer, SETTINGS)
+    second = _drain_case(fuzzer, SETTINGS)
+    assert not any(s.params.get("toggle_option") for s in first)
+    toggles = [s for s in second if s.params.get("toggle_option")]
+    assert [t.target.resource_id for t in toggles if t.target] == ["p:id/cache"]
+    assert second[-1].params == {"submit": True}
+    assert second.index(toggles[0]) < len(second) - 1  # gönderimden önce
+
+
+def test_options_toggle_can_be_disabled() -> None:
+    fuzzer = _fuzzer(toggle_options=False)
+    steps = _drain_case(fuzzer, SETTINGS) + _drain_case(fuzzer, SETTINGS)
+    assert not any(s.params.get("toggle_option") for s in steps)
