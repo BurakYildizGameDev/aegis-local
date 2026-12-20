@@ -215,3 +215,20 @@ forbidden_modules =
     httpx
     requests
 allow_indirect_imports = True
+
+[importlinter:contract:k9-windows-static]
+name = W7 (ADR 0045) — pefile, dnfile, olefile, asn1crypto yalnızca static.windows biçim modüllerinde
+type = forbidden
+source_modules = aegis
+forbidden_modules =
+    pefile
+    dnfile
+    olefile
+    asn1crypto
+allow_indirect_imports = True
+unmatched_ignore_imports_alerting = none
+ignore_imports =
+    aegis.static.windows.pe -> pefile
+    aegis.static.windows.pe -> asn1crypto
+    aegis.static.windows.dotnet -> dnfile
+    aegis.static.windows.msi -> olefile

@@ -84,7 +84,7 @@ from aegis.oracles.storage_plaintext import StoragePlaintextOracle
 from aegis.oracles.ui_stuck import UiStuckOracle
 from aegis.reporting.builder import SEVERITY_ORDER, build_report
 from aegis.static.android_apk import AndroidApkAnalyzer
-from aegis.static.base import StaticContext
+from aegis.static.base import StaticAnalyzer, StaticContext
 
 FALLBACK_STRATEGY = "random_walk"
 
@@ -459,6 +459,20 @@ def _orchestrate(
             with metrics.measure(f"static_{config.static.depth}"):
                 return AndroidApkAnalyzer().analyze(artifact, StaticContext(config.static))
 
+    elif platform is Platform.WINDOWS and config.static.enabled:
+        # ADR 0045 §2: taşınabilir klasör ya da .exe'nin klasörü (yanındaki DLL'ler ve paket dosyalarıyla).
+        windows_analyzer = load_windows_analyzer()
+        if windows_analyzer is None:
+            typer.echo(f"uyarı: statik analiz atlandı; {WINDOWS_STATIC_DEPS}", err=True)
+        else:
+            windows_target = (
+                artifact.parent if artifact.is_file() and artifact.suffix.lower() == ".exe" else artifact
+            )
+
+            def static_runner() -> StaticResult:
+                with metrics.measure("static_windows"):
+                    return windows_analyzer.analyze(windows_target, StaticContext(config.static))
+
     hosts = first_party_hosts(config) if wants_capture else ()
     if wants_capture:
         run_info["first_party_hosts"] = list(hosts)
@@ -720,6 +734,24 @@ def write_hints(run_dir: RunDir, hints: DynamicHints) -> Path:
     path = run_dir.static_dir / "hints.json"
     path.write_text(hints.model_dump_json(indent=1) + "\n", encoding="utf-8")
     return path
+
+
+WINDOWS_STATIC_DEPS = (
+    "Windows statik analizi için: uv sync --extra windows (pefile, dnfile, olefile, asn1crypto)"
+)
+_WINDOWS_STATIC_MODULES = frozenset({"pefile", "dnfile", "olefile", "asn1crypto"})
+
+
+def load_windows_analyzer() -> StaticAnalyzer | None:
+    """ADR 0045: biçim kütüphaneleri `--extra windows` ile gelir. Yoksa None döner; `aegis` yine açılır
+    (Android kullanıcısı bu paketleri kurmak zorunda değildir)."""
+    try:
+        from aegis.static.windows.analyzer import WindowsStaticAnalyzer
+    except ModuleNotFoundError as exc:
+        if (exc.name or "").split(".")[0] in _WINDOWS_STATIC_MODULES:
+            return None
+        raise
+    return WindowsStaticAnalyzer()
 
 
 def static_lines(summary: dict[str, Any] | None) -> list[str]:
