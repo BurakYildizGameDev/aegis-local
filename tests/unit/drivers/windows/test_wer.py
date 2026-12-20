@@ -12,7 +12,10 @@ from aegis.drivers.windows.wer import (
     REG_DWORD,
     REG_EXPAND_SZ,
     REG_SZ,
+    THEME_KEY,
+    THEME_VALUE,
     WER_KEY,
+    GuardThemeSetter,
     Hive,
     TreeTooLarge,
     WindowsRegistryGuard,
@@ -354,3 +357,73 @@ def test_tree_grown_past_limits_counts_as_changed_and_is_restored(tmp_path: Path
     reg.import_tree = lambda hive, path, tree: restored.append((hive, path, tree))  # type: ignore[method-assign]
     assert guard.restore_all() == []
     assert restored == [("HKCU", key, original)]
+
+
+def test_set_value_absent_key_writes_guard_before_change_and_restores(tmp_path: Path) -> None:
+    guard_path = tmp_path / "windows_state_guard.json"
+    reg = FakeRegistry()
+    seen_on_disk: list[tuple[int, bool]] = []
+
+    def check_guard(*args: Any) -> None:
+        del args
+        data = json.loads(guard_path.read_text(encoding="utf-8"))
+        seen_on_disk.append((len(data["entries"]), data["restored"]))
+
+    reg.on_set = check_guard
+    guard = WindowsRegistryGuard(guard_path, backend=reg)
+    guard.set_value("HKCU", THEME_KEY, THEME_VALUE, 0, REG_DWORD)
+
+    assert seen_on_disk == [(2, False)]
+    assert [e.kind for e in guard.data.entries] == ["reg_key", "reg_value"]
+    assert reg.get_value("HKCU", THEME_KEY, THEME_VALUE) == (0, REG_DWORD)
+
+    # Aynı değer için ikinci çağrıda yeni guard girdisi eklenmez; yalnızca değer yazılır.
+    guard.set_value("HKCU", THEME_KEY, THEME_VALUE, 1, REG_DWORD)
+    assert len(guard.data.entries) == 2
+    assert reg.get_value("HKCU", THEME_KEY, THEME_VALUE) == (1, REG_DWORD)
+
+    assert guard.restore_all() == []
+    assert reg.get_value("HKCU", THEME_KEY, THEME_VALUE) is None
+    assert not reg.key_exists("HKCU", THEME_KEY)
+    assert guard.data.restored is True
+
+
+def test_set_value_existing_key_preserves_original_across_calls(tmp_path: Path) -> None:
+    reg = FakeRegistry({("HKCU", THEME_KEY, THEME_VALUE): (1, REG_DWORD)})
+    guard = WindowsRegistryGuard(tmp_path / "guard.json", backend=reg)
+
+    guard.set_value("HKCU", THEME_KEY, THEME_VALUE, 0, REG_DWORD)
+    assert len(guard.data.entries) == 1
+    assert guard.data.entries[0].kind == "reg_value"
+    assert guard.data.entries[0].original_value == 1
+    assert guard.data.entries[0].existed is True
+
+    guard.set_value("HKCU", THEME_KEY, THEME_VALUE, 1, REG_DWORD)
+    guard.set_value("HKCU", THEME_KEY, THEME_VALUE, 0, REG_DWORD)
+    assert len(guard.data.entries) == 1
+    assert reg.get_value("HKCU", THEME_KEY, THEME_VALUE) == (0, REG_DWORD)
+
+    assert guard.restore_all() == []
+    assert reg.get_value("HKCU", THEME_KEY, THEME_VALUE) == (1, REG_DWORD)
+    assert reg.key_exists("HKCU", THEME_KEY)
+
+
+def test_guard_theme_setter_defaults_to_one_and_restores(tmp_path: Path) -> None:
+    reg = FakeRegistry()
+    guard = WindowsRegistryGuard(tmp_path / "guard.json", backend=reg)
+    setter = GuardThemeSetter(guard, reg)
+
+    assert setter.get() == 1
+    setter.set(0)
+    assert setter.get() == 0
+    assert len(guard.data.entries) == 2
+
+    setter.set(1)
+    assert setter.get() == 1
+    assert len(guard.data.entries) == 2
+
+    assert guard.restore_all() == []
+    assert not reg.key_exists("HKCU", THEME_KEY)
+
+    reg_bad = FakeRegistry({("HKCU", THEME_KEY, THEME_VALUE): ("bad", REG_SZ)})
+    assert GuardThemeSetter(WindowsRegistryGuard(tmp_path / "g2.json", backend=reg_bad)).get() is None

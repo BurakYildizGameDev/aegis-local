@@ -55,8 +55,10 @@ from aegis.drivers.windows.storage import (
     scan_files,
     scan_registry,
 )
+from aegis.drivers.windows.stress_ops import StressApi, WinStressOps
+from aegis.drivers.windows.stress_win32 import WinStressApi
 from aegis.drivers.windows.uia import UiaClient, WindowGone
-from aegis.drivers.windows.wer import WindowsRegistryGuard
+from aegis.drivers.windows.wer import GuardThemeSetter, WindowsRegistryGuard
 
 _CAPABILITIES = frozenset(
     {
@@ -81,6 +83,12 @@ _CAPABILITIES = frozenset(
         Capability.DEEP_LINK,
         Capability.COMPONENT_LAUNCH,
         Capability.APP_STORAGE_READ,
+        Capability.MEMORY_PRESSURE,
+        Capability.PROCESS_KILL,
+        Capability.WINDOW_RESIZE,
+        Capability.DPI_CHANGE,
+        Capability.SECOND_INSTANCE,
+        Capability.CLIPBOARD,
     }
 )
 LOG_LINE_MAX = 64 * 1024  # LOG_MATCH ham metni ve kanıt log satırı üst sınırı (Android RAW_LIMIT ile aynı)
@@ -116,6 +124,7 @@ class WindowsDriver(BaseDriver):
         unrestored_runs: Sequence[Path] = (),
         registry_backend: ReadOnlyRegistryBackend | None = None,
         classes_reader: surface.ClassesReader | None = None,
+        stress_api: StressApi | None = None,
         wall: Callable[[], float] = time.time,
     ) -> None:
         self.config, self.clock, self.run_dir = config, clock, run_dir
@@ -130,6 +139,7 @@ class WindowsDriver(BaseDriver):
         self._wer_guard_factory = wer_guard_factory
         self._registry_backend = registry_backend
         self._classes_reader = classes_reader
+        self._stress_api = stress_api
         self._wall = wall
         self._setup_time: float | None = None
         self._initial_plan = launch_plan
@@ -141,6 +151,7 @@ class WindowsDriver(BaseDriver):
         self.proc: AppProcess | None = None
         self.uia: UiaClient | None = None
         self.performer: WinInputPerformer | None = None
+        self.stress_ops: WinStressOps | None = None
         self._eventlog: EventLogReader | None = None
         self._dbwin: DebugOutputCapture | None = None
         self._watch_values: tuple[str, ...] = ()
@@ -180,6 +191,12 @@ class WindowsDriver(BaseDriver):
             )
         elif plan is not None and plan.kind == "installed" and self.allow_clear_data:
             caps.add(Capability.RESET_CLEAR_DATA)
+        if plan is not None and plan.kind == "aumid":
+            caps.discard(Capability.SECOND_INSTANCE)
+        # Orkestratör yetenekleri kurulumdan ÖNCE okur: guard'ın kurulacağı koşul (setup ile aynı) yeter.
+        # Guard yine de kurulamazsa tema komutu NO_GUARD ile reddedilir.
+        if self._wer_guard is not None or win32.IS_WINDOWS or self._wer_guard_factory is not None:
+            caps.add(Capability.THEME_CHANGE)
         return frozenset(caps)
 
     def preflight(self) -> PreflightReport:
@@ -361,6 +378,15 @@ class WindowsDriver(BaseDriver):
                     if notice is not None:
                         self._notices.append(notice)
                 self._snapshot_entry_point_trees(guard, self.entry_points())
+            api: StressApi = self._stress_api if self._stress_api is not None else WinStressApi()
+            theme_setter = GuardThemeSetter(self._wer_guard) if self._wer_guard is not None else None
+            self.stress_ops = WinStressOps(
+                api,
+                self.cfg.stress,
+                self._wer_guard,
+                self.clock,
+                theme_setter,
+            )
             uia = self.uia_factory(self.cfg.ui.read_timeout_ms)
             self.uia = uia
             self.performer = WinInputPerformer(
@@ -373,6 +399,9 @@ class WindowsDriver(BaseDriver):
                 self._note_back_close,
                 self._relaunch_with,
                 self.entry_points,
+                stress_ops=self.stress_ops,
+                kill_background=self._kill_background,
+                capabilities=self.capabilities,
             )
         except BaseException:
             if self._wer_guard is not None:
@@ -1162,13 +1191,17 @@ class WindowsDriver(BaseDriver):
             raise DriverError("Windows sürücüsü kurulmamış")
         screen = self._last_screen
         if screen is None:
-            relaunch_action = action.type in {ActionType.OPEN_DEEP_LINK, ActionType.START_COMPONENT} or (
-                action.type is ActionType.FOREGROUND
-                and action.params.get("via") == "recents"
-                and self.proc is not None
-                and not self.proc.pids()
+            no_screen_action = (
+                action.type in {ActionType.OPEN_DEEP_LINK, ActionType.START_COMPONENT}
+                or (action.type is ActionType.SYSTEM and action.target is None)
+                or (
+                    action.type is ActionType.FOREGROUND
+                    and action.params.get("via") == "recents"
+                    and self.proc is not None
+                    and not self.proc.pids()
+                )
             )
-            if relaunch_action:
+            if no_screen_action:
                 screen = ScreenState(
                     screen_hash="s:none",
                     abstraction_level=1,
@@ -1199,8 +1232,20 @@ class WindowsDriver(BaseDriver):
                 self._note_back_close,
                 self._relaunch_with,
                 self.entry_points,
+                stress_ops=self.stress_ops,
+                kill_background=self._kill_background,
+                capabilities=self.capabilities,
             )
         return True
+
+    def _kill_background(self) -> None:
+        proc = self._require_proc()
+        self._closing = True
+        try:
+            proc.kill()
+            self._death_reported = True
+        finally:
+            self._closing = False
 
     def teardown(self) -> None:
         if self._torn_down:
@@ -1209,6 +1254,11 @@ class WindowsDriver(BaseDriver):
         if self._dbwin:
             self._dbwin.stop()
         try:
+            if self.stress_ops is not None:
+                try:
+                    self.stress_ops.close()
+                except Exception as exc:
+                    self._notices.append({"name": "stress_close_failed", "error": str(exc)[:300]})
             if self.proc and self._can_manage_process:
                 self.proc.kill()
             if self.uia:
