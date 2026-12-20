@@ -50,7 +50,7 @@ class InputConstant(ContractModel):
     """(A16) Uygulamanın kodunda geçen, kullanıcı girdisi olarak denenmeye değer sabit (ADR 0034)."""
 
     value: str
-    source: Literal["dex", "native"]  # dex: karşılaştırmada kullanıldığı kesin
+    source: Literal["dex", "native", "dotnet"]  # dex, dotnet (W9: IL): karşılaştırmada kullanıldığı kesin
     where: str = ""  # metot ya da kütüphane yolu
 
 
