@@ -114,7 +114,8 @@ def surface_setup(config: RunConfig, run_dir: RunDir) -> WinSurfaceSetup:
     return WinSurfaceSetup(
         config=surface,
         links=load_extra_dictionary(resolve_payload_path(components.extras_file)).links,
-        files_dir=run_dir.scratch_dir / "surface_files",
+        # Mutlak yol: uygulama kendi klasöründe çalışır, göreli yol orada çözülürdü (--out göreliyse).
+        files_dir=(run_dir.scratch_dir / "surface_files").resolve(),
     )
 
 

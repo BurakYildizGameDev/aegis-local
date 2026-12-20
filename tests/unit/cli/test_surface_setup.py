@@ -19,7 +19,17 @@ def test_surface_setup_uses_windows_config_and_link_dictionary(tmp_path: Path) -
     config = RunConfig.model_validate({"platform": {"windows": {"surface": {"settle_ms": 1234}}}})
     setup = surface_setup(config, SimpleNamespace(scratch_dir=tmp_path))  # type: ignore[arg-type]
     assert setup.config.settle_ms == 1234
-    assert setup.files_dir == tmp_path / "surface_files"
+    assert setup.files_dir == (tmp_path / "surface_files").resolve()
+
+
+def test_surface_files_dir_is_absolute_even_for_relative_out(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Uygulama kendi klasöründe çalışır: göreli `--out` yolu orada çözülür, dosya bulunamazdı."""
+    monkeypatch.chdir(tmp_path)
+    setup = surface_setup(RunConfig(), SimpleNamespace(scratch_dir=Path("reports/w8/tmp")))  # type: ignore[arg-type]
+    assert setup.files_dir.is_absolute()
+    assert setup.files_dir == tmp_path / "reports" / "w8" / "tmp" / "surface_files"
     assert setup.links.segments
 
 

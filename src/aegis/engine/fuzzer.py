@@ -264,6 +264,8 @@ class Fuzzer:
                 for other in fields.values():
                     if other.signature != signature:
                         steps.append(self._fill(other, screen))
+                if self.config.toggle_options and plan.done % 2 == 0:
+                    steps.extend(self._toggles(screen))
                 submit = self._submit(screen)
                 if submit is not None:
                     steps.append(submit)
@@ -321,6 +323,21 @@ class Fuzzer:
             )
 
         return issue
+
+    def _toggles(self, screen: ScreenState) -> list[Action]:
+        """(W8) Formdaki seçenekleri tersine çeviren dokunuşlar. Her ikinci vakada çağrılır: seçenekler bir
+        vakada varsayılan, bir sonrakinde ters durumdadır (kutu kalıcıysa bir sonraki çevirme geri alır)."""
+        return [
+            Action(
+                action_id="",
+                type=ActionType.TAP,
+                target=e.locator,
+                params={"toggle_option": True, "was_checked": e.checked},
+                origin="fuzzer",
+            )
+            for e in screen.elements
+            if e.checkable and e.enabled and not e.editable and self.policy.classify(e) == "ok"
+        ]
 
     def _submit(self, screen: ScreenState) -> Action | None:
         buttons = [

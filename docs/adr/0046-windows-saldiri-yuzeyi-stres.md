@@ -49,6 +49,8 @@ tohum)'a bağlıdır (K3).
   Kabuk (`ShellExecute`) kullanılmaz: başka bir kayıtlı uygulama açılmasın ve süreç bizim olsun. Paketli
   uygulamada `ActivateApplication` argümanla çağrılır (en iyi çabayla; protokol etkinleştirmesi W9).
 - Fazın sonunda uygulama normal biçimde yeniden başlatılır (Android'deki gibi).
+- Bozuk dosyalar koşu klasörüne **mutlak** yolla yazılır: uygulama kendi klasöründe çalışır, göreli yol orada çözülür
+  (ilk CI koşusunda `DirectoryNotFoundException`).
 - Vaka sırasındaki çökme Android'deki gibi `CMP-CRASH-001`'dir (bozuk girdiyle başlatmada çökme); bu yüzden WT10 ve
   WT11'in beklenen kuralı `CMP-CRASH-001`, yeniden açılışta çöken WT12'ninki `STAB-CRASH-001`'dir. Vakadan sonra
   temizlik `BACK`'i gönderilmez (sonraki vaka zaten yeniden başlatır); ekran okunur (kanıt ve kapsam).
@@ -60,7 +62,9 @@ tohum)'a bağlıdır (K3).
 - Tema stresi `HKCU\...\Themes\Personalize\AppsUseLightTheme` değerini guard'lı değiştirir.
 - Kabul: CI'da koşudan önce ve sonra `HKCU\Software\Classes`, `HKLM\Software\Classes` (HKCR) ve tema/masaüstü
   anahtarları `scripts/win_registry_snapshot.py` ile karşılaştırılır; uygulamanın kendi veri anahtarı
-  (`HKCU\Software\<uygulama>`) hariç fark olmamalıdır.
+  (`HKCU\Software\<uygulama>`) hariç fark olmamalıdır. `HKCU\Software\Classes\Local Settings` de hariçtir: kabuğun
+  önbelleğidir (MuiCache her yeni exe yolu için uygulama adını, AppModel zaman damgalarını yazar), ilişkilendirme
+  değildir; ilk CI koşusunda yalnız bunlar değişti.
 
 ### 4. Windows stresi
 `ActionType.SYSTEM` komutları yeni yeteneklere bağlıdır; stres motoru yeteneği olmayan senaryoyu seçmez ve yeni
