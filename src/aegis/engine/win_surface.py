@@ -269,7 +269,7 @@ class WinSurfaceFuzzer:
             self._exhausted.add((component, group))
 
     def summary(self) -> dict[str, Any]:
-        """ComponentFuzzer.summary ile aynı anahtarlar (CLI ve rapor ikisini de okur) + Windows'a özgü alanlar."""
+        """ComponentFuzzer.summary anahtarları (CLI ve rapor okur) + Windows alanları."""
         stats = self.stats
         return {
             "targets": list(self.targets),
