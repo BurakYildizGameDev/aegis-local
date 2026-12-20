@@ -15,7 +15,7 @@ import pytest
 from aegis.core.clock import FakeClock
 from aegis.core.config import RunConfig
 from aegis.core.errors import DeviceUnavailable, DriverTimeout, InstallFailed
-from aegis.core.models import Platform, TargetSpec
+from aegis.core.models import EntryPoints, Platform, TargetSpec
 from aegis.drivers.fake.app_model import FakeAppModel
 from aegis.drivers.fake.driver import FakeDriver
 from aegis.drivers.rpc.client import RpcDriverClient
@@ -557,3 +557,23 @@ def test_shut_down_agent_accepts_no_new_connection(
         except ConnectionError:
             return
         assert data == b""
+
+
+def test_entry_points_roundtrip_over_rpc(
+    rpc_pair: tuple[RpcDriverServer, RpcDriverClient], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`entry_points()` çağrısı RPC üzerinden uçtan uca `EntryPoints` modelini taşır (W8)."""
+    server, client = rpc_pair
+    client.connect()
+    assert client.entry_points() == EntryPoints()
+
+    expected = EntryPoints(
+        schemes=("aegisnotes",),
+        file_types=(".aegisnote",),
+        commands={
+            "aegisnotes": r'"C:\App\AegisNotes.exe" --url "%1"',
+            ".aegisnote": r'"C:\App\AegisNotes.exe" "%1"',
+        },
+    )
+    monkeypatch.setattr(server.driver, "entry_points", lambda: expected)
+    assert client.entry_points() == expected

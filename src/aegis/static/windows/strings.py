@@ -14,6 +14,96 @@ from aegis.static.windows.model import MAX_STRING_SCAN_BYTES, MAX_STRINGS, MIN_S
 
 # URL şeması sonrası boşluk, tırnak ve açısal parantezlerde durur; şema sonrası en az bir karakter ister.
 _URL_RE = re.compile(r"https?://[^\s\"'<>/][^\s\"'<>]*")
+_SCHEME_RE = re.compile(r"(?<![A-Za-z0-9+.-])([A-Za-z][A-Za-z0-9+.-]{2,31})://")
+_FLAG_RE = re.compile(r"^(?:--[a-z][a-z0-9-]{1,30}|-[a-z][a-z0-9-]{0,15}|/[a-z][a-z0-9-]{1,20})$", re.I)
+_KNOWN_SCHEMES = frozenset(
+    {
+        "http",
+        "https",
+        "ftp",
+        "ftps",
+        "sftp",
+        "file",
+        "ws",
+        "wss",
+        "mailto",
+        "data",
+        "about",
+        "javascript",
+        "vbscript",
+        "res",
+        "jar",
+        "ldap",
+        "ldaps",
+        "net.tcp",
+        "net.pipe",
+        "net.msmq",
+        "msmq.formatname",
+        "urn",
+        "tcp",
+        "udp",
+        "ssh",
+        "git",
+        "svn",
+        "smb",
+        "nfs",
+        "rtsp",
+        "rtmp",
+        "sip",
+        "tel",
+        "chrome",
+        "chrome-extension",
+        "edge",
+        "devtools",
+        "blob",
+        "filesystem",
+        "view-source",
+        "ms-appx",
+        "ms-appx-web",
+        "ms-appdata",
+        "ms-settings",
+        "ms-windows-store",
+        "ms-resource",
+        "pack",
+        "clsid",
+        "x-schema",
+        "xmlns",
+        "shell",
+        "mk",
+        "its",
+        "mhtml",
+    }
+)
+
+
+def find_schemes(strings: Iterable[str]) -> list[str]:
+    """Dizgelerden standart dışı URI şemalarını sırayla ve tekrarsız çıkarır."""
+    out: list[str] = []
+    seen: set[str] = set()
+    for text in strings:
+        for match in _SCHEME_RE.finditer(text):
+            scheme = match.group(1).lower()
+            if scheme not in _KNOWN_SCHEMES and not scheme.startswith("ms-") and scheme not in seen:
+                seen.add(scheme)
+                out.append(scheme)
+    return out
+
+
+def find_cli_flags(strings: Iterable[str], limit: int = 200) -> list[str]:
+    """Tam dizgesi komut satırı bayrağına benzeyenleri sırayla ve tekrarsız çıkarır."""
+    out: list[str] = []
+    seen: set[str] = set()
+    for text in strings:
+        if (
+            _FLAG_RE.fullmatch(text)
+            and text.casefold() not in {"-", "--", "-1"}
+            and text.casefold() not in seen
+        ):
+            seen.add(text.casefold())
+            out.append(text)
+            if len(out) >= limit:
+                break
+    return out
 
 
 @functools.lru_cache(maxsize=16)

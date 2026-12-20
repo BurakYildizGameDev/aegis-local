@@ -136,6 +136,7 @@ class Fuzzer:
         self._nav: list[Action] = []
         self._goal: str | None = None
         self.goal_failures: dict[str, int] = {}
+        self._option_defaults: dict[tuple[str, str], bool] = {}  # (form, seçenek imzası) → ilk görülen durum
         self.cases = 0
         self.payloads_sent: dict[str, int] = {}
 
@@ -264,6 +265,8 @@ class Fuzzer:
                 for other in fields.values():
                     if other.signature != signature:
                         steps.append(self._fill(other, screen))
+                if self.config.toggle_options:
+                    steps.extend(self._toggles(screen, first_case=plan.done == 1))
                 submit = self._submit(screen)
                 if submit is not None:
                     steps.append(submit)
@@ -321,6 +324,29 @@ class Fuzzer:
             )
 
         return issue
+
+    def _toggles(self, screen: ScreenState, *, first_case: bool) -> list[Action]:
+        """(W8) Formun ilk vakası seçenekleri varsayılan durumunda gönderir; sonraki vakalar varsayılandaki
+        seçenekleri çevirir ve öyle bırakır. Ayar kalıcıysa koşunun geri kalanı (başka ekranlar da) seçenek
+        açıkken çalışır; her vakada çevirmek çift sayıda vakadan sonra seçeneği yine kapalı bırakırdı."""
+        form = form_identity(screen)
+        out: list[Action] = []
+        for e in screen.elements:
+            if not e.checkable or not e.enabled or e.editable or self.policy.classify(e) != "ok":
+                continue
+            default = self._option_defaults.setdefault((form, _signature(e)), e.checked)
+            if first_case or e.checked != default:
+                continue
+            out.append(
+                Action(
+                    action_id="",
+                    type=ActionType.TAP,
+                    target=e.locator,
+                    params={"toggle_option": True, "was_checked": e.checked},
+                    origin="fuzzer",
+                )
+            )
+        return out
 
     def _submit(self, screen: ScreenState) -> Action | None:
         buttons = [

@@ -58,6 +58,7 @@ Giriş adımları (`setup_flows`) için: [İlk koşu](02-ilk-kosu.md).
 | `fuzz.max_payloads_per_field` | `12` | tamsayı (> 0) | Alan başına denenecek payload sayısı |
 | `fuzz.max_dictionary_per_field` | `4` | tamsayı (≥ 0) | Uygulamanın kodundan çıkarılan sabitlerden alan başına denenecek sayı; 0 → kapalı |
 | `fuzz.submit_after_input` | `true` | `true`, `false` | Payload yazıldıktan sonra form gönderilir |
+| `fuzz.toggle_options` | `true` | `true`, `false` | (W8) Formun ilk vakasından sonra onay kutuları ve anahtarlar varsayılanın tersine çevrilip öyle bırakılır: seçenek açıkken çalışan kod yolları da (başka ekranlarda da) denensin |
 | `fuzz.inline_cases_per_screen` | `2` | tamsayı (≥ 0) | explore.inline_fuzz: keşif yeni bir form ekranı görünce o ekranda hemen çalıştırılan vaka sayısı |
 | `fuzz.valid_values` | `{"email": "aegis+{canary}@example.com", "password": "{can…` | eşleme | Gönderimde diğer alanlara yazılan geçerli değerler; `{canary}` yeni canary ile değişir |
 
@@ -87,6 +88,11 @@ Giriş adımları (`setup_flows`) için: [İlk koşu](02-ilk-kosu.md).
 | `stress.trim_memory_levels` | `["RUNNING_CRITICAL", "RUNNING_LOW"]` | liste (metin) | Gönderilen bellek baskısı seviyeleri |
 | `stress.process_death_probability` | `0.1` | sayı (≥ 0, ≤ 1) | HOME → kill → son görev |
 | `stress.process_death_background_ms` | `1000` | tamsayı (≥ 0) | Süreç öldürülmeden önce arka planda geçen süre |
+| `stress.resize_probability` | `0.05` | sayı (≥ 0, ≤ 1) | (W8, ADR 0046) Windows senaryoları. Yalnızca sürücünün yeteneği varsa ağırlığa girer; Android'de seçim dağılımı değişmez. Pencereyi uç boyutlara getirme (en küçük, en büyük, ekrandan büyük) |
+| `stress.dpi_change_probability` | `0.03` | sayı (≥ 0, ≤ 1) | Pencereye DPI değişimi bildirme |
+| `stress.theme_change_probability` | `0.03` | sayı (≥ 0, ≤ 1) | Açık/koyu tema değişimi (geri alınır) |
+| `stress.second_instance_probability` | `0.03` | sayı (≥ 0, ≤ 1) | Uygulamanın ikinci örneğini başlatma |
+| `stress.paste_probability` | `0.05` | sayı (≥ 0, ≤ 1) | Odaktaki alana panodan uzun ya da bozuk metin yapıştırma |
 
 ## telemetry
 
@@ -219,3 +225,21 @@ Giriş adımları (`setup_flows`) için: [İlk koşu](02-ilk-kosu.md).
 | `platform.windows.privacy_scan_paths` | `["%APPDATA%\\{app}", "%LOCALAPPDATA%\\{app}", "%USERPROFI…` | liste (metin) | Gizlilik taramasında taranacak veri dizinleri; {app} uygulama adıyla değiştirilir |
 | `platform.windows.privacy_registry_keys` | `["Software\\{app}"]` | liste (metin) | HKCU altında taranacak kayıt defteri anahtarları; {app} uygulama adıyla değiştirilir |
 | `platform.windows.launch` | `exe` | `exe`, `aumid`, `shell` | Uygulamayı başlatma yöntemi |
+| `platform.windows.surface.enabled` | `true` | `true`, `false` | Faz etkin |
+| `platform.windows.surface.budget_ratio` | `0.1` | sayı (≥ 0, ≤ 1) | Koşu süresinin bu faza ayrılan payı |
+| `platform.windows.surface.argv` | `true` | `true`, `false` | Komut satırı argüman fuzz'ı |
+| `platform.windows.surface.uris` | `true` | `true`, `false` | Protokol (URI) işleyicisi fuzz'ı |
+| `platform.windows.surface.files` | `true` | `true`, `false` | Dosya ilişkilendirmesi fuzz'ı (bozuk örnek dosyalar) |
+| `platform.windows.surface.schemes` | `[]` | liste (metin) | Statik ve kayıt defteri bulgularına ek denenecek şemalar ("aegisnotes") |
+| `platform.windows.surface.file_types` | `[]` | liste (metin) | Ek denenecek dosya uzantıları (".aegisnote") |
+| `platform.windows.surface.flags` | `[]` | liste (metin) | Ek denenecek bayraklar ("--safe-mode") |
+| `platform.windows.surface.argv_deny` | `["register", "unregister", "regserver", "unregserver", "i…` | liste (metin) | Bu sözcükleri içeren bayraklar denenmez (sistemi ya da kullanıcı verisini değiştirebilir) |
+| `platform.windows.surface.max_arg_chars` | `8000` | tamsayı (≥ 64, ≤ 30000) | Bir başlatmadaki argümanların toplam uzunluğu (Windows komut satırı sınırı 32767) |
+| `platform.windows.surface.max_file_bytes` | `1048576` | tamsayı (≥ 1024, ≤ 1.67772e+07) | Üretilen bozuk dosyanın en büyük boyutu |
+| `platform.windows.surface.settle_ms` | `2000` | tamsayı (≥ 0) | Her başlatmadan sonra bekleme |
+| `platform.windows.surface.max_same_crash` | `3` | tamsayı (> 0) | Aynı grup aynı çökmeyi bu kadar verirse kalanı atlanır |
+| `platform.windows.stress.memory_headroom_mb` | `{"RUNNING_CRITICAL": 16, "RUNNING_LOW": 64, "COMPLETE": 4}` | eşleme | Bellek baskısı (iş nesnesi sınırı): trim düzeyi → anlık bellek kullanımının üstüne bırakılan pay |
+| `platform.windows.stress.memory_limit_hold_ms` | `3000` | tamsayı (≥ 0) | Bellek sınırının uygulandığı süre; sonra kaldırılır |
+| `platform.windows.stress.dpi_values` | `[144, 192, 96]` | liste (tamsayı) | Denenecek DPI değerleri |
+| `platform.windows.stress.second_instance_wait_ms` | `3000` | tamsayı (≥ 0) | İkinci örneğin gözlendiği süre |
+| `platform.windows.stress.paste_max_chars` | `100000` | tamsayı (≥ 1) | Yapıştırılan metnin en çok uzunluğu |

@@ -563,17 +563,32 @@ girer.
 **Amaç:** Android'deki bileşen ve deep link fuzz'ının Windows karşılığı; Windows'a özgü stres.
 
 **Görevler:**
-- [ ] Komut satırı argüman fuzz'ı (statikten çıkarılan bayraklar + payload'lar).
-- [ ] URI protokol işleyicileri: kayıtlı şemalar bulunur (`HKCR`, MSIX manifest), bozuk adreslerle açılır.
-- [ ] Dosya ilişkilendirmeleri: uygulamanın açtığı dosya türleri için bozuk/uç örnek dosyalar.
-- [ ] Pano yapıştırma ve sürükle-bırak ile uzun/bozuk girdi (en iyi çabayla).
-- [ ] Stres: küçült/geri yükle, yeniden boyutlandırma, DPI ve tema değişimi, süreç öldürme + yeniden başlatma, iş
+- [x] Komut satırı argüman fuzz'ı (statikten çıkarılan bayraklar + payload'lar).
+- [x] URI protokol işleyicileri: kayıtlı şemalar bulunur (`HKCR`, MSIX manifest), bozuk adreslerle açılır.
+- [x] Dosya ilişkilendirmeleri: uygulamanın açtığı dosya türleri için bozuk/uç örnek dosyalar.
+- [ ] Pano yapıştırma ve sürükle-bırak ile uzun/bozuk girdi (en iyi çabayla). Pano yapıştırma yapıldı;
+      sürükle-bırak W9'a kaldı.
+- [x] Stres: küçült/geri yükle, yeniden boyutlandırma, DPI ve tema değişimi, süreç öldürme + yeniden başlatma, iş
       nesnesiyle bellek sınırı, ikinci örnek, hızlı tıklama.
-- [ ] Kayıt defterine yapılan her değişiklik guard'lı (protokol işleyicisi testleri için geçici kayıt gerekirse).
+- [x] Kayıt defterine yapılan her değişiklik guard'lı (protokol işleyicisi testleri için geçici kayıt gerekirse).
 
 **Kabul kriterleri:**
 - WT10 (bozuk URI), WT11 (bozuk dosya), WT12 (yeniden başlatmada bozuk durum dosyası) bulunuyor.
 - Teardown sonrası `HKCR` ve `HKCU` değişmedi (karşılaştırma betiği).
+
+**Sonuç (20 Aralık 2026, ADR 0046 kabul edildi):** "Windows driver" koşusunda (`50657172953`) AegisTargetWin buggy
+derlemesi iki tohumla (41, 42) 300'er saniye koşturuldu; tespit matrisi WT10, WT11, WT12 için 2/2 (%100). WT10
+(`aegisnotes://` → `FormatException`) ve WT11 (bozuk `.aegisnote` → `JsonReaderException`) `CMP-CRASH-001`, WT12
+(kesik önbellek → `JsonException`) `STAB-CRASH-001` ve ardından açılışta çökme döngüsü (`STAB-CRASH-003`) olarak
+bulundu. Bütün stres senaryoları en az bir kez çalıştı (küçültme, yeniden boyutlandırma, DPI, tema, ikinci örnek,
+yapıştırma, iş nesnesiyle bellek sınırı, süreç öldürme, hızlı tıklama). Koşudan önce ve sonra alınan kayıt defteri
+anlık görüntüleri arasında fark yok. Karşılaştırma iki konuda daraltıldı: `Classes\Local Settings` kabuk önbelleği
+hariç tutuldu, eklemeler yalnız hedefin giriş noktası ağaçlarında sayıldı. Silinen ve değişen girdiler her yerde
+sayılıyor. Kabulün ortaya çıkardığı düzeltmeler: bozuk dosyalar mutlak yolla verilir (uygulama kendi klasöründe
+çalışır); fuzzer formun ilk vakasından sonra onay kutularını varsayılanın tersine çevirip öyle bırakır (önceden
+kutulara hiç dokunulmuyordu, seçenek açıkken çalışan kod yolları denenmiyordu). Sürükle-bırak ve .NET dizgelerinin
+fuzz sözlüğüne girmesi W9'a kaldı. Sözlük için ham `#US` dizgeleri gürültü olur; A16'daki gibi yalnız
+karşılaştırılan sabitler IL analiziyle seçilmeli.
 
 ---
 
@@ -590,6 +605,9 @@ doğrulamanın büyük ölçüde kendi test uygulamamıza karşı yapılmasıyd�
 - [ ] Gerçek uygulama turu: Ek B'deki adaylardan her uygulama türünden en az biri, 8–10 uygulama (K-4). Her biri için:
       ulaşılan ekran oranı, aksiyon hızı, bulgular ve **yanlış pozitif triyajı**.
 - [ ] Destek matrisinin ölçülen sonuçlarla güncellenmesi.
+- [ ] (W8'den) Sürükle-bırak ile bozuk dosya/uzun metin girdisi (en iyi çabayla).
+- [ ] (W7/W8'den) .NET fuzz sözlüğü: IL'de karşılaştırılan dizge sabitleri (`ldstr` + `String.Equals`/`op_Equality`/
+      `StartsWith`) `input_constants`'a girer; ham `#US` dizgeleri girmez (ADR 0034).
 
 **Kabul kriterleri:**
 - Gerçek uygulamaların her birinde koşu raporla bitiyor (araç çökmüyor, takılmıyor).

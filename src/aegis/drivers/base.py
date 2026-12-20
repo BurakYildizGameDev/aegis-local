@@ -25,6 +25,7 @@ from aegis.core.models import (
     Capability,
     DeviceEvent,
     DeviceInfo,
+    EntryPoints,
     NetworkSpec,
     Platform,
     PreflightReport,
@@ -113,6 +114,11 @@ class BaseDriver(ABC):
         """(A13, ADR 0029) Koşu sürerken cihazı proxy'den ayırıp doğrudan ağa döndürür: proxy süreci ölürse
         uygulama koşunun kalanında ağsız kalmasın. Yinelenebilir. Varsayılan: yapılacak bir şey yok."""
         return None
+
+    def entry_points(self) -> EntryPoints:
+        """(W8, ADR 0046) Kurulumdan sonra çağrılır: uygulamanın sistemde kayıtlı protokol şemaları ve dosya
+        türleri. Salt okunur, yan etkisiz. Varsayılan: bilinmiyor (boş)."""
+        return EntryPoints()
 
     # ---- eylem ----
     @abstractmethod

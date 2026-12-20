@@ -9,6 +9,8 @@ on:
       - 'tests/**'
       - 'test-targets/windows/**'
       - 'scripts/win_acceptance.py'
+      - 'scripts/win_registry_snapshot.py'
+      - 'scripts/detection_matrix.py'
       - '.github/workflows/win-driver.yml'
   push:
     branches: [main]
@@ -91,6 +93,46 @@ jobs:
             uv run python scripts/win_acceptance.py $outDir --min 0.8 --require-rule PRIV-STORE-001 --require-rule PRIV-LOG-001 --no-disabled-oracles
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
+      - name: Saldırı yüzeyi ve stres kabulü (W8)
+        shell: pwsh
+        env:
+          TEST_EMAIL: demo@aegis.test
+          TEST_PASSWORD: Aegis-2026
+        run: |
+          $artifact = "${{ github.workspace }}/test-targets/windows/AegisTargetWin/out/win-x64/buggy"
+          New-Item -ItemType Directory -Force reports/w8 | Out-Null
+          # Kullanıcının uygulamayı kurup protokolü kaydettiği durum: kayıt koşudan ÖNCE yapılır, karşılaştırma
+          # koşunun kendisinin kayıt defterini değiştirmediğini denetler.
+          $reg = Start-Process -FilePath "$artifact/AegisTargetWin.exe" -ArgumentList '--register' -Wait -PassThru
+          if ($reg.ExitCode) { throw "--register çıkış kodu $($reg.ExitCode)" }
+          try {
+            uv run python scripts/win_registry_snapshot.py save reports/w8/kayit-once.json
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            $runs = @()
+            foreach ($seed in 41, 42) {
+              foreach ($base in $env:LOCALAPPDATA, $env:APPDATA) {
+                if ($base) { Remove-Item -Recurse -Force -ErrorAction SilentlyContinue (Join-Path $base 'AegisTargetWin') }
+              }
+              Remove-Item -Path 'HKCU:\Software\AegisTargetWin' -Recurse -Force -ErrorAction SilentlyContinue
+              $outDir = "reports/w8/seed-$seed"
+              uv run aegis run --platform windows --artifact $artifact --config test-targets/windows/AegisTargetWin/aegis_setup_flows.yaml --duration 300 --seed $seed --allow-unisolated --out $outDir
+              if ($LASTEXITCODE -notin 0, 1) { exit $LASTEXITCODE }
+              $runs += $outDir
+            }
+            uv run python scripts/win_registry_snapshot.py save reports/w8/kayit-sonra.json
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            # `Classes\Local Settings` kabuğun kendi önbelleğidir (MuiCache: her yeni exe yolu için uygulama adı;
+            # AppModel zaman damgaları): yeni bir exe başlatılınca Windows yazar, ilişkilendirme değildir.
+            # Eklemeler yalnız hedefin giriş noktalarında sayılır: koşu sırasında Windows Store paketlerini
+            # (Geri Bildirim Merkezi, Ekran Okuyucu) Classes altına kaydeder. Silme/değişiklik her yerde sayılır.
+            $addedUnder = @('aegisnotes', '.aegisnote', 'AegisTargetWin.Note', 'Applications') | ForEach-Object { '--added-under'; "HKCU\Software\Classes\$_" }
+            uv run python scripts/win_registry_snapshot.py compare reports/w8/kayit-once.json reports/w8/kayit-sonra.json --ignore 'HKCU\Software\Classes\Local Settings' @addedUnder
+            if ($LASTEXITCODE) { throw "Koşu kayıt defterini değiştirdi (HKCR/HKCU)" }
+            uv run python scripts/detection_matrix.py @runs --expected test-targets/windows/AegisTargetWin/expected_findings_win.yaml --ids WT10,WT11,WT12 --min-ratio 1.0 --min-runs 2
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          } finally {
+            Start-Process -FilePath "$artifact/AegisTargetWin.exe" -ArgumentList '--unregister' -Wait | Out-Null
+          }
       - name: Uzak ajan duman testi
         shell: pwsh
         run: |
@@ -166,7 +208,7 @@ jobs:
           if ($procs) {
             throw "Teardown sonrası kalan hedef süreç: $($procs.Name -join ', ') ($($procs.Id -join ', '))"
           }
-          $leftover = Get-ChildItem -Path reports/win, reports/win-agent -Recurse -Directory -ErrorAction SilentlyContinue | Where-Object { $_.FullName -replace '\\', '/' -match '/work/app$' }
+          $leftover = Get-ChildItem -Path reports/win, reports/w8, reports/win-agent -Recurse -Directory -ErrorAction SilentlyContinue | Where-Object { $_.FullName -replace '\\', '/' -match '/work/app$' }
           if ($leftover) {
             throw "Teardown sonrası kalan work/app klasörü: $($leftover.FullName -join ', ')"
           }
@@ -189,6 +231,7 @@ jobs:
           name: windows-run
           path: |
             reports/win
+            reports/w8
             reports/win-agent
 
   compatibility:

@@ -737,6 +737,11 @@
           "title": "Submit After Input",
           "type": "boolean"
         },
+        "toggle_options": {
+          "default": true,
+          "title": "Toggle Options",
+          "type": "boolean"
+        },
         "valid_values": {
           "additionalProperties": {
             "type": "string"
@@ -1289,11 +1294,25 @@
           "title": "Background Probability",
           "type": "number"
         },
+        "dpi_change_probability": {
+          "default": 0.03,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Dpi Change Probability",
+          "type": "number"
+        },
         "memory_pressure_probability": {
           "default": 0.05,
           "maximum": 1,
           "minimum": 0,
           "title": "Memory Pressure Probability",
+          "type": "number"
+        },
+        "paste_probability": {
+          "default": 0.05,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Paste Probability",
           "type": "number"
         },
         "process_death_background_ms": {
@@ -1322,6 +1341,13 @@
         "rapid_tap": {
           "$ref": "#/$defs/RapidTapConfig"
         },
+        "resize_probability": {
+          "default": 0.05,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Resize Probability",
+          "type": "number"
+        },
         "rotate_after_tap_ms": {
           "default": [
             100,
@@ -1345,6 +1371,20 @@
           "maximum": 1,
           "minimum": 0,
           "title": "Rotate Probability",
+          "type": "number"
+        },
+        "second_instance_probability": {
+          "default": 0.03,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Second Instance Probability",
+          "type": "number"
+        },
+        "theme_change_probability": {
+          "default": 0.03,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Theme Change Probability",
           "type": "number"
         },
         "trim_memory_levels": {
@@ -1447,11 +1487,146 @@
           "title": "Privacy Scan Paths",
           "type": "array"
         },
+        "stress": {
+          "$ref": "#/$defs/WindowsStressConfig"
+        },
+        "surface": {
+          "$ref": "#/$defs/WindowsSurfaceConfig"
+        },
         "ui": {
           "$ref": "#/$defs/WindowsUiConfig"
         }
       },
       "title": "WindowsSection",
+      "type": "object"
+    },
+    "WindowsStressConfig": {
+      "additionalProperties": false,
+      "description": "(W8, ADR 0046) Windows stres komutlarının ayarları; seçim ağırlıkları `stress` bölümündedir.",
+      "properties": {
+        "dpi_values": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Dpi Values",
+          "type": "array"
+        },
+        "memory_headroom_mb": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "title": "Memory Headroom Mb",
+          "type": "object"
+        },
+        "memory_limit_hold_ms": {
+          "default": 3000,
+          "minimum": 0,
+          "title": "Memory Limit Hold Ms",
+          "type": "integer"
+        },
+        "paste_max_chars": {
+          "default": 100000,
+          "minimum": 1,
+          "title": "Paste Max Chars",
+          "type": "integer"
+        },
+        "second_instance_wait_ms": {
+          "default": 3000,
+          "minimum": 0,
+          "title": "Second Instance Wait Ms",
+          "type": "integer"
+        }
+      },
+      "title": "WindowsStressConfig",
+      "type": "object"
+    },
+    "WindowsSurfaceConfig": {
+      "additionalProperties": false,
+      "description": "(W8, ADR 0046) Windows saldırı yüzeyi fazı: komut satırı argümanları, protokol adresleri ve dosya\nilişkilendirmeleri bozuk girdilerle denenir. Her vaka uygulamayı o girdiyle yeniden başlatır.",
+      "properties": {
+        "argv": {
+          "default": true,
+          "title": "Argv",
+          "type": "boolean"
+        },
+        "argv_deny": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Argv Deny",
+          "type": "array"
+        },
+        "budget_ratio": {
+          "default": 0.1,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Budget Ratio",
+          "type": "number"
+        },
+        "enabled": {
+          "default": true,
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "file_types": {
+          "items": {
+            "type": "string"
+          },
+          "title": "File Types",
+          "type": "array"
+        },
+        "files": {
+          "default": true,
+          "title": "Files",
+          "type": "boolean"
+        },
+        "flags": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Flags",
+          "type": "array"
+        },
+        "max_arg_chars": {
+          "default": 8000,
+          "maximum": 30000,
+          "minimum": 64,
+          "title": "Max Arg Chars",
+          "type": "integer"
+        },
+        "max_file_bytes": {
+          "default": 1048576,
+          "maximum": 16777216,
+          "minimum": 1024,
+          "title": "Max File Bytes",
+          "type": "integer"
+        },
+        "max_same_crash": {
+          "default": 3,
+          "exclusiveMinimum": 0,
+          "title": "Max Same Crash",
+          "type": "integer"
+        },
+        "schemes": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Schemes",
+          "type": "array"
+        },
+        "settle_ms": {
+          "default": 2000,
+          "minimum": 0,
+          "title": "Settle Ms",
+          "type": "integer"
+        },
+        "uris": {
+          "default": true,
+          "title": "Uris",
+          "type": "boolean"
+        }
+      },
+      "title": "WindowsSurfaceConfig",
       "type": "object"
     },
     "WindowsUiConfig": {
