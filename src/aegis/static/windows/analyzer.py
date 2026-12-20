@@ -33,7 +33,7 @@ from aegis.static.windows.model import (
     SUPPORTED_SUFFIXES,
     ExtractedFile,
 )
-from aegis.static.windows.strings import find_urls
+from aegis.static.windows.strings import find_cli_flags, find_schemes, find_urls
 
 # ADR 0045 §3: ada göre çalışma zamanı (küçük harf, fnmatch)
 RUNTIME_NAMES = (
@@ -102,6 +102,8 @@ class _State:
     urls: list[str] = field(default_factory=list)
     skipped: list[str] = field(default_factory=list)
     protocols: set[str] = field(default_factory=set)
+    flags: list[str] = field(default_factory=list)
+    schemes: set[str] = field(default_factory=set)
     file_types: set[str] = field(default_factory=set)
     own: list[str] = field(default_factory=list)
     runtime: int = 0
@@ -135,10 +137,11 @@ class WindowsStaticAnalyzer(StaticAnalyzer):
         st.findings += scanner.scan(st.sources)
         urls = list(dict.fromkeys(st.urls))
         hints = DynamicHints(
-            deep_link_patterns=tuple(sorted(f"{p}://*" for p in st.protocols)),
+            deep_link_patterns=tuple(sorted(f"{p}://*" for p in st.protocols | st.schemes)),
             file_types=tuple(sorted(st.file_types)),
             candidate_hosts=tuple(_hosts(urls)),
             urls_in_code=tuple(sorted(urls))[:500],
+            cli_flags=tuple(st.flags[:200]),
         )
         limitations = _limitations(st)
         app = AppInfo(
@@ -221,6 +224,8 @@ class WindowsStaticAnalyzer(StaticAnalyzer):
             findings = [f for f in findings if f.candidate.rule_id not in HARDENING_RULES]
         st.findings += findings
         if report.strings:
+            st.flags.extend(f for f in find_cli_flags(report.strings) if f not in st.flags)
+            st.schemes.update(find_schemes(report.strings))
             st.sources.append(SecretSource(item.rel_path, "strings", "\n".join(report.strings)))
             st.urls += find_urls(report.strings)
         if name.endswith(".exe") and not report.is_dll and st.main_exe is None and depth == 0:
@@ -230,6 +235,8 @@ class WindowsStaticAnalyzer(StaticAnalyzer):
             st.findings += net.findings
             st.skipped += net.skipped
             if net.user_strings:
+                st.flags.extend(f for f in find_cli_flags(net.user_strings) if f not in st.flags)
+                st.schemes.update(find_schemes(net.user_strings))
                 st.sources.append(SecretSource(item.rel_path, "#US", "\n".join(net.user_strings)))
                 st.urls += find_urls(net.user_strings)
             if net.bundle_entries:
@@ -245,6 +252,7 @@ class WindowsStaticAnalyzer(StaticAnalyzer):
         st.findings += report.findings
         st.skipped += report.skipped
         if report.strings:
+            st.schemes.update(find_schemes(report.strings))
             st.sources.append(SecretSource(item.rel_path, "tables", "\n".join(report.strings)))
             st.urls += find_urls(report.strings)
         if depth == 0:
@@ -307,6 +315,7 @@ class WindowsStaticAnalyzer(StaticAnalyzer):
         st.file_types.update(report.file_types)
         st.identity = st.identity or report.identity
         if report.strings:
+            st.schemes.update(find_schemes(report.strings))
             st.sources.append(SecretSource(item.rel_path, "manifest", "\n".join(report.strings)))
             st.urls += find_urls(report.strings)
 
