@@ -303,6 +303,18 @@ class StressSection(ConfigModel):
     process_death_probability: float = Field(default=0.10, ge=0, le=1)  # HOME → kill → son görev
     # Süreç öldürülmeden önce arka planda geçen süre
     process_death_background_ms: int = Field(default=1000, ge=0)
+    # (W8, ADR 0046) Windows senaryoları. Yalnızca sürücünün yeteneği varsa ağırlığa girer; Android'de seçim
+    # dağılımı değişmez.
+    # Pencereyi uç boyutlara getirme (en küçük, en büyük, ekrandan büyük)
+    resize_probability: float = Field(default=0.05, ge=0, le=1)
+    # Pencereye DPI değişimi bildirme
+    dpi_change_probability: float = Field(default=0.03, ge=0, le=1)
+    # Açık/koyu tema değişimi (geri alınır)
+    theme_change_probability: float = Field(default=0.03, ge=0, le=1)
+    # Uygulamanın ikinci örneğini başlatma
+    second_instance_probability: float = Field(default=0.03, ge=0, le=1)
+    # Odaktaki alana panodan uzun ya da bozuk metin yapıştırma
+    paste_probability: float = Field(default=0.05, ge=0, le=1)
 
     @field_validator("background_duration_ms", "rotate_after_tap_ms")
     @classmethod
@@ -319,6 +331,11 @@ class StressSection(ConfigModel):
             + self.rapid_back_probability
             + self.memory_pressure_probability
             + self.process_death_probability
+            + self.resize_probability
+            + self.dpi_change_probability
+            + self.theme_change_probability
+            + self.second_instance_probability
+            + self.paste_probability
         )
         if total > 1 + 1e-9:
             raise ValueError(f"stres olasılıklarının toplamı 1'i aşamaz ({total:.2f})")
@@ -585,6 +602,88 @@ class WindowsUiConfig(ConfigModel):
     read_timeout_ms: int = Field(default=3000, ge=100)
 
 
+DEFAULT_ARGV_DENY = (
+    "register",
+    "unregister",
+    "regserver",
+    "unregserver",
+    "install",
+    "uninstall",
+    "uninst",
+    "remove",
+    "delete",
+    "purge",
+    "wipe",
+    "erase",
+    "format",
+    "reset",
+    "factory",
+    "clean",
+    "logout",
+    "signout",
+    "update",
+    "upgrade",
+    "setup",
+    "elevate",
+    "runas",
+    "service",
+    "embedding",
+    "shutdown",
+    "reboot",
+    "restart",
+    "kill",
+)
+
+
+class WindowsSurfaceConfig(ConfigModel):
+    """(W8, ADR 0046) Windows saldırı yüzeyi fazı: komut satırı argümanları, protokol adresleri ve dosya
+    ilişkilendirmeleri bozuk girdilerle denenir. Her vaka uygulamayı o girdiyle yeniden başlatır."""
+
+    # Faz etkin
+    enabled: bool = True
+    # Koşu süresinin bu faza ayrılan payı
+    budget_ratio: float = Field(default=0.10, ge=0, le=1)
+    # Komut satırı argüman fuzz'ı
+    argv: bool = True
+    # Protokol (URI) işleyicisi fuzz'ı
+    uris: bool = True
+    # Dosya ilişkilendirmesi fuzz'ı (bozuk örnek dosyalar)
+    files: bool = True
+    # Statik ve kayıt defteri bulgularına ek denenecek şemalar ("aegisnotes")
+    schemes: list[str] = Field(default_factory=list)
+    # Ek denenecek dosya uzantıları (".aegisnote")
+    file_types: list[str] = Field(default_factory=list)
+    # Ek denenecek bayraklar ("--safe-mode")
+    flags: list[str] = Field(default_factory=list)
+    # Bu sözcükleri içeren bayraklar denenmez (sistemi ya da kullanıcı verisini değiştirebilir)
+    argv_deny: list[str] = Field(default_factory=lambda: list(DEFAULT_ARGV_DENY))
+    # Bir başlatmadaki argümanların toplam uzunluğu (Windows komut satırı sınırı 32767)
+    max_arg_chars: int = Field(default=8000, ge=64, le=30000)
+    # Üretilen bozuk dosyanın en büyük boyutu
+    max_file_bytes: int = Field(default=1_048_576, ge=1024, le=16_777_216)
+    # Her başlatmadan sonra bekleme
+    settle_ms: int = Field(default=2000, ge=0)
+    # Aynı grup aynı çökmeyi bu kadar verirse kalanı atlanır
+    max_same_crash: int = Field(default=3, gt=0)
+
+
+class WindowsStressConfig(ConfigModel):
+    """(W8, ADR 0046) Windows stres komutlarının ayarları; seçim ağırlıkları `stress` bölümündedir."""
+
+    # Bellek baskısı (iş nesnesi sınırı): trim düzeyi → anlık bellek kullanımının üstüne bırakılan pay
+    memory_headroom_mb: dict[str, int] = Field(
+        default_factory=lambda: {"RUNNING_CRITICAL": 16, "RUNNING_LOW": 64, "COMPLETE": 4}
+    )
+    # Bellek sınırının uygulandığı süre; sonra kaldırılır
+    memory_limit_hold_ms: int = Field(default=3000, ge=0)
+    # Denenecek DPI değerleri
+    dpi_values: list[int] = Field(default_factory=lambda: [144, 192, 96])
+    # İkinci örneğin gözlendiği süre
+    second_instance_wait_ms: int = Field(default=3000, ge=0)
+    # Yapıştırılan metnin en çok uzunluğu
+    paste_max_chars: int = Field(default=100_000, ge=1)
+
+
 class WindowsSection(ConfigModel):
     # Uygulamanın çalışacağı yalıtım düzeyi
     isolation: Literal["none", "sandbox", "hyperv", "remote"] = "none"
@@ -615,6 +714,10 @@ class WindowsSection(ConfigModel):
     privacy_registry_keys: list[str] = Field(default_factory=lambda: [r"Software\{app}"])
     # Uygulamayı başlatma yöntemi
     launch: Literal["exe", "aumid", "shell"] = "exe"
+    # (W8) Saldırı yüzeyi fazı
+    surface: WindowsSurfaceConfig = Field(default_factory=WindowsSurfaceConfig)
+    # (W8) Windows stres komutları
+    stress: WindowsStressConfig = Field(default_factory=WindowsStressConfig)
 
 
 class PlatformSection(ConfigModel):
