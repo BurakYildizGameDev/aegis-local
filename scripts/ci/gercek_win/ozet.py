@@ -30,6 +30,24 @@ MIN_KAPSAM = 0.60
 CHROMIUM_NOTU = "erişilebilirlik bayrağıyla yeniden başlatıldı"
 
 
+# (W9, ADR 0047 §2) Hedef olamayacak süreçler; src/aegis/drivers/windows/process.py FOREIGN_IMAGES ile aynı.
+YABANCI_SURECLER = frozenset(
+    {
+        "msedge.exe",
+        "chrome.exe",
+        "firefox.exe",
+        "iexplore.exe",
+        "brave.exe",
+        "opera.exe",
+        "vivaldi.exe",
+        "outlook.exe",
+        "olk.exe",
+        "thunderbird.exe",
+        "explorer.exe",
+    }
+)
+
+
 @dataclass
 class Kosu:
     uygulama: str
@@ -50,6 +68,8 @@ class Kosu:
     medyan_etkilesimli: float | None = None
     adli_oran: float | None = None
     chromium_erisilebilirlik: bool = False
+    # (W9) Hedef sayılan tarayıcı/kabuk ekranları: aracın başka bir uygulamaya dokunduğunu gösterir
+    yabanci_hedef: Counter[str] = field(default_factory=Counter)
     bulgular: Counter[str] = field(default_factory=Counter)
     kurallar: Counter[tuple[str, str]] = field(default_factory=Counter)
     sinirlamalar: list[str] = field(default_factory=list)
@@ -94,6 +114,9 @@ def _olaylari_oku(kosu: Kosu, olay_yolu: Path) -> bool:
             if not isinstance(veri, dict):
                 continue
             if tur == "screen_observed" and veri.get("is_target_app"):
+                surec = str(veri.get("foreground_app") or "").casefold()
+                if surec in YABANCI_SURECLER:
+                    kosu.yabanci_hedef[surec] += 1
                 anahtar = str(veri.get("screen_hash") or f"__gozlem_{indeks}")
                 hedef_son[anahtar] = veri
                 pencere = str(veri.get("window_name") or "").strip()
@@ -290,6 +313,16 @@ def degerlendir(
     else:
         satirlar.append(f"- Kapsam (İyi türlerde ≥ %60): altında kalan: {', '.join(dusuk_kapsam)} ✗")
 
+    yabanci = [
+        f"{k.uygulama} ({', '.join(f'{s}×{n}' for s, n in sorted(k.yabanci_hedef.items()))})"
+        for k in kosular
+        if k.yabanci_hedef
+    ]
+    gecti &= not yabanci
+    satirlar.append(
+        "- Başka uygulamaya dokunulmadı (tarayıcı/kabuk hedef sayılmadı): "
+        + (f"hedef sayılan: {'; '.join(yabanci)} ✗" if yabanci else "✓")
+    )
     satirlar.append("- Yanlış pozitif: elle triyaj gerekir (aşağıdaki kural sayıları)")
     return satirlar, gecti
 

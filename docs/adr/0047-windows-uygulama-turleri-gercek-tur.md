@@ -57,6 +57,15 @@ yerine GitHub'da taşınabilir paketi olan muCommander (Swing) seçildi.
 - **Ağ kapalı:** Windows'ta ağ yakalama W13'tedir; başkalarının sunucularına fuzz yükü gitmesin diye koşucuda
   Windows Güvenlik Duvarı açılır ve uygulama klasöründeki her `.exe` için giden bağlantı engellenir. Bu yüzden
   Android'deki "çevrimiçi" biçim Windows'ta yoktur.
+- **Başka uygulamaya dokunmama:** İlk turda (koşu `50672848995`, 2026-12-20) ShareX, ScreenToGif ve AppFlowy'de
+  keşif bir bağlantıya tıkladı; uygulama Edge'i alt süreç olarak açtı ve sürücü alt süreçleri dosya yerine
+  bakmadan hedef saydığı için Edge'i hedef uygulama sandı. Fuzz metni Microsoft'un gizlilik sayfasına, bir
+  Microsoft oturum açma sayfasına, Discord ve Facebook sayfalarına yazıldı, bazılarında gönder düğmesine basıldı
+  (giriş değerleri canary ve `example.com` adresleriydi; kişisel veri yoktu). Tur iptal edildi. Düzeltme:
+  `process.target_pids` uygulama klasörü/paketi dışındaki alt süreci yalnız başlatıcı devrinde (kök çıkmışsa)
+  hedef sayar; tarayıcılar, posta istemcileri ve Explorer klasör dışındaysa hiçbir zaman hedef değildir
+  (`FOREIGN_IMAGES`). Ek olarak tur iş akışı koşucudaki tarayıcıların ağını kapatır ve özet, hedef sayılan bir
+  tarayıcı/kabuk ekranı görürse turu başarısız sayar.
 - Tur ayarı (`scripts/ci/gercek_win/tur.yaml`): yükleme, güncelleme, bağış, oturum açma, eşitleme, geri bildirim
   düğmeleri `avoid`; fuzz açık; uygulama verisi koşucuda kalır.
 - Özet (`scripts/ci/gercek_win/ozet.py`): koşu raporla bitti mi, çıkış kodu, aksiyon hızı, ulaşılan pencereler,

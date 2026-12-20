@@ -536,3 +536,25 @@ def test_win_gercek_workflow_gecerli_yaml() -> None:
     assert isler["gercek"]["timeout-minutes"] == 45
     assert isler["gercek"]["strategy"]["fail-fast"] is False
     assert isler["ozet"]["needs"] == "gercek"
+
+
+def test_ozet_tarayici_hedef_sayilirsa_kaldi(tmp_path: Path) -> None:
+    """(W9) İlk turda uygulamanın açtığı Edge hedef sayılmıştı; özet bunu yakalamalı."""
+    mod = _ozet_modulu()
+    liste = tmp_path / "uygulamalar.yaml"
+    liste.write_text(
+        yaml.safe_dump({"uygulamalar": {"uyg": {"tur": "winforms", "makine": "windows-2025"}}}),
+        encoding="utf-8",
+    )
+    rapor = {"run": {"reason": "budget_exhausted", "duration_s": 60.0}, "summary": {"actions": 10}}
+
+    def ekran(surec: str) -> dict[str, Any]:
+        veri = {"screen_hash": surec, "window_name": surec, "is_target_app": True, "foreground_app": surec}
+        return {"kind": "screen_observed", "data": veri}
+
+    temiz = tmp_path / "temiz"
+    _sahte_kosu_yaz(temiz, "uyg", rapor=rapor, olaylar=[ekran("Uyg.exe")])
+    assert mod.main([str(temiz), "--liste", str(liste)]) == 0
+    kirli = tmp_path / "kirli"
+    _sahte_kosu_yaz(kirli, "uyg", rapor=rapor, olaylar=[ekran("Uyg.exe"), ekran("msedge.exe")])
+    assert mod.main([str(kirli), "--liste", str(liste)]) == 1

@@ -88,6 +88,24 @@ def resolve_launch(artifact: Path, app_id: str | None, launch: str) -> LaunchPla
     raise ConfigError(f"Desteklenmeyen artifact: {artifact}")
 
 
+# Klasör dışındayken hiçbir zaman hedef sayılmayan süreçler: uygulamanın açtığı bağlantı, posta ya da klasör.
+FOREIGN_IMAGES = frozenset(
+    {
+        "msedge.exe",
+        "chrome.exe",
+        "firefox.exe",
+        "iexplore.exe",
+        "brave.exe",
+        "opera.exe",
+        "vivaldi.exe",
+        "outlook.exe",
+        "olk.exe",
+        "thunderbird.exe",
+        "explorer.exe",
+    }
+)
+
+
 def target_pids(
     procs: Sequence[ProcInfo],
     *,
@@ -98,29 +116,35 @@ def target_pids(
     """Kökleri, alt süreçleri ve aynı uygulama klasörü/paketi kullananları bulur.
 
     Yalnızca `procs` içinde (yaşayan) süreçler döner: çıkmış bir kökün pid'i başka bir sürece verilebilir ve
-    araç o yabancı süreci hedef sanmamalı. Çıkmış kökün alt süreçleri yine bulunur (başlatıcı devri).
+    araç o yabancı süreci hedef sanmamalı.
+
+    (W9, ADR 0047 §2) Uygulama klasörü ya da paketi dışındaki bir alt süreç yalnız **başlatıcı devrinde**
+    hedeftir: kök çıkmış, işi alt sürece bırakmıştır. Kök yaşarken açılan klasör dışı süreç (bağlantıyla
+    açılan tarayıcı, `mailto:` ile açılan posta istemcisi, "klasörü aç" ile Explorer) başka bir
+    uygulamadır; araç ona dokunmaz. Tarayıcılar klasör dışındaysa hiçbir koşulda hedef değildir.
     """
     alive = {proc.pid for proc in procs}
+    base = PureWindowsPath(app_dir).as_posix().rstrip("/").casefold() if app_dir else None
+    family = package_family.casefold() if package_family else None
+
+    def own(proc: ProcInfo) -> bool:
+        exe = PureWindowsPath(proc.exe).as_posix().casefold() if proc.exe else ""
+        if base and exe.startswith(base + "/"):
+            return True
+        return bool(family and proc.package_family and proc.package_family.casefold() == family)
+
+    handoff = not (set(root_pids) & alive)
     found = set(root_pids)
     changed = True
     while changed:
         changed = False
         for proc in procs:
-            if proc.ppid in found and proc.pid not in found:
+            if proc.ppid not in found or proc.pid in found:
+                continue
+            if own(proc) or (handoff and proc.name.casefold() not in FOREIGN_IMAGES):
                 found.add(proc.pid)
                 changed = True
-    base = PureWindowsPath(app_dir).as_posix().rstrip("/").casefold() if app_dir else None
-    for proc in procs:
-        if base and proc.exe:
-            exe = PureWindowsPath(proc.exe).as_posix().casefold()
-            if exe.startswith(base + "/"):
-                found.add(proc.pid)
-        if (
-            package_family
-            and proc.package_family
-            and proc.package_family.casefold() == package_family.casefold()
-        ):
-            found.add(proc.pid)
+    found.update(proc.pid for proc in procs if own(proc))
     return found & alive
 
 

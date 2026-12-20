@@ -112,21 +112,37 @@ jobs:
           KLASOR: ${{ steps.indir.outputs.klasor }}
           AUMID: ${{ steps.indir.outputs.aumid }}
         run: |
-          if ($env:AUMID) {
-            Write-Host "AUMID uygulaması ($env:UYGULAMA): paket klasörü korumalı ve ağ kullanmıyor, güvenlik duvarı engeli atlanıyor."
-            exit 0
-          }
           Set-NetFirewallProfile -All -Enabled True -DefaultOutboundAction Allow
-          $exeler = Get-ChildItem -Path $env:KLASOR -Recurse -Filter '*.exe' -File
-          $sayac = 0
-          foreach ($f in $exeler) {
-            New-NetFirewallRule -DisplayName "aegis-gercek-$env:UYGULAMA" -Direction Outbound -Action Block -Program $f.FullName | Out-Null
-            $sayac++
+          if ($env:AUMID) {
+            Write-Host "AUMID uygulaması ($env:UYGULAMA): paket klasörü korumalı ve ağ kullanmıyor, uygulama engeli atlanıyor."
+          } else {
+            $exeler = Get-ChildItem -Path $env:KLASOR -Recurse -Filter '*.exe' -File
+            $sayac = 0
+            foreach ($f in $exeler) {
+              New-NetFirewallRule -DisplayName "aegis-gercek-$env:UYGULAMA" -Direction Outbound -Action Block -Program $f.FullName | Out-Null
+              $sayac++
+            }
+            Write-Host "Güvenlik duvarı: $sayac giden engelleme kuralı eklendi ($env:UYGULAMA)"
+            if ($sayac -eq 0) {
+              throw "Uygulama klasöründe engellenecek *.exe bulunamadı: $env:KLASOR"
+            }
           }
-          Write-Host "Güvenlik duvarı: $sayac giden engelleme kuralı eklendi ($env:UYGULAMA)"
-          if ($sayac -eq 0) {
-            throw "Uygulama klasöründe engellenecek *.exe bulunamadı: $env:KLASOR"
+          # Uygulamanın açtığı bağlantılar koşucunun tarayıcısında açılır. Araç tarayıcıya dokunmaz
+          # (process.FOREIGN_IMAGES, ADR 0047 §2), ama sayfalar yine de yüklenmesin: ilk turda yüklendi.
+          $tarayicilar = @(
+            "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe",
+            "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe",
+            "$env:ProgramFiles\Google\Chrome\Application\chrome.exe",
+            "${env:ProgramFiles(x86)}\Google\Chrome\Application\chrome.exe",
+            "$env:ProgramFiles\Mozilla Firefox\firefox.exe"
+          )
+          foreach ($t in $tarayicilar) {
+            if (Test-Path $t) {
+              New-NetFirewallRule -DisplayName "aegis-gercek-tarayici" -Direction Outbound -Action Block -Program $t | Out-Null
+              Write-Host "Tarayıcı ağı kapatıldı: $t"
+            }
           }
+          Get-Process msedge, chrome, firefox -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
       - name: Koşu
         shell: pwsh
         env:
