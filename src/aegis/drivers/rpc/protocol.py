@@ -50,6 +50,7 @@ from aegis.core.models import (
     ContractModel,
     DeviceEvent,
     DeviceInfo,
+    EntryPoints,
     NetworkSpec,
     Platform,
     PreflightReport,
@@ -383,6 +384,7 @@ METHODS: Final[dict[str, Method]] = {
         _m("drain_notices", NoParams, list[dict[str, Any]]),
         _m("drain_log_lines", NoParams, list[AppLogLine]),
         _m("scan_storage", ValuesParams, StorageScan),
+        _m("entry_points", NoParams, EntryPoints),
         _m("reconnect", NoParams, bool),
         _m("release_network", NoParams, None),
         # eylem

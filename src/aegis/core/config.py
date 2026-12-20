@@ -331,14 +331,20 @@ class StressSection(ConfigModel):
             + self.rapid_back_probability
             + self.memory_pressure_probability
             + self.process_death_probability
-            + self.resize_probability
+        )
+        if total > 1 + 1e-9:
+            raise ValueError(f"stres olasılıklarının toplamı 1'i aşamaz ({total:.2f})")
+        # Windows senaryoları ayrı denetlenir: yalnızca yetenek varsa ağırlığa girerler; toplamla 1'i
+        # aşarlarsa stres motoru ağırlıkları orantılı küçültür (ADR 0046).
+        windows = (
+            self.resize_probability
             + self.dpi_change_probability
             + self.theme_change_probability
             + self.second_instance_probability
             + self.paste_probability
         )
-        if total > 1 + 1e-9:
-            raise ValueError(f"stres olasılıklarının toplamı 1'i aşamaz ({total:.2f})")
+        if windows > 1 + 1e-9:
+            raise ValueError(f"Windows stres olasılıklarının toplamı 1'i aşamaz ({windows:.2f})")
         return self
 
 
