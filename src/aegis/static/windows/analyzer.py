@@ -19,11 +19,12 @@ from typing import Any, ClassVar
 from urllib.parse import urlsplit
 
 from aegis.core.errors import ConfigError
-from aegis.core.hints import DynamicHints, StaticFinding, StaticResult
+from aegis.core.hints import DynamicHints, InputConstant, StaticFinding, StaticResult
 from aegis.core.models import AppInfo, Platform
 from aegis.static.base import StaticAnalyzer, StaticContext, UnsafeArchive, check_zip_infos
+from aegis.static.dictionary import dictionary
 from aegis.static.secrets import SecretScanner, SecretSource, load_patterns
-from aegis.static.windows import dotnet, electron, msi, msix, pe
+from aegis.static.windows import dotnet, electron, il, msi, msix, pe
 from aegis.static.windows.frameworks import detect_frameworks
 from aegis.static.windows.model import (
     MAX_NESTED_DEPTH,
@@ -113,6 +114,7 @@ class _State:
     main_exe: str | None = None
     file_names: list[str] = field(default_factory=list)
     dotnet_refs: list[str] = field(default_factory=list)
+    constants: list[InputConstant] = field(default_factory=list)  # (W9) IL'de karşılaştırılan sabitler
 
 
 class WindowsStaticAnalyzer(StaticAnalyzer):
@@ -146,6 +148,7 @@ class WindowsStaticAnalyzer(StaticAnalyzer):
             urls_in_code=tuple(sorted(urls))[:500],
             cli_flags=tuple(st.flags[:200]),
             ui_frameworks=detect_frameworks(st.file_names, st.dotnet_refs),
+            input_constants=dictionary(st.constants, scanner),
         )
         limitations = _limitations(st)
         app = AppInfo(
@@ -240,6 +243,7 @@ class WindowsStaticAnalyzer(StaticAnalyzer):
             net = dotnet.analyze_dotnet(item.data, item.rel_path)
             st.findings += net.findings
             st.dotnet_refs.extend(dotnet.assembly_refs(item.data))
+            st.constants += il.extract(item.data, item.rel_path)
             st.skipped += net.skipped
             if net.user_strings:
                 st.flags.extend(f for f in find_cli_flags(net.user_strings) if f not in st.flags)

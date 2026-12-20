@@ -223,3 +223,14 @@ def test_collects_electron_asar_path_for_framework_hint(tmp_path: Path) -> None:
     (app_dir / "resources" / "app.asar").write_bytes(b"invalid but named archive")
     (app_dir / "foo.exe").write_bytes((PE / "native" / "x64-insecure.exe").read_bytes())
     assert _analyze(app_dir).hints.ui_frameworks == ("electron",)
+
+
+def test_dotnet_compared_constants_enter_the_fuzz_dictionary(tmp_path: Path) -> None:
+    """(W9, ADR 0047 §6) IL'de karşılaştırılan sabitler sözlüğe girer; ham #US dizgeleri girmez."""
+    app_dir = tmp_path / "app"
+    app_dir.mkdir()
+    (app_dir / "AegisTargetWin.dll").write_bytes((PE / "dotnet" / "AegisTargetWin-buggy.dll").read_bytes())
+    constants = {c.value: c for c in _analyze(app_dir).hints.input_constants}
+    assert {"boom", "--logout", "aegisnotes://"} <= set(constants)
+    assert constants["boom"].source == "dotnet"
+    assert "{{ email = {0}, password = {1} }}" not in constants
