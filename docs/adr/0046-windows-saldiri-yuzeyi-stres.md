@@ -1,6 +1,6 @@
 # ADR 0046 — Windows saldırı yüzeyi ve stres
 
-- **Durum:** Taslak
+- **Durum:** Kabul edildi
 - **Tarih:** 2026-12-20
 - **Faz:** W8 (Doküman 5, W-Faz 8; TDD-2 §9, §10)
 

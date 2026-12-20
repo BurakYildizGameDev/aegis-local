@@ -26,7 +26,7 @@ BACK önce iptal düğmesini, sonra Esc'i, gerekirse pencere kapatmayı dener. Y
 yalnızca hedefi öne getirir.
 
 Windows'ta proxy/ağ yakalama W13 kapsamındadır. Çökme, donma ve çıkış nedeni W5 ile, telemetri ve gizlilik W6 ile,
-statik analiz W7 ile etkindir.
+statik analiz W7 ile, saldırı yüzeyi ve Windows stresi W8 ile etkindir.
 UIPI nedeniyle yönetici olarak çalışan uygulama, araç da yönetici değilse başlatılamaz.
 
 ## Statik analiz
@@ -112,6 +112,29 @@ varsayılanı) W9'a kadar "eksik analiz" olarak bildirilir.
 - **Loglar (`PRIV-LOG-001/002/003`):** `OutputDebugString` çıktısı (DBWIN) ve Event Log `Application` kanalı izlenir.
   DebugView ya da bir hata ayıklayıcı açıksa DBWIN yakalaması açılamaz; rapor `dbwin_unavailable` teknik bildirimini
   gösterir. DBWIN metni ANSI'dir: Türkçe karakterler `?` görünebilir (ASCII canary'ler etkilenmez).
+
+## Saldırı yüzeyi ve stres
+
+Keşiften önceki bileşen fazında uygulama, dışarıdan verilebilecek girdilerle yeniden başlatılır. Koşu süresinin
+`platform.windows.surface.budget_ratio` kadarı (varsayılan %10) buna ayrılır:
+
+- **Komut satırı:** Statik analizin bulduğu bayraklar (`--x`, `/x`) ve `platform.windows.surface.flags` boş, uzun,
+  bozuk ve yol değerleriyle denenir. `argv_deny` listesindeki sözcükleri içeren bayraklar (`register`, `install`,
+  `uninstall`, `delete`, `reset`…) hiç denenmez: sistemi ya da kullanıcı verisini değiştirebilirler.
+- **Protokol (URI):** `HKCU`/`HKLM\Software\Classes` altında uygulamayı işaret eden şemalar, MSIX manifesti ve
+  koddaki `şema://` dizgeleri bozuk adreslerle açılır.
+- **Dosya ilişkilendirmesi:** Uygulamanın açtığı uzantılar için boş, kesik, çok büyük, yanlış kodlamalı örnek
+  dosyalar koşu klasöründe üretilir ve uygulamaya verilir.
+
+Bu sırada çökme `CMP-CRASH-001` olarak raporlanır ve hangi girdinin çökerttiği açıklamada yazar. Kayıt defteri yalnız
+okunur. Uygulamanın kendi giriş noktası ağaçları koşudan önce kaydedilir ve sonunda geri yüklenir; çok büyük bir
+ağaç kaydedilmez ve dokunulmaz.
+
+Stres fazı Android senaryolarına ek olarak pencereyi uç boyutlara getirir, DPI değişimi bildirir, açık/koyu temayı
+değiştirip geri alır, ikinci örneği başlatır, panodan uzun ya da bozuk metin yapıştırır ve iş nesnesiyle bellek
+sınırı uygular. Olasılıklar `stress.*_probability`, ayrıntılar `platform.windows.stress` altındadır
+([ayarlar](ayarlar.md)). Tema değişimi kayıt defteri guard'ıyla yapılır; koşu yarıda kalırsa
+`aegis doctor --restore` onu da geri yükler.
 
 ## Yarıda kalan koşu
 

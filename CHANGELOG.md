@@ -6,6 +6,16 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 ## [Unreleased]
 
 ### Eklendi
+- **W-Faz 8 — Windows saldırı yüzeyi ve stres** (ADR 0046):
+  - Bileşen fazı Windows'ta uygulamayı bozuk komut satırı argümanları, bozuk protokol adresleri ve bozuk örnek
+    dosyalarla yeniden başlatır (`platform.windows.surface`). Giriş noktaları statik ipuçlarından, kayıt
+    defterinden (`HKCU`/`HKLM\Software\Classes`, yalnız okunur) ve ayarlardan gelir; `argv_deny` tehlikeli
+    bayrakları dışarıda tutar. Çökme `CMP-CRASH-001` olarak, girdiyle birlikte raporlanır.
+  - Yeni Windows stres senaryoları: `resize`, `dpi_change`, `theme_toggle` (guard'lı, geri alınır),
+    `second_instance`, `paste`; bellek baskısı iş nesnesi sınırıyla, `kill_background` süreç öldürmeyle yapılır.
+  - Fuzzer formun ilk vakasından sonra onay kutularını ve anahtarları varsayılanın tersine çevirip öyle bırakır
+    (`fuzz.toggle_options`, Android'de de geçerli): seçenek açıkken çalışan kod yolları da denenir.
+  - `scripts/win_registry_snapshot.py`: kabul için kayıt defteri anlık görüntüsü ve karşılaştırma.
 - **W-Faz 7 — Windows statik analiz** (ADR 0045):
   - `aegis static` Windows girdilerini kabul eder (taşınabilir klasör, `.exe`, `.dll`, `.msi`, `.msix`/`.appx`,
     bundle'lar; Electron klasöründeki `app.asar`); platform uzantıdan seçilir, `--platform` ile zorlanır. Analiz saf Python'dur (`pefile`,

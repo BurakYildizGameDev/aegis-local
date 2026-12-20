@@ -5,8 +5,9 @@ emülatöründe kurar; statik analiz, ekran keşfi, girdi fuzzing'i, stres, ağ 
 yetkilendirme (IDOR) testlerini **tek bir olay zaman çizelgesinde** birleştirir ve her
 bulguyu kanıt + tekrar üretme komutuyla raporlar. Windows masaüstü uygulamaları için sürücü geliştiriliyor.
 
-**Durum:** Android **v1.0.1** yayımlandı (A-Faz 0–17). Windows geliştiriliyor: W-Faz 0–7 tamam (uzak ajan,
-Windows sürücüsü, çökme ve donma tespiti, telemetri ve gizlilik, statik analiz); sıradaki W8 saldırı yüzeyi, hedef W10 sonunda
+**Durum:** Android **v1.0.1** yayımlandı (A-Faz 0–17). Windows geliştiriliyor: W-Faz 0–8 tamam (uzak ajan,
+Windows sürücüsü, çökme ve donma tespiti, telemetri ve gizlilik, statik analiz, saldırı yüzeyi ve stres); sıradaki W9
+uygulama türleri ve gerçek uygulama turu, hedef W10 sonunda
 **v1.1.0**.
 Ayrıntı: [Windows yol haritası](docs/tdd/5_AegisLocal_Yol_Haritasi_Windows.md).
 
