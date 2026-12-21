@@ -178,14 +178,18 @@ def oku(kok: Path, *, liste_yolu: Path = LISTE, uygulama: str | None = None) -> 
     sira = {ad: i for i, ad in enumerate(liste)}
     kosular: dict[str, Kosu] = {}
 
+    sayilan: list[Path] = []
     for aday in sorted(p for p in kok.rglob("*") if p.is_dir()):
         ad = aday.name
-        if ad not in liste or ad in kosular:
-            continue
+        if ad not in liste or any(k in aday.parents for k in sayilan):
+            continue  # koşu çıktısının içindeki aynı adlı klasör (uygulama kopyası) ayrı koşu değildir
+        sayilan.append(aday)
         kayit = liste[ad]
         referans = [str(p).strip() for p in (kayit.get("pencereler") or []) if str(p).strip()]
-        kosu = Kosu(uygulama=ad, tur=str(kayit.get("tur") or "-"), referans_pencereler=referans)
-        kosular[ad] = kosu
+        # Aynı uygulamanın tekrarları (`gercek-tur:<uygulama>*<n>`) ayrı satırdır.
+        anahtar = ad if ad not in kosular else f"{ad} #{sum(1 for k in kosular if k.split(' #')[0] == ad) + 1}"
+        kosu = Kosu(uygulama=anahtar, tur=str(kayit.get("tur") or "-"), referans_pencereler=referans)
+        kosular[anahtar] = kosu
 
         kod_dosyasi = aday / "cikis_kodu"
         if kod_dosyasi.is_file():
@@ -253,7 +257,12 @@ def oku(kok: Path, *, liste_yolu: Path = LISTE, uygulama: str | None = None) -> 
             kosu.ulasilan_referans = len(ulasilan)
             kosu.kapsam = len(ulasilan) / len(ref_kume)
 
-    return sorted(kosular.values(), key=lambda k: sira.get(k.uygulama, 999))
+    return sorted(kosular.values(), key=lambda k: (sira.get(_temel_ad(k.uygulama), 999), k.uygulama))
+
+
+def _temel_ad(uygulama: str) -> str:
+    """`appflowy #2` → `appflowy` (aynı uygulamanın tekrar koşusu)."""
+    return uygulama.split(" #", 1)[0]
 
 
 def _pencere_eslesir(referans: str, pencere: str) -> bool:
@@ -290,7 +299,11 @@ def degerlendir(
 
     eksik = [ad for ad in liste if ad not in harita]
     bozuk = [ad for ad in liste if ad in harita and not _saglam_mi(harita[ad])]
-    saglam_sayisi = len(liste) - len(eksik) - len(bozuk)
+    # Tekrar koşuları da raporla bitmeli; biri bitmezse uygulama sağlam sayılmaz.
+    bozuk += [
+        k.uygulama for k in kosular if k.uygulama != _temel_ad(k.uygulama) and not _saglam_mi(k)
+    ]
+    saglam_sayisi = len(liste) - len(eksik) - len({_temel_ad(b) for b in bozuk})
     saglam_ok = bool(liste) and not eksik and not bozuk
     gecti &= saglam_ok
     ek: list[str] = []

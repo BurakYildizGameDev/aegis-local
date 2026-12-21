@@ -493,6 +493,30 @@ def test_ozet_asili_kosu_notlu_ve_saglamlik_hatasi(tmp_path: Path) -> None:
     assert not gecti
 
 
+def test_ozet_tekrar_kosulari_ayri_satir_ve_biri_asiliysa_saglam_degil(tmp_path: Path) -> None:
+    mod = _ozet_modulu()
+    liste = tmp_path / "uygulamalar.yaml"
+    liste.write_text(
+        yaml.safe_dump({"uygulamalar": {"tekrar-uyg": {"tur": "flutter", "makine": "windows-2025"}}}),
+        encoding="utf-8",
+    )
+    rapor = {"run": {"reason": "budget_exhausted", "duration_s": 600.0}, "summary": {"actions": 5}}
+    kok = tmp_path / "kosu"
+    for i, kod in ((1, 0), (2, "zaman_asimi"), (3, 0)):
+        dizin = kok / f"gercek-win-tekrar-uyg-{i}"
+        _sahte_kosu_yaz(dizin, "tekrar-uyg", cikis_kodu=kod, rapor=rapor if kod == 0 else None)
+        # Koşu çıktısının içindeki aynı adlı klasör (uygulama kopyası) ayrı koşu sayılmaz.
+        (dizin / "gercek-win-tekrar-uyg" / "tekrar-uyg" / "work" / "tekrar-uyg").mkdir(parents=True)
+
+    kosular = mod.oku(kok, liste_yolu=liste)
+    assert [k.uygulama for k in kosular] == ["tekrar-uyg", "tekrar-uyg #2", "tekrar-uyg #3"]
+    assert [k.asili for k in kosular] == [False, True, False]
+    satirlar, gecti = mod.degerlendir(kosular, liste_yolu=liste)
+    assert not gecti
+    assert "0/1 uygulama" in satirlar[0]
+    assert "tekrar-uyg #2" in satirlar[0]
+
+
 def test_tur_yaml_run_config_uyumlu() -> None:
     tur_veri = yaml.safe_load(TUR_YAML.read_text(encoding="utf-8"))
     cfg = RunConfig.model_validate(tur_veri)
