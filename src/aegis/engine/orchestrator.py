@@ -1365,7 +1365,9 @@ class Orchestrator:
             self._stop_reason = "max_recoveries"
             return
         try:
-            outcome = self.ladder.recover(problem, **detail)
+            outcome = self.ladder.recover(
+                problem, **{**detail, "consecutive": self.budget.consecutive_recoveries}
+            )
         except DriverError as exc:
             self._emit(
                 "recovery",

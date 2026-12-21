@@ -278,3 +278,31 @@ def test_screen_graph_exported_and_recovery_actions_not_in_templates(tmp_path: P
     assert any(
         ActionType.BACK.value == e.data["action"]["type"] for e in events if e.kind == "action_planned"
     )
+
+
+def test_repeated_driver_errors_restart_the_app(tmp_path: Path) -> None:
+    """(W9) Yeniden bağlanma başarılı ama okuma art arda düşüyorsa (donmuş uygulamada UIA zaman aşımı) motor
+    yalnız yeniden bağlanıp pes etmez: ikinci ardışık sürücü hatasında uygulamayı yeniden başlatır."""
+    from aegis.core.errors import DriverError
+
+    class Sticky(FakeDriver):
+        calls = 0
+
+        def get_screen(self):  # type: ignore[no-untyped-def]
+            Sticky.calls += 1
+            if 5 <= Sticky.calls <= 6:
+                raise DriverError("UIA çağrısı zaman aşımına uğradı")
+            return super().get_screen()
+
+        def reconnect(self) -> bool:
+            return True
+
+    driver = Sticky(TRAPS, helpers.FakeClock())
+    result, events, _ = run_fake(tmp_path, TRAPS, driver=driver, cfg=cfg(10))
+    steps = [(r["reason"], r["step"]) for r in recoveries(events)]
+    assert steps[:3] == [
+        ("driver_error", "reconnect"),
+        ("driver_error", "reconnect"),
+        ("driver_error", "restart"),
+    ]
+    assert result.reason == "budget_exhausted"
