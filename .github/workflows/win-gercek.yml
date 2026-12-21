@@ -199,6 +199,9 @@ jobs:
           Get-Process msedge, chrome, firefox -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
       - name: Koşu
         shell: pwsh
+        # 600 sn koşu + statik + kapanış; iş zaman aşımında iptal edilen işin logu ve yüklemesi kalmaz,
+        # adım sınırında ise sonraki adımlar (WER geri yükleme, çıktı yükleme) yine çalışır.
+        timeout-minutes: 20
         env:
           UYGULAMA: ${{ matrix.uygulama }}
           KLASOR: ${{ steps.indir.outputs.klasor }}
