@@ -222,6 +222,13 @@ def test_policy_avoid_and_dangerous_candidates() -> None:
     assert risky.action.params["dangerous"] is True
 
 
+def test_policy_reads_field_hint() -> None:
+    """(W9) Adsız denetimin komşu etiketi `hint`'tedir (Windows); kaçınma kalıbı ona da bakar."""
+    policy = ActionPolicy.from_config(ExploreSection(avoid_patterns=["(?i)^language$"]))
+    assert policy.classify(el("0/0", hint="Language")) == "avoid"
+    assert policy.classify(el("0/1", hint="Theme")) == "ok"
+
+
 def test_unvisited_first_tries_new_actions_then_navigates_to_frontier() -> None:
     explore = ExploreSection(dangerous_probability=0.0)
     strategy = UnvisitedFirst(frozenset({Capability.TAP, Capability.BACK}), explore)

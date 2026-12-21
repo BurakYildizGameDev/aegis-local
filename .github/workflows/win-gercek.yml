@@ -219,27 +219,37 @@ jobs:
             $ayar = 'scripts/ci/gercek_win/tur.yaml'
           }
           $ErrorActionPreference = 'Continue'
-          # Asılı kalma tanısı: koşu 16 dk'yı aşarsa Python süreçlerinin yığını (yerel çerçevelerle) dökülür;
-          # adım 20. dk'da kesilse de dosya çıktıyla yüklenir.
+          # Asılı kalma: araç 17 dk içinde bitmezse Python süreçlerinin yığını (yerel çerçevelerle) dökülür, sonra
+          # aracın ve uygulamanın süreç ağacı öldürülür. Beşinci turda bir işte adım sınırı süreci öldüremedi,
+          # iş 45 dk'da iptal oldu ve hiçbir çıktı yüklenmedi; kendi sınırımız adımı her durumda bitirir.
           uv tool install py-spy 2>&1 | Out-Null
           $pyspy = Join-Path $env:UV_TOOL_BIN_DIR 'py-spy.exe'
-          $gozcu = Start-ThreadJob -ArgumentList $pyspy, (Resolve-Path $outDir).Path -ScriptBlock {
-            param($pyspy, $dir)
-            Start-Sleep -Seconds 960
-            if (-not (Test-Path $pyspy)) { return }
-            $dosya = Join-Path $dir 'asili_yigin.txt'
+          $argv = @('run', 'aegis', 'run', '--platform', 'windows', '--artifact', "`"$env:KLASOR`"",
+            '--app-id', "`"$appId`"", '-c', $ayar, '--duration', '600', '--seed', '1', '--fail-on', 'none',
+            '--allow-unisolated', '--out', $outDir)
+          $arac = Start-Process -FilePath 'uv' -ArgumentList $argv -NoNewWindow -PassThru
+          $null = $arac.Handle  # çıkış kodunun okunabilmesi için tutamaç önceden alınır
+          if ($arac.WaitForExit(1020000)) {
+            $kod = $arac.ExitCode
+          } else {
+            $kod = 'zaman_asimi'
+            $dosya = Join-Path $outDir 'asili_yigin.txt'
             foreach ($p in Get-Process -Name python -ErrorAction SilentlyContinue) {
               "=== pid $($p.Id)" | Out-File -FilePath $dosya -Append -Encoding utf8
-              & $pyspy dump --native --pid $p.Id 2>&1 | Out-File -FilePath $dosya -Append -Encoding utf8
-              if ($LASTEXITCODE -ne 0) {
-                & $pyspy dump --pid $p.Id 2>&1 | Out-File -FilePath $dosya -Append -Encoding utf8
+              if (Test-Path $pyspy) {
+                & $pyspy dump --native --pid $p.Id 2>&1 | Out-File -FilePath $dosya -Append -Encoding utf8
+                if ($LASTEXITCODE -ne 0) {
+                  & $pyspy dump --pid $p.Id 2>&1 | Out-File -FilePath $dosya -Append -Encoding utf8
+                }
               }
             }
+            taskkill /T /F /PID $arac.Id 2>&1 | Out-Null
+            $kokler = @($env:KLASOR, (Resolve-Path $outDir).Path)
+            Get-Process -ErrorAction SilentlyContinue | Where-Object {
+              $yol = $_.Path; $yol -and ($kokler | Where-Object { $yol.StartsWith($_, 'OrdinalIgnoreCase') })
+            } | ForEach-Object { taskkill /T /F /PID $_.Id 2>&1 | Out-Null }
+            Write-Host "::warning::aegis 17 dk içinde bitmedi; yığın dökümü $dosya"
           }
-          uv run aegis run --platform windows --artifact $env:KLASOR --app-id $appId -c $ayar `
-            --duration 600 --seed 1 --fail-on none --allow-unisolated --out $outDir
-          $kod = $LASTEXITCODE
-          Stop-Job $gozcu -ErrorAction SilentlyContinue; Remove-Job $gozcu -Force -ErrorAction SilentlyContinue
           Set-Content -Path "$outDir/cikis_kodu" -Value ([string]$kod) -Encoding utf8 -NoNewline
           Write-Host "aegis çıkış kodu ($ad): $kod"
           exit 0
