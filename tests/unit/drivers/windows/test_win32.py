@@ -602,3 +602,40 @@ def test_activate_does_not_touch_hung_window(monkeypatch: pytest.MonkeyPatch) ->
     assert not any(
         c[0] in {"AttachThreadInput", "SetWindowPos", "ShowWindowAsync", "SendInput"} for c in user.calls
     )
+
+
+def test_activate_times_out_instead_of_hanging(monkeypatch: pytest.MonkeyPatch) -> None:
+    """(W9) Öne alma dönmezse araç beklemez: DriverTimeout; takılan çağrı bitene dek yeni deneme yapılmaz."""
+    import threading
+
+    from aegis.core.errors import DriverTimeout
+
+    release = threading.Event()
+    user = _FakeUser32(succeed_on="never")
+
+    def blocking_set_foreground(hwnd: int) -> bool:
+        user.calls.append(("SetForegroundWindow", hwnd))
+        release.wait(10)
+        return True
+
+    monkeypatch.setattr(user, "SetForegroundWindow", blocking_set_foreground)
+    monkeypatch.setattr(win32, "IS_WINDOWS", True)
+    monkeypatch.setattr(win32, "_user", lambda: user)
+    monkeypatch.setattr(win32, "_kernel", lambda: _FakeKernel32())
+    monkeypatch.setattr(win32.time, "sleep", lambda _: None)
+
+    with pytest.raises(DriverTimeout):
+        win32.activate(100, timeout_s=0.2)
+    calls_before = len(user.calls)
+    with pytest.raises(DriverTimeout, match="hâlâ dönmedi"):
+        win32.activate(100, timeout_s=0.2)
+    assert len(user.calls) == calls_before  # takılan çağrının üstüne yenisi bindirilmedi
+
+    release.set()
+    stuck = win32._stuck_activation
+    assert stuck is not None
+    stuck.join(5)
+    ok_user = _FakeUser32(succeed_on="first")
+    monkeypatch.setattr(win32, "_user", lambda: ok_user)
+    assert win32.activate(100) is True  # takılan çağrı bitince yeniden denenir
+    assert win32._stuck_activation is None
