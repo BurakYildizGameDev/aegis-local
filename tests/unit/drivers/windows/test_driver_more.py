@@ -1066,6 +1066,20 @@ def test_app_chosen_exit_after_close_button_is_not_a_death(
     assert DeviceEventType.PROCESS_DIED in [e.type for e in drv.drain_events()]
 
 
+def test_reused_root_pid_is_reported_once_and_app_counts_as_dead(tmp_path: Path) -> None:
+    """(W9) Kökün pid'i başka sürece geçti: süreç hedef sayılmadığından uygulama ölü görünür ve sürücü bunu
+    bir kez `pid_reused` teknik olayıyla yazar."""
+    drv = driver_mod.WindowsDriver(RunConfig(), FakeClock(), tmp_path, allow_unisolated=True)
+    proc = FakeProc(pids=set(), exit_value=0xC000041D, popen_pid=77)
+    proc.reused_pids = {77}  # type: ignore[attr-defined]
+    drv.proc = proc  # type: ignore[assignment]
+    events = drv.drain_events()
+    assert DeviceEventType.CRASH_NATIVE in [e.type for e in events]
+    assert drv.drain_notices() == [{"name": "pid_reused", "pid": 77}]
+    drv.drain_events()
+    assert drv.drain_notices() == []
+
+
 @pytest.mark.parametrize(("name", "marked"), [("Close", True), ("Save", False)])
 def test_perform_marks_close_intent(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str, marked: bool
