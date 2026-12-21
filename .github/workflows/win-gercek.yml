@@ -3,7 +3,8 @@ name: Windows gerçek uygulama turu
 # W-Faz 9 (ADR 0047 §1, §2, §8): listedeki açık kaynak Windows uygulamalarının çevrimdışı turu.
 # Yalnızca elle başlatılır; düzenli CI'a girmez: Actions → Windows gerçek uygulama turu, ya da bir PR'a
 # `gercek-tur` etiketi eklenince (iş akışı henüz ana dalda yokken de denenebilsin diye); `gercek-tur:<uygulama>`
-# etiketi yalnız o uygulamayı koşturur.
+# etiketi yalnız o uygulamayı koşturur; `gercek-tur:<uygulama>*<n>` (n ≤ 5) onu aynı tohumla n paralel işte
+# koşturur (seyrek takılma ya da oynayan sonuç için).
 on:
   pull_request:
     types: [labeled]
@@ -52,13 +53,23 @@ jobs:
               Path("scripts/ci/gercek_win/uygulamalar.yaml").read_text(encoding="utf-8")
           )["uygulamalar"]
           secilen = os.environ.get("UYGULAMA", "").strip().removeprefix("gercek-tur:")
+          secilen, _, tekrar_metni = secilen.partition("*")
+          tekrar = int(tekrar_metni) if tekrar_metni.isdigit() else 1
+          if not 1 <= tekrar <= 5:
+              sys.exit(f"tekrar 1–5 olmalı: {tekrar}")
           if secilen:
               if secilen not in veri:
                   sys.exit(f"listede yok: {secilen} (geçerli: {', '.join(veri)})")
               adlar = [secilen]
           else:
               adlar = list(veri)
-          matris = {"include": [{"uygulama": ad, "makine": veri[ad]["makine"]} for ad in adlar]}
+          matris = {
+              "include": [
+                  {"uygulama": ad, "makine": veri[ad]["makine"], "ek": f"-{i}" if tekrar > 1 else ""}
+                  for ad in adlar
+                  for i in range(1, tekrar + 1)
+              ]
+          }
           metin = json.dumps(matris, ensure_ascii=False)
           print(metin)
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8", newline="\n") as f:
@@ -66,7 +77,7 @@ jobs:
           PY
 
   gercek:
-    name: gerçek · ${{ matrix.uygulama }}
+    name: gerçek · ${{ matrix.uygulama }}${{ matrix.ek }}
     needs: liste
     runs-on: ${{ matrix.makine }}
     timeout-minutes: 45
@@ -302,7 +313,7 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: gercek-win-${{ matrix.uygulama }}
+          name: gercek-win-${{ matrix.uygulama }}${{ matrix.ek }}
           path: kosu
           retention-days: 5
 
@@ -327,6 +338,7 @@ jobs:
           UYGULAMA: ${{ inputs.uygulama || (startsWith(github.event.label.name, 'gercek-tur:') && github.event.label.name) || '' }}
         run: |
           UYGULAMA="${UYGULAMA#gercek-tur:}"
+          UYGULAMA="${UYGULAMA%%\**}"  # `<uygulama>*<n>` tekrar eki
           ek=()
           if [ -n "$UYGULAMA" ]; then ek=(--uygulama "$UYGULAMA"); fi
           set +e
