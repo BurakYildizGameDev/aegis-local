@@ -167,3 +167,19 @@ def test_asar_malformed_headers_and_unsafe_paths_skipped() -> None:
     r_deep = analyze_asar(deep_asar, "deep.asar")
     assert r_deep.scripts == []
     assert r_deep.skipped
+
+
+def test_comment_stripper_is_linear_on_unterminated_strings() -> None:
+    """(W9) Kapanmayan tırnak üstel geri izlemeye yol açmamalı (ilk turda Joplin'de statik aşama bitmedi)."""
+    import time
+
+    from aegis.static.windows.electron import _strip_line_comments
+
+    text = 'x="' + "a" * 200_000 + "\n" + "y='" + "b\\c" * 50_000 + "\n" + "z=`" + "d" * 100_000
+    started = time.perf_counter()
+    _strip_line_comments(text)
+    assert time.perf_counter() - started < 2.0
+    assert _strip_line_comments('a="x//y" // yorum') == 'a="x//y" '
+    assert _strip_line_comments("b='it\\'s' //z") == "b='it\\'s' "
+    assert _strip_line_comments("c=`t\\`q` // k") == "c=`t\\`q` "
+    assert _strip_line_comments('u="http://x"') == 'u="http://x"'

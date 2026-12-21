@@ -115,6 +115,8 @@ class _State:
     file_names: list[str] = field(default_factory=list)
     dotnet_refs: list[str] = field(default_factory=list)
     constants: list[InputConstant] = field(default_factory=list)  # (W9) IL'de karşılaştırılan sabitler
+    deadline: float = float("inf")  # (W9) static.timeout_s; aşılınca kalan dosyalar incelenmez
+    timed_out: int = 0
 
 
 class WindowsStaticAnalyzer(StaticAnalyzer):
@@ -125,7 +127,8 @@ class WindowsStaticAnalyzer(StaticAnalyzer):
 
     def analyze(self, artifact: Path, ctx: StaticContext) -> StaticResult:
         started = time.monotonic()
-        st = _State(today=self.today)
+        timeout_s = ctx.config.timeout_s
+        st = _State(today=self.today, deadline=started + timeout_s)
         if artifact.is_dir():
             self._folder(artifact, st)
         elif artifact.is_file():
@@ -137,6 +140,10 @@ class WindowsStaticAnalyzer(StaticAnalyzer):
             self._file(ExtractedFile(artifact.name, _read(artifact, st)), st, depth=0, siblings=frozenset())
         else:
             raise ConfigError(f"uygulama bulunamadı: {artifact}")
+        if st.timed_out:
+            st.skipped.append(
+                f"statik analiz {timeout_s:g} sn zaman sınırını aştı; {st.timed_out} dosya incelenmedi"
+            )
 
         scanner = SecretScanner(load_patterns(ctx.secret_patterns))
         st.findings += scanner.scan(st.sources)
@@ -185,10 +192,16 @@ class WindowsStaticAnalyzer(StaticAnalyzer):
             rel = path.relative_to(root).as_posix()
             suffix = path.suffix.lower()
             if suffix in SUPPORTED_SUFFIXES or suffix == ".asar" or _is_text(rel):
+                if time.monotonic() > st.deadline:
+                    st.timed_out += 1
+                    continue
                 self._file(ExtractedFile(rel, _read(path, st)), st, depth=0, siblings=frozenset(rels))
 
     def _file(self, item: ExtractedFile, st: _State, *, depth: int, siblings: frozenset[str]) -> None:
         st.file_names.append(item.rel_path)
+        if time.monotonic() > st.deadline:
+            st.timed_out += 1
+            return
         suffix = PurePosixPath(item.rel_path.rsplit("!/", 1)[-1]).suffix.lower()
         if not item.data:
             return
