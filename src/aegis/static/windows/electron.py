@@ -26,8 +26,13 @@ MAX_SCRIPT_BYTES = 16 * 1024 * 1024
 SCRIPT_EXTENSIONS = frozenset({".js", ".mjs", ".cjs", ".json", ".html"})
 
 # Dizge sabitlerini koruyarak yalnızca gerçek // satır yorumlarını kaldırır (URL içindeki // korunur).
+# Dizge gövdesi "açılmış döngü" biçimindedir (`[^"\\]*(?:\\.[^"\\]*)*`): eski `(?:[^"\\]+|\\.)*` biçimi
+# kapanmayan bir tırnakta üstel geri izliyordu (W9 ilk turunda Joplin'in betiklerinde statik aşama bitmedi).
 _JS_STRING_OR_LINE_COMMENT = re.compile(
-    r"""("(?:[^"\\\r\n]+|\\.)*"|'(?:[^'\\\r\n]+|\\.)*'|`(?:[^`\\\r\n]+|\\.)*`)|//[^\r\n]*"""
+    r'("[^"\\\r\n]*(?:\\.[^"\\\r\n]*)*"'
+    r"|'[^'\\\r\n]*(?:\\.[^'\\\r\n]*)*'"
+    r"|`[^`\\\r\n]*(?:\\.[^`\\\r\n]*)*`)"
+    r"|//[^\r\n]*"
 )
 
 

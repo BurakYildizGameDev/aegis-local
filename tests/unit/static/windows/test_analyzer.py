@@ -234,3 +234,14 @@ def test_dotnet_compared_constants_enter_the_fuzz_dictionary(tmp_path: Path) -> 
     assert {"boom", "--logout", "aegisnotes://"} <= set(constants)
     assert constants["boom"].source == "dotnet"
     assert "{{ email = {0}, password = {1} }}" not in constants
+
+
+def test_timeout_skips_remaining_files_and_reports_partial(tmp_path: Path) -> None:
+    """(W9) Windows statik analizi de `static.timeout_s` sınırına uyar; kalan dosyalar sınırlamaya yazılır."""
+    shutil.copy(PE / "native" / "x64-insecure.exe", tmp_path / "app.exe")
+    (tmp_path / "ayar.json").write_text('{"a": 1}', encoding="utf-8")
+    cfg = StaticSection(timeout_s=1e-9)
+    result = WindowsStaticAnalyzer(today=TODAY).analyze(tmp_path, StaticContext(cfg))
+    assert result.complete is False
+    assert result.findings == ()
+    assert any("zaman sınırını aştı; 2 dosya incelenmedi" in line for line in result.limitations)
