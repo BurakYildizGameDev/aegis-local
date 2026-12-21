@@ -312,6 +312,7 @@ class AppProcess:
         self._root_created: dict[int, float] = {}
         self._popen: subprocess.Popen[bytes] | None = None
         self.reused_pids: set[int] = set()
+        self.stale_children: dict[int, str] = {}
 
     def prepare(self) -> None:
         if self.plan.kind == "portable":
@@ -462,6 +463,12 @@ class AppProcess:
                 continue
             if abs(proc.created - expected) > CREATED_SLACK_S:
                 self.reused_pids.add(proc.pid)  # kökün pid'i başka sürece geçti (sürücü teknik olay yazar)
+        for proc in procs:
+            # Kökten önce oluşmuş ama ppid'i kökün pid'i olan süreç: ppid bayat (asıl ebeveyni çoktan çıkmış).
+            # Kök çıkınca eski kural onu başlatıcı devri sayıp öldürebilirdi; sürücü teknik olay yazar.
+            born = self._root_created.get(proc.ppid)
+            if born is not None and proc.created is not None and proc.created < born - CREATED_SLACK_S:
+                self.stale_children.setdefault(proc.pid, proc.name)
         return target_pids(
             procs,
             root_pids=self._root_pids,

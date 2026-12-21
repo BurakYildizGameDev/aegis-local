@@ -248,3 +248,28 @@ def test_pids_records_reused_root(monkeypatch: pytest.MonkeyPatch, tmp_path: Pat
     monkeypatch.setattr(proc_mod, "_processes", lambda family, name: [impostor])
     assert app.pids() == set()
     assert app.reused_pids == {30}
+
+    # Kök çıktı; pid'i tesadüfen ölü kökünkiyle aynı olan eski bir sürecin ebeveyni sayılıyordu.
+    listener = ProcInfo(
+        40, 30, "C:\\actions-runner\\bin\\Runner.Listener.exe", "Runner.Listener.exe", created=10.0
+    )
+    worker = ProcInfo(41, 40, "C:\\actions-runner\\bin\\Runner.Worker.exe", "Runner.Worker.exe", created=20.0)
+    monkeypatch.setattr(proc_mod, "_processes", lambda family, name: [listener, worker])
+    assert app.pids() == set()
+    assert app.stale_children == {40: "Runner.Listener.exe"}
+
+
+def test_stale_ppid_process_is_not_handoff_child() -> None:
+    """(W9) Kök çıkınca devir kipi açılır. Ebeveyni çoktan çıkmış uzun ömürlü bir sürecin bayat ppid'i ölü
+    kökün pid'ine denk gelirse eski kural onu (ve çocuklarını) hedef sayıp öldürüyordu; koşucu ajanı da böyle
+    bir süreç olabilir. Kökten sonra oluşan gerçek devir süreci yine hedeftir."""
+    procs = [
+        ProcInfo(40, 30, "C:\\actions-runner\\bin\\Runner.Listener.exe", "Runner.Listener.exe", created=10.0),
+        ProcInfo(41, 40, "C:\\actions-runner\\bin\\Runner.Worker.exe", "Runner.Worker.exe", created=20.0),
+        ProcInfo(42, 30, "C:\\Users\\u\\AppData\\Local\\Real\\real.exe", "real.exe", created=1001.0),
+    ]
+    assert target_pids(procs, root_pids={30}, app_dir="C:\\App", package_family=None) == {40, 41, 42}  # eski
+    found = target_pids(
+        procs, root_pids={30}, app_dir="C:\\App", package_family=None, root_created={30: 1000.0}
+    )
+    assert found == {42}

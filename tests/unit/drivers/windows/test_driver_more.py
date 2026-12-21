@@ -1078,6 +1078,11 @@ def test_reused_root_pid_is_reported_once_and_app_counts_as_dead(tmp_path: Path)
     assert drv.drain_notices() == [{"name": "pid_reused", "pid": 77}]
     drv.drain_events()
     assert drv.drain_notices() == []
+    proc.stale_children = {5: "Runner.Listener.exe"}  # type: ignore[attr-defined]
+    drv.drain_events()
+    assert drv.drain_notices() == [{"name": "stale_ppid_ignored", "pid": 5, "image": "Runner.Listener.exe"}]
+    drv.drain_events()
+    assert drv.drain_notices() == []
 
 
 @pytest.mark.parametrize(("name", "marked"), [("Close", True), ("Save", False)])
