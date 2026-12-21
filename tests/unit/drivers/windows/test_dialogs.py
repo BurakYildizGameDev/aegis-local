@@ -134,3 +134,24 @@ def test_folder_pickers_are_file_dialogs(node: RawNode) -> None:
     res = classify(_win(class_name="#32770", title="Select folder"), is_target=True, root=root)
     assert res is not None
     assert res.kind is WinDialogKind.FILE_DIALOG
+
+
+@pytest.mark.parametrize(
+    ("labels", "title", "expected"),
+    [
+        (["", "CloseButton", ""], "EditorWindow", True),
+        (["Close", "", ""], "Ana", True),
+        (["Exit", "", ""], "Ana", True),
+        (["Kapat", "", ""], "Ana", True),
+        (["", "YesButton", ""], "Exiting the Editor", True),
+        (["Yes", "", ""], "Exit application?", True),
+        (["Yes", "", ""], "Delete file?", False),
+        (["Closed captions", "", ""], "Ana", False),
+        (["Enclose", "", ""], "Ana", False),
+        (["OK", "", ""], "Ayarlar", False),
+    ],
+)
+def test_close_intent(labels: list[str], title: str, expected: bool) -> None:
+    from aegis.drivers.windows.dialogs import is_close_intent
+
+    assert is_close_intent(labels, title) is expected

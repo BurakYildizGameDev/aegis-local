@@ -5,6 +5,7 @@ Tamamen saf Python'dur; Linux'ta da çalışır.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import StrEnum
@@ -99,3 +100,18 @@ def find_button(root: RawNode, names: Sequence[str]) -> RawNode | None:
         return None
 
     return walk(root)
+
+
+# (W9) Kullanıcının kapatma isteği: kapat/çık düğmesi ya da çıkış onayı penceresinde Evet/Tamam. Uygulama
+# ardından kendi seçtiği koda (ör. 2) çıkarsa bu ölüm değil, Android'deki EXIT_SELF gibi beklenen çıkıştır.
+_CLOSE_LABEL = re.compile(r"(?i)(?:^|[^a-z])(?:close|exit|quit)(?:[^a-z]|button|$)|kapat|çıkış|^çık$")
+_CONFIRM_LABEL = re.compile(r"(?i)^(?:yes|ok|evet|tamam)(?:button)?$")
+_CLOSE_WINDOW = re.compile(r"(?i)\b(?:exit|exiting|quit|close|closing)\b|kapat|çıkış")
+
+
+def is_close_intent(labels: Sequence[str], window_title: str) -> bool:
+    """Dokunulan öğe (Name/AutomationId/metin) uygulamayı kapatma isteği mi?"""
+    names = [label.strip() for label in labels if label and label.strip()]
+    if any(_CLOSE_LABEL.search(name) for name in names):
+        return True
+    return bool(_CLOSE_WINDOW.search(window_title)) and any(_CONFIRM_LABEL.match(name) for name in names)

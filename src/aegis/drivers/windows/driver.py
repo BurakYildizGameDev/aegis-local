@@ -105,6 +105,9 @@ WINDOW_GONE_SETTLE_S = 0.2
 HANG_PROBE_TIMEOUT_MS = 250
 HANG_THRESHOLD_S = 5.0
 HANG_PROBE_MIN_INTERVAL_S = 1.0
+# (W9) Uygulamanın kendi seçtiği çıkış kodu üst sınırı (ExitProcess(n)); NTSTATUS çökmeleri 0xC…, .NET
+# barındırıcı hataları 0x8000… aralığındadır.
+APP_CHOSEN_EXIT_MAX = 0xFFFF
 CHROMIUM_A11Y_FLAG = "--force-renderer-accessibility"
 WEBVIEW2_ARGS_ENV = "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"
 CHROMIUM_AUTO_MIN_ACTIONABLE = 3
@@ -204,6 +207,7 @@ class WindowsDriver(BaseDriver):
         self._cpu_previous: tuple[float, float] | None = None
         self._closing = False
         self._closed_by_back = 0.0
+        self._closed_by_user = 0.0
         self._death_reported = False
         self._hang_since: float | None = None
         self._hang_reported = False
@@ -750,9 +754,20 @@ class WindowsDriver(BaseDriver):
                     result.append(anr)
             elif not self._death_reported:
                 code = proc.exit_code()
-                if self._closed_by_back and time.monotonic() - self._closed_by_back < 5 and code == 0:
+                now = time.monotonic()
+                if self._closed_by_back and now - self._closed_by_back < 5 and code == 0:
                     self._notices.append({"name": "app_closed_by_back", "exit_code": 0})
                     self._closed_by_back = 0
+                    self._death_reported = True
+                elif (
+                    self._closed_by_user
+                    and now - self._closed_by_user < 5
+                    and code is not None
+                    and 0 <= code <= APP_CHOSEN_EXIT_MAX
+                ):
+                    # Kapat/Çık düğmesinden sonra uygulamanın kendi seçtiği kodla çıkışı: beklenen çıkış.
+                    self._notices.append({"name": "app_closed_by_user", "exit_code": code})
+                    self._closed_by_user = 0
                     self._death_reported = True
                 elif code is not None:
                     self._death_reported = True
@@ -1182,6 +1197,7 @@ class WindowsDriver(BaseDriver):
         self._last_target_hwnd = None
         self._last_target_window_name = ""
         self._closed_by_back = 0.0
+        self._closed_by_user = 0.0
 
         args_tuple = tuple(args)
         try:
@@ -1256,7 +1272,18 @@ class WindowsDriver(BaseDriver):
                 )
             else:
                 screen = self.get_screen()
-        return self.performer.perform(action, screen)
+        result = self.performer.perform(action, screen)
+        target = action.target
+        if (
+            result.ok
+            and target is not None
+            and action.type in {ActionType.TAP, ActionType.LONG_PRESS}
+            and dialogs.is_close_intent(
+                [target.content_desc or "", target.resource_id or "", target.text or ""], screen.window_name
+            )
+        ):
+            self._closed_by_user = time.monotonic()
+        return result
 
     def reconnect(self) -> bool:
         if self.uia:
