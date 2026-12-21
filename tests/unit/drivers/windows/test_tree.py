@@ -395,3 +395,20 @@ def test_title_numbers_are_masked_in_window_name() -> None:
     assert window_name(a) == window_name(b) == "UVtools #.#.# X# File: demo.sl#s RAM: #.# MB"
     assert window_name(RawNode(control_type=50032, name="new 2 - Notepad++")) == "new # - Notepad++"
     assert window_name(RawNode(control_type=50032, automation_id="Form1", name="x 1")) == "Form1"
+
+
+def test_custom_title_bar_caption_buttons_are_chrome() -> None:
+    """(W9) Kendi başlık çubuğunu çizen uygulamada sağ üstteki Minimize/Close düğmeleri çerçevedir; diyalogun
+    altındaki "Close" düğmesi değildir (ikinci turda keşif ShareX'i Close ile tepsiye indirdi)."""
+    from aegis.drivers.windows.tree import is_window_chrome
+
+    pencere = (0, 0, 1000, 700)
+    kapat = RawNode(control_type=50000, name="Close", rect=(950, 4, 990, 32))
+    kucult = RawNode(control_type=50000, name="Minimize", rect=(860, 4, 900, 32))
+    alttaki_kapat = RawNode(control_type=50000, name="Close", rect=(880, 640, 980, 680))
+    soldaki = RawNode(control_type=50000, name="Close", rect=(10, 4, 50, 32))
+    assert is_window_chrome(kapat, pencere)
+    assert is_window_chrome(kucult, pencere)
+    assert not is_window_chrome(alttaki_kapat, pencere)
+    assert not is_window_chrome(soldaki, pencere)
+    assert not is_window_chrome(kapat)  # pencere dikdörtgeni yoksa yalnız otomasyon kimliğine bakılır

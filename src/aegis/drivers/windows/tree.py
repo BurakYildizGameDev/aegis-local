@@ -125,7 +125,34 @@ def _intersects(a: tuple[int, int, int, int], b: tuple[int, int, int, int]) -> b
 _CAPTION_BUTTON_IDS = frozenset({"Minimize", "Maximize", "Restore", "Close"})
 
 
-def is_window_chrome(node: RawNode) -> bool:
+_CAPTION_BUTTON_NAMES = frozenset(
+    {
+        "minimize",
+        "maximize",
+        "restore",
+        "restore down",
+        "close",
+        "simge durumuna küçült",
+        "ekranı kapla",
+        "aşağı geri getir",
+        "kapat",
+    }
+)
+_CAPTION_BAND_PX = 56  # özel başlık çubuğu yüksekliği (DPI 96'da ~32 px; pay bırakıldı)
+_CAPTION_CORNER_PX = 240  # sağ üst köşede küçült/büyüt/kapat üçlüsünün genişliği
+
+
+def _is_custom_caption_button(node: RawNode, root_rect: tuple[int, int, int, int] | None) -> bool:
+    """(W9) Kendi başlık çubuğunu çizen uygulamaların (ShareX 22.5 ikinci turda) küçült/kapat düğmeleri: ad
+    çerçeve düğmesi adı ve pencerenin sağ üst köşesinde. Diyalogun altındaki "Close" düğmesi bu değildir."""
+    if root_rect is None or not _is_valid_rect(root_rect) or not _is_valid_rect(node.rect):
+        return False
+    if node.name.strip().casefold() not in _CAPTION_BUTTON_NAMES:
+        return False
+    return node.rect[1] < root_rect[1] + _CAPTION_BAND_PX and node.rect[2] > root_rect[2] - _CAPTION_CORNER_PX
+
+
+def is_window_chrome(node: RawNode, root_rect: tuple[int, int, int, int] | None = None) -> bool:
     """(W9, ADR 0047 §3) Pencere çerçevesi: başlık çubuğu, sistem menüsü, küçült/büyüt/kapat düğmeleri.
 
     Alt ağacıyla birlikte atılır: keşif bunlara dokunmamalı (kapat, küçült, sistem menüsü) ve boş bir tuval
@@ -136,7 +163,9 @@ def is_window_chrome(node: RawNode) -> bool:
         return True
     if kind == "MenuBar" and node.automation_id == "SystemMenuBar":
         return True
-    return kind == "Button" and node.automation_id in _CAPTION_BUTTON_IDS
+    if kind != "Button":
+        return False
+    return node.automation_id in _CAPTION_BUTTON_IDS or _is_custom_caption_button(node, root_rect)
 
 
 def has_actionable(elements: tuple[UIElement, ...]) -> bool:
@@ -221,7 +250,11 @@ def to_elements(tree: RawTree, *, max_depth: int, max_elements: int) -> TreeResu
             record_reason("max_depth")
             return True
         ct_name = control_type_name(node.control_type)
-        if ct_name in _DROPPED_CONTROL_TYPES or is_window_chrome(node) or node.offscreen:
+        if (
+            ct_name in _DROPPED_CONTROL_TYPES
+            or is_window_chrome(node, root_rect if root_rect_valid else None)
+            or node.offscreen
+        ):
             return True
         valid_rect = _is_valid_rect(node.rect)
         if valid_rect and root_rect_valid and not _intersects(node.rect, root_rect):

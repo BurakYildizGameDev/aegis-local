@@ -87,6 +87,9 @@ def background_start_refused(device_event: dict[str, Any]) -> bool:
     return bool((device_event.get("metadata") or {}).get("background_start_refused"))
 
 
+DRIVER_RESTART_AFTER = 2  # art arda bu kadar kurtarmadan sonraki sürücü hatası uygulamayı yeniden başlatır
+
+
 class RecoveryLadder:
     def __init__(self, host: RecoveryHost, crash_loop_threshold: int = 3) -> None:
         self.host = host
@@ -136,10 +139,15 @@ class RecoveryLadder:
 
     def _driver(self, detail: dict[str, Any]) -> RecoveryOutcome:
         reason = Problem.DRIVER.value
+        streak = int(detail.pop("consecutive", 0) or 0)
         ok = self.host.rec_reconnect()
         self.host.rec_event(reason, "reconnect", ok=ok, **detail)
         if not ok:
             return RecoveryOutcome(False, "driver_unresponsive")
+        if streak >= DRIVER_RESTART_AFTER:
+            # (W9) Yeniden bağlanma "başarılı" ama okuma yine düşüyor (donmuş uygulamada UIA zaman aşımı,
+            # Electron'da kalıcı UIA hatası): bağlantı değil uygulama sorunludur → yeniden başlat.
+            return self._reset(reason, ResetLevel.RESTART)
         return RecoveryOutcome(True)
 
     def _relaunch(self, reason: str) -> RecoveryOutcome:
