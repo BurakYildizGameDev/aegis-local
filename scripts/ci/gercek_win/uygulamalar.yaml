@@ -6,7 +6,9 @@
 # exe: açılan klasörde başlatılacak ikilinin adı (alt klasörde olabilir; ilk eşleşme). makine: GitHub koşucusu.
 # tur: destek matrisindeki (Doküman 5 §1.5) uygulama türü. pencereler: kapsam ölçütünün referans listesi;
 # ilk geçerli turdan sonra koşu ekran görüntüleri ve uygulamanın menüleri incelenerek yazılır (o zamana dek boş);
-# girdi birebir pencere adı ya da `*`/`?` kalıbıdır (büyük-küçük harf duyarsız; ör. "* - Notepad++*").
+# girdi birebir pencere adı ya da `*`/`?` kalıbıdır (büyük-küçük harf duyarsız; ör. "* - Notepad++*"); başlıktaki
+# sayılar araçta `#` olur. İlk listeler (2026-12-21) yalnız "iyi" türler için, iki turda görülen pencereler ve
+# uygulamanın menülerinden yazıldı; turda görülmeyen başlıklar kalıptır.
 uygulamalar:
   notepadpp:
     tur: win32
@@ -17,7 +19,27 @@ uygulamalar:
     exe: notepad++.exe
     makine: windows-2025
     not: "Scintilla tabanlı özel düzenleyici kontrolü"
-    pencereler: []
+    pencereler:
+      - "* - notepad++*"
+      - "find"
+      - "replace"
+      - "find in files"
+      - "find in projects"
+      - "mark"
+      - "preferences"
+      - "style configurator*"
+      - "shortcut mapper*"
+      - "go to*"
+      - "run*"
+      - "summary*"
+      - "column*"
+      - "plugins admin*"
+      - "about notepad++*"
+      - "print"
+      - "open"
+      - "save as"
+      - "user defined language*"
+      - "command line arguments"
   sharex:
     tur: winforms
     surum: "22.5.0"
@@ -27,7 +49,21 @@ uygulamalar:
     exe: ShareX.exe
     makine: windows-2025
     not: "Çok pencereli; ekran yakalama ve yükleme (ağ kapalı, yükleme düğmeleri avoid)"
-    pencereler: []
+    pencereler:
+      - "sharex #.# portable"
+      - "sharex - task settings"
+      - "sharex - application settings"
+      - "sharex - hotkey settings"
+      - "sharex - destination settings"
+      - "sharex - history*"
+      - "sharex - image history*"
+      - "sharex - about"
+      - "sharex - scrolling capture"
+      - "region capture"
+      - "sharex - hash checker"
+      - "sharex - qr code"
+      - "sharex - image combiner"
+      - "sharex - stats"
   screentogif:
     tur: wpf
     surum: "2.43.2"
@@ -37,14 +73,27 @@ uygulamalar:
     exe: ScreenToGif.exe
     makine: windows-2025
     not: "Kendi .NET çalışma zamanıyla"
-    pencereler: []
+    pencereler:
+      - "startupwindow"
+      - "recorderlightwindow"
+      - "boardlightwindow"
+      - "webcamwindow"
+      - "editorwindow"
+      - "screentogif - *"
+      - "feedback"
+      - "exiting the editor"
+      - "open"
+      - "save as"
   hesap-makinesi:
     tur: winui
     surum: sistem
     aumid: Microsoft.WindowsCalculator_8wekyb3d8bbwe!App
     makine: windows-11-arm
     not: "Kurulu sistem uygulaması (UWP/WinUI); yalnız okuma ve gezinme"
-    pencereler: []
+    # Tek pencereli uygulama: kipler (bilimsel, programcı, dönüştürücüler) aynı pencerede; pencere temelli
+    # kapsam burada yalnız "açıldı mı"yı ölçer (ADR 0047 §8).
+    pencereler:
+      - "calculator"
   joplin:
     tur: electron
     surum: "3.7.24"
