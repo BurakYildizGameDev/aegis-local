@@ -15,7 +15,51 @@ from aegis.static.windows.model import MAX_STRING_SCAN_BYTES, MAX_STRINGS, MIN_S
 # URL şeması sonrası boşluk, tırnak ve açısal parantezlerde durur; şema sonrası en az bir karakter ister.
 _URL_RE = re.compile(r"https?://[^\s\"'<>/][^\s\"'<>]*")
 _SCHEME_RE = re.compile(r"(?<![A-Za-z0-9+.-])([A-Za-z][A-Za-z0-9+.-]{2,31})://")
-_FLAG_RE = re.compile(r"^(?:--[a-z][a-z0-9-]{1,30}|-[a-z][a-z0-9-]{0,15}|/[a-z][a-z0-9-]{1,20})$", re.I)
+_FLAG_RE = re.compile(r"^(?:--[A-Za-z][A-Za-z_-]{1,30}|-[A-Za-z][A-Za-z_-]{0,30}|/(?:[A-Za-z]{1,16}|\?))$")
+_ICU_NOISE = frozenset(
+    {
+        "polyton",
+        "arevmda",
+        "arevela",
+        "provenc",
+        "fonipa",
+        "fonupa",
+        "navajo",
+        "pinyin",
+        "scotland",
+        "valencia",
+        "wadegile",
+        "rozaj",
+        "saaho",
+        "heploc",
+        "tarask",
+        "monoton",
+    }
+)
+_SLASH_FLAGS = frozenset(
+    {
+        "?",
+        "h",
+        "help",
+        "version",
+        "s",
+        "q",
+        "quiet",
+        "silent",
+        "install",
+        "uninstall",
+        "log",
+        "debug",
+        "verbose",
+        "portable",
+        "minimized",
+        "nosplash",
+        "reset",
+        "safe",
+        "register",
+        "unregister",
+    }
+)
 _KNOWN_SCHEMES = frozenset(
     {
         "http",
@@ -72,6 +116,15 @@ _KNOWN_SCHEMES = frozenset(
         "mk",
         "its",
         "mhtml",
+        "avares",
+        "resm",
+        "qrc",
+        "app",
+        "asset",
+        "flutter-asset",
+        "chrome-untrusted",
+        "jrt",
+        "jimage",
     }
 )
 
@@ -83,6 +136,18 @@ def find_schemes(strings: Iterable[str]) -> list[str]:
     for text in strings:
         for match in _SCHEME_RE.finditer(text):
             scheme = match.group(1).lower()
+            if scheme.isdigit() or any(c.isdigit() for c in scheme):
+                continue
+            if scheme.endswith(("http", "https", "ws", "wss", "ftp")) and scheme not in {
+                "http",
+                "https",
+                "ws",
+                "wss",
+                "ftp",
+            }:
+                continue
+            if "." in scheme and not re.fullmatch(r"[a-z]+(?:\.[a-z0-9-]+){2,}", scheme):
+                continue
             if scheme not in _KNOWN_SCHEMES and not scheme.startswith("ms-") and scheme not in seen:
                 seen.add(scheme)
                 out.append(scheme)
@@ -94,9 +159,25 @@ def find_cli_flags(strings: Iterable[str], limit: int = 200) -> list[str]:
     out: list[str] = []
     seen: set[str] = set()
     for text in strings:
+        match = _FLAG_RE.fullmatch(text)
+        body = text.lstrip("-") if text.startswith("-") else text[1:]
+        camel = re.fullmatch(r"[a-z]+(?:[A-Z][a-z]+)+", body) is not None
+        valid_dash = bool(re.fullmatch(r"[a-z][a-z_]*(?:-[a-z_]+)*", body)) or camel
+        slash_valid = (
+            body == "?" or bool(re.fullmatch(r"[a-z]+", body)) or bool(re.fullmatch(r"[A-Z][a-z]+", body))
+        )
         if (
-            _FLAG_RE.fullmatch(text)
-            and text.casefold() not in {"-", "--", "-1"}
+            match
+            and (
+                (text.startswith("/") and slash_valid and body.casefold() in _SLASH_FLAGS)
+                or (
+                    text.startswith("-")
+                    and valid_dash
+                    and not any(char.isdigit() for char in body)
+                    and not re.search(r"([A-Za-z])\1\1", body)
+                    and body.casefold() not in _ICU_NOISE
+                )
+            )
             and text.casefold() not in seen
         ):
             seen.add(text.casefold())

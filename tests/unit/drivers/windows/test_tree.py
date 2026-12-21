@@ -364,3 +364,23 @@ def test_frame_only_window_has_no_actionable_tree() -> None:
     assert not has_actionable(to_elements(blank, max_depth=10, max_elements=100).elements)
     form = _win(_node(CT_PANE, children=(_node(CT_BUTTON, name="Kaydet", patterns=frozenset({"invoke"})),)))
     assert has_actionable(to_elements(form, max_depth=10, max_elements=100).elements)
+
+
+@pytest.mark.parametrize(
+    ("automation_id", "name", "class_name", "expected"),
+    [
+        ("JavaFX1491", "Preferences", "GlassWndClass-GlassWindowClass-2", "Preferences"),
+        ("JavaFX572", "", "", "JavaFX"),
+        ("MainWindow", "Ana", "", "MainWindow"),
+        ("Button12", "Tamam", "", "Button12"),
+        ("", "Ayarlar", "Dialog", "Ayarlar"),
+    ],
+)
+def test_counter_framework_ids_are_not_window_names(
+    automation_id: str, name: str, class_name: str, expected: str
+) -> None:
+    """(W9) JavaFX pencere kimlikleri sayaçlıdır (`JavaFX1491`): her diyalog yeni ad olur, kapsam bozulur."""
+    from aegis.drivers.windows.tree import window_name
+
+    node = RawNode(control_type=50032, automation_id=automation_id, name=name, class_name=class_name)
+    assert window_name(node) == expected
