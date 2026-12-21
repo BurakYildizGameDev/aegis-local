@@ -9,6 +9,9 @@ görüntülerinde bu seriler bulunmadığından oracle sessiz kalır ve raporda 
 - Karar `PERF-MEM-002`'deki gibi kalıcılığa bakar, tek sıçramaya değil: son `PERSIST_SAMPLES`
   örneğin en düşüğü, sürecin o seriye ait en düşük değerinden en az eşik kadar yüksekse sızıntıdır.
 - Eşikler: GDI ≥ 100, USER ≥ 100, çekirdek tutamacı ≥ 1000.
+- (W9) Keşif payı: iki örnek arasında hedefte ilk kez görülen bir ekran açıldıysa o aralıktaki artış keşfe
+  yazılır ve seriden düşülür. Masaüstü uygulamaları diyalogları ilk açılışta oluşturup gizli tutar (gerçek
+  turda yeni diyaloglarla +500 USER nesnesi); sızıntı, yeni ekran açılmadan da süren artıştır.
 - Seri başına koşu başına en fazla bir bulgu üretilir; karar hem her telemetri olayında hem de
   süreç değişiminde / `finalize` aşamasında verilir.
 """
@@ -45,9 +48,19 @@ class HandleTrendOracle(Oracle):
         self._started: float | None = None
         self._series: dict[str, list[tuple[int, int]]] = {name: [] for name in THRESHOLDS}
         self._reported: set[str] = set()
+        self._screens: set[str] = set()
+        self._discovered = False  # son örnekten beri hedefte yeni ekran açıldı mı
+        self._last_raw: dict[str, int] = {}
+        self._discovery_growth: dict[str, int] = dict.fromkeys(THRESHOLDS, 0)
 
     def on_event(self, ctx: OracleContext, event: RunEvent) -> list[FindingCandidate]:
         del ctx
+        if event.kind == "screen_observed":
+            screen_hash = event.data.get("screen_hash")
+            if event.data.get("is_target_app") and screen_hash and screen_hash not in self._screens:
+                self._screens.add(str(screen_hash))
+                self._discovered = True
+            return []
         if event.kind != "telemetry":
             return []
         snapshot: dict[str, Any] = event.data.get("snapshot") or {}
@@ -71,7 +84,13 @@ class HandleTrendOracle(Oracle):
             raw = metrics.get(series_name)
             if raw is None:
                 continue
-            self._series[series_name].append((round(float(raw)), event.seq))
+            value = round(float(raw))
+            previous = self._last_raw.get(series_name)
+            if previous is not None and self._discovered and value > previous:
+                self._discovery_growth[series_name] += value - previous
+            self._last_raw[series_name] = value
+            self._series[series_name].append((value - self._discovery_growth[series_name], event.seq))
+        self._discovered = False
         out += self._judge_process(clear=False)
         return out
 
@@ -81,6 +100,10 @@ class HandleTrendOracle(Oracle):
 
     def _reset_series(self) -> None:
         self._series = {name: [] for name in THRESHOLDS}
+        self._last_raw = {}
+        self._discovery_growth = dict.fromkeys(THRESHOLDS, 0)
+        # Yeni süreç diyaloglarını yeniden oluşturur: ekranlar süreç başına ilk kez görülmüş sayılır.
+        self._screens = set()
 
     def _judge_process(self, *, clear: bool) -> list[FindingCandidate]:
         out: list[FindingCandidate] = []
@@ -129,8 +152,14 @@ class HandleTrendOracle(Oracle):
             description=(
                 f"`{series_name}` ({label}) sayısı taban {base} değerinden son ölçümde {last} değerine "
                 f"çıktı (artış +{growth}, son {PERSIST_SAMPLES} ölçümde en az {held} / kalıcı artış "
-                f"+{persisted}, eşik {threshold}). Sürecin ilk {WARMUP_S:.0f} sn'si taban sayılmadı. "
-                f"Örnekler: {series_text}."
+                f"+{persisted}, eşik {threshold}). Sürecin ilk {WARMUP_S:.0f} sn'si taban sayılmadı"
+                + (
+                    f"; yeni ekran açılan aralıklardaki +{self._discovery_growth[series_name]} artış keşfe "
+                    "yazılıp düşüldü"
+                    if self._discovery_growth[series_name]
+                    else ""
+                )
+                + f". Örnekler: {series_text}."
             ),
             related_seqs=tuple(seq for _, seq in samples[start:]),
             extra={

@@ -36,6 +36,22 @@ _ICU_NOISE = frozenset(
         "monoton",
     }
 )
+# (W9) .NET barındırıcısının (apphost/hostfxr) kendi seçenekleri; uygulamanın değil. Üçüncü turda `--depsfile`
+# değersiz verilince barındırıcı başlatmayı reddetti ve "süreç öldü" sayıldı.
+_DOTNET_HOST_FLAGS = frozenset(
+    {
+        "--depsfile",
+        "--additionalprobingpath",
+        "--additional-deps",
+        "--fx-version",
+        "--runtimeconfig",
+        "--roll-forward",
+        "--roll-forward-on-no-candidate-fx",
+        "--list-runtimes",
+        "--list-sdks",
+        "--info",
+    }
+)
 _SLASH_FLAGS = frozenset(
     {
         "?",
@@ -176,6 +192,7 @@ def find_cli_flags(strings: Iterable[str], limit: int = 200) -> list[str]:
                     and not any(char.isdigit() for char in body)
                     and not re.search(r"([A-Za-z])\1\1", body)
                     and body.casefold() not in _ICU_NOISE
+                    and text.casefold() not in _DOTNET_HOST_FLAGS
                 )
             )
             and text.casefold() not in seen

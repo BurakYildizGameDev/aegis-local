@@ -78,6 +78,7 @@ RUNTIME_NAMES = (
     "libharfbuzzsharp.dll",
     "av_libglesv2.dll",
     "e_sqlite3.dll",
+    "createdump.exe",  # .NET çalışma zamanının döküm aracı (kendi bayrakları uygulamanınki sanılıyordu)
 )
 RUNTIME_COMPANIES = frozenset(
     {

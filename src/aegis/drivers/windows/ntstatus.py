@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal
 
-ExitKind = Literal["clean", "managed_crash", "native_crash", "abort", "killed", "unknown"]
+ExitKind = Literal["clean", "rejected", "managed_crash", "native_crash", "abort", "killed", "unknown"]
 
 
 @dataclass(frozen=True)
@@ -35,14 +35,26 @@ _TABLE: dict[int, tuple[str, ExitKind]] = {
     0xC0000142: ("STATUS_DLL_INIT_FAILED", "unknown"),
     0xC0000374: ("STATUS_HEAP_CORRUPTION", "native_crash"),
     0xC0000409: ("STATUS_STACK_BUFFER_OVERRUN", "native_crash"),
+    # (W9) Pencere yordamında yakalanmayan istisna (üçüncü turda tema değişimi sırasında görüldü)
+    0xC000041D: ("STATUS_FATAL_USER_CALLBACK_EXCEPTION", "native_crash"),
+    0xC0000417: ("STATUS_INVALID_CRUNTIME_PARAMETER", "native_crash"),
+    0xC0000420: ("STATUS_ASSERTION_FAILURE", "native_crash"),
+    0xC0000602: ("STATUS_FAIL_FAST_EXCEPTION", "native_crash"),
     0xE0434352: ("CLR_EXCEPTION", "managed_crash"),
     0xE06D7363: ("MSVC_CPP_EXCEPTION", "native_crash"),
 }
+
+
+# (W9) .NET barındırıcısının (apphost/hostfxr) hata kodları: uygulama kodu hiç çalışmadı; geçersiz barındırıcı
+# argümanı (ör. `--depsfile` değersiz) ya da eksik çalışma zamanı. Ölüm değil, reddedilen başlatma.
+_DOTNET_HOST_ERRORS = range(0x80008080, 0x800080B0)
 
 
 def describe(code: int) -> ExitInfo:
     """İşaretli veya işaretsiz 32-bit Windows çıkış kodunu `ExitInfo`'ya çevirir."""
     unsigned = int(code) & 0xFFFFFFFF
     code_hex = f"0x{unsigned:08X}"
+    if unsigned in _DOTNET_HOST_ERRORS:
+        return ExitInfo(code_hex=code_hex, name="DOTNET_HOST_ERROR", kind="rejected")
     name, kind = _TABLE.get(unsigned, ("UNKNOWN", "unknown"))
     return ExitInfo(code_hex=code_hex, name=name, kind=kind)

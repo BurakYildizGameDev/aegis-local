@@ -179,3 +179,7 @@ def test_find_urls_dedup_order_and_delimiters() -> None:
         "http://internal.local:8080/health",
         "https://second.example.org/path",
     ]
+
+
+def test_dotnet_host_flags_are_not_app_flags() -> None:
+    assert find_cli_flags(["--depsfile", "--fx-version", "--runtimeconfig", "--verbose"]) == ["--verbose"]

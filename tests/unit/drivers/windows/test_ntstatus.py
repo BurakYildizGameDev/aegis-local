@@ -39,3 +39,14 @@ from aegis.drivers.windows.ntstatus import ExitInfo, describe
 )
 def test_describe_codes(code: int, expected: ExitInfo) -> None:
     assert describe(code) == expected
+
+
+def test_w9_exit_codes() -> None:
+    """(W9) .NET barındırıcı hatası ölüm değil reddedilen başlatma; kullanıcı geri çağrısı istisnası çökme."""
+    from aegis.drivers.windows.ntstatus import describe
+
+    host = describe(0x80008081)
+    assert (host.name, host.kind) == ("DOTNET_HOST_ERROR", "rejected")
+    assert describe(0xC000041D).kind == "native_crash"
+    assert describe(0xC0000602).kind == "native_crash"
+    assert describe(0x80008080 - 1).kind == "unknown"
