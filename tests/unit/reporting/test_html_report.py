@@ -184,6 +184,8 @@ def test_windows_ui_tree_quality_and_notes(tmp_path: Path) -> None:
     assert tree["named_ratio"] == 0.25
     assert any("Java Swing" in item for item in report.limitations)
     assert any("%25'inin adı var" in item for item in report.limitations)
+    html = render_html(report, run_dir)
+    assert "2 hedef ekran · 1 kör ekran · ekran başına medyan 2 öğe · adlı öğe %25" in html
 
 
 def test_windows_notes_absent_when_tree_is_good(tmp_path: Path) -> None:

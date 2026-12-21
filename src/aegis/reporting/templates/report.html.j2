@@ -238,6 +238,7 @@ body{background:#fff;color:#000}.finding,.stat{break-inside:avoid}pre{max-height
   {% if report.run.device %}<tr><th>Cihaz</th><td>{{ report.run.device.model }} · Android {{ report.run.device.os_version }} · {{ report.run.device.screen_width }}×{{ report.run.device.screen_height }}</td></tr>{% endif %}
   {% if phase_plan %}<tr><th>Faz planı</th><td>{% for p in phase_plan %}{{ p.phase }} {{ p.duration_s | round | int }} sn{% if not loop.last %} → {% endif %}{% endfor %}</td></tr>{% endif %}
   {% if capabilities %}<tr><th>Sürücü yetenekleri</th><td class="mono">{{ capabilities | join(", ") }}</td></tr>{% endif %}
+  {% set ut = report.coverage.get("ui_tree") or {} %}{% if ut.get("target_screens") %}<tr><th>UI ağacı</th><td>{{ ut.target_screens }} hedef ekran · {{ ut.blind_screens }} kör ekran{% if ut.median_actionable is not none %} · ekran başına medyan {{ "%g" | format(ut.median_actionable) }} öğe{% endif %}{% if ut.named_ratio is not none %} · adlı öğe %{{ (ut.named_ratio * 100) | round | int }}{% endif %}</td></tr>{% endif %}
   {% if report.coverage.get("unvisited_declared") %}<tr><th>Ziyaret edilmeyen ekranlar</th><td class="mono">{{ report.coverage.unvisited_declared | join(", ") }}</td></tr>{% endif %}
 </table>
 <p class="muted">Bu rapor <span class="mono">events.jsonl</span>'dan üretildi; <span class="mono">aegis report &lt;koşu dizini&gt;</span> ile yeniden üretilebilir. Tam boyut kanıtlar <span class="mono">evidence/</span> altında.</p>
