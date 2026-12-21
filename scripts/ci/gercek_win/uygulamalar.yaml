@@ -5,7 +5,8 @@
 # adres: indirilecek dosya. bicim: zip | 7z_nsis (electron-builder taşınabilir exe: 7z ile iki kat açılır).
 # exe: açılan klasörde başlatılacak ikilinin adı (alt klasörde olabilir; ilk eşleşme). makine: GitHub koşucusu.
 # tur: destek matrisindeki (Doküman 5 §1.5) uygulama türü. pencereler: kapsam ölçütünün referans listesi;
-# ilk turdan sonra koşu ekran görüntüleri ve uygulamanın menüleri incelenerek yazılır (o zamana dek boş).
+# ilk geçerli turdan sonra koşu ekran görüntüleri ve uygulamanın menüleri incelenerek yazılır (o zamana dek boş);
+# girdi birebir pencere adı ya da `*`/`?` kalıbıdır (büyük-küçük harf duyarsız; ör. "* - Notepad++*").
 uygulamalar:
   notepadpp:
     tur: win32

@@ -12,6 +12,7 @@ Bulguların yalnızca kural kimliği, şiddeti ve sayısı yazılır: başlıkla
 from __future__ import annotations
 
 import argparse
+import fnmatch
 import io
 import json
 import sys
@@ -242,11 +243,20 @@ def oku(kok: Path, *, liste_yolu: Path = LISTE, uygulama: str | None = None) -> 
 
         if referans:
             ref_kume = {p.casefold() for p in referans}
-            ulasilan = {w.casefold() for w in kosu.pencereler} & ref_kume
+            gorulen = [w.casefold() for w in kosu.pencereler]
+            ulasilan = {r for r in ref_kume if any(_pencere_eslesir(r, w) for w in gorulen)}
             kosu.ulasilan_referans = len(ulasilan)
             kosu.kapsam = len(ulasilan) / len(ref_kume)
 
     return sorted(kosular.values(), key=lambda k: sira.get(k.uygulama, 999))
+
+
+def _pencere_eslesir(referans: str, pencere: str) -> bool:
+    """Referans girdisi birebir ad ya da `*`/`?` içeren kalıptır (ör. `* - Notepad++*`: başlıkta dosya adı
+    değişir). İkisi de casefold edilmiş gelir."""
+    if any(c in referans for c in "*?["):
+        return fnmatch.fnmatchcase(pencere, referans)
+    return pencere == referans
 
 
 def _siddet(c: Counter[str]) -> str:

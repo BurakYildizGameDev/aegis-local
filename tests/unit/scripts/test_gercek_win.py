@@ -558,3 +558,12 @@ def test_ozet_tarayici_hedef_sayilirsa_kaldi(tmp_path: Path) -> None:
     kirli = tmp_path / "kirli"
     _sahte_kosu_yaz(kirli, "uyg", rapor=rapor, olaylar=[ekran("Uyg.exe"), ekran("msedge.exe")])
     assert mod.main([str(kirli), "--liste", str(liste)]) == 1
+
+
+def test_ozet_pencere_kaliplari() -> None:
+    """(W9) Referans pencere listesinde `*` kalıbı: başlığı değişen pencereler (Notepad++ dosya adı)."""
+    mod = _ozet_modulu()
+    assert mod._pencere_eslesir("* - notepad++*", "new 1 - notepad++ [administrator]")
+    assert mod._pencere_eslesir("preferences", "preferences")
+    assert not mod._pencere_eslesir("preferences", "preferences 2")
+    assert not mod._pencere_eslesir("* - notepad++*", "find")
