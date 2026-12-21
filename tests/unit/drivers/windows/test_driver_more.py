@@ -1038,3 +1038,56 @@ def test_get_screen_frame_only_window_is_blind_with_client_viewport(
 
     monkeypatch.setattr(driver_mod.win32, "client_rect_screen", no_client)
     assert drv.get_screen().viewport == Bounds(x1=100, y1=100, x2=500, y2=400)
+
+
+def test_app_chosen_exit_after_close_button_is_not_a_death(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """(W9) Kapat düğmesinden sonra uygulamanın kendi koduyla (ör. 2) çıkışı ölüm değil; çökme kodu çökme."""
+    drv = driver_mod.WindowsDriver(RunConfig(), FakeClock(start=20.0), tmp_path, allow_unisolated=True)
+    now = {"t": 300.0}
+    monkeypatch.setattr(driver_mod.time, "monotonic", lambda: now["t"])
+
+    drv.proc = FakeProc(pids=set(), exit_value=2, popen_pid=77)  # type: ignore[assignment]
+    drv._closed_by_user = 299.0
+    assert drv.drain_events() == []
+    assert drv.drain_notices() == [{"name": "app_closed_by_user", "exit_code": 2}]
+
+    # Çökme kodu (NTSTATUS) kapat düğmesinden sonra da çökmedir.
+    drv._death_reported = False
+    drv._closed_by_user = 299.0
+    drv.proc = FakeProc(pids=set(), exit_value=0xC0000005, popen_pid=77)  # type: ignore[assignment]
+    assert DeviceEventType.CRASH_NATIVE in [e.type for e in drv.drain_events()]
+
+    # Süre geçtiyse (5 sn üstü) kendi kodlu çıkış yine PROCESS_DIED.
+    drv._death_reported = False
+    drv._closed_by_user = 290.0
+    drv.proc = FakeProc(pids=set(), exit_value=2, popen_pid=77)  # type: ignore[assignment]
+    assert DeviceEventType.PROCESS_DIED in [e.type for e in drv.drain_events()]
+
+
+@pytest.mark.parametrize(("name", "marked"), [("Close", True), ("Save", False)])
+def test_perform_marks_close_intent(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str, marked: bool
+) -> None:
+    from aegis.core.models import ActionResult, Locator, ScreenState
+
+    drv = driver_mod.WindowsDriver(RunConfig(), FakeClock(), tmp_path, allow_unisolated=True)
+    monkeypatch.setattr(driver_mod.time, "monotonic", lambda: 50.0)
+    ok = ActionResult(action_id="A1", ok=True, started_at=0.0, ended_at=0.0)
+    drv.performer = SimpleNamespace(perform=lambda action, screen: ok)  # type: ignore[assignment]
+    drv._last_screen = ScreenState(
+        screen_hash="s:1",
+        abstraction_level=1,
+        foreground_app="app.exe",
+        window_name="Ana",
+        is_target_app=True,
+        elements=(),
+        tree_available=True,
+        captured_at=0.0,
+    )
+    target = Locator(
+        content_desc=name, class_name="Button", structural_path="0/1", bounds=Bounds(x1=0, y1=0, x2=9, y2=9)
+    )
+    drv.perform(Action(action_id="A1", type=ActionType.TAP, target=target, origin="explorer"))
+    assert (drv._closed_by_user == 50.0) is marked
