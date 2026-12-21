@@ -56,6 +56,24 @@ def test_ui_stuck_not_judged_on_treeless_screens() -> None:
     assert oracle.on_event(ctx, event) == []
 
 
+def test_ui_stuck_not_judged_when_tree_unavailable_without_image_hash() -> None:
+    """(W9) Ekran görüntüsü özeti alınamayınca ağaçsız ekran `s:` kimliğiyle kalır (kör mod Swing)."""
+    oracle = UiStuckOracle()
+    ctx = Ctx()
+    oracle.on_event(
+        ctx,
+        ev(
+            "screen_observed",
+            screen_hash="s:b20d",
+            window_name="App",
+            is_target_app=True,
+            tree_available=False,
+        ),
+    )
+    event = ev("recovery", 5, reason="ui_stuck", step="back", back_effective=False, screen_hash="s:b20d")
+    assert oracle.on_event(ctx, event) == []
+
+
 def test_ui_stuck_not_judged_when_only_back_was_tried() -> None:
     """A17 3. tur (Markor): tanıtım sihirbazı BACK'i yok sayar; "İleri" çalışırken ekran donuk değildir."""
     oracle = UiStuckOracle()
