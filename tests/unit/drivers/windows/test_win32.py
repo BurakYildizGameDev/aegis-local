@@ -21,6 +21,11 @@ class _FakeUser32:
         self.raise_on_bring = False
         self.tids = {999: 200, 100: 300}
         self._fg_attempts = 0
+        self.hung = False
+
+    def IsHungAppWindow(self, hwnd: int) -> bool:
+        del hwnd
+        return self.hung
 
     def IsIconic(self, hwnd: int) -> bool:
         self.calls.append(("IsIconic", hwnd))
@@ -47,7 +52,7 @@ class _FakeUser32:
         self._fg_attempts += 1
         attached = any(c[0] == "AttachThreadInput" for c in self.calls)
         switched = any(c[0] == "SwitchToThisWindow" for c in self.calls)
-        restored = ("ShowWindow", hwnd, 9) in self.calls
+        restored = ("ShowWindowAsync", hwnd, 9) in self.calls
         if (
             self.succeed_on == "first"
             or (self.succeed_on == "attach" and attached)
@@ -65,12 +70,8 @@ class _FakeUser32:
     ) -> bool:
         del x, y, cx, cy
         after = getattr(insert_after, "value", insert_after)
-        self.calls.append(("SetWindowPos", hwnd, after, flags))
-        return True
-
-    def BringWindowToTop(self, hwnd: int) -> bool:
-        self.calls.append(("BringWindowToTop", hwnd))
-        if self.raise_on_bring:
+        self.calls.append(("SetWindowPos", hwnd, after or 0, flags))
+        if self.raise_on_bring and not after:
             raise RuntimeError("bring failed")
         return True
 
@@ -78,8 +79,8 @@ class _FakeUser32:
         self.calls.append(("AttachThreadInput", attach, attach_to, do_attach))
         return True
 
-    def ShowWindow(self, hwnd: int, cmd: int) -> bool:
-        self.calls.append(("ShowWindow", hwnd, cmd))
+    def ShowWindowAsync(self, hwnd: int, cmd: int) -> bool:
+        self.calls.append(("ShowWindowAsync", hwnd, cmd))
         return True
 
 
@@ -97,7 +98,7 @@ def test_activate_fast_path_skips_fallbacks(monkeypatch: pytest.MonkeyPatch) -> 
 
     assert win32.activate(100) is True
     assert not any(c[0] == "AttachThreadInput" for c in user.calls)
-    assert not any(c[0] == "ShowWindow" for c in user.calls)
+    assert not any(c[0] == "ShowWindowAsync" for c in user.calls)
 
 
 def test_activate_already_foreground_sends_no_input(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -136,19 +137,19 @@ def test_activate_attach_thread_input_order_and_always_detaches(monkeypatch: pyt
 
     assert win32.activate(100) is True
     attach_seq = [
-        c for c in user.calls if c[0] in {"AttachThreadInput", "BringWindowToTop", "SetForegroundWindow"}
+        c for c in user.calls if c[0] in {"AttachThreadInput", "SetWindowPos", "SetForegroundWindow"}
     ][3:]
     assert attach_seq == [
         ("AttachThreadInput", 100, 200, True),
         ("AttachThreadInput", 100, 300, True),
-        ("BringWindowToTop", 100),
+        ("SetWindowPos", 100, 0, 0x0001 | 0x0002 | 0x4000),  # HWND_TOP, eşzamansız
         ("SetForegroundWindow", 100),
         ("AttachThreadInput", 100, 300, False),
         ("AttachThreadInput", 100, 200, False),
     ]
-    assert not any(c[0] == "ShowWindow" for c in user.calls)
+    assert not any(c[0] == "ShowWindowAsync" for c in user.calls)
 
-    # BringWindowToTop hata fırlatsa bile AttachThreadInput(..., False) her durumda çağrılır.
+    # Öne getirme hata fırlatsa bile AttachThreadInput(..., False) her durumda çağrılır.
     user2 = _FakeUser32(succeed_on="never")
     user2.raise_on_bring = True
     monkeypatch.setattr(win32, "_user", lambda: user2)
@@ -166,9 +167,10 @@ def test_activate_switch_to_this_window_and_zorder_fallback(monkeypatch: pytest.
     monkeypatch.setattr(win32.time, "sleep", lambda _: None)
 
     assert win32.activate(100) is True
-    swp_flags = 0x0001 | 0x0002 | 0x0040
+    swp_flags = 0x0001 | 0x0002 | 0x0040 | 0x4000
+    # İlk 5: üç SetForegroundWindow denemesi + iş parçacığı yedeğindeki öne getirme (SetWindowPos) ve deneme.
     z_seq = [c for c in user.calls if c[0] in {"SetWindowPos", "SwitchToThisWindow", "SetForegroundWindow"}][
-        4:
+        5:
     ]
     assert z_seq == [
         ("SetWindowPos", 100, ctypes.c_void_p(-1).value, swp_flags),
@@ -176,7 +178,7 @@ def test_activate_switch_to_this_window_and_zorder_fallback(monkeypatch: pytest.
         ("SwitchToThisWindow", 100, True),
         ("SetForegroundWindow", 100),
     ]
-    assert not any(c[0] == "ShowWindow" for c in user.calls)
+    assert not any(c[0] == "ShowWindowAsync" for c in user.calls)
 
 
 def test_activate_minimize_restore_only_touches_target_window(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -187,14 +189,13 @@ def test_activate_minimize_restore_only_touches_target_window(monkeypatch: pytes
     monkeypatch.setattr(win32.time, "sleep", lambda _: None)
 
     assert win32.activate(100) is True
-    show_calls = [c for c in user.calls if c[0] == "ShowWindow"]
-    assert show_calls == [("ShowWindow", 100, 6), ("ShowWindow", 100, 9)]
+    show_calls = [c for c in user.calls if c[0] == "ShowWindowAsync"]
+    assert show_calls == [("ShowWindowAsync", 100, 6), ("ShowWindowAsync", 100, 9)]
     # Yabancı pencere (999) için hiçbir pencere/girdi eylemi yapılmaz.
     assert all(
         c[1] == 100
         for c in user.calls
-        if c[0]
-        in {"ShowWindow", "BringWindowToTop", "SetForegroundWindow", "SwitchToThisWindow", "SetWindowPos"}
+        if c[0] in {"ShowWindowAsync", "SetForegroundWindow", "SwitchToThisWindow", "SetWindowPos"}
     )
 
     # Son çare de başarısızsa False döner.
@@ -587,3 +588,17 @@ def test_window_info_returns_none_when_window_closes_during_query(monkeypatch: p
     monkeypatch.setattr(win32, "_user", lambda: AliveUser())
     with pytest.raises(DriverError):
         win32.window_info(7)
+
+
+def test_activate_does_not_touch_hung_window(monkeypatch: pytest.MonkeyPatch) -> None:
+    """(W9) Donmuş pencereye girdi kuyruğu bağlanmaz, Z-sırası değiştirilmez (araç da kilitlenebilir)."""
+    user = _FakeUser32(succeed_on="never")
+    user.hung = True
+    monkeypatch.setattr(win32, "IS_WINDOWS", True)
+    monkeypatch.setattr(win32, "_user", lambda: user)
+    monkeypatch.setattr(win32, "_kernel", lambda: _FakeKernel32())
+    monkeypatch.setattr(win32.time, "sleep", lambda _: None)
+    assert win32.activate(100) is False
+    assert not any(
+        c[0] in {"AttachThreadInput", "SetWindowPos", "ShowWindowAsync", "SendInput"} for c in user.calls
+    )
