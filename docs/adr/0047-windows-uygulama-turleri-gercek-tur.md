@@ -150,7 +150,9 @@ doğurdu:
   hedef sürece ait değilse eylem gönderilmez (`OUTSIDE_TARGET`). Turda küçültülmüş pencerenin -32000 koordinatlı
   öğesine tıklandı ve tıklama masaüstü köşesine düştü.
 - **Edit karakter sınırı:** UIA ValuePattern `WM_SETTEXT` ile yazar ve `EM_LIMITTEXT` sınırını aşar; değer yolu
-  metni sınıra kırpar (`truncated_to_limit`). Notepad++'ın turdaki çökmesi sınırdan uzun metinle oluşmuştu.
+  metni sınıra kırpar (`truncated_to_limit`); sınır, değerin yazılacağı UIA öğesinin kendi penceresinden okunur.
+  Turdaki bir native çökme yalnız sınırdan uzun programatik metinle oluşuyordu (kullanıcının ulaşamayacağı girdi;
+  ayrıntısı herkese açık belgeye yazılmaz, §2).
 - **Koşucu:** bildirimler kapatılır (bir bildirim ön planı tutunca hedefe dönülemedi); AUMID'li uygulama koşudan
   önce bir kez açılıp kapatılır (Hesap Makinesi windows-11-arm'da açılmadı). PixiEditor GPU'suz sunucuda
   başlatmada çöktüğü için Avalonia türünde yerine UVtools girdi.
@@ -159,5 +161,9 @@ doğurdu:
   bulguları kural başına tek bulguda toplanır; CLI bayrakları ve URI şemaları dizge artıklarından arındırılır;
   jlink imajındaki (`lib/modules`) JavaFX tanınır (JabRef `swing` sanılıyordu); sayaçlı çatı pencere kimlikleri
   (`JavaFX1491`) pencere adı yerine kullanılmaz.
+- **İkinci turdan:** başlıktan gelen pencere adında sayılar `#` olur (başlıkta canlı değer gösteren uygulamada
+  her ekran yeni pencere sayılıyordu); hedef pencereden taşan öğeye (uzun metinle genişleyen alan) görünür
+  kısmının merkezinden tıklanır; `OUTSIDE_TARGET` ayrıntısı noktadaki pencerenin sürecini yazar; AUMID
+  ısındırmasından sonra açık örnekler aracın kendi ölçütüyle kapatılır (`acik_ornek.py`).
 - İlk tur geçerli bir ölçüm sayılmaz; §8'deki `pencereler` referans listeleri ikinci turdan sonra yazılır, kapsam
   üçüncü turda ölçülür.

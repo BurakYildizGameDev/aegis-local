@@ -384,3 +384,14 @@ def test_counter_framework_ids_are_not_window_names(
 
     node = RawNode(control_type=50032, automation_id=automation_id, name=name, class_name=class_name)
     assert window_name(node) == expected
+
+
+def test_title_numbers_are_masked_in_window_name() -> None:
+    """(W9) Başlıktaki canlı değerler ve sayaçlar pencere kimliğini değiştirmez."""
+    from aegis.drivers.windows.tree import window_name
+
+    a = RawNode(control_type=50032, name="UVtools 7.2.3 X64   File: demo.sl1s   RAM: 171.63 MB")
+    b = RawNode(control_type=50032, name="UVtools 7.2.3 X64   File: demo.sl1s   RAM: 308.07 MB")
+    assert window_name(a) == window_name(b) == "UVtools #.#.# X# File: demo.sl#s RAM: #.# MB"
+    assert window_name(RawNode(control_type=50032, name="new 2 - Notepad++")) == "new # - Notepad++"
+    assert window_name(RawNode(control_type=50032, automation_id="Form1", name="x 1")) == "Form1"

@@ -6,6 +6,7 @@ Windows API'si kullanmaz; Linux'ta da içe aktarılabilir.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import Any
 
@@ -88,21 +89,29 @@ def element_type(node: RawNode) -> ElementType:
     return ElementType.UNKNOWN
 
 
+_COUNTER_ID_PREFIXES = ("JavaFX", "WindowsForms10.Window.", "HwndWrapper", "Qt", "SWT_Window")
+_TITLE_NUMBER = re.compile(r"\d+")
+_SPACES = re.compile(r"\s+")
+
+
 def window_name(root: RawNode) -> str:
-    """Pencere kimliği: automation_id → name → class_name (ilk boş olmayan, strip)."""
+    """Pencere kimliği: automation_id → başlık (name) → class_name (ilk boş olmayan).
+
+    (W9, ADR 0047 §9) Sayaçlı çatı kimlikleri (`JavaFX1491`) atlanır. Başlıktan gelen addaki sayılar `#` olur
+    ve boşluklar sadeleşir: başlıkta canlı değer (UVtools "RAM: 171.63 MB") ya da sekme sayacı (Notepad++
+    "new 2") her ekranı yeni pencere yapıyordu."""
     automation = root.automation_id.strip()
     base = automation.rstrip("0123456789")
-    prefixes = ("JavaFX", "WindowsForms10.Window.", "HwndWrapper", "Qt", "SWT_Window")
-    if base and base != automation and any(base.startswith(prefix) for prefix in prefixes):
-        for candidate in (root.name, root.class_name):
-            if candidate.strip():
-                return candidate.strip()
-        return base
-    for candidate in (automation, root.name, root.class_name):
-        stripped = candidate.strip()
-        if stripped:
-            return stripped
-    return ""
+    if base and base != automation and base.startswith(_COUNTER_ID_PREFIXES):
+        automation = ""
+    else:
+        base = ""
+    if automation:
+        return automation
+    title = _SPACES.sub(" ", _TITLE_NUMBER.sub("#", root.name)).strip()
+    if title:
+        return title
+    return root.class_name.strip() or base
 
 
 def _is_valid_rect(rect: tuple[int, int, int, int]) -> bool:

@@ -667,8 +667,9 @@ def test_value_path_respects_edit_text_limit(monkeypatch: pytest.MonkeyPatch) ->
     """(W9) ValuePattern (WM_SETTEXT) Edit'in EM_LIMITTEXT sınırını aşar; değer yolu metni sınıra kırpar."""
     _patch_target_fg(monkeypatch)
     monkeypatch.setattr(input_mod.win32, "mouse_click", lambda *args: None)
-    monkeypatch.setattr(input_mod.win32, "edit_text_limit", lambda x, y: 3)
-    uia = FakeUia(set_result="abc")
+    sorulan: list[int] = []
+    monkeypatch.setattr(input_mod.win32, "edit_text_limit", lambda x, y, hwnd=0: sorulan.append(hwnd) or 3)
+    uia = FakeUia(set_result="abc", node_at=RawNode(control_type=50004, hwnd=77))
     performer = WinInputPerformer(FakeProc(), uia, WindowsSection(), FakeClock())
     scr = _screen()
     res = performer.perform(
@@ -676,6 +677,7 @@ def test_value_path_respects_edit_text_limit(monkeypatch: pytest.MonkeyPatch) ->
     )
     assert res.ok
     assert uia.set_calls[0][2] == "abc"
+    assert sorulan[0] == 77  # sınır, değerin yazılacağı UIA öğesinin penceresinden okunur
     assert res.achieved == {"method": "value", "length": 3, "truncated_to_limit": 3}
     # Sınırdan kısa metin olduğu gibi gider, not düşülmez.
     res2 = performer.perform(

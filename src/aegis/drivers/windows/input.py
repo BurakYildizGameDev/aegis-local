@@ -16,6 +16,7 @@ from aegis.core.models import (
     Action,
     ActionResult,
     ActionType,
+    Bounds,
     Capability,
     ElementType,
     EntryPoints,
@@ -52,6 +53,31 @@ def _point_on_target_impl(x: int, y: int, pids: set[int]) -> bool:
     root = win32.top_level(hwnd)
     info = win32.window_info(root) if root else None
     return info is not None and window_owned(info, pids)
+
+
+def _visible_center(bounds: Bounds, viewport: Bounds | None) -> tuple[int, int]:
+    """(W9) Öğe hedef pencereden taşıyorsa (uzun metinle genişleyen Edit, uzun bağlantı) görünür kısmın
+    merkezi; pencereyle hiç kesişmiyorsa (açılır liste penceresi) öğenin kendi merkezi — noktayı sahiplik
+    denetimi tartar. Kör mod ızgara hücreleri bu kurala girmez (pencere dışı hücre reddedilir)."""
+    if viewport is None:
+        return bounds.center
+    x1, y1 = max(bounds.x1, viewport.x1), max(bounds.y1, viewport.y1)
+    x2, y2 = min(bounds.x2, viewport.x2), min(bounds.y2, viewport.y2)
+    if x2 <= x1 or y2 <= y1:
+        return bounds.center
+    return (x1 + x2) // 2, (y1 + y2) // 2
+
+
+def _window_at_note(x: int, y: int) -> str:
+    """Ret ayrıntısı: noktadaki pencerenin süreci ve sınıfı (teşhis için; hata yutulur)."""
+    try:
+        hwnd = win32.window_at(x, y)
+        if not hwnd:
+            return " (ekran dışı)"
+        info = win32.window_info(win32.top_level(hwnd))
+        return f" ({info.process_name} {info.class_name})" if info else ""
+    except Exception:
+        return ""
 
 
 point_on_target = _point_on_target_impl  # birim testleri gerçek masaüstüne bakmasın diye yamalanır
@@ -151,7 +177,8 @@ class WinInputPerformer:
         }:
             found = self._resolve(action, screen)
             assert found is not None
-            x, y = found.bounds.center
+            grid = action.target is not None and action.target.class_name == "grid"
+            x, y = found.bounds.center if grid else _visible_center(found.bounds, screen.viewport)
             if (
                 screen.viewport is not None
                 and action.target is not None
@@ -168,9 +195,9 @@ class WinInputPerformer:
             elif kind is ActionType.RAPID_TAP:
                 return self._rapid(action, found)
             elif kind is ActionType.INPUT_TEXT:
-                return self._text(action, found, action.payload or "")
+                return self._text(action, found, action.payload or "", point=(x, y))
             else:
-                return self._text(action, found, "", clear=True)
+                return self._text(action, found, "", clear=True, point=(x, y))
             return self._resolved(found)
         if kind is ActionType.KEY:
             name = str(action.params.get("key") or action.payload or "enter")
@@ -209,7 +236,10 @@ class WinInputPerformer:
 
     def _guard_point(self, x: int, y: int) -> None:
         if not point_on_target(x, y, set(self.proc.pids())):
-            raise _Refused(OUTSIDE_TARGET, f"({x}, {y}) noktasındaki pencere hedef uygulamaya ait değil")
+            raise _Refused(
+                OUTSIDE_TARGET,
+                f"({x}, {y}) noktasındaki pencere hedef uygulamaya ait değil{_window_at_note(x, y)}",
+            )
 
     def _ensure_target(self) -> bool:
         pids = self.proc.pids()
@@ -264,16 +294,25 @@ class WinInputPerformer:
             },
         }
 
-    def _text(self, action: Action, found: Resolution, text: str, clear: bool = False) -> dict[str, Any]:
-        x, y = found.bounds.center
+    def _text(
+        self,
+        action: Action,
+        found: Resolution,
+        text: str,
+        clear: bool = False,
+        point: tuple[int, int] | None = None,
+    ) -> dict[str, Any]:
+        x, y = point or found.bounds.center
         win32.mouse_click(x, y)
         method = "value"
         used_value = False
         limit: int | None = None
         if action.params.get("input_method") != "keys":
-            # (W9) Değer yolu Edit'in karakter sınırına uyar: Notepad++'ın ilk turdaki çökmesi yalnız sınırdan
-            # uzun WM_SETTEXT ile oluşuyordu; kullanıcı o metni giremez (klavye yolu sınıra zaten uyar).
-            limit = win32.edit_text_limit(x, y)
+            # (W9) Değer yolu Edit'in karakter sınırına uyar: sınırdan uzun WM_SETTEXT, kullanıcının
+            # giremeyeceği bir girdidir (klavye yolu sınıra zaten uyar); bulduğu çökme kullanıcıya ulaşmaz.
+            # Sınır, değerin yazılacağı UIA öğesinin kendi penceresinden okunur (noktadaki pencere yetmedi).
+            node = self.uia.element_at(x, y)
+            limit = win32.edit_text_limit(x, y, node.hwnd if node is not None else 0)
             if limit is not None and len(text) > limit:
                 text = text[:limit]
             else:

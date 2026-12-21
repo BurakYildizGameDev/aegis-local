@@ -418,13 +418,14 @@ def send_message_timeout_null(hwnd: int, timeout_ms: int = 5000) -> bool:
 EM_GETLIMITTEXT = 0x00D5
 
 
-def edit_text_limit(x: int, y: int) -> int | None:
-    """(W9) Noktadaki Win32 Edit/RichEdit (WinForms `...EDIT...` dahil) denetiminin karakter sınırı.
+def edit_text_limit(x: int, y: int, hwnd: int = 0) -> int | None:
+    """(W9) Win32 Edit/RichEdit (WinForms `...EDIT...` dahil) denetiminin karakter sınırı (`EM_GETLIMITTEXT`).
 
     UIA ValuePattern metni `WM_SETTEXT` ile yazar ve `EM_LIMITTEXT` sınırını aşar; kullanıcı klavyeyle ya da
-    yapıştırarak sınırdan uzun metin giremez. Edit değilse ya da sorgu yanıtsızsa None."""
+    yapıştırarak sınırdan uzun metin giremez. `hwnd` verilirse (UIA öğesinin NativeWindowHandle'ı) o
+    pencereye, yoksa noktadaki pencereye bakılır. Edit değilse ya da sorgu yanıtsızsa None."""
     require_windows("Pencere sorgusu yalnızca Windows'ta")
-    hwnd = window_at(x, y)
+    hwnd = hwnd or window_at(x, y)
     if not hwnd:
         return None
     cls = _class(hwnd).casefold()
