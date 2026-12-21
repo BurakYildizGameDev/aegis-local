@@ -90,7 +90,15 @@ def element_type(node: RawNode) -> ElementType:
 
 def window_name(root: RawNode) -> str:
     """Pencere kimliği: automation_id → name → class_name (ilk boş olmayan, strip)."""
-    for candidate in (root.automation_id, root.name, root.class_name):
+    automation = root.automation_id.strip()
+    base = automation.rstrip("0123456789")
+    prefixes = ("JavaFX", "WindowsForms10.Window.", "HwndWrapper", "Qt", "SWT_Window")
+    if base and base != automation and any(base.startswith(prefix) for prefix in prefixes):
+        for candidate in (root.name, root.class_name):
+            if candidate.strip():
+                return candidate.strip()
+        return base
+    for candidate in (automation, root.name, root.class_name):
         stripped = candidate.strip()
         if stripped:
             return stripped

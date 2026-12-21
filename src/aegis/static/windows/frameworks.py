@@ -38,7 +38,7 @@ def detect_frameworks(file_names: Iterable[str], dotnet_refs: Iterable[str]) -> 
     if "microsoft.winui" in refs or "microsoft.winui.dll" in basenames:
         found.add("winui")
     if "jvm.dll" in basenames:
-        if any(
+        if "<jimage>/javafx.graphics" in names or any(
             (n.startswith("javafx") and n.endswith(".jar"))
             or n in {"jfxrt.jar", "glass.dll", "prism_d3d.dll"}
             for n in basenames

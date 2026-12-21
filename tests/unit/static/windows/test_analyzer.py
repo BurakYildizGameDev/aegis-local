@@ -9,6 +9,7 @@ import json
 import shutil
 import zipfile
 from pathlib import Path
+from typing import Any
 
 import pytest
 from typer.testing import CliRunner
@@ -255,3 +256,54 @@ def test_timeout_skips_remaining_files_and_reports_partial(
     assert result.complete is False
     assert result.findings == ()
     assert any("zaman sınırını aştı; 2 dosya incelenmedi" in line for line in result.limitations)
+
+
+def test_hardening_findings_of_other_binaries_are_grouped(tmp_path: Path) -> None:
+    """(W9) Ana exe'nin bulguları ayrı; diğer ikililerinki kural başına tek bulgu (parmak izi sıradan
+    bağımsız)."""
+    insecure = PE / "native" / "x64-insecure.exe"
+    shutil.copy(insecure, tmp_path / "app.exe")
+    for ad in ("c.dll", "a.dll", "b.dll"):
+        shutil.copy(insecure, tmp_path / ad)
+    result = _analyze(tmp_path)
+    by_rule: dict[str, list[Any]] = {}
+    for f in result.findings:
+        by_rule.setdefault(f.candidate.rule_id, []).append(f)
+    cfg = by_rule["STATIC-WIN-004"]
+    assert sorted(f.location.file for f in cfg) == ["a.dll", "app.exe"]
+    grup = next(f for f in cfg if f.location.file == "a.dll")
+    assert grup.location.element == "+3"
+    assert grup.candidate.fingerprint_key == "group|STATIC-WIN-004"
+    assert "(3 ikili)" in grup.candidate.title
+    assert "a.dll, b.dll, c.dll" in grup.candidate.description
+    ana = next(f for f in cfg if f.location.file == "app.exe")
+    assert ana.candidate.fingerprint_key == "app.exe|DllCharacteristics.GUARD_CF"
+
+
+def test_java_runtime_and_qt_plugins_are_runtime_and_jimage_javafx(tmp_path: Path) -> None:
+    """(W9) jpackage düzeni: `runtime/` altındaki ikililer ve Qt eklentileri incelenmez; jlink imajındaki
+    JavaFX tanınır (JabRef 6.0 ilk turda `swing` sanıldı)."""
+    insecure = PE / "native" / "x64-insecure.exe"
+    shutil.copy(insecure, tmp_path / "JabRef.exe")
+    (tmp_path / "runtime" / "bin").mkdir(parents=True)
+    (tmp_path / "runtime" / "lib").mkdir(parents=True)
+    shutil.copy(insecure, tmp_path / "runtime" / "bin" / "jvm.dll")
+    shutil.copy(insecure, tmp_path / "runtime" / "bin" / "net.dll")
+    shutil.copy(insecure, tmp_path / "runtime" / "bin" / "awt.dll")
+    modules = tmp_path / "runtime" / "lib" / "modules"
+    modules.write_bytes(bytes.fromhex("dadafeca") + b"\x00" * 64 + b"/javafx.graphics/" + b"\x00" * 16)
+    (tmp_path / "platforms").mkdir()
+    shutil.copy(insecure, tmp_path / "Qt6Core.dll")
+    shutil.copy(insecure, tmp_path / "platforms" / "qwindows.dll")
+    shutil.copy(insecure, tmp_path / "platforms" / "qoffscreen.dll")
+
+    result = _analyze(tmp_path)
+    files = {f.location.file for f in result.findings}
+    assert files == {"JabRef.exe"}
+    assert result.stats["binaries_own"] == 1
+    assert result.stats["binaries_runtime"] == 6
+    assert "javafx" in result.hints.ui_frameworks
+    assert "swing" not in result.hints.ui_frameworks
+
+    modules.write_bytes(bytes.fromhex("dadafeca") + b"\x00" * 64)
+    assert _analyze(tmp_path).hints.ui_frameworks.count("swing") == 1

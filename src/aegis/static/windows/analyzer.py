@@ -19,7 +19,7 @@ from typing import Any, ClassVar
 from urllib.parse import urlsplit
 
 from aegis.core.errors import ConfigError
-from aegis.core.hints import DynamicHints, InputConstant, StaticFinding, StaticResult
+from aegis.core.hints import DynamicHints, InputConstant, StaticFinding, StaticLocation, StaticResult
 from aegis.core.models import AppInfo, Platform
 from aegis.static.base import StaticAnalyzer, StaticContext, UnsafeArchive, check_zip_infos
 from aegis.static.dictionary import dictionary
@@ -56,8 +56,59 @@ RUNTIME_NAMES = (
     "d3dcompiler_*.dll",
     "vk_swiftshader.dll",
     "vulkan-1.dll",
+    "qt5*.dll",
+    "qt6*.dll",
+    "qwindows*.dll",
+    "flutter_windows.dll",
+    "jvm.dll",
+    "java.dll",
+    "jli.dll",
+    "awt.dll",
+    "libcef.dll",
+    "chrome_elf.dll",
+    "icudtl.dll",
+    "icuuc*.dll",
+    "icuin*.dll",
+    "libcrypto*.dll",
+    "libssl*.dll",
+    "zlib*.dll",
+    "sqlite3.dll",
+    "skiasharp.dll",
+    "libskiasharp.dll",
+    "libharfbuzzsharp.dll",
+    "av_libglesv2.dll",
+    "e_sqlite3.dll",
 )
-RUNTIME_COMPANIES = frozenset({"microsoft corporation"})
+RUNTIME_COMPANIES = frozenset(
+    {
+        "microsoft corporation",
+        "oracle corporation",
+        "eclipse adoptium",
+        "azul systems, inc",
+        "bellsoft",
+        "amazon.com inc",
+        "eclipse foundation",
+        "the qt company ltd",
+        "the qt company oy",
+        "google llc",
+        "the chromium authors",
+    }
+)
+RUNTIME_DIRS = frozenset({"runtime", "jre"})
+QT_PLUGIN_DIRS = frozenset(
+    {
+        "platforms",
+        "imageformats",
+        "styles",
+        "iconengines",
+        "tls",
+        "sqldrivers",
+        "generic",
+        "networkinformation",
+    }
+)
+MAX_JIMAGE_SCAN_BYTES = 256 * 1024 * 1024
+JIMAGE_MAGIC = 0xCAFEDADA
 HARDENING_RULES = frozenset(
     {
         "STATIC-WIN-001",
@@ -68,6 +119,7 @@ HARDENING_RULES = frozenset(
         "STATIC-WIN-009",
     }
 )
+GROUPED_RULES = HARDENING_RULES | {"STATIC-WIN-006", "STATIC-WIN-009"}
 MAX_TEXT_FILE_BYTES = 4 * 1024 * 1024  # paket içi .json/.config/.ini gibi metinler (sır taraması)
 TEXT_SUFFIXES = frozenset(
     {".json", ".config", ".ini", ".xml", ".txt", ".yaml", ".yml", ".env", ".properties"}
@@ -165,7 +217,7 @@ class WindowsStaticAnalyzer(StaticAnalyzer):
         )
         return StaticResult(
             app=app,
-            findings=tuple(_dedup_sorted(st.findings)),
+            findings=tuple(_dedup_sorted(_group_hardening(st.findings, st.main_exe))),
             hints=hints,
             depth="full",
             complete=not st.skipped,
@@ -185,12 +237,27 @@ class WindowsStaticAnalyzer(StaticAnalyzer):
         files = sorted(_walk(root, st), key=lambda p: p.relative_to(root).as_posix().casefold())
         rels = {p.relative_to(root).as_posix().casefold() for p in files}
         st.file_names.extend(rels)
+        has_jvm = any(PurePosixPath(n).name == "jvm.dll" for n in rels)
+        has_qt = any(PurePosixPath(n).name in {"qt5core.dll", "qt6core.dll"} for n in rels)
+        runtime_rels: set[str] = set()
+        for path in files:
+            rel = path.relative_to(root).as_posix()
+            parts = {part.casefold() for part in PurePosixPath(rel).parts[:-1]}
+            if (has_jvm and parts & RUNTIME_DIRS) or (has_qt and parts & QT_PLUGIN_DIRS):
+                # jpackage/jlink Java çalışma zamanı ya da Qt eklentisi: uygulamanın kendi ikilisi değil.
+                runtime_rels.add(rel)
+            if rel.casefold() == "lib/modules" or rel.casefold().endswith("/lib/modules"):
+                _scan_jimage(path, st)
         manifest = root / "AppxManifest.xml"
         if manifest.is_file():
             self._manifest(ExtractedFile("AppxManifest.xml", _read(manifest, st)), st)
         for path in files:
             rel = path.relative_to(root).as_posix()
             suffix = path.suffix.lower()
+            if rel in runtime_rels:
+                if suffix in PE_SUFFIXES:
+                    st.runtime += 1
+                continue
             if suffix in SUPPORTED_SUFFIXES or suffix == ".asar" or _is_text(rel):
                 if time.monotonic() > st.deadline:
                     st.timed_out += 1
@@ -230,7 +297,7 @@ class WindowsStaticAnalyzer(StaticAnalyzer):
         if report.skipped and not report.machine:
             return  # PE değil ya da bozuk
         if any(fnmatch.fnmatch(name, pat) for pat in RUNTIME_NAMES) or (
-            (report.company or "").strip().casefold() in RUNTIME_COMPANIES
+            (report.company or "").strip().rstrip(".").casefold() in RUNTIME_COMPANIES
         ):
             st.runtime += 1
             return
@@ -399,11 +466,55 @@ def _dedup_sorted(findings: list[StaticFinding]) -> list[StaticFinding]:
     return sorted(seen.values(), key=lambda f: (f.candidate.rule_id, f.location.file, f.location.element))
 
 
+def _scan_jimage(path: Path, st: _State) -> None:
+    """(W9) jlink imajı (`lib/modules`, sihirli sayı 0xCAFEDADA küçük sonlu) JavaFX modülü içeriyor mu?
+    JabRef gibi jpackage uygulamalarında JavaFX ayrı dosya olarak gelmez."""
+    try:
+        with path.open("rb") as stream:
+            data = stream.read(MAX_JIMAGE_SCAN_BYTES)
+    except OSError:
+        return
+    if len(data) >= 4 and int.from_bytes(data[:4], "little") == JIMAGE_MAGIC and b"javafx.graphics" in data:
+        st.file_names.append("<jimage>/javafx.graphics")
+
+
+def _group_hardening(findings: list[StaticFinding], main_exe: str | None) -> list[StaticFinding]:
+    """(W9) Ana exe dışındaki ikililerin sertleştirme/imza/içe aktarma bulguları kural başına tek bulgu olur
+    (ShareX'te 184 ayrı imzasız DLL bulgusu vardı). Parmak izi dosya sırasından bağımsızdır."""
+    grouped: dict[str, list[StaticFinding]] = {}
+    kept: list[StaticFinding] = []
+    for finding in findings:
+        rid = finding.candidate.rule_id
+        if rid not in GROUPED_RULES or finding.location.file == main_exe:
+            kept.append(finding)
+        else:
+            grouped.setdefault(rid, []).append(finding)
+    for rid, items in grouped.items():
+        first = items[0]
+        names = sorted({f.location.file for f in items})
+        count = len(names)
+        extra = f", … ve {count - 20} daha" if count > 20 else ""
+        candidate = first.candidate.model_copy(
+            update={
+                "title": f"{first.candidate.title} ({count} ikili)",
+                "description": (
+                    f"{first.candidate.description}\n\nEtkilenen ikililer: {', '.join(names[:20])}{extra}"
+                ),
+                "fingerprint_key": f"group|{rid}",
+            }
+        )
+        kept.append(
+            StaticFinding(candidate=candidate, location=StaticLocation(file=names[0], element=f"+{count}"))
+        )
+    return kept
+
+
 def _limitations(st: _State) -> list[str]:
     out = []
     if st.runtime:
         out.append(
-            f"{st.runtime} çalışma zamanı ikilisi (Microsoft, VC++/.NET/Chromium bileşenleri) incelenmedi."
+            f"{st.runtime} çalışma zamanı ikilisi "
+            "(Microsoft, VC++/.NET, Java, Qt, Flutter, Chromium bileşenleri) incelenmedi."
         )
     for line in st.skipped[:MAX_LIMITATION_LINES]:
         out.append(f"Atlandı: {line}")
