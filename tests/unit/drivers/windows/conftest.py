@@ -12,4 +12,4 @@ def _masaustu_sorgulari(monkeypatch: pytest.MonkeyPatch) -> None:
     """(W9) Fare eylemlerinden önceki `WindowFromPoint` sahiplik denetimi gerçek masaüstüne bakar; birim
     testlerinde nokta hedefte sayılır. Denetimin kendisi `test_input_guard.py`'de sınanır."""
     monkeypatch.setattr(input_mod, "point_on_target", lambda x, y, pids: True)
-    monkeypatch.setattr(input_mod.win32, "edit_text_limit", lambda x, y: None)
+    monkeypatch.setattr(input_mod.win32, "edit_text_limit", lambda x, y, hwnd=0: None)

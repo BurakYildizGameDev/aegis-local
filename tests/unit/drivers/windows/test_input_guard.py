@@ -167,3 +167,14 @@ def test_rapid_tap_stops_when_point_leaves_target(monkeypatch: pytest.MonkeyPatc
     assert result.ok
     assert result.achieved["count"] == 1
     assert len(tiklamalar) == 1
+
+
+def test_visible_center_clips_overflowing_element_to_target_window() -> None:
+    from aegis.drivers.windows.input import _visible_center
+
+    pencere = Bounds(x1=0, y1=0, x2=1024, y2=768)
+    assert _visible_center(Bounds(x1=377, y1=170, x2=34811, y2=196), pencere) == (700, 183)
+    assert _visible_center(Bounds(x1=10, y1=10, x2=20, y2=20), pencere) == (15, 15)
+    # Pencereyle kesişmeyen (ör. açılır liste) öğe kendi merkezini korur; karar sahiplik denetiminindir.
+    assert _visible_center(Bounds(x1=-31155, y1=-31992, x2=-31121, y2=-31958), pencere) == (-31138, -31975)
+    assert _visible_center(Bounds(x1=10, y1=10, x2=20, y2=20), None) == (15, 15)
