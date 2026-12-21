@@ -768,8 +768,15 @@ class WindowsDriver(BaseDriver):
             elif not self._death_reported:
                 code = proc.exit_code()
                 now = time.monotonic()
-                if self._closed_by_back and now - self._closed_by_back < 5 and code == 0:
-                    self._notices.append({"name": "app_closed_by_back", "exit_code": 0})
+                if (
+                    self._closed_by_back
+                    and now - self._closed_by_back < 5
+                    and code is not None
+                    and 0 <= code <= APP_CHOSEN_EXIT_MAX
+                ):
+                    # BACK pencereyi kapattı; uygulamanın kendi seçtiği kodla çıkışı (ör. 2) kapat
+                    # düğmesindeki gibi beklenen çıkıştır (W9). NTSTATUS çökme kodları bu aralığın dışında.
+                    self._notices.append({"name": "app_closed_by_back", "exit_code": code})
                     self._closed_by_back = 0
                     self._death_reported = True
                 elif (
