@@ -51,7 +51,7 @@ def resolve_launch(artifact: Path, app_id: str | None, launch: str) -> LaunchPla
     if source.suffix.lower() in INSTALLER_SUFFIXES:
         raise ConfigError("Kurucular ana sistemde çalıştırılmaz (W-K1); izole kurulum W11")
     if launch == "shell":
-        raise ConfigError("launch: shell W9 kapsamında desteklenmez")
+        raise ConfigError("launch: shell henüz desteklenmiyor (W11, izole kurulumla)")
     if launch == "aumid" and (app_id is None or "!" not in app_id):
         raise ConfigError("launch: aumid için app_id içinde '!' bulunmalı")
     if app_id is not None and "!" in app_id:
