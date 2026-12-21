@@ -364,6 +364,25 @@ def root_owner(hwnd: int) -> int:
     return int(_user().GetAncestor(hwnd, 3) or hwnd)
 
 
+def window_at(x: int, y: int) -> int:
+    """(W9) Ekran noktasındaki en üstteki pencere (`WindowFromPoint`); ekran dışında 0."""
+    require_windows("Pencere sorgusu yalnızca Windows'ta")
+    user = _user()
+    user.WindowFromPoint.argtypes = [wintypes.POINT]
+    user.WindowFromPoint.restype = wintypes.HWND
+    return int(user.WindowFromPoint(wintypes.POINT(x, y)) or 0)
+
+
+def top_level(hwnd: int) -> int:
+    """(W9) Ebeveyn zincirinin kökü (`GA_ROOT`): başka süreçteki çocuk pencere (WebView2, UWP CoreWindow)
+    barındıran üst düzey pencereye çıkılır."""
+    return int(_user().GetAncestor(hwnd, 2) or hwnd)
+
+
+def window_pid(hwnd: int) -> int:
+    return _pid(hwnd)
+
+
 def minimize(hwnd: int) -> None:
     _user().ShowWindow(hwnd, 6)
 
@@ -394,6 +413,28 @@ def send_message_timeout_null(hwnd: int, timeout_ms: int = 5000) -> bool:
     result = ULONG_PTR()
     ok = _user().SendMessageTimeoutW(hwnd, WM_NULL, 0, 0, SMTO_ABORTIFHUNG, timeout_ms, ctypes.byref(result))
     return bool(ok)
+
+
+EM_GETLIMITTEXT = 0x00D5
+
+
+def edit_text_limit(x: int, y: int) -> int | None:
+    """(W9) Noktadaki Win32 Edit/RichEdit (WinForms `...EDIT...` dahil) denetiminin karakter sınırı.
+
+    UIA ValuePattern metni `WM_SETTEXT` ile yazar ve `EM_LIMITTEXT` sınırını aşar; kullanıcı klavyeyle ya da
+    yapıştırarak sınırdan uzun metin giremez. Edit değilse ya da sorgu yanıtsızsa None."""
+    require_windows("Pencere sorgusu yalnızca Windows'ta")
+    hwnd = window_at(x, y)
+    if not hwnd:
+        return None
+    cls = _class(hwnd).casefold()
+    if not (cls == "edit" or cls.startswith("richedit") or ".edit." in cls):
+        return None
+    result = ULONG_PTR()
+    ok = _user().SendMessageTimeoutW(
+        hwnd, EM_GETLIMITTEXT, 0, 0, SMTO_ABORTIFHUNG, 1000, ctypes.byref(result)
+    )
+    return int(result.value) if ok and result.value else None
 
 
 def activate(hwnd: int) -> bool:

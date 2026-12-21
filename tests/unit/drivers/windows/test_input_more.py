@@ -661,3 +661,25 @@ def test_background_and_foreground_actions(monkeypatch: pytest.MonkeyPatch) -> N
     assert minimized == [1, 3]
     assert restored == [1, 3]
     assert activated == [1, 3]
+
+
+def test_value_path_respects_edit_text_limit(monkeypatch: pytest.MonkeyPatch) -> None:
+    """(W9) ValuePattern (WM_SETTEXT) Edit'in EM_LIMITTEXT sınırını aşar; değer yolu metni sınıra kırpar."""
+    _patch_target_fg(monkeypatch)
+    monkeypatch.setattr(input_mod.win32, "mouse_click", lambda *args: None)
+    monkeypatch.setattr(input_mod.win32, "edit_text_limit", lambda x, y: 3)
+    uia = FakeUia(set_result="abc")
+    performer = WinInputPerformer(FakeProc(), uia, WindowsSection(), FakeClock())
+    scr = _screen()
+    res = performer.perform(
+        _act(ActionType.INPUT_TEXT, target=scr.elements[0].locator, payload="abcdef", origin="fuzzer"), scr
+    )
+    assert res.ok
+    assert uia.set_calls[0][2] == "abc"
+    assert res.achieved == {"method": "value", "length": 3, "truncated_to_limit": 3}
+    # Sınırdan kısa metin olduğu gibi gider, not düşülmez.
+    res2 = performer.perform(
+        _act(ActionType.INPUT_TEXT, target=scr.elements[0].locator, payload="ab", origin="fuzzer"), scr
+    )
+    assert uia.set_calls[1][2] == "ab"
+    assert res2.achieved == {"method": "value", "length": 2}
