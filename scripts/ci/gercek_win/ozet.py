@@ -187,7 +187,8 @@ def oku(kok: Path, *, liste_yolu: Path = LISTE, uygulama: str | None = None) -> 
         kayit = liste[ad]
         referans = [str(p).strip() for p in (kayit.get("pencereler") or []) if str(p).strip()]
         # Aynı uygulamanın tekrarları (`gercek-tur:<uygulama>*<n>`) ayrı satırdır.
-        anahtar = ad if ad not in kosular else f"{ad} #{sum(1 for k in kosular if k.split(' #')[0] == ad) + 1}"
+        onceki = sum(1 for k in kosular if _temel_ad(k) == ad)
+        anahtar = f"{ad} #{onceki + 1}" if onceki else ad
         kosu = Kosu(uygulama=anahtar, tur=str(kayit.get("tur") or "-"), referans_pencereler=referans)
         kosular[anahtar] = kosu
 
@@ -300,9 +301,7 @@ def degerlendir(
     eksik = [ad for ad in liste if ad not in harita]
     bozuk = [ad for ad in liste if ad in harita and not _saglam_mi(harita[ad])]
     # Tekrar koşuları da raporla bitmeli; biri bitmezse uygulama sağlam sayılmaz.
-    bozuk += [
-        k.uygulama for k in kosular if k.uygulama != _temel_ad(k.uygulama) and not _saglam_mi(k)
-    ]
+    bozuk += [k.uygulama for k in kosular if k.uygulama != _temel_ad(k.uygulama) and not _saglam_mi(k)]
     saglam_sayisi = len(liste) - len(eksik) - len({_temel_ad(b) for b in bozuk})
     saglam_ok = bool(liste) and not eksik and not bozuk
     gecti &= saglam_ok
