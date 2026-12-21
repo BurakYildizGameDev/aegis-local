@@ -108,11 +108,17 @@ jobs:
             @{ Yol = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Notifications\Settings'; Ad = 'NOC_GLOBAL_SETTING_TOASTS_ENABLED'; Deger = 0 },
             @{ Yol = 'HKCU:\Software\Policies\Microsoft\Windows\Explorer'; Ad = 'DisableNotificationCenter'; Deger = 1 }
           )
+          # New-Item -Force var olan anahtarı yeniden yaratmaya çalışır (ilk denemede yetki hatası); yalnız yoksa
+          # oluşturulur. Ayar yapılamazsa tur durmaz, uyarı yazılır (önlem en iyi çaba).
           foreach ($a in $anahtarlar) {
-            New-Item -Path $a.Yol -Force | Out-Null
-            Set-ItemProperty -Path $a.Yol -Name $a.Ad -Value $a.Deger -Type DWord
+            try {
+              if (-not (Test-Path -LiteralPath $a.Yol)) { New-Item -Path $a.Yol -ErrorAction Stop | Out-Null }
+              New-ItemProperty -Path $a.Yol -Name $a.Ad -Value $a.Deger -PropertyType DWord -Force -ErrorAction Stop | Out-Null
+              Write-Host "Ayarlandı: $($a.Yol)\$($a.Ad)=$($a.Deger)"
+            } catch {
+              Write-Host "::warning::Bildirim ayarı yapılamadı ($($a.Yol)\$($a.Ad)): $($_.Exception.Message)"
+            }
           }
-          Write-Host "Bildirimler kapatıldı"
       - name: Uygulamayı indir ve aç
         id: indir
         shell: pwsh
