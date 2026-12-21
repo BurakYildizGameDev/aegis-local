@@ -119,3 +119,18 @@ def test_normalize_label_and_find_button() -> None:
     assert find_button(cancel_root, ["Cancel", "İptal"]) == cancel_root.children[0]
     assert find_button(root, ["Olmayan"]) is None
     assert find_button(root, [""]) is None
+
+
+@pytest.mark.parametrize(
+    "node",
+    [
+        RawNode(control_type=CT_EDIT, automation_id="1152"),  # klasör seçici (FOS_PICKFOLDERS)
+        RawNode(control_type=CT_PANE, class_name="SHBrowseForFolder ShellNameSpace Control"),
+    ],
+)
+def test_folder_pickers_are_file_dialogs(node: RawNode) -> None:
+    """(W9) Üçüncü turda klasör seçici tanınmadı; keşif sistemin klasör ağacında takıldı."""
+    root = RawNode(control_type=CT_WINDOW, children=(RawNode(control_type=CT_PANE, children=(node,)),))
+    res = classify(_win(class_name="#32770", title="Select folder"), is_target=True, root=root)
+    assert res is not None
+    assert res.kind is WinDialogKind.FILE_DIALOG
