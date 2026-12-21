@@ -149,6 +149,11 @@ _NOISE_HOSTS = (
 )
 
 
+# (W9) İmzalı MSIX/APPX paketinde imza ikililerde değil pakettedir: AppxSignature.p7x, AppxBlockMap.xml'deki
+# her dosyanın özetini imzalar. Paket içindeki imzasız ikili bu yüzden STATIC-WIN-006 değildir.
+PACKAGE_SIGNATURE = "appxsignature.p7x"
+
+
 @dataclass
 class _State:
     today: dt.date
@@ -170,6 +175,8 @@ class _State:
     constants: list[InputConstant] = field(default_factory=list)  # (W9) IL'de karşılaştırılan sabitler
     deadline: float = float("inf")  # (W9) static.timeout_s; aşılınca kalan dosyalar incelenmez
     timed_out: int = 0
+    signed_packages: list[str] = field(default_factory=list)  # imzalı paket kökleri (küçük harf önek)
+    package_signed: int = 0
 
 
 class WindowsStaticAnalyzer(StaticAnalyzer):
@@ -226,6 +233,7 @@ class WindowsStaticAnalyzer(StaticAnalyzer):
             stats={
                 "binaries_own": len(st.own),
                 "binaries_runtime": st.runtime,
+                "binaries_package_signed": st.package_signed,
                 "secret_sources": len(st.sources),
                 "secrets_skipped": dict(scanner.skipped),
                 "skipped": len(st.skipped),
@@ -249,6 +257,8 @@ class WindowsStaticAnalyzer(StaticAnalyzer):
                 runtime_rels.add(rel)
             if rel.casefold() == "lib/modules" or rel.casefold().endswith("/lib/modules"):
                 _scan_jimage(path, st)
+        if PACKAGE_SIGNATURE in rels:
+            st.signed_packages.append("")
         manifest = root / "AppxManifest.xml"
         if manifest.is_file():
             self._manifest(ExtractedFile("AppxManifest.xml", _read(manifest, st)), st)
@@ -307,6 +317,10 @@ class WindowsStaticAnalyzer(StaticAnalyzer):
             return
         st.own.append(item.rel_path)
         findings = report.findings
+        if any(item.rel_path.casefold().startswith(prefix) for prefix in st.signed_packages):
+            kept = [f for f in findings if f.candidate.rule_id != "STATIC-WIN-006"]
+            st.package_signed += int(len(kept) < len(findings))
+            findings = kept
         if (
             report.is_apphost
             and f"{PurePosixPath(item.rel_path).with_suffix('.dll').as_posix().casefold()}" in (siblings)
@@ -368,6 +382,8 @@ class WindowsStaticAnalyzer(StaticAnalyzer):
             return
         with archive:
             members = [i for i in infos if not i.is_dir()]
+            if any(i.filename.casefold() == PACKAGE_SIGNATURE for i in members):
+                st.signed_packages.append(f"{item.rel_path}!/".casefold())
             names = frozenset(f"{item.rel_path}!/{i.filename}".casefold() for i in members)
             for info in sorted(members, key=lambda i: i.filename.casefold()):
                 inner_name = info.filename
