@@ -153,3 +153,76 @@ def test_browser_opened_by_running_app_is_not_target() -> None:
     # Uygulamanın kendisi tarayıcıysa (klasörde) hedeftir.
     own_browser = [ProcInfo(8, 0, "C:\\App\\chrome.exe", "chrome.exe")]
     assert target_pids(own_browser, root_pids={8}, app_dir="C:\\App", package_family=None) == {8}
+
+
+def test_reused_root_pid_is_not_target() -> None:
+    """(W9) Kök çıktı ve pid'i bir sistem sürecine verildi: araç o süreci (yönetici koşucuda) öldürmemeli.
+    Kökün çıkmadan önce bıraktığı alt süreç başlatıcı devri sayılır; pid'i devralan sürecin çocukları
+    sayılmaz."""
+    root_born = 1000.0
+    procs = [
+        ProcInfo(10, 4, "C:\\Windows\\System32\\svchost.exe", "svchost.exe", created=1500.0),  # pid devralan
+        ProcInfo(11, 10, "C:\\Windows\\System32\\WerFault.exe", "WerFault.exe", created=1600.0),
+        ProcInfo(12, 10, "C:\\Users\\u\\AppData\\Local\\Real\\real.exe", "real.exe", created=1200.0),  # devir
+    ]
+    found = target_pids(
+        procs, root_pids={10}, app_dir="C:\\App", package_family=None, root_created={10: root_born}
+    )
+    assert found == {12}
+    # Oluşturulma zamanı bilinmiyorsa eski davranış: pid canlıysa kök sayılır.
+    assert 10 in target_pids(procs, root_pids={10}, app_dir="C:\\App", package_family=None)
+
+
+def test_live_root_with_matching_creation_time_and_stale_ppid() -> None:
+    root = ProcInfo(20, 1, "C:\\App\\app.exe", "app.exe", created=1000.0)
+    helper = ProcInfo(21, 20, "C:\\App\\helper.exe", "helper.exe", created=1001.0)
+    # Kökten önce oluşmuş süreç, ppid'i tesadüfen kökün pid'i olsa da onun çocuğu değildir.
+    older = ProcInfo(22, 20, "C:\\Tools\\old.exe", "old.exe", created=900.0)
+    found = target_pids(
+        [root, helper, older],
+        root_pids={20},
+        app_dir="C:\\App",
+        package_family=None,
+        root_created={20: 1000.0},
+    )
+    assert found == {20, 21}
+    # Uygulama klasöründeki süreç pid devralan olsa bile yoluyla hedeftir (uygulama kendini yeniden açtı).
+    relaunched = ProcInfo(20, 1, "C:\\App\\app.exe", "app.exe", created=2000.0)
+    assert target_pids(
+        [relaunched], root_pids={20}, app_dir="C:\\App", package_family=None, root_created={20: 1000.0}
+    ) == {20}
+
+
+def test_launch_records_root_creation_time(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    import aegis.drivers.windows.process as proc_mod
+
+    class _Popen:
+        pid = 4321
+
+        def __init__(self, *args: object, **kwargs: object) -> None:
+            del args, kwargs
+
+    class _Proc:
+        def __init__(self, pid: int) -> None:
+            assert pid == 4321
+
+        def create_time(self) -> float:
+            return 1234.5
+
+    exe = tmp_path / "app.exe"
+    exe.write_bytes(b"MZ")
+    plan = proc_mod.LaunchPlan(
+        kind="installed",
+        source=exe,
+        exe_relative=None,
+        exe=exe,
+        aumid=None,
+        app_name="app.exe",
+        package_family=None,
+    )
+    monkeypatch.setattr(proc_mod, "require_windows", lambda message: None)
+    monkeypatch.setattr(proc_mod.subprocess, "Popen", _Popen)
+    monkeypatch.setattr(proc_mod.psutil, "Process", _Proc)
+    app = proc_mod.AppProcess(plan, tmp_path)
+    assert app.launch() == 4321
+    assert app._root_created == {4321: 1234.5}
