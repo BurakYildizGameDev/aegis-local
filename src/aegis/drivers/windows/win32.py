@@ -5,13 +5,14 @@ from __future__ import annotations
 import ctypes
 import re
 import sys
+import threading
 import time
 from collections.abc import Sequence
 from ctypes import wintypes
 from pathlib import Path
 from typing import Any, Protocol
 
-from aegis.core.errors import DriverError
+from aegis.core.errors import DriverError, DriverTimeout
 from aegis.drivers.windows.types import WindowInfo
 
 # `sys.platform` doğrudan karşılaştırılırsa mypy (Linux'ta) sonrasını erişilemez sayar; bu yüzden değişkenle.
@@ -450,9 +451,48 @@ def edit_text_limit(x: int, y: int, hwnd: int = 0) -> int | None:
     return int(result.value) if ok and result.value else None
 
 
-def activate(hwnd: int) -> bool:
-    """Pencereyi ön plana alır ve kök sahipliğini sınırlı süre doğrular."""
+ACTIVATE_TIMEOUT_S = 5.0
+_activation_lock = threading.Lock()
+_stuck_activation: threading.Thread | None = None
+
+
+def activate(hwnd: int, timeout_s: float = ACTIVATE_TIMEOUT_S) -> bool:
+    """Pencereyi ön plana alır ve kök sahipliğini sınırlı süre doğrular.
+
+    (W9) Öne alma, girdi kuyruğu bağlanan (`AttachThreadInput`) ve ileti bekleyen çağrılar içerir; hedef
+    iş parçacığı o an meşgulse çağrı dönmeyebilir (gerçek turda iki kez arka plan → ön plan stresinde koşu
+    20 dk asılı kaldı). Bu yüzden ayrı bir iş parçacığında, `timeout_s` sınırıyla çalışır; aşılırsa
+    `DriverTimeout` yükselir (kurtarma merdiveni ele alır). Takılan iş parçacığı bitene dek (çoğunlukla
+    uygulama yeniden başlatılınca) yeni öne alma denemesi yapılmaz, aynı hata yükselir."""
     require_windows("Pencere etkinleştirme yalnızca Windows'ta")
+    global _stuck_activation
+    with _activation_lock:
+        if _stuck_activation is not None:
+            if _stuck_activation.is_alive():
+                raise DriverTimeout("Önceki pencere öne alma çağrısı hâlâ dönmedi")
+            _stuck_activation = None
+    result: list[bool] = []
+    error: list[BaseException] = []
+
+    def work() -> None:
+        try:
+            result.append(_activate_now(hwnd))
+        except BaseException as exc:  # çağıran iş parçacığında yeniden yükseltilir
+            error.append(exc)
+
+    worker = threading.Thread(target=work, name="aegis-activate", daemon=True)
+    worker.start()
+    worker.join(timeout_s)
+    if worker.is_alive():
+        with _activation_lock:
+            _stuck_activation = worker
+        raise DriverTimeout(f"Pencere öne alma {timeout_s:.0f} sn içinde dönmedi (hedef yanıt vermiyor)")
+    if error:
+        raise error[0]
+    return result[0]
+
+
+def _activate_now(hwnd: int) -> bool:
     user = _user()
     target = root_owner(hwnd)
     if user.IsHungAppWindow(hwnd):
