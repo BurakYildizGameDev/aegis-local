@@ -154,16 +154,10 @@ jobs:
             if (-not $tamam) { Start-Sleep -Seconds 10 }
           }
           if (-not $tamam) { throw "Paketli uygulama 3 dakikada açılamadı: $env:AUMID" }
-          # Araç açık bir örnek varken başlamaz (ikinci turun ilk denemesinde kapatılan örnek hâlâ duruyordu):
-          # paket klasöründen süreç kalmayana dek beklenir.
-          for ($i = 1; $i -le 30; $i++) {
-            $kalan = Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($env:KLASOR, 'OrdinalIgnoreCase') }
-            if (-not $kalan) { break }
-            $kalan | Stop-Process -Force -ErrorAction SilentlyContinue
-            Start-Sleep -Seconds 2
-          }
-          $kalan = Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($env:KLASOR, 'OrdinalIgnoreCase') }
-          if ($kalan) { throw "Paketli uygulamanın süreci kapanmadı: $($kalan.Name -join ', ') ($($kalan.Id -join ', '))" }
+          # Araç açık bir örnek varken başlamaz: aynı exe ya da aynı paket ailesinden süreç (klasör dışındaki
+          # süreçler de; ikinci turda yalnız klasöre bakmak yetmedi). Aracın kendi ölçütüyle kapatılır.
+          uv run python scripts/ci/gercek_win/acik_ornek.py $env:KLASOR $env:AUMID aumid
+          if ($LASTEXITCODE) { throw "Paketli uygulamanın açık örneği kapanmadı: $env:AUMID" }
           Write-Host "Paketli uygulama hazır: $env:AUMID"
       - name: Ağı kapat
         shell: pwsh
