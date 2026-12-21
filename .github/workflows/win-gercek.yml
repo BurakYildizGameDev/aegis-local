@@ -2,7 +2,8 @@ name: Windows gerçek uygulama turu
 
 # W-Faz 9 (ADR 0047 §1, §2, §8): listedeki açık kaynak Windows uygulamalarının çevrimdışı turu.
 # Yalnızca elle başlatılır; düzenli CI'a girmez: Actions → Windows gerçek uygulama turu, ya da bir PR'a
-# `gercek-tur` etiketi eklenince (iş akışı henüz ana dalda yokken de denenebilsin diye).
+# `gercek-tur` etiketi eklenince (iş akışı henüz ana dalda yokken de denenebilsin diye); `gercek-tur:<uygulama>`
+# etiketi yalnız o uygulamayı koşturur.
 on:
   pull_request:
     types: [labeled]
@@ -22,7 +23,9 @@ env:
 jobs:
   liste:
     name: uygulama listesi
-    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'gercek-tur'
+    if: >-
+      github.event_name == 'workflow_dispatch' || github.event.label.name == 'gercek-tur' ||
+      startsWith(github.event.label.name, 'gercek-tur:')
     runs-on: ubuntu-latest
     outputs:
       matris: ${{ steps.liste.outputs.matris }}
@@ -35,7 +38,8 @@ jobs:
       - run: uv sync --locked
       - id: liste
         env:
-          UYGULAMA: ${{ inputs.uygulama }}
+          # Elle başlatmada girdi; PR etiketinde `gercek-tur:<uygulama>` tek uygulamayı seçer.
+          UYGULAMA: ${{ inputs.uygulama || (startsWith(github.event.label.name, 'gercek-tur:') && github.event.label.name) || '' }}
         run: |
           uv run python - <<'PY'
           import json
@@ -47,7 +51,7 @@ jobs:
           veri = yaml.safe_load(
               Path("scripts/ci/gercek_win/uygulamalar.yaml").read_text(encoding="utf-8")
           )["uygulamalar"]
-          secilen = os.environ.get("UYGULAMA", "").strip()
+          secilen = os.environ.get("UYGULAMA", "").strip().removeprefix("gercek-tur:")
           if secilen:
               if secilen not in veri:
                   sys.exit(f"listede yok: {secilen} (geçerli: {', '.join(veri)})")
@@ -150,7 +154,16 @@ jobs:
             if (-not $tamam) { Start-Sleep -Seconds 10 }
           }
           if (-not $tamam) { throw "Paketli uygulama 3 dakikada açılamadı: $env:AUMID" }
-          Start-Sleep -Seconds 3
+          # Araç açık bir örnek varken başlamaz (ikinci turun ilk denemesinde kapatılan örnek hâlâ duruyordu):
+          # paket klasöründen süreç kalmayana dek beklenir.
+          for ($i = 1; $i -le 30; $i++) {
+            $kalan = Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($env:KLASOR, 'OrdinalIgnoreCase') }
+            if (-not $kalan) { break }
+            $kalan | Stop-Process -Force -ErrorAction SilentlyContinue
+            Start-Sleep -Seconds 2
+          }
+          $kalan = Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($env:KLASOR, 'OrdinalIgnoreCase') }
+          if ($kalan) { throw "Paketli uygulamanın süreci kapanmadı: $($kalan.Name -join ', ') ($($kalan.Id -join ', '))" }
           Write-Host "Paketli uygulama hazır: $env:AUMID"
       - name: Ağı kapat
         shell: pwsh
@@ -262,8 +275,9 @@ jobs:
           path: indirilen
       - name: Özet ve otomatik ölçütler
         env:
-          UYGULAMA: ${{ inputs.uygulama }}
+          UYGULAMA: ${{ inputs.uygulama || (startsWith(github.event.label.name, 'gercek-tur:') && github.event.label.name) || '' }}
         run: |
+          UYGULAMA="${UYGULAMA#gercek-tur:}"
           ek=()
           if [ -n "$UYGULAMA" ]; then ek=(--uygulama "$UYGULAMA"); fi
           set +e
