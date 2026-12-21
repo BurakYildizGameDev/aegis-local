@@ -6,6 +6,10 @@ ekrana sızmış istisna adı. Metinler `screen_observed.texts` alanından okunu
 uygulamanın düzenlenemez metinlerini yazar; kullanıcı girdisi ve parola alanı yoktur).
 
 Parmak izi: pencere adı + eşleşen desenin kimliği: aynı ekrandaki aynı tür hata bir bulgudur.
+
+(W9) Araç son başlatmada komut satırı argümanı denediyse (`start_component`, `kind: argv`) ve hata metni o
+argümanı adıyla anıyorsa ("Unknown flag: -x") bulgu üretilmez: uygulama geçersiz girdiyi açıkça reddetmiştir,
+mesaj genel değildir.
 """
 
 from __future__ import annotations
@@ -15,6 +19,7 @@ from typing import ClassVar
 
 from aegis.core.events import RunEvent
 from aegis.core.findings import Confidence, FindingCandidate, FindingCategory
+from aegis.core.models import ActionType
 from aegis.oracles.base import Oracle, OracleContext
 
 RULE = "UX-ERRDLG-001"
@@ -82,9 +87,12 @@ class ErrorDialogOracle(Oracle):
         window = str(event.data.get("window_name") or "")
         out: list[FindingCandidate] = []
         seen: set[str] = set()
+        injected = _injected_args(ctx)
         for text in event.data.get("texts") or []:
             ident = match_error(str(text))
             if ident is None or ident in seen:
+                continue
+            if any(arg in str(text) for arg in injected):
                 continue
             seen.add(ident)
             network = bool(NETWORK_TEXT.search(str(text)))
@@ -116,3 +124,11 @@ class ErrorDialogOracle(Oracle):
                 )
             )
         return out
+
+
+def _injected_args(ctx: OracleContext) -> tuple[str, ...]:
+    """Son başlatmada aracın denediği komut satırı argümanları (en az 2 karakterlik olanlar)."""
+    for action in reversed(ctx.recent_actions(3)):
+        if action.type is ActionType.START_COMPONENT and action.params.get("kind") == "argv":
+            return tuple(str(a) for a in action.params.get("args") or () if len(str(a).strip()) >= 2)
+    return ()
