@@ -558,14 +558,20 @@ def test_drain_events_expired_back_close_sorting_and_closing_flag(
     assert drv.drain_events() == []
     assert drv.drain_notices() == [{"name": "app_closed_by_back", "exit_code": 0}]
 
-    # 5 sn içinde bile exit_code != 0 ise EXIT_INFO + PROCESS_DIED raporlanır.
+    # (W9) 5 sn içinde uygulamanın kendi seçtiği sıfır olmayan kod da beklenen kapanıştır.
     drv._death_reported = False
     drv._note_back_close()
-    drv.proc = FakeProc(pids=set(), exit_value=1, popen_pid=77)  # type: ignore[assignment]
+    drv.proc = FakeProc(pids=set(), exit_value=2, popen_pid=77)  # type: ignore[assignment]
     now["t"] = 201.0
-    nonzero = drv.drain_events()
-    assert [e.type for e in nonzero] == [DeviceEventType.EXIT_INFO, DeviceEventType.PROCESS_DIED]
-    assert nonzero[1].metadata["exit_code"] == 1
+    assert drv.drain_events() == []
+    assert drv.drain_notices() == [{"name": "app_closed_by_back", "exit_code": 2}]
+
+    # 5 sn içinde bile NTSTATUS çökme kodu çökmedir.
+    drv._death_reported = False
+    drv._note_back_close()
+    drv.proc = FakeProc(pids=set(), exit_value=0xC0000005, popen_pid=77)  # type: ignore[assignment]
+    crashed = drv.drain_events()
+    assert DeviceEventType.CRASH_NATIVE in [e.type for e in crashed]
 
     # _closing True iken çıkış olayı eklenmez.
     drv._death_reported = False
