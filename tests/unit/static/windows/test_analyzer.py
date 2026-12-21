@@ -236,11 +236,21 @@ def test_dotnet_compared_constants_enter_the_fuzz_dictionary(tmp_path: Path) -> 
     assert "{{ email = {0}, password = {1} }}" not in constants
 
 
-def test_timeout_skips_remaining_files_and_reports_partial(tmp_path: Path) -> None:
-    """(W9) Windows statik analizi de `static.timeout_s` sınırına uyar; kalan dosyalar sınırlamaya yazılır."""
+def test_timeout_skips_remaining_files_and_reports_partial(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """(W9) Windows statik analizi de `static.timeout_s` sınırına uyar; kalan dosyalar sınırlamaya yazılır.
+
+    Saat sahte: her okumada 1 sn ilerler (Windows'ta `time.monotonic` ~15 ms adımlıdır)."""
+    import itertools
+
+    from aegis.static.windows import analyzer as analyzer_mod
+
+    tik = itertools.count()
+    monkeypatch.setattr(analyzer_mod.time, "monotonic", lambda: float(next(tik)))
     shutil.copy(PE / "native" / "x64-insecure.exe", tmp_path / "app.exe")
     (tmp_path / "ayar.json").write_text('{"a": 1}', encoding="utf-8")
-    cfg = StaticSection(timeout_s=1e-9)
+    cfg = StaticSection(timeout_s=0.5)
     result = WindowsStaticAnalyzer(today=TODAY).analyze(tmp_path, StaticContext(cfg))
     assert result.complete is False
     assert result.findings == ()
