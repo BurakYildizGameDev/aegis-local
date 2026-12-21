@@ -143,6 +143,33 @@ def test_msix_bundle_manifest_hints_and_nested_binary(tmp_path: Path) -> None:
     assert result.app.app_id == "Aegis.PaketTest"
 
 
+def test_binaries_in_signed_package_are_not_unsigned(tmp_path: Path) -> None:
+    """İmza paketin AppxSignature.p7x dosyasındadır; içindeki ikili tek başına imzasız sayılmaz (W9)."""
+    native = (PE / "native" / "x64-insecure.exe").read_bytes()
+    exe = "app/AegisTargetNative.exe"
+
+    unsigned = tmp_path / "imzasiz.msix"
+    unsigned.write_bytes(_zip({"AppxManifest.xml": MANIFEST, exe: native}))
+    assert "STATIC-WIN-006" in _rules_by_file(_analyze(unsigned))[f"imzasiz.msix!/{exe}"]
+
+    signed = tmp_path / "imzali.msix"
+    signed.write_bytes(_zip({"AppxManifest.xml": MANIFEST, exe: native, "AppxSignature.p7x": b"PKCX"}))
+    result = _analyze(signed)
+    rules = _rules_by_file(result)[f"imzali.msix!/{exe}"]
+    assert "STATIC-WIN-006" not in rules
+    assert "STATIC-WIN-001" in rules  # sertleştirme bulguları paket imzasından etkilenmez
+    assert result.stats["binaries_package_signed"] == 1
+
+    installed = tmp_path / "kurulu"
+    (installed / "app").mkdir(parents=True)
+    (installed / exe).write_bytes(native)
+    (installed / "AppxManifest.xml").write_bytes(MANIFEST)
+    (installed / "AppxSignature.p7x").write_bytes(b"PKCX")
+    folder = _analyze(installed)
+    assert not any(f.candidate.rule_id == "STATIC-WIN-006" for f in folder.findings)
+    assert folder.stats["binaries_package_signed"] == 1
+
+
 def test_unsafe_package_is_skipped_not_raised(tmp_path: Path) -> None:
     bad = tmp_path / "kotu.msix"
     bad.write_bytes(_zip({"../../disari.dll": b"MZ", "AppxManifest.xml": MANIFEST}))
