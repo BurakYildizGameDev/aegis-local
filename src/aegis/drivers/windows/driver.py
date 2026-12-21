@@ -899,7 +899,7 @@ class WindowsDriver(BaseDriver):
                 },
             )
         ]
-        if info.kind == "clean":
+        if info.kind in {"clean", "rejected"}:
             return out
         if info.kind == "managed_crash":
             found = self._wait_eventlog({1026, 1000}, prefer_id=1026)
