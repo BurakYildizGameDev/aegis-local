@@ -209,6 +209,7 @@ class WindowsDriver(BaseDriver):
         self._closed_by_back = 0.0
         self._closed_by_user = 0.0
         self._death_reported = False
+        self._reused_reported: set[int] = set()
         self._hang_since: float | None = None
         self._hang_reported = False
         self._last_hang_probe: float | None = None
@@ -748,7 +749,13 @@ class WindowsDriver(BaseDriver):
         result.extend(self._log_match_events())
         proc = self.proc
         if proc and not self._closing:
-            if proc.pids():
+            alive = proc.pids()
+            reused = set(getattr(proc, "reused_pids", ())) - self._reused_reported
+            for pid in sorted(reused):
+                # Çıkan kökün pid'i başka bir sürece verildi; o süreç hedef sayılmadı (W9).
+                self._notices.append({"name": "pid_reused", "pid": pid})
+            self._reused_reported |= reused
+            if alive:
                 anr = self._check_hang()
                 if anr is not None:
                     result.append(anr)

@@ -226,3 +226,25 @@ def test_launch_records_root_creation_time(monkeypatch: pytest.MonkeyPatch, tmp_
     app = proc_mod.AppProcess(plan, tmp_path)
     assert app.launch() == 4321
     assert app._root_created == {4321: 1234.5}
+
+
+def test_pids_records_reused_root(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    import aegis.drivers.windows.process as proc_mod
+
+    exe = tmp_path / "app.exe"
+    plan = proc_mod.LaunchPlan(
+        kind="installed",
+        source=exe,
+        exe_relative=None,
+        exe=exe,
+        aumid=None,
+        app_name="app.exe",
+        package_family=None,
+    )
+    app = proc_mod.AppProcess(plan, tmp_path)
+    app._root_pids = {30}
+    app._root_created = {30: 1000.0}
+    impostor = ProcInfo(30, 4, "C:\\Windows\\System32\\svchost.exe", "svchost.exe", created=1800.0)
+    monkeypatch.setattr(proc_mod, "_processes", lambda family, name: [impostor])
+    assert app.pids() == set()
+    assert app.reused_pids == {30}

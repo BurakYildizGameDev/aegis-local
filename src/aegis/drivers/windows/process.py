@@ -311,6 +311,7 @@ class AppProcess:
         self._root_pids: set[int] = set()
         self._root_created: dict[int, float] = {}
         self._popen: subprocess.Popen[bytes] | None = None
+        self.reused_pids: set[int] = set()
 
     def prepare(self) -> None:
         if self.plan.kind == "portable":
@@ -454,8 +455,15 @@ class AppProcess:
             self._root_created[pid] = float(psutil.Process(pid).create_time())
 
     def pids(self) -> set[int]:
+        procs = _processes(self.plan.package_family, self.plan.app_name)
+        for proc in procs:
+            expected = self._root_created.get(proc.pid)
+            if expected is None or proc.created is None:
+                continue
+            if abs(proc.created - expected) > CREATED_SLACK_S:
+                self.reused_pids.add(proc.pid)  # kökün pid'i başka sürece geçti (sürücü teknik olay yazar)
         return target_pids(
-            _processes(self.plan.package_family, self.plan.app_name),
+            procs,
             root_pids=self._root_pids,
             root_created=self._root_created,
             app_dir=str(self.plan.exe.parent) if self.plan.exe else None,
