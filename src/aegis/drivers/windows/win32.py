@@ -137,6 +137,8 @@ def _user() -> Any:
     user.GetAncestor.argtypes = [wintypes.HWND, wintypes.UINT]
     user.GetAncestor.restype = wintypes.HWND
     user.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
+    user.ShowWindowAsync.argtypes = [wintypes.HWND, ctypes.c_int]
+    user.ShowWindowAsync.restype = wintypes.BOOL
     user.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
     user.IsHungAppWindow.argtypes = [wintypes.HWND]
     user.IsHungAppWindow.restype = wintypes.BOOL
@@ -383,12 +385,22 @@ def window_pid(hwnd: int) -> int:
     return _pid(hwnd)
 
 
+# (W9) Başka iş parçacığının penceresine eşzamanlı ShowWindow/SetWindowPos/BringWindowToTop, o iş parçacığı
+# yanıt vermiyorsa sonsuza dek bekleyebilir (üçüncü turda bir koşu 20 dk asılı kaldı): hep eşzamansız sürüm.
+SWP_ASYNCWINDOWPOS = 0x4000
+
+
 def minimize(hwnd: int) -> None:
-    _user().ShowWindow(hwnd, 6)
+    _user().ShowWindowAsync(hwnd, 6)
 
 
 def restore(hwnd: int) -> None:
-    _user().ShowWindow(hwnd, 9)
+    _user().ShowWindowAsync(hwnd, 9)
+
+
+def _bring_to_top(hwnd: int) -> None:
+    flags = 0x0001 | 0x0002 | SWP_ASYNCWINDOWPOS  # SWP_NOSIZE | SWP_NOMOVE
+    _user().SetWindowPos(hwnd, ctypes.c_void_p(0), 0, 0, 0, 0, flags)
 
 
 def post_close(hwnd: int) -> None:
@@ -443,6 +455,9 @@ def activate(hwnd: int) -> bool:
     require_windows("Pencere etkinleştirme yalnızca Windows'ta")
     user = _user()
     target = root_owner(hwnd)
+    if user.IsHungAppWindow(hwnd):
+        # Donmuş pencereye girdi kuyruğu bağlamak ve Z-sırası değiştirmek aracı da kilitleyebilir.
+        return root_owner(foreground_window()) == target
     if user.IsIconic(hwnd):
         restore(hwnd)
     elif root_owner(foreground_window()) == target:
@@ -476,7 +491,7 @@ def activate(hwnd: int) -> bool:
         else False
     )
     try:
-        user.BringWindowToTop(hwnd)
+        _bring_to_top(hwnd)
         user.SetForegroundWindow(hwnd)
     finally:
         if attached_target:
@@ -486,7 +501,7 @@ def activate(hwnd: int) -> bool:
     if root_owner(foreground_window()) == target:
         return True
     # Yedek 2: yalnızca hedef pencere için TOPMOST/NOTOPMOST Z-sırası sıçraması + SwitchToThisWindow.
-    swp_flags = 0x0001 | 0x0002 | 0x0040  # SWP_NOSIZE | SWP_NOMOVE | SWP_SHOWWINDOW
+    swp_flags = 0x0001 | 0x0002 | 0x0040 | SWP_ASYNCWINDOWPOS  # NOSIZE | NOMOVE | SHOWWINDOW
     user.SetWindowPos(hwnd, ctypes.c_void_p(-1), 0, 0, 0, 0, swp_flags)
     user.SetWindowPos(hwnd, ctypes.c_void_p(-2), 0, 0, 0, 0, swp_flags)
     user.SwitchToThisWindow(hwnd, True)
@@ -497,7 +512,7 @@ def activate(hwnd: int) -> bool:
     minimize(hwnd)
     time.sleep(0.05)
     restore(hwnd)
-    user.BringWindowToTop(hwnd)
+    _bring_to_top(hwnd)
     user.SwitchToThisWindow(hwnd, True)
     user.SetForegroundWindow(hwnd)
     return root_owner(foreground_window()) == target
