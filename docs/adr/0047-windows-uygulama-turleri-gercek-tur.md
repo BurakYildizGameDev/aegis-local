@@ -45,7 +45,7 @@ ana sisteme MSI/MSIX kurmaz (Doküman 5 §1.6).
 | JavaFX | JabRef | 6.0 | taşınabilir zip (kendi Java'sıyla) |
 | Swing | muCommander | 1.6.2-1 | taşınabilir zip |
 | Flutter | AppFlowy | 0.15.3 | zip |
-| Avalonia | PixiEditor | 2.1.2.5 | zip |
+| Avalonia | UVtools | 7.2.3 | zip (ilk turdaki PixiEditor 2.1.2.5 GPU'suz koşucuda başlatmada çöktü) |
 
 Ek B'deki Files (WinUI 3) yalnız MSIX olarak dağıtılıyor; W11'de Sandbox içinde kurulunca tura girer. jEdit'in
 yerine GitHub'da taşınabilir paketi olan muCommander (Swing) seçildi.
