@@ -29,6 +29,9 @@ LISTE = Path(__file__).with_name("uygulamalar.yaml")
 IYI_TURLER = frozenset({"win32", "winforms", "wpf", "winui"})
 MIN_KAPSAM = 0.60
 CHROMIUM_NOTU = "erişilebilirlik bayrağıyla yeniden başlatıldı"
+# İş akışı, araç 17 dk içinde bitmeyince çıkış kodu yerine bunu yazar ve yığın dökümünü alır.
+ZAMAN_ASIMI = "zaman_asimi"
+ASILI_NOTU = "17 dk içinde bitmedi; yığın dökümü asili_yigin.txt"
 
 
 # (W9, ADR 0047 §2) Hedef olamayacak süreçler; src/aegis/drivers/windows/process.py FOREIGN_IMAGES ile aynı.
@@ -69,6 +72,7 @@ class Kosu:
     medyan_etkilesimli: float | None = None
     adli_oran: float | None = None
     chromium_erisilebilirlik: bool = False
+    asili: bool = False
     # (W9) Hedef sayılan tarayıcı/kabuk ekranları: aracın başka bir uygulamaya dokunduğunu gösterir
     yabanci_hedef: Counter[str] = field(default_factory=Counter)
     bulgular: Counter[str] = field(default_factory=Counter)
@@ -190,6 +194,7 @@ def oku(kok: Path, *, liste_yolu: Path = LISTE, uygulama: str | None = None) -> 
                 kosu.cikis_kodu = int(ham_kod)
             except ValueError:
                 kosu.cikis_kodu = -1
+                kosu.asili = ham_kod == ZAMAN_ASIMI
 
         rapor_yolu = _rapor_bul(aday)
         olay_yolu = _olay_bul(aday, rapor_yolu)
@@ -365,7 +370,8 @@ def markdown(
         kor_metni = str(k.kor_ekran) if k.kor_ekran is not None else "-"
         medyan_metni = f"{k.medyan_etkilesimli:g}" if k.medyan_etkilesimli is not None else "-"
         adli_metni = f"%{k.adli_oran * 100:.0f}" if k.adli_oran is not None else "-"
-        not_metni = CHROMIUM_NOTU if k.chromium_erisilebilirlik else "-"
+        notlar = [n for n, var in ((ASILI_NOTU, k.asili), (CHROMIUM_NOTU, k.chromium_erisilebilirlik)) if var]
+        not_metni = "; ".join(notlar) or "-"
 
         out.append(
             f"| {k.uygulama} | {k.tur} | {rapor_metni} | {cikis_metni} | {_md_hucre(k.neden)} | "

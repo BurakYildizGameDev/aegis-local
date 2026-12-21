@@ -282,7 +282,7 @@ def _sahte_kosu_yaz(
     kok: Path,
     uygulama: str,
     *,
-    cikis_kodu: int = 0,
+    cikis_kodu: int | str = 0,
     rapor: dict[str, Any] | None = None,
     olaylar: list[dict[str, Any]] | None = None,
 ) -> None:
@@ -474,6 +474,23 @@ def test_ozet_kapsam_dusuk_veya_motor_hatasi_cikis_kodu_1(tmp_path: Path) -> Non
         ],
     )
     assert mod.main([str(hatali), "--liste", str(liste)]) == 1
+
+
+def test_ozet_asili_kosu_notlu_ve_saglamlik_hatasi(tmp_path: Path) -> None:
+    mod = _ozet_modulu()
+    liste = tmp_path / "uygulamalar.yaml"
+    liste.write_text(
+        yaml.safe_dump({"uygulamalar": {"asili-uyg": {"tur": "flutter", "makine": "windows-2025"}}}),
+        encoding="utf-8",
+    )
+    kok = tmp_path / "kosu"
+    _sahte_kosu_yaz(kok, "asili-uyg", cikis_kodu="zaman_asimi")
+
+    kosular = mod.oku(kok, liste_yolu=liste)
+    assert [(k.uygulama, k.cikis_kodu, k.asili) for k in kosular] == [("asili-uyg", -1, True)]
+    metin, gecti = mod.markdown(kosular, liste_yolu=liste)
+    assert mod.ASILI_NOTU in metin
+    assert not gecti
 
 
 def test_tur_yaml_run_config_uyumlu() -> None:

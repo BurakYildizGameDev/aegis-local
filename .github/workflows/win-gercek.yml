@@ -220,14 +220,22 @@ jobs:
           }
           $ErrorActionPreference = 'Continue'
           # Asılı kalma: araç 17 dk içinde bitmezse Python süreçlerinin yığını (yerel çerçevelerle) dökülür, sonra
-          # aracın ve uygulamanın süreç ağacı öldürülür. Beşinci turda bir işte adım sınırı süreci öldüremedi,
-          # iş 45 dk'da iptal oldu ve hiçbir çıktı yüklenmedi; kendi sınırımız adımı her durumda bitirir.
+          # aracın ve uygulamanın süreç ağacı öldürülür. Aracın stdin/stdout/stderr'i dosyadır: Windows koşucusu
+          # adımı, adımın borularını miras alan her süreç kapanana dek bitirmez; beşinci ve altıncı turda AppFlowy
+          # işi bu yüzden ne kendi sınırımızla ne adım sınırıyla bitti, 45 dk'da iptal oldu ve çıktı yüklenmedi.
+          # Borular yalnız bu kabukta kaldığı için öldürülemeyen bir süreç bile adımı artık tutamaz.
           uv tool install py-spy 2>&1 | Out-Null
           $pyspy = Join-Path $env:UV_TOOL_BIN_DIR 'py-spy.exe'
+          $env:PYTHONUTF8 = '1'
+          $girdi = Join-Path $outDir 'arac_girdi.txt'
+          $cikti = Join-Path $outDir 'arac_cikti.txt'
+          $hata = Join-Path $outDir 'arac_hata.txt'
+          New-Item -ItemType File -Force -Path $girdi | Out-Null
           $argv = @('run', 'aegis', 'run', '--platform', 'windows', '--artifact', "`"$env:KLASOR`"",
             '--app-id', "`"$appId`"", '-c', $ayar, '--duration', '600', '--seed', '1', '--fail-on', 'none',
             '--allow-unisolated', '--out', $outDir)
-          $arac = Start-Process -FilePath 'uv' -ArgumentList $argv -NoNewWindow -PassThru
+          $arac = Start-Process -FilePath 'uv' -ArgumentList $argv -NoNewWindow -PassThru `
+            -RedirectStandardInput $girdi -RedirectStandardOutput $cikti -RedirectStandardError $hata
           $null = $arac.Handle  # çıkış kodunun okunabilmesi için tutamaç önceden alınır
           if ($arac.WaitForExit(1020000)) {
             $kod = $arac.ExitCode
@@ -235,12 +243,20 @@ jobs:
             $kod = 'zaman_asimi'
             $dosya = Join-Path $outDir 'asili_yigin.txt'
             foreach ($p in Get-Process -Name python -ErrorAction SilentlyContinue) {
-              "=== pid $($p.Id)" | Out-File -FilePath $dosya -Append -Encoding utf8
-              if (Test-Path $pyspy) {
-                & $pyspy dump --native --pid $p.Id 2>&1 | Out-File -FilePath $dosya -Append -Encoding utf8
-                if ($LASTEXITCODE -ne 0) {
-                  & $pyspy dump --pid $p.Id 2>&1 | Out-File -FilePath $dosya -Append -Encoding utf8
-                }
+              "=== pid $($p.Id) $($p.Path)" | Out-File -FilePath $dosya -Append -Encoding utf8
+              if (-not (Test-Path $pyspy)) { continue }
+              foreach ($kip in @(@('dump', '--native'), @('dump'))) {
+                $gecici = Join-Path $outDir "pyspy_$($p.Id).txt"
+                $dok = Start-Process -FilePath $pyspy -ArgumentList ($kip + @('--pid', $p.Id)) -NoNewWindow -PassThru `
+                  -RedirectStandardInput $girdi -RedirectStandardOutput $gecici -RedirectStandardError "$gecici.err"
+                $null = $dok.Handle
+                $bitti = $dok.WaitForExit(60000)
+                if (-not $bitti) { taskkill /T /F /PID $dok.Id 2>&1 | Out-Null }
+                Get-Content -Path $gecici, "$gecici.err" -ErrorAction SilentlyContinue |
+                  Out-File -FilePath $dosya -Append -Encoding utf8
+                Remove-Item -Path $gecici, "$gecici.err" -ErrorAction SilentlyContinue
+                if ($bitti -and $dok.ExitCode -eq 0) { break }
+                "--- ($($kip -join ' ')) bitmedi ya da hata verdi" | Out-File -FilePath $dosya -Append -Encoding utf8
               }
             }
             taskkill /T /F /PID $arac.Id 2>&1 | Out-Null
@@ -248,8 +264,16 @@ jobs:
             Get-Process -ErrorAction SilentlyContinue | Where-Object {
               $yol = $_.Path; $yol -and ($kokler | Where-Object { $yol.StartsWith($_, 'OrdinalIgnoreCase') })
             } | ForEach-Object { taskkill /T /F /PID $_.Id 2>&1 | Out-Null }
+            Start-Sleep -Seconds 3
+            Get-CimInstance Win32_Process | Where-Object { $_.Name -match '^(python|uv|aegis)' -or
+              ($_.ExecutablePath -and $_.ExecutablePath.StartsWith($env:KLASOR, 'OrdinalIgnoreCase')) } |
+              Select-Object ProcessId, ParentProcessId, Name, ExecutablePath |
+              Format-Table -AutoSize | Out-String -Width 300 |
+              Out-File -FilePath (Join-Path $outDir 'kalan_surecler.txt') -Encoding utf8
             Write-Host "::warning::aegis 17 dk içinde bitmedi; yığın dökümü $dosya"
           }
+          Write-Host "--- aracın son çıktısı ($ad)"
+          Get-Content -Path $cikti, $hata -Tail 80 -ErrorAction SilentlyContinue | Write-Host
           Set-Content -Path "$outDir/cikis_kodu" -Value ([string]$kod) -Encoding utf8 -NoNewline
           Write-Host "aegis çıkış kodu ($ad): $kod"
           exit 0
