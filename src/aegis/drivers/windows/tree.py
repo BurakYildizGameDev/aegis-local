@@ -233,6 +233,50 @@ def _to_ui_element(node: RawNode, path: str) -> UIElement:
     )
 
 
+# (W9) Adsız girdi denetimine komşu etiket: WinForms/Win32'de etiket ayrı bir `Text` öğesidir ve denetimin
+# Name'i boştur (gerçek turda adsız dil seçicisi kaçınma kalıbına takılmadı, keşif arayüz dilini değiştirdi).
+_LABELABLE = frozenset({"ComboBox", "Edit", "Spinner", "Slider"})
+_LABEL_ROW_SLACK_PX = 8  # aynı satır: dikey merkezler bu kadar ve denetim yüksekliğinin yarısı içinde
+_LABEL_ABOVE_PX = 40  # üstteki etiket: denetimin üst kenarına en çok bu kadar uzak
+
+
+def _nearby_label(label: UIElement, control: UIElement) -> bool:
+    lb, cb = label.bounds, control.bounds
+    label_mid = (lb.y1 + lb.y2) / 2
+    control_mid = (cb.y1 + cb.y2) / 2
+    same_row = (
+        abs(label_mid - control_mid) <= max(_LABEL_ROW_SLACK_PX, (cb.y2 - cb.y1) / 2) and lb.x2 <= cb.x1 + 4
+    )
+    above = 0 <= cb.y1 - lb.y2 <= _LABEL_ABOVE_PX and lb.x1 < cb.x2 and lb.x2 > cb.x1
+    return same_row or above
+
+
+def _with_inferred_labels(elements: list[UIElement]) -> list[UIElement]:
+    """Adı ve yardım metni boş girdi denetimine, ön sırada hemen önündeki yakın `Text` öğesi `hint` olur."""
+    out: list[UIElement] = []
+    last_label: UIElement | None = None
+    for element in elements:
+        kind = element.locator.class_name
+        if kind == "Text" and element.content_desc.strip():
+            last_label = element
+        elif (
+            kind in _LABELABLE
+            and not element.content_desc.strip()
+            and not element.hint.strip()
+            and last_label is not None
+            and _nearby_label(last_label, element)
+        ):
+            element = element.model_copy(
+                update={
+                    "hint": last_label.content_desc.strip(),
+                    "attributes": {**element.attributes, "label_inferred": True},
+                }
+            )
+            last_label = None
+        out.append(element)
+    return out
+
+
 def to_elements(tree: RawTree, *, max_depth: int, max_elements: int) -> TreeResult:
     """`RawTree`'yi ön sıralı gezerek `UIElement` listesine dönüştürür."""
     elements: list[UIElement] = []
@@ -273,4 +317,4 @@ def to_elements(tree: RawTree, *, max_depth: int, max_elements: int) -> TreeResu
         if not walk(child, 1, str(idx)):
             break
 
-    return TreeResult(elements=tuple(elements), partial_reason=reason)
+    return TreeResult(elements=tuple(_with_inferred_labels(elements)), partial_reason=reason)
