@@ -94,13 +94,13 @@ uygulamalar:
     makine: windows-2025
     not: "Yerel çalışma alanı; hesap gerekmez"
     pencereler: []
-  pixieditor:
+  uvtools:
     tur: avalonia
-    surum: "2.1.2.5"
-    adres: https://github.com/PixiEditor/PixiEditor/releases/download/2.1.2.5/PixiEditor.2.1.2.5.x64-win.zip
-    sha256: 0cc3751b4236f76da205ef66de9f599c0747d3c466cd0b78021b66f593002c40
+    surum: "7.2.3"
+    adres: https://github.com/sn4k3/UVtools/releases/download/v7.2.3/UVtools_win-x64_v7.2.3.zip
+    sha256: ec82cb65d7f49b7416f31e78b879e12892559633b4d440ce3eed4bcd0bb50d66
     bicim: zip
-    exe: PixiEditor.exe
+    exe: UVtools.exe
     makine: windows-2025
-    not: "Avalonia arayüzü + Skia tuvali (tuval kör, menüler ağaçta beklenir)"
+    not: "Avalonia + Skia; ilk turdaki PixiEditor 2.1.2.5 GPU'suz koşucuda başlatmada çöktüğü için (Vulkan/WGL zorunlu) yerine"
     pencereler: []
