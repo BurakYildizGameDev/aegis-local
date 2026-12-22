@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 import importlib.util
+import os
+import subprocess
+import sys
 from pathlib import Path
 from types import ModuleType
 
@@ -45,3 +48,12 @@ def test_ci_disinda_tus_gondermez(mod: ModuleType, monkeypatch: pytest.MonkeyPat
     monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
     monkeypatch.setattr(mod.win32, "send_key_events", lambda _e: pytest.fail("tuş gönderildi"))
     assert mod.main() == 2
+
+
+def test_utf8_olmayan_konsolda_dusmez() -> None:
+    """ARM sürücü testleri, betik cp1252 konsola "açık" yazamadığı için hiç başlamadı."""
+    env = {**os.environ, "PYTHONIOENCODING": "cp1252", "PYTHONUTF8": "0"}
+    env.pop("GITHUB_ACTIONS", None)
+    sonuc = subprocess.run([sys.executable, str(YOL)], env=env, capture_output=True, check=False)
+    assert sonuc.returncode == 2
+    assert "Yalnız GitHub Actions" in sonuc.stderr.decode("utf-8")

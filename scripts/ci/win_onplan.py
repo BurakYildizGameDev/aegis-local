@@ -8,6 +8,7 @@ Sürücünün kendisi yabancı pencereye girdi göndermez; bu yüzden adım ür�
 
 from __future__ import annotations
 
+import io
 import os
 import sys
 import time
@@ -41,4 +42,7 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    for akis in (sys.stdout, sys.stderr):  # koşucunun cp1252 konsolu Türkçe harfte düşüyordu
+        if isinstance(akis, io.TextIOWrapper):
+            akis.reconfigure(encoding="utf-8", errors="replace")
     raise SystemExit(main())
