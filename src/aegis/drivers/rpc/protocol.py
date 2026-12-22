@@ -334,6 +334,7 @@ class FileWriteBeginParams(BaseModel):
     name: str = Field(pattern=r"^[A-Za-z0-9._-]{1,128}$")
     size: int = Field(ge=0)
     sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    folder: bool = False  # (W11) içerik bir klasörün zip'i; ajan açar ve klasörü kullanır
 
 
 class FileWriteChunkParams(BaseModel):

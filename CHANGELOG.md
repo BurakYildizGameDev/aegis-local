@@ -10,6 +10,10 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
   - Windows ajan paketi (`aegis-agent-win-x64.zip`, `-arm64.zip`): test makinesine Python kurmadan `baslat.cmd` ile
     açılır. `scripts/build_agent_win.py` üretir.
 
+### Düzeltildi
+- Uzak ajan: uygulama klasörü artık bağlantı üzerinden gönderilir ve `--share-dir` içinden de kullanılabilir. Önceden
+  belgede yazdığı hâlde ikisi de hata veriyordu. Adında boşluk ya da Türkçe harf olan dosyalar da artık gönderilir.
+
 ### Değişti
 - **W-Faz 11** (sürüyor):
   - Metin yazıldıktan sonra başka bir pencere öne geçerse form denemesi bir kez yinelenir; önceden metin hiç
