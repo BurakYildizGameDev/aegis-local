@@ -285,6 +285,16 @@ def client_rect_screen(hwnd: int) -> tuple[int, int, int, int] | None:
     return origin.x, origin.y, origin.x + rect.right, origin.y + rect.bottom
 
 
+def window_thread_id(hwnd: int) -> int:
+    """(W9b) Pencerenin sahibi olan (UI) iş parçacığı; geçersiz pencere ya da Windows dışı → 0."""
+    if not IS_WINDOWS or not hwnd:
+        return 0
+    try:
+        return int(_user().GetWindowThreadProcessId(hwnd, None))
+    except OSError:
+        return 0
+
+
 def window_info(hwnd: int) -> WindowInfo | None:
     require_windows("Pencere sorgusu yalnızca Windows'ta")
     user = _user()

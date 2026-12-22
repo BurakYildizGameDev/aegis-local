@@ -906,24 +906,25 @@ def test_w5_hang_detection_duration_dedup_and_uia_timeout(
     clock.sleep(3.0)
     assert drv.drain_events() == []
 
-    # >= 5 sn olunca tek ANR üretilir, duration_s metadata'dadır.
+    # >= 5 sn olunca takılma bekleyen olur (W9b): olay düzelince süresiyle gelir.
     clock.sleep(2.5)
-    anr_events = drv.drain_events()
-    assert len(anr_events) == 1
-    assert anr_events[0].type is DeviceEventType.ANR
-    assert anr_events[0].metadata["duration_s"] == pytest.approx(5.5)
-    assert anr_events[0].metadata["source"] == "win32_hung"
-    assert anr_events[0].metadata["window_name"] == "mainForm"
+    assert drv.drain_events() == []
 
-    # Donma sürerken tekrar üretilmez.
+    # Donma sürerken olay üretilmez.
     clock.sleep(4.0)
     assert drv.drain_events() == []
 
-    # Donma bitince sıfırlanır; yeniden donunca yeni ANR üretilir.
+    # Donma bitince tek ANR (düzeldi, ölçülen süre) üretilir ve sayaç sıfırlanır.
     clock.sleep(1.5)
     hung_state["hung"] = False
     hung_state["responsive"] = True
-    assert drv.drain_events() == []
+    anr_events = drv.drain_events()
+    assert len(anr_events) == 1
+    assert anr_events[0].type is DeviceEventType.ANR
+    assert anr_events[0].metadata["duration_s"] == pytest.approx(11.0)
+    assert anr_events[0].metadata["recovered"] is True
+    assert anr_events[0].metadata["source"] == "win32_hung"
+    assert anr_events[0].metadata["window_name"] == "mainForm"
 
     # UIA DriverTimeout sırasında UIA çağrısı yapmadan ANR tespit edilir.
     class TimeoutUia:
@@ -936,8 +937,11 @@ def test_w5_hang_detection_duration_dedup_and_uia_timeout(
     hung_state["responsive"] = False
     with pytest.raises(DriverTimeout):
         drv.get_screen()
+    assert drv.drain_events() == []  # takılma tespit edildi, sonucu bekleniyor
+    clock.sleep(driver_mod.HANG_CONFIRM_S)
     timeout_anr = drv.drain_events()
     assert len(timeout_anr) == 1
+    assert timeout_anr[0].metadata["recovered"] is False
     assert timeout_anr[0].type is DeviceEventType.ANR
     assert timeout_anr[0].metadata["duration_s"] >= 5.0
     assert all(t <= driver_mod.HANG_PROBE_TIMEOUT_MS for t in hung_state["timeouts"])
@@ -1116,3 +1120,47 @@ def test_perform_marks_close_intent(
     )
     drv.perform(Action(action_id="A1", type=ActionType.TAP, target=target, origin="explorer"))
     assert (drv._closed_by_user == 50.0) is marked
+
+
+def test_ui_thread_cpu_measured_on_window_owner_thread(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """(W9b) PERF-CPU-001 için UI iş parçacığı: süreç toplamı değil, pencerenin sahibi olan iş parçacığı."""
+    spent = {"t": 1.0}
+
+    class FakePsProcess:
+        def __init__(self, pid: int) -> None:
+            pass
+
+        def threads(self) -> list[Any]:
+            return [
+                SimpleNamespace(id=7, user_time=spent["t"], system_time=0.0),
+                SimpleNamespace(id=8, user_time=50.0, system_time=0.0),  # GC iş parçacığı
+            ]
+
+    monkeypatch.setattr(driver_mod.psutil, "Process", FakePsProcess)
+    monkeypatch.setattr(driver_mod.win32, "window_thread_id", lambda hwnd: 7)
+    drv = driver_mod.WindowsDriver(RunConfig(), FakeClock(start=1.0), tmp_path, allow_unisolated=True)
+    win = _win()
+    assert drv._ui_thread_cpu(win, {win.pid}, 10.0) is None  # ilk örnek
+    spent["t"] = 2.5
+    assert drv._ui_thread_cpu(win, {win.pid}, 12.0) == 75.0
+    monkeypatch.setattr(driver_mod.win32, "window_thread_id", lambda hwnd: 9)  # başka iş parçacığı
+    assert drv._ui_thread_cpu(win, {win.pid}, 14.0) is None
+
+
+def test_ui_thread_cpu_absent_without_window_or_access(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class Denied:
+        def __init__(self, pid: int) -> None:
+            pass
+
+        def threads(self) -> list[Any]:
+            raise psutil.AccessDenied(1)
+
+    monkeypatch.setattr(driver_mod.psutil, "Process", Denied)
+    monkeypatch.setattr(driver_mod.win32, "window_thread_id", lambda hwnd: 7)
+    drv = driver_mod.WindowsDriver(RunConfig(), FakeClock(start=1.0), tmp_path, allow_unisolated=True)
+    assert drv._ui_thread_cpu(None, set(), 1.0) is None
+    assert drv._ui_thread_cpu(_win(), {_win().pid}, 1.0) is None

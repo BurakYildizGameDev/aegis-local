@@ -3,6 +3,10 @@
 `CPU > %90` ve UI 3 ardışık örnekte değişmiyor → LIKELY. CPU değeri olarak varsa ana thread'in tek
 çekirdeğe göre yüzdesi (`metrics["main_thread_cpu_percent"]`) kullanılır: UI'ı kilitleyen meşgul döngü
 çok çekirdekli cihazda süreç toplamında (çekirdeğe normalize) %25'te kalabilir.
+
+(W9b) Windows'ta bu ölçü pencerenin sahibi olan UI iş parçacığıdır; önceden süreç toplamı kullanılıyordu ve
+JVM'in GC/JIT iş parçacıkları "UI kilitlenmesi" sayılabiliyordu. Swing'de pencereleri AWT iş parçacığı
+sahiplenir; EDT'deki meşgul döngü bu ölçüye girmez.
 """
 
 from __future__ import annotations
