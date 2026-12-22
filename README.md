@@ -3,11 +3,11 @@
 Yerel-öncelikli güvenlik, stres ve kaos testi orkestratörü. Bir APK'yı yerel Android
 emülatöründe kurar; statik analiz, ekran keşfi, girdi fuzzing'i, stres, ağ kaosu ve
 yetkilendirme (IDOR) testlerini **tek bir olay zaman çizelgesinde** birleştirir ve her
-bulguyu kanıt + tekrar üretme komutuyla raporlar. Windows masaüstü uygulamaları için sürücü geliştiriliyor.
+bulguyu kanıt + tekrar üretme komutuyla raporlar. Windows masaüstü uygulamalarını da aynı
+raporla dener.
 
-**Durum:** Android **v1.0.1** yayımlandı (A-Faz 0–17). Windows geliştiriliyor: W-Faz 0–9 tamam (uzak ajan,
-Windows sürücüsü, çökme ve donma tespiti, telemetri ve gizlilik, statik analiz, saldırı yüzeyi ve stres, uygulama
-türleri ve gerçek uygulama turu); sıradaki W10 Windows kabulü, hedef **v1.1.0**.
+**Durum:** **v1.1.0**: Android (A-Faz 0–17) ve Windows masaüstü (W-Faz 0–10). Sırada Windows için Sandbox ile
+yalıtım, kurucu desteği ve ağ yakalama var.
 Ayrıntı: [Windows yol haritası](docs/tdd/5_AegisLocal_Yol_Haritasi_Windows.md).
 
 **Ne bulur?**
@@ -22,7 +22,7 @@ Ayrıntı: [Windows yol haritası](docs/tdd/5_AegisLocal_Yol_Haritasi_Windows.md
 Her bulgunun kanıtı (ekran görüntüsü, stack trace, maskelenmiş log) ve tekrar üretme komutu vardır. Rapor neyin
 **denenemediğini** de yazar. Android 11+ (API 30+) emülatörlerinde çalışır; API 34 önerilir.
 
-**Windows (önizleme):** Windows 10/11 masaüstü uygulamalarını UI Automation ve gerçek fare/klavye girdisiyle
+**Windows:** Windows 10/11 masaüstü uygulamalarını UI Automation ve gerçek fare/klavye girdisiyle
 keşfeder ve fuzz eder (paketli UWP/WinUI uygulamaları AUMID ile başlatılır). Her uygulama türünden bir açık
 kaynak uygulamayla denendi. Ekranın ne kadar okunduğu türe göre değişir; ölçümler yol haritasının destek
 matrisinde. Ağacı okunamayan uygulamalar (Flutter, oyunlar) kör modla koşar. Çökme (.NET ve native), donma
