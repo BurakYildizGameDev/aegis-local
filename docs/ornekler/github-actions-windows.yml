@@ -1,0 +1,51 @@
+# AegisLocal ile bir Windows masaüstü uygulamasını her pull request'te kısaca dener.
+# Kendi deponuzda .github/workflows/aegis-windows.yml olarak kaydedin.
+# Anlatım: docs/kullanim/12-windows.md
+name: AegisLocal (Windows)
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  AEGIS_REF: main          # bir sürüm etiketine ya da commit'e sabitleyin
+  APP_DIR: publish         # uygulamanızın .exe'sini içeren klasör
+  APP_EXE: Uygulama.exe
+
+jobs:
+  aegis:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      # Kendi derleme adımınızı buraya yazın; çıktı APP_DIR klasöründe olmalı.
+      - run: dotnet publish -c Release -r win-x64 --self-contained -o $env:APP_DIR
+
+      - uses: actions/checkout@v7.0.1
+        with:
+          repository: BurakYildizGameDev/aegis-local
+          ref: ${{ env.AEGIS_REF }}
+          path: .aegis-local
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.12"
+      - run: uv sync --project .aegis-local --locked --extra windows
+
+      # Koşucu tek kullanımlıktır; gerçek masaüstü onayı (--allow-unisolated) burada güvenlidir.
+      # Eşik üstü bulgu varsa çıkış kodu 1 olur ve iş düşer.
+      - name: koşu
+        run: |
+          uv run --project .aegis-local aegis run --platform windows --artifact $env:APP_DIR --app-id $env:APP_EXE --allow-unisolated --mode quick --fail-on high --format html,junit --out reports
+          exit $LASTEXITCODE
+
+      - if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: aegis-raporu
+          # dumps klasörü uygulamanın bellek dökümünü içerebilir; yüklenmez.
+          path: |
+            reports
+            !reports/**/dumps/**

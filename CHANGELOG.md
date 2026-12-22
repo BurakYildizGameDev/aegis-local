@@ -20,6 +20,8 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
     `--allow-unisolated` isterler. Önceden Windows koşusu Android sanılıyor ve komut hata veriyordu.
   - `aegis doctor` Windows sürümünün destek düzeyini yazar ve koşuyu bozabilecek koşullarda uyarır: kilitli ekran,
     uzak masaüstü, bekleyen yeniden başlatma, S modu, Smart App Control, AppLocker/WDAC, denetimli klasör erişimi.
+  - Belgeler: Windows hızlı başlangıç, destek tablosu, bilinen sınırlar, uzak ajan kurulumu ve örnek GitHub Actions iş
+    akışı (`docs/ornekler/github-actions-windows.yml`).
   - Windows kabul matrisi: 3 tohum × 3 makine (`win-kabul.yml`, `scripts/win_matrix.py`).
 - **W-Faz 9b — Keşif kapsamı, belirsiz kurallar ve Java Access Bridge** (ADR 0048):
   - Keşif önce yeni pencere açabilecek öğeleri dener, formlar sonra gelir (`explore.navigation_first`). Aynı

@@ -62,16 +62,30 @@ Windows masaüstü uygulamalarını ayrı bir Windows makinesinde ya da sanal ma
 `--driver windows` ile başlatılabilir. Gerçek masaüstüne fare/klavye girdisi gideceği için `--allow-unisolated`
 onayı zorunludur:
 
-```bash
-aegis agent serve --driver windows --allow-unisolated --token-file ajan.token --port-file ajan.port
-```
+1. **Windows makinesinde** AegisLocal'ı kurun (`uv sync --extra windows`) ve `aegis doctor --platform windows` ile
+   denetleyin. Ekranın kilitlenmesini ve uyku kipini kapatın.
+2. Ajanı o makinenin **masaüstünde açtığınız** bir PowerShell penceresinden başlatın. SSH oturumundan ya da hizmet
+   olarak başlatılan ajan masaüstünü göremez, uygulamanın pencerelerini okuyamaz:
 
-İstemci (örneğin Linux ya da başka bir makinedeki motor) paylaşılan ya da kopyalanan hedef `.exe` için koşuyu
-uzak uç noktaya bağlar (`<port>` değerini `ajan.port` dosyasından alın):
+   ```powershell
+   uv run aegis agent serve --driver windows --allow-unisolated --token-file ajan.token --port 7700
+   ```
 
-```bash
-aegis run --platform windows --artifact uygulama.exe --driver-endpoint 127.0.0.1:7700 --token-file ajan.token
-```
+3. `ajan.token` dosyasını motorun makinesine güvenli bir yoldan kopyalayın.
+4. **Motorun makinesinde** (Linux da olabilir) tüneli açın. Windows makinesinde OpenSSH sunucusu kurulu olmalıdır:
+
+   ```bash
+   ssh -N -L 7700:127.0.0.1:7700 kullanici@windows-makinesi
+   ```
+
+5. Koşuyu başlatın. Hedef klasör ya da `.exe` bağlantı üzerinden gönderilir:
+
+   ```bash
+   aegis run --platform windows --artifact uygulama.exe --driver-endpoint 127.0.0.1:7700 --token-file ajan.token
+   ```
+
+`aegis replay` ve `aegis minimize` uzak ajana bağlanmaz; bulguyu yeniden üretmek için koşu klasörünü Windows makinesine
+kopyalayıp komutu orada `--artifact <uygulama>` ve `--allow-unisolated` ile çalıştırın.
 
 - **Sanal makine önerisi:** `--allow-unisolated` ajanın çalıştığı masaüstüne doğrudan girdi gönderdiğinden ve açık
   oturumu kullandığından, Windows ajanını kullanıcının günlük bilgisayarı yerine ayrı bir Windows VM içinde
