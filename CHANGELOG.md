@@ -8,6 +8,8 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 ### Eklendi
 - **W-Faz 10 — Windows kabulü** (sürüyor):
   - Düzeltildi: keşif, sekmeleri ayrı pencere adı taşıyan bir diyaloğu ana pencere sanabiliyordu (Notepad++ "Bul").
+  - Düzeltildi: gönder düğmesi alanın sağındaysa ve adı tanınmıyorsa fuzz metinleri yazılıyor ama gönderilmiyordu.
+  - Windows kabul matrisi: 3 tohum × 3 makine (`win-kabul.yml`, `scripts/win_matrix.py`).
 - **W-Faz 9b — Keşif kapsamı, belirsiz kurallar ve Java Access Bridge** (ADR 0048):
   - Keşif önce yeni pencere açabilecek öğeleri dener, formlar sonra gelir (`explore.navigation_first`). Aynı
     pencerede art arda 40 aksiyondan sonra başka pencereye geçilir (`explore.max_actions_per_window`). Uygulamayı
