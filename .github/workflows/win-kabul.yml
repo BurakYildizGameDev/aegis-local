@@ -103,20 +103,32 @@ jobs:
         shell: pwsh
         run: |
           $out = "kabul/${{ matrix.makine }}/seed-${{ matrix.tohum }}"
+          # windows-11-arm imajında derleme sürerken arama paneli ya da OOBE ön planı alıyor; sürücü yabancı
+          # pencereye dokunmadığı için hedef öne gelemiyor. Yalnız bu tek kullanımlık koşucuda kapatılır.
+          function Clear-Foreground {
+            Get-Process -Name WWAHost, SearchHost -ErrorAction SilentlyContinue | ForEach-Object {
+              Write-Host "kapatılıyor: $($_.ProcessName) ($($_.Id))"
+              Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue
+            }
+            Start-Sleep -Seconds 2
+          }
           # Protokol ve dosya türü kaydı (WT10, WT11) kullanıcının kurduğu durumdaki gibi koşudan önce yapılır.
           $reg = Start-Process -FilePath "$env:WIN/AegisTargetWin.exe" -ArgumentList '--register' -Wait -PassThru
           if ($reg.ExitCode) { throw "--register çıkış kodu $($reg.ExitCode)" }
           try {
+            Clear-Foreground
             uv run aegis run --platform windows --artifact $env:WIN --config test-targets/windows/AegisTargetWin/aegis_setup_flows.yaml --duration $env:DURATION --seed ${{ matrix.tohum }} --allow-unisolated --out "$out/win"
             if ($LASTEXITCODE -notin 0, 1) { exit $LASTEXITCODE }
           } finally {
             Start-Process -FilePath "$env:WIN/AegisTargetWin.exe" -ArgumentList '--unregister' -Wait | Out-Null
           }
           foreach ($variant in 'secure', 'insecure') {
+            Clear-Foreground
             $name = if ($variant -eq 'secure') { 'native' } else { 'insecure' }
             uv run aegis run --platform windows --artifact "$env:NATIVE/$variant" --duration 90 --seed ${{ matrix.tohum }} --allow-unisolated --out "$out/$name"
             if ($LASTEXITCODE -notin 0, 1) { exit $LASTEXITCODE }
           }
+          exit 0  # aracın 1 kodu "bulgu var" demektir; kararı matris işi verir
       - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:

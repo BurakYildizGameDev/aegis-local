@@ -11,6 +11,7 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
   - Keşif payı ana pencereden açılan dal başınadır; çok sekmeli diyalog her sekme için ayrı pay almaz. Belge adı ya
     da "değişti" yıldızı değişen ana pencere yeni pencere sayılmaz.
   - Düzeltildi: gönder düğmesi alanın sağındaysa ve adı tanınmıyorsa fuzz metinleri yazılıyor ama gönderilmiyordu.
+    Gönder düğmesi tahminse formun diğer düğmeleri de sırayla denenir.
   - Windows kabul matrisi: 3 tohum × 3 makine (`win-kabul.yml`, `scripts/win_matrix.py`).
 - **W-Faz 9b — Keşif kapsamı, belirsiz kurallar ve Java Access Bridge** (ADR 0048):
   - Keşif önce yeni pencere açabilecek öğeleri dener, formlar sonra gelir (`explore.navigation_first`). Aynı
