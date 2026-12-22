@@ -334,6 +334,24 @@ def test_unknown_button_on_the_same_row_is_the_submit() -> None:
     assert _submitted(_screen("s:r3", left, field)) is None
 
 
+def test_guessed_submit_also_tries_the_other_buttons() -> None:
+    """(W10, WN01b) İki eylemli formda ikinci düğme hiçbir metni almıyordu."""
+    fuzzer = _fuzzer(max_payloads_per_field=4)
+    fuzzer.policy = ActionPolicy.from_config(ExploreSection())
+    form = _screen(
+        "s:two",
+        _el("input", editable=True, y=100),
+        _el("first", text="Yığın taşması", y=200),
+        _el("second", text="Tampon taşması", y=300),
+    )
+    pressed = []
+    for _ in range(4):
+        last = _drain_case(fuzzer, form)[-1]
+        assert last.target is not None
+        pressed.append(last.target.resource_id)
+    assert pressed == ["p:id/first", "p:id/second"] * 2
+
+
 def _check(rid: str, text: str, y: int, checked: bool = False) -> UIElement:
     bounds = Bounds(x1=0, y1=y, x2=500, y2=y + 40)
     return UIElement(

@@ -35,10 +35,10 @@ birine sonradan dönülürse ana pencere o olur. Önceki kural (iki farklı penc
 Notepad++ koşularının hepsinde "Bul" diyaloğunu seçiyordu: sekmeleri ayrı pencere adı taşır, birbirine geçer.
 
 (W10) Dal payı: ana pencereden açılan bir pencere ve onun açtıkları tek daldır; dalın toplam payı
-`2 × max_actions_per_window` karardır. Payı dolan dala, başka yerde aday kaldıkça gidilmez, içindeyken
-de çıkılır. Notepad++'ın beş sekmeli "Bul" diyaloğu her sekme için ayrı pay alıyor, keşfin üçte ikisini
-tüketiyordu. Pencereler başlığın uygulama adı kısmıyla ayırt edilir (`window_key`): belge adı ya da "değişti"
-yıldızı değişince ana pencere yeni bir pencere sayılmaz.
+`max_actions_per_window` karardır. Adsız pencere (menü, açılır liste) onu açan pencereye yazılır. Payı dolan
+dala, başka yerde aday kaldıkça gidilmez, içindeyken de çıkılır. Notepad++'ın beş sekmeli "Bul" diyaloğu her
+sekme için ayrı pay alıyor, keşfin üçte ikisini tüketiyordu. Pencereler başlığın uygulama adı kısmıyla ayırt
+edilir (`window_key`): belge adı ya da "değişti" yıldızı değişince ana pencere yeni bir pencere sayılmaz.
 Keşif gerçek ana pencereden ilk adımda çıkıp hiç dönmediyse bir alt pencere ana sanılır (ShareX, %14).
 Bu yüzden payı dolan ana pencerenin açanında iş varsa ana pencere geçici olarak o sayılır ve oraya dönülür.
 BACK uygulamayı kapatıyorsa ya da pencereyi kapatmıyorsa (açan bir karşılama penceresiydi) seçim geri alınır.
@@ -146,7 +146,9 @@ class UnvisitedFirst(ExplorationStrategy):
             return self.grid.next_action(screen, graph, rng, budget)
         h = screen.screen_hash
         self._check_plan(h)
-        window = window_key(screen.window_name) if screen.is_target_app else ""
+        window = ""
+        if screen.is_target_app:
+            window = window_key(screen.window_name) if screen.window_name else self._last_target_window
         if window:
             self.window_of[h] = window
             self._note_window(window)
@@ -283,7 +285,7 @@ class UnvisitedFirst(ExplorationStrategy):
         for window in self._spent:
             if root := self._branch(window):
                 members.setdefault(root, []).append(window)
-        limit = 2 * self.window_share
+        limit = self.window_share
         return {w for ws in members.values() if sum(self._spent[w] for w in ws) > limit for w in ws}
 
     def _leave_branch(self, here: str, window: str, graph: ScreenGraphView) -> Action | None:

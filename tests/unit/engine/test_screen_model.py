@@ -698,8 +698,8 @@ def test_away_streak_returns_to_the_home_window_across_alternating_dialogs() -> 
         action = strategy.next_action(dialog, g, random.Random(i), _Budget())
         assert action is not None
         kinds.append(action.type)
-    assert kinds[:4] == [ActionType.TAP] * 4  # pencere başına sayaç hiç dolmadı
-    assert ActionType.BACK in kinds[4:]  # uzak kalma sınırı: yol bilinmiyor, BACK
+    assert kinds[:2] == [ActionType.TAP] * 2  # pencere başına sayaç hiç dolmadı
+    assert ActionType.BACK in kinds[2:]  # (W10) dal payı ya da uzak kalma sınırı: yol bilinmiyor, BACK
 
 
 def test_home_window_is_not_taken_over_by_a_dialog_visited_more_often() -> None:

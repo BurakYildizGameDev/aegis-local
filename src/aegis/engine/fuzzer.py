@@ -86,30 +86,42 @@ def is_submit(element: UIElement, has_fields: bool = True) -> bool:
     return False
 
 
-def _button_below(screen: ScreenState, buttons: list[UIElement]) -> UIElement | None:
-    """Adı gönderime benzeyen düğme yoksa son alanın altındaki en yakın düğme. Ölçüldü: "Çalıştır" düğmeli
-    formda altı koşunun altısında da payload'lar yazıldı ama hiç gönderilmedi (ADR 0034)."""
+def _buttons_below(screen: ScreenState, buttons: list[UIElement]) -> list[UIElement]:
+    """Adı gönderime benzeyen düğme yoksa son alanın altındaki düğmeler, yakından uzağa. Ölçüldü:
+    "Çalıştır" düğmeli formda altı koşunun altısında da payload'lar yazıldı ama hiç gönderilmedi (ADR
+    0034)."""
     bottoms = [e.bounds.y2 for e in screen.elements if e.editable and e.enabled]
     if not bottoms:
-        return None
+        return []
     below = [e for e in buttons if not e.checkable and e.bounds.y1 >= max(bottoms)]
-    return min(below, key=lambda e: (e.bounds.y1, e.bounds.x1), default=None)
+    return sorted(below, key=lambda e: (e.bounds.y1, e.bounds.x1))
 
 
-def _button_beside(screen: ScreenState, buttons: list[UIElement]) -> UIElement | None:
-    """(W10) Altta düğme de yoksa son alanla aynı satırda, sağındaki en yakın düğme (arama kutusu düzeni).
+def _guess(candidates: list[UIElement], case: int) -> UIElement | None:
+    """(W10) Gönder düğmesi tahminse tek düğmeye bağlanılmaz: tek sayılı vakalar en yakın düğmeyi, çift
+    sayılılar sıradaki iki düğmeyi dener. İki eylemli formda ikinci düğme hiçbir metni almıyordu (WN01b)."""
+    if not candidates:
+        return None
+    others = candidates[1:3]
+    if case % 2 or not others:
+        return candidates[0]
+    return others[(case // 2 - 1) % len(others)]
+
+
+def _buttons_beside(screen: ScreenState, buttons: list[UIElement]) -> list[UIElement]:
+    """(W10) Altta düğme de yoksa son alanla aynı satırda, sağındaki düğmeler (arama kutusu düzeni).
     Ölçüldü: AegisTargetWin'in "Çalıştır" düğmesi alanın sağında; çökerten metin dört koşuda da yazıldı ama
     hiç gönderilmedi."""
     fields = [e.bounds for e in screen.elements if e.editable and e.enabled]
     if not fields:
-        return None
+        return []
     last = max(fields, key=lambda b: (b.y2, b.x2))
     beside = [
         e
         for e in buttons
         if not e.checkable and e.bounds.x1 >= last.x2 and e.bounds.y1 < last.y2 and e.bounds.y2 > last.y1
     ]
-    return min(beside, key=lambda e: e.bounds.x1, default=None)
+    return sorted(beside, key=lambda e: e.bounds.x1)
 
 
 def form_identity(screen: ScreenState) -> str:
@@ -296,7 +308,7 @@ class Fuzzer:
                         steps.append(self._fill(other, screen))
                 if self.config.toggle_options:
                     steps.extend(self._toggles(screen, first_case=plan.done == 1))
-                submit = self._submit(screen)
+                submit = self._submit(screen, plan.done)
                 if submit is not None:
                     steps.append(submit)
             self._queue = steps[1:]
@@ -377,16 +389,14 @@ class Fuzzer:
             )
         return out
 
-    def _submit(self, screen: ScreenState) -> Action | None:
+    def _submit(self, screen: ScreenState, case: int = 1) -> Action | None:
         buttons = [
             e
             for e in screen.elements
             if e.enabled and e.clickable and not e.editable and self.policy.classify(e) == "ok"
         ]
-        chosen = (
-            next((e for e in buttons if is_submit(e)), None)
-            or _button_below(screen, buttons)
-            or _button_beside(screen, buttons)
+        chosen = next((e for e in buttons if is_submit(e)), None) or _guess(
+            _buttons_below(screen, buttons) or _buttons_beside(screen, buttons), case
         )
         if chosen is None:
             return None

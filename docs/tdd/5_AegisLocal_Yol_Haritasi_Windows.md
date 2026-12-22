@@ -197,7 +197,7 @@ Aracın ekranı "görebilmesi" uygulamanın erişilebilirlik (UI Automation) des
 
 | Uygulama türü | Ekran okuma | Not | Doğrulama |
 |---|---|---|---|
-| Win32 (C/C++ standart kontroller), MFC | İyi (W9b: ölçüldü) | Özel çizilmiş kontroller görünmez. Adlı öğe %70–83, ekran başına medyan 30–34 öğe. Kapsam W9'da %45–60, W9b'de altı koşuda %60–75 (beşi tam %60); koşudan koşuya oynuyor, çünkü çok sekmeli diyaloglar keşif bütçesini tüketebiliyor | AegisTargetNative (W3); Notepad++ (W9, W9b) |
+| Win32 (C/C++ standart kontroller), MFC | Kısmen (W10: ölçüt her koşuda tutmuyor) | Özel çizilmiş kontroller görünmez. Adlı öğe %70–83, ekran başına medyan 30–34 öğe. Kapsam W9'da %45–60, W9b'de altı koşuda %60–75, W10'un ilk sekiz koşusunda %45–75; koşudan koşuya oynuyor, çünkü çok sekmeli diyaloglar keşif bütçesini tüketebiliyor | AegisTargetNative (W3); Notepad++ (W9, W9b) |
 | WinForms (.NET Framework 4.8, .NET 8+) | Kısmen (W9b: ağaç okunuyor, kapsam ölçütü her koşuda tutmuyor) | Adlı öğe %49–65, medyan 20–29 öğe. Kapsam W9'da %7–71, W9b'de altı koşuda %14–64; %14'lük koşuda keşif ayarlar penceresinde kaldı (ADR 0048, kalan sınırlar) | AegisTargetWin (W3); W4 keşfi 6/6 pencere; ShareX (W9, W9b) |
 | WPF | İyi (W9: ölçüldü) | Adlı öğe %72, medyan 17 öğe, kapsam beş turda da %70. Büyük DataGrid'lerde ağaç yavaş (sınırlar) | ScreenToGif (W9) |
 | WinUI 3, UWP, .NET MAUI (Windows) | İyi (W9: ölçüldü) | Paketli; AUMID ile başlatılır. Adlı öğe %100, medyan 21 öğe, kapsam beş turda da %100 | `windows-11-arm` Hesap Makinesi (AUMID, koşu `49695363485`; W9 turu) |
