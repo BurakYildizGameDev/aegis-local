@@ -270,6 +270,13 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPWSTR lpCmdLi
 
     (void)hPrevInstance;
 
+    /* Yığın taşınca istisna dağıtımına yer kalmazsa Windows süreci 0xC00000FD yerine 0xC0000005 ile bitiriyor
+     * (windows-2022'de her taşmada). Ayrılan pay WN01a'nın çökme kodunu kararlı yapar. */
+    {
+        ULONG guarantee = 64 * 1024;
+        SetThreadStackGuarantee(&guarantee);
+    }
+
     switch (parse_cmd_mode(lpCmdLine)) {
     case CMD_SELF_CHECK:
         return 0;

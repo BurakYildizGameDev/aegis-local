@@ -29,6 +29,19 @@ Windows'ta proxy/ağ yakalama W13 kapsamındadır. Çökme, donma ve çıkış n
 statik analiz W7 ile, saldırı yüzeyi ve Windows stresi W8 ile etkindir.
 UIPI nedeniyle yönetici olarak çalışan uygulama, araç da yönetici değilse başlatılamaz.
 
+## Bulguyu yeniden üretmek
+
+```powershell
+aegis replay reports\<koşu> --until F-0003 --attempts 3 --allow-unisolated     # kaç denemede yine oluyor
+aegis minimize reports\<koşu> --finding F-0003 --allow-unisolated              # en kısa adım dizisi
+aegis replay reports\<koşu> --until F-0003 --artifact .\yeni-surum --allow-unisolated   # düzeldi mi
+aegis diff reports\<eski-koşu> reports\<yeni-koşu>                             # yeni / kapanan / süren
+```
+
+`replay` ve `minimize` gerçek masaüstüne girdi gönderir; `run` gibi açık onay ister. Kurulum akışında sır varsa özgün
+yapılandırmayı `--config` ile verin. Her deneme uygulamanın verisini sıfırlar: taşınabilir klasörde kopya üzerinde
+çalışır, kurulu `.exe` için `--allow-clear-data` gerekir; veriyi silmeden denemek için `--reset none` kullanın.
+
 ## Statik analiz
 
 `aegis static` uygulamayı çalıştırmadan inceler; Windows bağımlılığı (`--extra windows`) gerekir ama Windows

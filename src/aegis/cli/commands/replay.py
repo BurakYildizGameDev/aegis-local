@@ -39,10 +39,11 @@ from aegis.core.seeds import RunContext
 from aegis.core.severity import load_severity_rules
 from aegis.drivers.android.adb import AdbClient
 from aegis.drivers.android.emulator import EmulatorHandle, kill
-from aegis.drivers.android.install import read_apk_meta
+from aegis.drivers.android.install import ApkMeta, read_apk_meta
 from aegis.drivers.base import BaseDriver
 from aegis.drivers.fake.app_model import load_app_model
 from aegis.drivers.fake.driver import FakeDriver
+from aegis.drivers.windows.process import LaunchPlan, resolve_launch
 from aegis.engine.minimizer import Minimizer, MinimizeResult
 from aegis.engine.orchestrator import Orchestrator, RunResult
 from aegis.engine.replay import ReplayMode, ReplayPlan, ReplayScript, load_script, minimization_hints
@@ -56,6 +57,7 @@ from .run import (
     _android_device,
     _android_driver,
     _report,
+    _windows_driver,
     default_oracles,
     load_run_payloads,
     write_run_manifest,
@@ -142,8 +144,21 @@ def _source(run_dir: Path, config_file: Path | None, artifact: Path | None, out:
 class _Session:
     """Bir replay/minimize oturumunda cihaz bir kez seçilir; her deneme ayrı koşu dizinine yazılır."""
 
-    def __init__(self, src: _Source, device: str | None) -> None:
+    def __init__(
+        self,
+        src: _Source,
+        device: str | None,
+        allow_unisolated: bool = False,
+        allow_clear_data: bool = False,
+    ) -> None:
         self.src = src
+        self.allow_unisolated, self.allow_clear_data = allow_unisolated, allow_clear_data
+        if src.platform is not Platform.WINDOWS and (allow_unisolated or allow_clear_data):
+            raise ConfigError(
+                "--allow-unisolated ve --allow-clear-data yalnızca Windows koşularında kullanılabilir"
+            )
+        if src.platform is Platform.WINDOWS and device:
+            raise ConfigError("--device yalnızca Android koşularında kullanılabilir")
         self.config = src.config
         if device:
             android = self.config.platform.android.model_copy(update={"device_serial": device})
@@ -157,9 +172,23 @@ class _Session:
         self.first_party = first_party_hosts(self.config) if self.wants_capture else ()
         self._adb: AdbClient | None = None
         self._emulator: EmulatorHandle | None = None
+        self.launch_plan: LaunchPlan | None = None
+        self.target_app_id: str | None = None  # Windows: ham --app-id (None olabilir)
+        self.meta: ApkMeta | None = None
         if src.platform is Platform.FAKE:
             self.app_id = load_app_model(src.artifact).app_id
-            self.meta = None
+        elif src.platform is Platform.WINDOWS:
+            if not allow_unisolated:
+                raise ConfigError(
+                    "Windows koşusunu yeniden oynatmak gerçek masaüstüne fare ve klavye girdisi gönderir; "
+                    "onaylamak için --allow-unisolated verin"
+                )
+            recorded = src.manifest.get("app_id")
+            self.target_app_id = str(recorded) if recorded else None
+            self.launch_plan = resolve_launch(
+                src.artifact, self.target_app_id, self.config.platform.windows.launch
+            )
+            self.app_id = self.launch_plan.app_name
         else:
             self.meta = read_apk_meta(src.artifact)
             self.app_id = self.meta.package
@@ -190,6 +219,8 @@ class _Session:
             "replay_source": str(self.src.run.root),
             "replay_target": plan.script.target.finding_id if plan.script.target else None,
         }
+        if self.src.platform is Platform.WINDOWS:
+            extra["app_id"] = self.target_app_id
         write_run_manifest(
             run_dir, self.config, self.src.artifact, self.src.platform, self.src.master_seed, extra
         )
@@ -209,7 +240,9 @@ class _Session:
                 config=self.config,
                 severity=self.severity,
                 target=TargetSpec(
-                    artifact_path=self.src.artifact, platform=self.src.platform, app_id=self.app_id
+                    artifact_path=self.src.artifact,
+                    platform=self.src.platform,
+                    app_id=self.target_app_id if self.src.platform is Platform.WINDOWS else self.app_id,
                 ),
                 report_hook=(lambda: _write_report(run_dir, orchestrator)) if report else None,
                 run_info={"artifact": self.src.artifact.as_posix(), **extra},
@@ -225,6 +258,15 @@ class _Session:
     def _driver(self, ctx: RunContext, run_dir: RunDir) -> BaseDriver:
         if self.src.platform is Platform.FAKE:
             return FakeDriver(load_app_model(self.src.artifact), ctx.clock)
+        if self.launch_plan is not None:
+            return _windows_driver(
+                self.config,
+                ctx.clock,
+                run_dir,
+                self.launch_plan,
+                self.allow_unisolated,
+                self.allow_clear_data,
+            )
         assert self.meta is not None
         if self._adb is None:
             self._adb, self._emulator = _android_device(self.config, run_dir)
@@ -265,16 +307,28 @@ def replay(
         Path | None, typer.Option("--config", "-c", help="Özgün koşunun yapılandırması (sırlar için).")
     ] = None,
     artifact: Annotated[
-        Path | None, typer.Option("--artifact", "-a", help="Farklı bir APK/model ile oynat.")
+        Path | None,
+        typer.Option("--artifact", "-a", help="Farklı bir APK, Windows uygulaması ya da model ile oynat."),
     ] = None,
     device: Annotated[str | None, typer.Option("--device", help="Android cihaz seri numarası.")] = None,
     out: Annotated[Path | None, typer.Option("--out", "-o", help="Replay koşularının kök dizini.")] = None,
+    allow_unisolated: Annotated[
+        bool,
+        typer.Option("--allow-unisolated", help="Windows'ta gerçek masaüstüne girdi göndermeyi onayla."),
+    ] = False,
+    allow_clear_data: Annotated[
+        bool,
+        typer.Option(
+            "--allow-clear-data",
+            help="Kurulu Windows uygulamasının yapılandırılmış verisini silmeye izin ver.",
+        ),
+    ] = False,
 ) -> None:
     """Bir koşuyu (ya da bir bulgunun zincirini) yeniden oynatır."""
 
     def body() -> int:
         src = _source(run_dir, config_file, artifact, out)
-        session = _Session(src, device)
+        session = _Session(src, device, allow_unisolated, allow_clear_data)
         script = load_script(src.run.root, until, full=full, payloads=session.payloads)
         session.note_script(script)
         if script.skipped:
@@ -323,12 +377,23 @@ def minimize(
     config_file: Annotated[Path | None, typer.Option("--config", "-c")] = None,
     device: Annotated[str | None, typer.Option("--device")] = None,
     out: Annotated[Path | None, typer.Option("--out", "-o", help="Deneme koşularının kök dizini.")] = None,
+    allow_unisolated: Annotated[
+        bool,
+        typer.Option("--allow-unisolated", help="Windows'ta gerçek masaüstüne girdi göndermeyi onayla."),
+    ] = False,
+    allow_clear_data: Annotated[
+        bool,
+        typer.Option(
+            "--allow-clear-data",
+            help="Kurulu Windows uygulamasının yapılandırılmış verisini silmeye izin ver.",
+        ),
+    ] = False,
 ) -> None:
     """Bir bulgunun repro zincirini delta debugging ile küçültür."""
 
     def body() -> int:
         src = _source(run_dir, config_file, None, out)
-        session = _Session(src, device)
+        session = _Session(src, device, allow_unisolated, allow_clear_data)
         script = load_script(src.run.root, finding, payloads=session.payloads)
         session.note_script(script)
         assert script.target is not None

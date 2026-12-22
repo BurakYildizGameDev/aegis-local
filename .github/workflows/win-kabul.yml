@@ -129,6 +129,41 @@ jobs:
           path: kabul
           if-no-files-found: warn
 
+  tekrar:
+    name: replay, küçültme ve diff
+    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'windows-kabul'
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-dotnet@v6.1.0
+        with:
+          dotnet-version: "10.0.x"
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - run: uv sync --locked --extra windows
+      - name: Hatalı ve düzeltilmiş derleme
+        shell: pwsh
+        run: |
+          foreach ($variant in 'buggy', 'fixed') {
+            ./test-targets/windows/AegisTargetWin/build.ps1 -Rid win-x64 -Variant $variant
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+      - name: Kabul
+        shell: pwsh
+        run: |
+          $hedef = "test-targets/windows/AegisTargetWin/out/win-x64"
+          uv run python scripts/win_replay_acceptance.py "$hedef/buggy" "$hedef/fixed" tekrar
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: tekrar
+          path: tekrar
+          if-no-files-found: warn
+
   matris:
     name: tespit matrisi
     needs: kosu
