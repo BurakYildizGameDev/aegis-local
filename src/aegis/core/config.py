@@ -733,6 +733,11 @@ class WindowsSection(ConfigModel):
     # (W9, ADR 0047) Chromium tabanlı arayüzlerde (Electron, CEF, WebView2) web içeriği ağacını açma:
     # auto → ağaç boşsa bir kez --force-renderer-accessibility ile yeniden başlatır; always → her başlatmada
     chromium_accessibility: Literal["auto", "always", "never"] = "auto"
+    # (W9b) Swing/AWT pencerelerini Java Access Bridge ile okuma. auto → Swing penceresinde UIA ağacı boşsa ve
+    # uygulamanın Java çalışma zamanında jdk.accessibility modülü ile köprü DLL'leri varsa, uygulama bir kez
+    # köprü açık olarak yeniden başlatılır (yalnız süreç ortamı; kullanıcı ayarı değişmez).
+    # never → kapalı
+    java_access_bridge: Literal["auto", "never"] = "auto"
     # (W8) Saldırı yüzeyi fazı
     surface: WindowsSurfaceConfig = Field(default_factory=WindowsSurfaceConfig)
     # (W8) Windows stres komutları

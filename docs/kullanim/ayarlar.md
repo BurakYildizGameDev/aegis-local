@@ -228,6 +228,7 @@ Giriş adımları (`setup_flows`) için: [İlk koşu](02-ilk-kosu.md).
 | `platform.windows.privacy_registry_keys` | `["Software\\{app}"]` | liste (metin) | HKCU altında taranacak kayıt defteri anahtarları; {app} uygulama adıyla değiştirilir |
 | `platform.windows.launch` | `exe` | `exe`, `aumid`, `shell` | Uygulamayı başlatma yöntemi |
 | `platform.windows.chromium_accessibility` | `auto` | `auto`, `always`, `never` | (W9, ADR 0047) Chromium tabanlı arayüzlerde (Electron, CEF, WebView2) web içeriği ağacını açma: auto → ağaç boşsa bir kez --force-renderer-accessibility ile yeniden başlatır; always → her başlatmada |
+| `platform.windows.java_access_bridge` | `auto` | `auto`, `never` | (W9b) Swing/AWT pencerelerini Java Access Bridge ile okuma. auto → Swing penceresinde UIA ağacı boşsa ve uygulamanın Java çalışma zamanında jdk.accessibility modülü ile köprü DLL'leri varsa, uygulama bir kez köprü açık olarak yeniden başlatılır (yalnız süreç ortamı; kullanıcı ayarı değişmez). never → kapalı |
 | `platform.windows.surface.enabled` | `true` | `true`, `false` | Faz etkin |
 | `platform.windows.surface.budget_ratio` | `0.1` | sayı (≥ 0, ≤ 1) | Koşu süresinin bu faza ayrılan payı |
 | `platform.windows.surface.argv` | `true` | `true`, `false` | Komut satırı argüman fuzz'ı |

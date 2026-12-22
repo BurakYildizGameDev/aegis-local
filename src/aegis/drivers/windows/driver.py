@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import shutil
 import time
 from collections import deque
 from collections.abc import Callable, Iterable, Sequence
@@ -41,7 +42,7 @@ from aegis.core.models import (
     UIElement,
 )
 from aegis.drivers.base import BaseDriver
-from aegis.drivers.windows import dialogs, environment, ntstatus, screenshot, surface, tree, win32
+from aegis.drivers.windows import dialogs, environment, jab, ntstatus, screenshot, surface, tree, win32
 from aegis.drivers.windows.dbwin import DebugOutputCapture
 from aegis.drivers.windows.eventlog import EventLogReader, WinEvent, extract_dotnet_exception
 from aegis.drivers.windows.input import WinInputPerformer
@@ -115,6 +116,7 @@ RECENT_ACTIONS = 8
 APP_CHOSEN_EXIT_MAX = 0xFFFF
 CHROMIUM_A11Y_FLAG = "--force-renderer-accessibility"
 WEBVIEW2_ARGS_ENV = "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"
+JAB_CONNECT_TIMEOUT_S = 5.0  # (W9b) yeniden başlatılan JVM'in Java Access Bridge'e bağlanması
 CHROMIUM_AUTO_MIN_ACTIONABLE = 3
 
 
@@ -243,6 +245,10 @@ class WindowsDriver(BaseDriver):
         self._extra_launch_args: tuple[str, ...] = ()
         self._extra_env: dict[str, str] = {}
         self._chromium_a11y_decided = self.cfg.chromium_accessibility == "never"
+        self._java_env: dict[str, str] = {}
+        self._java_a11y_decided = self.cfg.java_access_bridge == "never"
+        self._jab_client: jab.JabClient | None = None
+        self._jab_tree_reported = False
 
     def capabilities(self) -> frozenset[Capability]:
         caps = set(_CAPABILITIES)
@@ -605,6 +611,10 @@ class WindowsDriver(BaseDriver):
                 elements = result.elements
                 if self._maybe_enable_chromium_accessibility(raw, elements):
                     return self._read_screen_once()
+                if self._maybe_enable_java_access_bridge(current, pids, elements):
+                    return self._read_screen_once()
+                if not tree.has_actionable(elements):
+                    elements = self._java_elements(current.hwnd) or elements
                 parts = [current.process_name, name]
                 occurrences: dict[str, int] = {}
                 for element in elements:
@@ -1448,6 +1458,9 @@ class WindowsDriver(BaseDriver):
                 self.proc.kill()
             if self.uia:
                 self.uia.close()
+            if self._jab_client:
+                self._jab_client.close()
+                shutil.rmtree(self.run_dir / "jab", ignore_errors=True)
             if self.proc and self.proc.plan.kind == "portable":
                 self.proc.remove_copy()
             if self.proc and (self.proc.pids() or self.proc.windows()):
@@ -1517,9 +1530,89 @@ class WindowsDriver(BaseDriver):
         if self.cfg.chromium_accessibility == "always" and not self._chromium_a11y_decided:
             self._configure_chromium_accessibility(plan)
         launch_args = self._effective_launch_args(args, plan)
-        if self._extra_env and (plan is None or plan.kind != "aumid"):
-            return proc.launch(launch_args, env=self._extra_env)
+        launch_env = {**self._extra_env, **self._java_env}
+        if launch_env and (plan is None or plan.kind != "aumid"):
+            return proc.launch(launch_args, env=launch_env)
         return proc.launch(launch_args)
+
+    def _maybe_enable_java_access_bridge(
+        self, current: WindowInfo, pids: Iterable[int], elements: Sequence[UIElement]
+    ) -> bool:
+        if (
+            self._java_a11y_decided
+            or self.cfg.java_access_bridge != "auto"
+            or not jab.is_awt_window(current.class_name)
+            or tree.has_actionable(tuple(elements))
+        ):
+            return False
+        self._java_a11y_decided = True
+        home = jab.java_home_of(pids)
+        if home is None:
+            self._notices.append(
+                {"name": "java_access_bridge", "applied": False, "reason": "java_home_not_found"}
+            )
+            return False
+        reason = jab.bridge_support(home)
+        if reason:
+            self._notices.append({"name": "java_access_bridge", "applied": False, "reason": reason})
+            return False
+        proc = self._require_proc()
+        plan: LaunchPlan | None = self.plan if self.plan is not None else getattr(proc, "plan", None)
+        if plan is not None and plan.kind == "aumid":
+            self._notices.append({"name": "java_access_bridge", "applied": False, "reason": "aumid"})
+            return False
+        try:
+            # DLL uygulamanın kopyasından yüklenirse kopya silinemez (REINSTALL, teardown).
+            dll = self.run_dir / "jab" / jab.JAB_CLIENT_DLL
+            dll.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(home / "bin" / jab.JAB_CLIENT_DLL, dll)
+            self._jab_client = jab.JabClient.start(dll)
+        except (DriverError, OSError) as exc:
+            self._notices.append(
+                {
+                    "name": "java_access_bridge",
+                    "applied": False,
+                    "reason": "client_failed",
+                    "error": str(exc)[:300],
+                }
+            )
+            return False
+        self._java_env = {jab.JAVA_TOOL_OPTIONS: jab.JAB_TOOL_OPTION}
+        self._notices.append(
+            {
+                "name": "java_access_bridge",
+                "applied": True,
+                "reason": "awt_window_without_uia",
+                "java_home_version": jab.java_version(home),
+            }
+        )
+        self._restart_for_accessibility()
+        # Yeni JVM köprüye birkaç yüz ms sonra bağlanır; beklenmezse ilk ekran boşuna kör okunur.
+        deadline = self.clock.now() + JAB_CONNECT_TIMEOUT_S
+        while self.clock.now() < deadline:
+            if any(self._jab_client.is_java_window(window.hwnd) for window in proc.windows()):
+                break
+            self.clock.sleep(0.25)
+        return True
+
+    def _java_elements(self, hwnd: int) -> tuple[UIElement, ...]:
+        """Swing penceresinin JAB'den okunan öğeleri; köprü kapalıysa ya da etkileşimli öğe yoksa boş."""
+        client = self._jab_client
+        if client is None or not client.is_java_window(hwnd):
+            return ()
+        nodes = client.read_window(
+            hwnd,
+            max_depth=self.cfg.ui.max_depth,
+            max_elements=self.cfg.ui.max_elements,
+            timeout_s=self.cfg.ui.read_timeout_ms / 1000,
+        )
+        elements = jab.to_elements(nodes)
+        if not tree.has_actionable(elements):
+            return ()
+        if not self._jab_tree_reported:
+            self._jab_tree_reported = True
+            self._notices.append({"name": "jab_tree", "elements": len(elements)})
+        return elements
 
     def _maybe_enable_chromium_accessibility(self, raw: RawTree, elements: Sequence[UIElement]) -> bool:
         if self._chromium_a11y_decided or self.cfg.chromium_accessibility != "auto":
@@ -1550,10 +1643,10 @@ class WindowsDriver(BaseDriver):
                 "actionable_before": actionable,
             }
         )
-        self._restart_for_chromium_accessibility()
+        self._restart_for_accessibility()
         return True
 
-    def _restart_for_chromium_accessibility(self) -> None:
+    def _restart_for_accessibility(self) -> None:
         proc = self._require_proc()
         self._closing = True
         try:
