@@ -500,6 +500,61 @@ def test_uploaded_artifact_keeps_its_extension(
     assert stored.read_bytes() == b"apk"
 
 
+def test_folder_artifact_is_sent_whole(
+    rpc_pair: tuple[RpcDriverServer, RpcDriverClient], tmp_path: Path
+) -> None:
+    """(W11) Taşınabilir Windows uygulaması klasördür; paylaşılan klasör yokken istemci onu dosya gibi okumaya
+    çalışıp PermissionError ile düşüyordu."""
+    server, client = rpc_pair
+    client.connect()
+    app = tmp_path / "Not Uygulaması"
+    (app / "dil").mkdir(parents=True)
+    (app / "boş").mkdir()
+    (app / "App.exe").write_bytes(b"MZ")
+    (app / "dil" / "türkçe.txt").write_text("ğ", encoding="utf-8")
+    file_id = client._put_artifact(app)
+    stored = server._files[file_id]
+    assert stored.parent == server.work_dir
+    assert (stored / "App.exe").read_bytes() == b"MZ"
+    assert (stored / "dil" / "türkçe.txt").read_text(encoding="utf-8") == "ğ"
+    assert (stored / "boş").is_dir()
+    assert not list(server.work_dir.glob("*.zip"))
+    client._call("file_release", {"file_id": file_id})
+    assert not stored.exists()
+
+
+def test_folder_upload_must_be_a_zip(rpc_pair: tuple[RpcDriverServer, RpcDriverClient]) -> None:
+    server, client = rpc_pair
+    client.connect()
+    digest = hashlib.sha256(b"yes").hexdigest()
+    begin = {"name": "klasor.zip", "size": 3, "sha256": digest, "folder": True}
+    ref = client._call("file_write_begin", begin)
+    client._call("file_write_chunk", {"file_id": ref.file_id, "data_b64": "eWVz"})
+    with pytest.raises(RpcError, match="açılamadı"):
+        client._call("file_write_end", {"file_id": ref.file_id})
+    assert not list(server.work_dir.glob("*.zip"))
+
+
+def test_artifact_name_with_spaces_is_accepted(
+    rpc_pair: tuple[RpcDriverServer, RpcDriverClient], tmp_path: Path
+) -> None:
+    server, client = rpc_pair
+    client.connect()
+    exe = tmp_path / "Not Defteri ğ.exe"
+    exe.write_bytes(b"MZ")
+    assert server._files[client._put_artifact(exe)].suffix == ".exe"
+
+
+def test_shared_folder_artifact_is_resolved(tmp_path: Path) -> None:
+    """(W11) Paylaşılan klasördeki uygulama klasörü "paylaşım klasörü dışında" diye reddediliyordu."""
+    app = tmp_path / "ortak" / "uygulama"
+    app.mkdir(parents=True)
+    server = RpcDriverServer(
+        FakeDriver(_model(), FakeClock()), "t" * 32, share_dir=tmp_path / "ortak", work_dir=tmp_path / "work"
+    )
+    assert server._resolve_artifact("uygulama") == app.resolve()
+
+
 def test_configure_sends_the_artifact_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """GitHub ajan turu: sürücü yetenekleri APK'ya bağlı (debuggable → depolama) ve motor onları setup'tan
     önce okur; yapı dosyası configure'da fabrikaya ulaşır, setup aynı dosyayı yeniden yüklemez."""
