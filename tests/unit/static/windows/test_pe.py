@@ -389,3 +389,11 @@ def test_hardening_false_keeps_only_006_and_016() -> None:
     )
     rep_expired = analyze_pe(expired_insecure, "signed-expired.exe", today=TODAY, hardening=False)
     assert _rule_ids(rep_expired.findings) == {"STATIC-WIN-016"}
+
+
+def test_strings_false_skips_string_extraction() -> None:
+    """(W9b) Çözümleyici dizgeleri çalışma zamanı denetiminden sonra kendisi çıkarır."""
+    data = (FIXTURES / "dotnet" / "AegisTargetWin-buggy.dll").read_bytes()
+    report = analyze_pe(data, "AegisTargetWin-buggy.dll", today=TODAY, strings=False)
+    assert report.strings == []
+    assert report.is_dotnet
