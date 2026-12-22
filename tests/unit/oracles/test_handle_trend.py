@@ -399,3 +399,17 @@ def test_new_child_processes_do_not_count_as_handle_growth() -> None:
         metrics = {"handles": 440 * 13 + 500 * i, "processes": 13, "threads": 60}
         out += oracle.on_event(ctx, _telemetry(i + 9, 80.0 + 10 * i, metrics=metrics))  # type: ignore[arg-type]
     assert [c.extra["series"] for c in out] == ["handles"]
+
+
+def test_new_child_processes_do_not_count_as_user_object_growth() -> None:
+    """(W9b, Joplin) 7 → 14 süreçte 83 → 186 USER nesnesi; süreç sayısı sabitken süren artış yine bulgudur."""
+    oracle, ctx = HandleTrendOracle(), _Ctx()
+    out: list[Any] = []
+    for i, (n, users) in enumerate([(7, 83), (7, 83), (7, 105), (11, 145), (14, 188), (14, 186), (14, 186)]):
+        metrics = {"user_objects": users, "processes": n}
+        out += oracle.on_event(ctx, _telemetry(i + 1, 10.0 * i, metrics=metrics))  # type: ignore[arg-type]
+    assert out == []
+    for i in range(6):
+        metrics = {"user_objects": 186 + 40 * i, "processes": 14}
+        out += oracle.on_event(ctx, _telemetry(i + 8, 70.0 + 10 * i, metrics=metrics))  # type: ignore[arg-type]
+    assert [c.extra["series"] for c in out] == ["user_objects"]

@@ -172,7 +172,8 @@ yüzlerce ekran okuması boyunca sabit kaldı, yani artış köprüden gelmiyor.
 - Seri süreç ailesinin toplamıdır. Taban, son ölçümlerden az süreçli örneklerden alınmaz: Joplin'de 6 → 13 süreç
   tutamaç sayısını 2818'den 5311'e çıkardı.
 - Kayıtlı 144 tur koşusunda eski kural 5 bulgu veriyordu, yenisi 0. Beşi de bu üç nedenle açıklanıyor.
-- GDI ve USER serileri değişmedi.
+- Süreç sayısı kuralı GDI ve USER serilerine de uygulanır: Joplin'de 7 → 14 süreç USER nesnesini 83'ten 186'ya
+  çıkardı. Bu serilerin eşikleri ve öteki kuralları değişmedi.
 
 ### 11. Başlatıcı devri: uygulamanın açtığı başka program hedef değildir
 
@@ -187,13 +188,17 @@ yalnız tarayıcı ve kabuk adlarına baktığı için görülmedi. Notepad++'ta
 - **Bilinen sınır:** önce açılış ekranı gösterip işi başka klasördeki bir exe'ye devreden başlatıcı
   desteklenmez; asıl exe hedef verilmelidir.
 
-### 12. Örtülen pencere ve gönderilmeyen aksiyon (UX-STUCK-001)
+### 12. Gizlenen ya da örtülen pencere ve gönderilmeyen aksiyon (UX-STUCK-001)
 
-Windows bir pencereyi ön plan sayarken başka uygulamanın penceresini onun üstünde bırakabilir. Joplin'in açtığı
-Paint böyle kaldı: sahiplik denetimi tıklamaları doğru biçimde reddetti, ama bir koşuda 755 aksiyonun 128'i boşa
-gitti ve ekran "donuk" sayıldı. Kayıtlı beş Joplin bulgusunun dördünde serideki sekiz aksiyonun en az yedisi hiç
-gönderilmemişti.
+Joplin'de sahiplik denetimi bir koşuda 755 aksiyonun 138'ini reddetti: noktada Paint ya da tarayıcı vardı. Red
+doğruydu, ama aksiyonlar boşa gitti ve ekran "donuk" sayıldı (kayıtlı beş bulgunun dördünde serideki sekiz
+aksiyonun en az yedisi hiç gönderilmemişti). İlk teşhis "pencere örtülü" idi ve hedefi üste almak redleri
+azaltmadı. Kayıtlarda red dizilerinin neredeyse hepsi pencereyi kapatan BACK'in hemen ardından başlıyor: Joplin
+kapatılınca penceresini gizleyip bir süre yaşıyor, araç da gizli pencereyi hedef ekran sayıyordu.
 
+- Ön plandaki hedef pencere görünür değilse 0,6 sn beklenir; hâlâ gizliyse ekranda hedef yoktur
+  (`target_window_hidden`). Kurtarma uygulamayı geri getirir ve keşif o ekranda BACK'in uygulamayı kapattığını
+  öğrenir (§3).
 - Nokta ön plandaki hedef pencerenin içindeyse ve başka uygulama onu örtüyorsa hedef pencere bir kez üste alınır
   (odak ve konum değişmez), sonra sahiplik yeniden denetlenir. Örten pencereye dokunulmaz.
 - Gönderilmeyen aksiyonlar kurtarmayı yine tetikler, ama seride biri bile varsa `UX-STUCK-001` kararı verilmez
