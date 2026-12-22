@@ -6,7 +6,7 @@ import pytest
 from typer.testing import CliRunner
 
 from aegis.cli.app import app
-from aegis.drivers.windows.environment import detect
+from aegis.drivers.windows.environment import WindowsEnvironment, detect, support_level, warnings
 
 
 def make_registry(
@@ -72,10 +72,10 @@ def test_non_windows_requires_injected_sources(monkeypatch: pytest.MonkeyPatch) 
 
 
 def test_doctor_shows_windows_environment(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
-    from aegis.core.models import ContractModel
 
-    class FakeEnvironment(ContractModel):
+    class FakeEnvironment(WindowsEnvironment):
         build: int = 26200
+        edition: str = "Professional"
         version_name: str = "Windows 11"
         installation_type: str = "Client"
         arch: str = "arm64"
@@ -93,16 +93,19 @@ def test_doctor_shows_windows_environment(monkeypatch: pytest.MonkeyPatch, tmp_p
     assert result.exit_code == 0
     assert "Windows 11 (build 26200)" in result.output
     assert "Smart App Control: on" in result.output
+    assert "destek: test edildi" in result.output
+    assert "uyarı: Smart App Control açık" in result.output
+    assert "uyarı: uzak masaüstü oturumu" in result.output
 
 
 @pytest.mark.parametrize(("spec", "warns"), [(None, True), (object(), False)])
 def test_doctor_warns_when_comtypes_missing(
     spec: object | None, warns: bool, monkeypatch: pytest.MonkeyPatch, tmp_path
 ) -> None:
-    from aegis.core.models import ContractModel
 
-    class FakeEnvironment(ContractModel):
+    class FakeEnvironment(WindowsEnvironment):
         build: int = 26200
+        edition: str = "Professional"
         version_name: str = "Windows 11"
         installation_type: str = "Client"
         arch: str = "amd64"
@@ -137,3 +140,64 @@ def test_environment_records_screen_locked_probe() -> None:
     assert locked.screen_locked is True
     assert unlocked.screen_locked is False
     assert unknown.screen_locked is None
+
+
+@pytest.mark.parametrize(
+    ("build", "kind", "edition", "level"),
+    [
+        (26300, "Client", "Professional", "test edildi"),
+        (26200, "Client", "Enterprise", "test edildi"),
+        (26100, "Client", "Professional", "en iyi çabayla"),
+        (28000, "Client", "Core", "en iyi çabayla"),
+        (22631, "Client", "Core", "desteklenmiyor"),
+        (19045, "Client", "Core", "en iyi çabayla"),
+        (19044, "Client", "EnterpriseS", "en iyi çabayla"),
+        (19044, "Client", "Professional", "desteklenmiyor"),
+        (26100, "Server", "ServerDatacenter", "test edildi"),
+        (20348, "Server", "ServerDatacenter", "test edildi"),
+        (17763, "Server", "ServerDatacenter", "desteklenmiyor"),
+    ],
+)
+def test_support_level_follows_the_roadmap_table(build: int, kind: str, edition: str, level: str) -> None:
+    assert support_level(build, kind, edition) == level
+
+
+def _detect(values: dict[str, object], **probes: object) -> WindowsEnvironment:
+    base = make_registry(26200, "Client", "Enterprise")
+
+    def read(path: str, name: str) -> object | None:
+        return values[name] if name in values else base(path, name)
+
+    extra = {name: (lambda value=value: value) for name, value in probes.items()}
+    return detect(registry=read, env={}, probes={**PROBES, **extra})
+
+
+def test_healthy_machine_has_no_warnings() -> None:
+    assert warnings(_detect({}, session="console", screen_locked=False, pending_reboot=False)) == []
+
+
+@pytest.mark.parametrize(
+    ("values", "probes", "text"),
+    [
+        ({"SkuPolicyRequired": 1}, {}, "S modunda"),
+        ({}, {"screen_locked": True}, "ekran kilitli"),
+        ({}, {"session": "rdp"}, "uzak masaüstü"),
+        ({}, {"pending_reboot": True}, "yeniden başlatma bekliyor"),
+        ({"VerifiedAndReputablePolicyState": 1}, {"umci": True}, "Smart App Control açık"),
+        ({"EnforcementMode": 1}, {}, "AppLocker politikası"),
+        ({"VerifiedAndReputablePolicyState": 0}, {"umci": True}, "WDAC politikası"),
+        ({"EnableControlledFolderAccess": 1}, {}, "denetimli klasör erişimi"),
+    ],
+)
+def test_each_condition_gives_exactly_one_warning(
+    values: dict[str, object], probes: dict[str, object], text: str
+) -> None:
+    found = warnings(_detect(values, **{"session": "console", **probes}))
+    assert len(found) == 1
+    assert text in found[0]
+
+
+def test_audit_mode_is_not_reported() -> None:
+    info = _detect({"EnforcementMode": 0, "EnableControlledFolderAccess": 2}, session="console")
+    assert info.app_control == ()
+    assert info.controlled_folder_access is False

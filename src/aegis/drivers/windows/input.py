@@ -237,7 +237,10 @@ class WinInputPerformer:
 
     def _uncover(self, x: int, y: int) -> bool:
         """(W9b) Ön plandaki hedef pencerenin bu noktasını başka bir uygulama örtüyorsa hedef pencereyi bir
-        kez üste alır; örten pencereye dokunmaz. Sonucu yine denetim söyler."""
+        kez üste alır; örten pencereye dokunmaz. Sonucu yine denetim söyler.
+
+        (W10) Nokta ekranın dışında ya da görev çubuğunun altındaysa hedef pencere çalışma alanına sığdırılır.
+        Öğelerin yeri değiştiği için bu eylem yine reddedilir; sonraki okumada öğe erişilebilirdir."""
         hwnd = win32.foreground_window()
         info = win32.window_info(hwnd) if hwnd else None
         if info is None or not info.visible or not window_owned(info, self.proc.pids()):
@@ -245,9 +248,14 @@ class WinInputPerformer:
         x1, y1, x2, y2 = info.rect
         if not (x1 <= x < x2 and y1 <= y < y2):
             return False
-        win32.raise_window(hwnd)
-        self.clock.sleep(UNCOVER_SETTLE_S)
-        return point_on_target(x, y, set(self.proc.pids()))
+        if win32.on_monitor(x, y):
+            win32.raise_window(hwnd)
+            self.clock.sleep(UNCOVER_SETTLE_S)
+            if point_on_target(x, y, set(self.proc.pids())):
+                return True
+        if win32.fit_to_work_area(hwnd):
+            self.clock.sleep(UNCOVER_SETTLE_S)
+        return False
 
     def _guard_point(self, x: int, y: int) -> None:
         if not point_on_target(x, y, set(self.proc.pids())) and not self._uncover(x, y):

@@ -241,5 +241,9 @@ Son ölçüm turu `51117573631`'dir (208b014, on uygulama, 600'er saniye).
   - Ana pencere kuralı (§2) yanılabilir. Keşif ana pencereye hiç dönmeden bir alt pencereye iki farklı diyalogdan
     dönerse o alt pencere "ana" sayılır. ShareX'te altı koşunun birinde böyle oldu ve kapsam %14'te kaldı.
     Düzeltme Android'le ortak stratejiyi değiştirdiği için W10'a bırakıldı.
+    **Düzeltme (W10):** kayıtlı 96 koşuyla yapılan ölçüm sorunun çok daha yaygın olduğunu gösterdi. Kural Notepad++
+    koşularının 14'ünde de "Bul" diyaloğunu, UVtools'un 8 koşusunun 7'sinde ve ScreenToGif'in 8 koşusunun 5'inde bir
+    alt pencereyi seçmişti. Yeni kural: ana pencere, başka pencereden geri dönülen ilk penceredir; onu açan üst
+    pencereye sonradan dönülürse o olur. Aynı kayıtlarda yalnız bir ShareX koşusunda yanlış pencerede kalıyor.
   - Bul/Değiştir gibi sekmeleri ayrı pencere adı taşıyan diyaloglar pencere payını her sekme için ayrı alır.
   - JVM'de `PERF-MEM-001`: yığın çöp toplamadan önce büyür; Private Bytes artışı tek başına sızıntı demek değildir.

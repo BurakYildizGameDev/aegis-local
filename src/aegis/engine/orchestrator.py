@@ -1025,8 +1025,18 @@ class Orchestrator:
         try:
             self._tick_inner()
         except DriverError as exc:
-            self._pending = None
+            self._abandon_pending()
             self._recover(Problem.DRIVER, error=f"{type(exc).__name__}: {exc}"[:300])
+
+    def _abandon_pending(self) -> None:
+        """(W10) Yapıldı ama sonucu okunamadı (ör. basınca donan düğme): aksiyon yine de denenmiş sayılır.
+        Sayılmazsa strateji her yeniden başlatmada aynı düğmeyi seçer."""
+        if self._pending is None:
+            return
+        before, _, action, _ = self._pending
+        self._pending = None
+        if not (action.params.get("stress") or action.params.get("chaos") or _is_component(action)):
+            self.graph.mark_tried(before.screen_hash, action)
 
     def _tick_inner(self) -> None:
         if self.evidence is not None:

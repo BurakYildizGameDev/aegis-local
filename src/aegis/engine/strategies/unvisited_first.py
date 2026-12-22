@@ -24,12 +24,24 @@ harcanıyor, menülerin açtığı pencerelere hiç gidilmiyordu.
 ve başka bir pencerede denenmemiş aday kalmışsa oraya en kısa yoldan gidilir; yol bilinmiyorsa BACK (diyaloğu
 kapatır) denenir. Ekran sınırı (`max_actions_per_screen`) burada işe yaramaz: açılır menüler ve sekmeler aynı
 diyaloğu sürekli yeni ekran kimliklerine böler (W9b turunda bir ayarlar diyaloğu 170 aksiyon tuttu).
-Ana pencereden uzak kalma da sınırlıdır: ana pencere (en az iki farklı pencereden dönülen ilk hedef pencere)
+Ana pencereden uzak kalma da sınırlıdır: ana pencere (ilk geri dönülen pencere; aşağıda)
 dışında art arda `2 × max_actions_per_window` karardan sonra, ana pencerede denenmemiş aday varsa oraya
 dönülür. Birbirini açan diyaloglar (ayar → her görev için ayrı başlıklı alt diyalog) pencere adını sürekli
 değiştirdiği için pencere başına sayaç dolmuyordu; ikinci W9b turunda keşif ana pencereye bir daha dönmedi.
 Ana pencere ziyaret sayısıyla seçilmez: takılınan diyalog bir süre sonra en çok ziyaret edilen olur ve sınır
 kendini kapatır (son W9b turunda iki pencere arasında 80 aksiyon).
+(W10) Ana pencere, başka bir pencereden geri dönülen ilk pencerenin kendisidir; onu açan üst pencerelerden
+birine sonradan dönülürse ana pencere o olur. Önceki kural (iki farklı pencereden girilen ilk pencere) kayıtlı
+Notepad++ koşularının hepsinde "Bul" diyaloğunu seçiyordu: sekmeleri ayrı pencere adı taşır, birbirine geçer.
+
+(W10) Dal payı: ana pencereden açılan bir pencere ve onun açtıkları tek daldır; dalın toplam payı
+`max_actions_per_window` karardır. Adsız pencere (menü, açılır liste) onu açan pencereye yazılır. Payı dolan
+dala, başka yerde aday kaldıkça gidilmez, içindeyken de çıkılır. Notepad++'ın beş sekmeli "Bul" diyaloğu her
+sekme için ayrı pay alıyor, keşfin üçte ikisini tüketiyordu. Pencereler başlığın uygulama adı kısmıyla ayırt
+edilir (`window_key`): belge adı ya da "değişti" yıldızı değişince ana pencere yeni bir pencere sayılmaz.
+Keşif gerçek ana pencereden ilk adımda çıkıp hiç dönmediyse bir alt pencere ana sanılır (ShareX, %14).
+Bu yüzden payı dolan ana pencerenin açanında iş varsa ana pencere geçici olarak o sayılır ve oraya dönülür.
+BACK uygulamayı kapatıyorsa ya da pencereyi kapatmıyorsa (açan bir karşılama penceresiydi) seçim geri alınır.
 
 (W9b) Verimsiz gezinme: ana pencere dışında art arda `STALE_LIMIT` karar yeni bir aday denemediyse (hedefe
 varmayan ya da varınca yeni bir şey bulamayan planlar) ve ana pencerede denenmemiş aday varsa, oraya varana
@@ -40,6 +52,7 @@ kesmez.
 from __future__ import annotations
 
 import random
+import re
 from typing import ClassVar
 
 from aegis.core.config import ExploreSection
@@ -53,6 +66,14 @@ FAULTY_PENALTY = 3
 MAX_GOAL_FAILURES = 3
 BACK_SIG = "back"
 STALE_LIMIT = 12
+CLIMB_BACKS = 3  # üst pencereye dönmek için ana pencere adayında en çok bu kadar BACK
+BRANCH_HOLD = 4  # payı dolan dalda BACK pencereyi kapatmadıysa yeniden denemeden önceki karar sayısı
+_TITLE_SEPARATOR = re.compile(r"\s[-–—]\s")
+
+
+def window_key(name: str) -> str:
+    """Pencerenin kararlı adı: "belge - Uygulama" başlığında son parça, "değişti" işareti olmadan."""
+    return _TITLE_SEPARATOR.split(name)[-1].strip("*• ") or name
 
 
 class UnvisitedFirst(ExplorationStrategy):
@@ -69,8 +90,13 @@ class UnvisitedFirst(ExplorationStrategy):
         self._window_streak = 0
         self._away_streak = 0  # ana pencere dışında art arda verilen karar
         self._home: str | None = None
-        self._entered_from: dict[str, set[str]] = {}  # pencere → ona geçilen farklı pencereler
+        self._opener: dict[str, str] = {}  # pencere → ilk girildiği pencere ("": bilinmiyor)
         self._last_target_window = ""
+        self._spent: dict[str, int] = {}  # pencere → orada verilen karar
+        self._branch_hold = 0
+        self._climbed_from: str | None = None  # denenen üst pencereden önceki ana pencere
+        self._climb_backs = 0
+        self._home_settled = False
         self._stale = 0  # yeni aday denemeden art arda verilen karar
         self._retreat_from: str | None = None  # verimsizlik BACK'inin yapıldığı pencere
         self.grid = CoordinateGrid(capabilities, explore)
@@ -86,6 +112,11 @@ class UnvisitedFirst(ExplorationStrategy):
         self.grid.on_device(device)
 
     def reset_plan(self) -> None:
+        self._drop_plan()
+        # Kurtarma ya da yeniden başlatma: sonraki pencereye keşif dönmüş sayılmaz (karşılama penceresi).
+        self._last_target_window = ""
+
+    def _drop_plan(self) -> None:
         self._plan = []
         self._goal = None
 
@@ -111,14 +142,17 @@ class UnvisitedFirst(ExplorationStrategy):
         self, screen: ScreenState, graph: ScreenGraphView, rng: random.Random, budget: BudgetView
     ) -> Action | None:
         if not screen.tree_available:
-            self.reset_plan()
+            self._drop_plan()
             return self.grid.next_action(screen, graph, rng, budget)
         h = screen.screen_hash
         self._check_plan(h)
-        window = screen.window_name if screen.is_target_app else ""
+        window = ""
+        if screen.is_target_app:
+            window = window_key(screen.window_name) if screen.window_name else self._last_target_window
         if window:
             self.window_of[h] = window
             self._note_window(window)
+            self._spent[window] = self._spent.get(window, 0) + 1
         if window != self._window:
             self._window, self._window_streak = window, 0
         self._window_streak += 1
@@ -144,6 +178,9 @@ class UnvisitedFirst(ExplorationStrategy):
         self.frontier[h] = len(untried)
         self.form_frontier[h] = len(form_untried)
 
+        self._climb(h, window, graph)
+        if (step := self._leave_branch(h, window, graph)) is not None:
+            return step
         if self.window_share and window and self._away_streak > 2 * self.window_share and home:
             step = self._leave_window(h, window, graph, only=home)
             if step is not None:
@@ -198,6 +235,11 @@ class UnvisitedFirst(ExplorationStrategy):
     def _goal_with_frontier(self, here: str, graph: ScreenGraphView, frontier: dict[str, int]) -> str | None:
         if not frontier:
             return None
+        full = self._full_branches()
+        if full:
+            rest = {s: n for s, n in frontier.items() if self.window_of.get(s, "") not in full}
+            if any(n > 0 and self._usable(s) for s, n in rest.items()):
+                frontier = rest
         reachable = graph.reachable(here)
         options = [
             (dist, graph.visit_count(h), h)
@@ -207,7 +249,7 @@ class UnvisitedFirst(ExplorationStrategy):
         return min(options)[2] if options else None
 
     def _home_window(self, graph: ScreenGraphView) -> str:
-        """En az iki farklı pencereden dönülen ilk hedef pencere; yoksa en çok ziyaret edilen."""
+        """`_note_window`'un seçtiği ana pencere; henüz yoksa en çok ziyaret edilen."""
         if self._home is not None:
             return self._home
         visits: dict[str, int] = {}
@@ -217,12 +259,92 @@ class UnvisitedFirst(ExplorationStrategy):
 
     def _note_window(self, window: str) -> None:
         previous, self._last_target_window = self._last_target_window, window
-        if not previous or previous == window:
+        if previous == window:
             return
-        sources = self._entered_from.setdefault(window, set())
-        sources.add(previous)
-        if self._home is None and len(sources) >= 2:
-            self._home = window
+        if window not in self._opener:
+            self._opener[window] = previous
+        elif previous and (self._home is None or self._opened(window, self._home)):
+            self._home, self._climbed_from = window, None
+
+    def _branch(self, window: str) -> str:
+        """`window`'un ana pencereden ayrılan dalının ilk penceresi; ana pencere ve onu açanlar için ""."""
+        home = self._home
+        if home is None or window == home or self._opened(window, home):
+            return ""
+        seen = {window}
+        while (opener := self._opener.get(window, "")) and opener != home and opener not in seen:
+            window = opener
+            seen.add(window)
+        return window
+
+    def _full_branches(self) -> set[str]:
+        """Payı dolan dalların bütün pencereleri."""
+        if not self.window_share or self._home is None:
+            return set()
+        members: dict[str, list[str]] = {}
+        for window in self._spent:
+            if root := self._branch(window):
+                members.setdefault(root, []).append(window)
+        limit = self.window_share
+        return {w for ws in members.values() if sum(self._spent[w] for w in ws) > limit for w in ws}
+
+    def _leave_branch(self, here: str, window: str, graph: ScreenGraphView) -> Action | None:
+        """Payı dolan daldaysa ve başka yerde iş varsa çık: bilinen yol, yoksa BACK."""
+        if self._branch_hold > 0:
+            self._branch_hold -= 1
+            return None
+        full = self._full_branches()
+        if not window or window not in full:
+            return None
+        elsewhere = {
+            s
+            for s, n in self.frontier.items()
+            if n > 0 and s != here and self.window_of.get(s, "") not in full and self._usable(s)
+        }
+        if not elsewhere:
+            return None
+        self._branch_hold = BRANCH_HOLD
+        reachable = graph.reachable(here)
+        for _, _, goal in sorted(
+            (dist, graph.visit_count(s), s) for s, dist in reachable.items() if s in elsewhere
+        ):
+            if (step := self._start_plan(goal, here, graph)) is not None:
+                return step
+        if Capability.BACK not in self.capabilities or leaves_app(graph, here, BACK_SIG):
+            return None
+        self._climb_backs += window == self._climbed_from
+        return Action(action_id="", type=ActionType.BACK, origin="explorer")
+
+    def _climb(self, here: str, window: str, graph: ScreenGraphView) -> None:
+        """Ana pencere adayının payı doldu ve onu açan pencerede iş kaldıysa ana pencere o mu, dener."""
+        if self._climbed_from is not None:
+            if window == self._home:
+                self._climbed_from, self._home_settled = None, True  # gerçekten dönüldü
+            elif window == self._climbed_from and (
+                self._climb_backs >= CLIMB_BACKS or leaves_app(graph, here, BACK_SIG)
+            ):
+                self._home, self._climbed_from, self._home_settled = self._climbed_from, None, True
+            return
+        home = self._home
+        if self._home_settled or home is None or not self.window_share:
+            return
+        opener = self._opener.get(home, "")
+        if not opener or not any(
+            n > 0 and self.window_of.get(s) == opener and self._usable(s) for s, n in self.frontier.items()
+        ):
+            return
+        spent = sum(n for w, n in self._spent.items() if w == home or self._opened(home, w))
+        if spent > 2 * self.window_share:
+            self._home, self._climbed_from, self._climb_backs = opener, home, 0
+
+    def _opened(self, ancestor: str, window: str) -> bool:
+        """`window`, `ancestor`'dan (doğrudan ya da ara pencerelerle) mı açılmıştı?"""
+        seen: set[str] = set()
+        while (window := self._opener.get(window, "")) and window not in seen:
+            if window == ancestor:
+                return True
+            seen.add(window)
+        return False
 
     def _retreat(self, here: str, window: str, home: str, graph: ScreenGraphView) -> Action | None:
         """Verimsiz gezinmede ana pencereye varana kadar BACK; pencereyi değiştirmeyen BACK yinelenmez."""
@@ -243,7 +365,7 @@ class UnvisitedFirst(ExplorationStrategy):
         if origin == window:
             self._stale = STALE_LIMIT // 2
             return None
-        self.reset_plan()
+        self._drop_plan()
         self._retreat_from = window
         return Action(action_id="", type=ActionType.BACK, origin="explorer")
 
@@ -267,7 +389,7 @@ class UnvisitedFirst(ExplorationStrategy):
         for _, _, goal in options:
             if (step := self._start_plan(goal, here, graph)) is not None:
                 return step
-        if Capability.BACK not in self.capabilities:
+        if Capability.BACK not in self.capabilities or leaves_app(graph, here, BACK_SIG):
             return None
         # BACK pencereyi kapatmadıysa bir süre sonra yeniden; ana pencereye dönüşte birkaç karar sonra.
         self._window_streak = self.window_share // 2

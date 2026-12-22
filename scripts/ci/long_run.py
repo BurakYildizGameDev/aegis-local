@@ -1,4 +1,6 @@
-"""Uzun koşunun kabulü (TDD-4 A-Faz 16): bellek < 1 GB ve sabit, kanıt kotası ve kayıt bölme çalışıyor.
+"""Uzun koşunun kabulü (TDD-4 A-Faz 16, W-Faz 10): bellek < 1 GB ve sabit, kanıt kotası ve kayıt bölme.
+
+Windows koşusunda ağ kaydı yoktur (W13); kayıt bölme denetimleri yalnız ağ kaydı olan platformda yapılır.
 
 uv run python scripts/ci/long_run.py <çıktı dizini> <istenen süre, sn>
 """
@@ -43,10 +45,13 @@ def main() -> int:
         ),
         (f"kanıt ≤ {quota} MB", evidence <= quota * MB, f"{evidence / MB:.1f} MB"),
         ("kota devreye girdi", used, str(used)),
-        ("ham kayıt bölündü, en çok 3 parça", 2 <= len(raw) <= 3, f"{len(raw)} parça"),
-        (f"parça ≤ {raw_limit} MB", biggest <= raw_limit * MB, f"en büyük {biggest / MB:.1f} MB"),
         ("günlükler < 20 MB", sum(p.stat().st_size for p in logs) < 20 * MB, ", ".join(p.name for p in logs)),
     ]
+    if manifest.get("platform") != "windows":
+        checks += [
+            ("ham kayıt bölündü, en çok 3 parça", 2 <= len(raw) <= 3, f"{len(raw)} parça"),
+            (f"parça ≤ {raw_limit} MB", biggest <= raw_limit * MB, f"en büyük {biggest / MB:.1f} MB"),
+        ]
     for name, ok, detail in checks:
         print(f"{'ok  ' if ok else 'HATA'} {name}: {detail}")
     print("bellek:", json.dumps(memory))

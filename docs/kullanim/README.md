@@ -1,6 +1,7 @@
-# Kullanım belgeleri (v0.2)
+# Kullanım belgeleri
 
-Bu belgeler bir Android uygulamasını AegisLocal ile ilk kez test etmek isteyenler içindir. Sırayla okuyun:
+Android uygulaması deneyecekseniz sırayla okuyun. Windows uygulaması için doğrudan
+[Windows belgesine](12-windows.md) geçin, sonra [raporu okumak](03-raporu-okumak.md) bölümüne bakın.
 
 0. [5 dakikada demo](demo.md) — hazır bir deneme uygulamasıyla ilk rapor.
 1. [Kurulum](01-kurulum.md) — Python, Android SDK, emülatör, `aegis doctor`.
@@ -21,4 +22,4 @@ Bütün ayarlar: [ayarlar.md](ayarlar.md).
 Hedef: kurulum bittikten sonra 30 dakika içinde ilk raporu almak.
 
 > **Yalnızca kendi uygulamanızı** ya da yazılı test yetkiniz olan uygulamaları test edin. AegisLocal veri
-> göndermez; her şey sizin bilgisayarınızda ve emülatörünüzde çalışır.
+> göndermez; her şey sizin bilgisayarınızda çalışır.
