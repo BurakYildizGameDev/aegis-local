@@ -36,7 +36,7 @@ from aegis.engine.setup_flows import SetupFlowRunner, condition_holds, match_loc
 from aegis.engine.strategies.candidates import ActionPolicy, build_candidates
 from aegis.engine.strategies.coordinate_grid import CoordinateGrid
 from aegis.engine.strategies.registry import STRATEGIES
-from aegis.engine.strategies.unvisited_first import UnvisitedFirst
+from aegis.engine.strategies.unvisited_first import STALE_LIMIT, UnvisitedFirst
 from aegis.engine.strategies.weighted_novelty import WeightedNovelty
 
 PKG = "com.t"
@@ -678,11 +678,17 @@ def test_away_streak_returns_to_the_home_window_across_alternating_dialogs() -> 
     caps = frozenset({Capability.TAP, Capability.BACK})
     strategy = UnvisitedFirst(caps, ExploreSection(dangerous_probability=0, max_actions_per_window=2))
     g = ScreenGraph()
-    g.observe("main")
-    for _ in range(5):
-        g.observe("main")  # ana pencere en çok ziyaret edilen
-    strategy.window_of["main"] = "Main"
-    strategy.frontier["main"] = 3
+    main = _windowed("main", "Main", *(f"m{k}" for k in range(4)))
+    for h, seen in (
+        ("w", _windowed("w", "Welcome", "ok")),
+        ("main", main),
+        ("d", _windowed("d", "Find", "a")),
+    ):
+        g.observe(h)
+        strategy.next_action(seen, g, random.Random(0), _Budget())
+    strategy.next_action(
+        main, g, random.Random(0), _Budget()
+    )  # ikinci farklı pencereden dönüldü: ana pencere
     kinds = []
     for i in range(6):
         h = f"d{i}"
@@ -693,3 +699,61 @@ def test_away_streak_returns_to_the_home_window_across_alternating_dialogs() -> 
         kinds.append(action.type)
     assert kinds[:4] == [ActionType.TAP] * 4  # pencere başına sayaç hiç dolmadı
     assert ActionType.BACK in kinds[4:]  # uzak kalma sınırı: yol bilinmiyor, BACK
+
+
+def test_home_window_is_not_taken_over_by_a_dialog_visited_more_often() -> None:
+    strategy = UnvisitedFirst(CAPS, ExploreSection(dangerous_probability=0))
+    g = ScreenGraph()
+    for h, window in (("w", "Welcome"), ("m", "Main"), ("a", "About"), ("m", "Main"), ("t", "Task settings")):
+        g.observe(h)
+        strategy.next_action(_windowed(h, window, "x", "y"), g, random.Random(0), _Budget())
+    for _ in range(50):
+        g.observe("t")
+    assert strategy._home_window(g) == "Main"
+
+
+def test_unproductive_loop_between_dialogs_retreats_to_the_home_window() -> None:
+    """(W9b) Gerçek tur: görev ayarları ile klasör seçici arasında, her seferinde "bilinen yol" izleyen planlarla
+    80 aksiyonluk döngü. BACK diyalogları kapatır; ana pencerede denenmemiş aday kalmıştır."""
+    caps = frozenset({Capability.TAP, Capability.BACK})
+    strategy = UnvisitedFirst(caps, ExploreSection(dangerous_probability=0))
+    g, rng = ScreenGraph(), random.Random(1)
+    screens = {
+        "w": _windowed("w", "Welcome", "ok"),
+        "m": _windowed("m", "Main", *(f"m{k}" for k in range(30))),
+        "a": _windowed("a", "About", "close"),
+        "t": _windowed("t", "Task settings", "browse"),
+        "f": _windowed("f", "Choose folder", "cancel"),
+    }
+    for h in ("w", "m", "a", "m"):
+        g.observe(h)
+        strategy.next_action(screens[h], g, rng, _Budget())
+    parent = {"f": "t", "t": "m"}
+    here, steps = "t", 0
+    while here != "m" and steps < 40:
+        g.observe(here)
+        action = strategy.next_action(screens[here], g, rng, _Budget())
+        assert action is not None
+        after = parent[here] if action.type is ActionType.BACK else {"t": "f", "f": "t"}[here]
+        g.record(here, action.model_copy(update={"screen_hash_before": here}), after)
+        strategy.on_result(action, _ok(action), screens[after])
+        here, steps = after, steps + 1
+    assert here == "m"
+    assert steps <= 20
+
+
+def test_retreat_back_that_does_not_close_the_window_is_not_repeated_at_once() -> None:
+    strategy = UnvisitedFirst(CAPS, ExploreSection(dangerous_probability=0))
+    g = ScreenGraph()
+    strategy._home, strategy._stale = "Main", STALE_LIMIT
+    strategy.window_of["m"], strategy.frontier["m"] = "Main", 2
+    g.observe("d")
+    assert strategy._retreat("d", "Dialog", "Main", g) is not None
+    assert strategy._retreat("d", "Dialog", "Main", g) is None
+    assert strategy._stale < STALE_LIMIT
+    strategy._stale, strategy.frontier["m"] = STALE_LIMIT, 0
+    assert strategy._retreat("d", "Dialog", "Main", g) is None  # ana pencerede yapılacak iş yok
+
+
+def _ok(action: Action) -> ActionResult:
+    return ActionResult(action_id=action.action_id, ok=True, started_at=0.0, ended_at=0.0)

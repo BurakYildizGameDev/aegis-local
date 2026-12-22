@@ -17,12 +17,16 @@ görüntülerinde bu seriler bulunmadığından oracle sessiz kalır ve raporda 
   tutamaçlarını yeniden kullanmak için saklar (gerçek turda 60 → 314 iş parçacığı, 963 → 6000 tutamaç, sonra
   sabit). Patlama sürerken karar verilmez; süreç sonunda hâlâ sürüyorsa bu bir iş parçacığı sızıntısı
   olabilir, ham seriye bakılır.
+- (W9b, ADR 0048 §10) Çekirdek tutamacında tekrar aranır: en büyük tek aralık artışı kalıcı artıştan düşülür,
+  kalan eşiği geçmelidir. Bir kez büyüyüp sabit kalan havuz sızıntı değildir. Seri süreç ailesinin toplamıdır;
+  taban, son ölçümlerden az süreçli örneklerden alınmaz (yeni alt süreç kendi tutamaçlarıyla gelir).
 - Seri başına koşu başına en fazla bir bulgu üretilir; karar hem her telemetri olayında hem de
   süreç değişiminde / `finalize` aşamasında verilir.
 """
 
 from __future__ import annotations
 
+from itertools import pairwise
 from typing import Any, ClassVar
 
 from aegis.core.events import RunEvent
@@ -62,6 +66,7 @@ class HandleTrendOracle(Oracle):
         self._burst_samples = 0  # art arda kaç örnektir iş parçacığı patlaması sürüyor
         self._burst_growth = 0
         self._burst_offsets: list[int] = []  # `handles` serisiyle aynı uzunlukta: düşülen patlama payı
+        self._process_counts: list[int] = []  # `handles` serisiyle aynı uzunlukta
 
     def on_event(self, ctx: OracleContext, event: RunEvent) -> list[FindingCandidate]:
         del ctx
@@ -106,6 +111,7 @@ class HandleTrendOracle(Oracle):
                     self._burst_growth += value - previous
             if series_name == "handles":
                 self._burst_offsets.append(self._burst_growth)
+                self._process_counts.append(round(float(metrics.get("processes") or 1)))
             self._last_raw[series_name] = value
             self._series[series_name].append((value - self._discovery_growth[series_name], event.seq))
         self._discovered = False
@@ -145,6 +151,7 @@ class HandleTrendOracle(Oracle):
         self._burst_samples = 0
         self._burst_growth = 0
         self._burst_offsets = []
+        self._process_counts = []
         self._series = {name: [] for name in THRESHOLDS}
         self._last_raw = {}
         self._discovery_growth = dict.fromkeys(THRESHOLDS, 0)
@@ -157,10 +164,20 @@ class HandleTrendOracle(Oracle):
             samples = self._judged_samples(series_name, clear=clear)
             if series_name in self._reported or len(samples) < PERSIST_SAMPLES + 1:
                 continue
+            step = 0
+            if series_name == "handles":
+                processes = min(self._process_counts[-PERSIST_SAMPLES:])
+                comparable = [n >= processes for n in self._process_counts]
+                samples = [s for s, ok in zip(samples, comparable, strict=True) if ok]
+                if len(samples) < PERSIST_SAMPLES + 1:
+                    continue
             values = [v for v, _ in samples]
             base = min(values)
             held = min(values[-PERSIST_SAMPLES:])
-            if held - base < threshold:
+            if series_name == "handles":
+                since = values[values.index(base) :]
+                step = max((b - a for a, b in pairwise(since)), default=0)
+            if held - base - max(step, 0) < threshold:
                 continue
             self._reported.add(series_name)
             out.append(self._build_candidate(series_name, samples, base, held, threshold))
