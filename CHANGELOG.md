@@ -6,6 +6,44 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 ## [Unreleased]
 
 ### Eklendi
+- **W-Faz 9 — Windows uygulama türleri, kör mod ve gerçek uygulama turu** (ADR 0047):
+  - Kör mod Windows'ta gerçekten çalışır. Hedef pencerede çerçeve (başlık çubuğu, sistem düğmeleri, kaydırma
+    çubukları) dışında etkileşimli öğe yoksa ekran ağaçsız sayılır. Koordinat ızgarası hedef pencerenin içine
+    kurulur (`ScreenState.viewport`). Noktadaki en üst pencere hedefe ait değilse fare eylemi gönderilmez
+    (`OUTSIDE_TARGET`).
+  - Ağaç kalitesi ölçülür. `screen_observed` olayına `actionable_count` ve `named_actionable_count` eklendi. Rapor
+    ve tur özeti hedef ekran sayısını, kör ekran sayısını, ekran başına öğe medyanını ve adlı öğe oranını verir.
+  - Uygulama türü statik olarak tanınır (`DynamicHints.ui_frameworks`): Electron, CEF, WebView2, WPF, WinForms,
+    Avalonia, WinUI, Qt, Flutter, JavaFX, Swing. `platform.windows.chromium_accessibility` web içeriği ağacı boş
+    kalırsa uygulamayı `--force-renderer-accessibility` ile bir kez yeniden başlatır.
+  - .NET fuzz sözlüğü: IL'de dizge karşılaştırmasına giren sabitler `input_constants`'a girer (`dotnet_il`).
+  - Adı olmayan giriş denetimine (ComboBox, Edit, Spinner, Slider) solundaki ya da üstündeki etiket ipucu olarak
+    verilir (`label_inferred`). Aksiyon politikası ipucunu da okur, bu yüzden `avoid` kalıpları etiketli
+    denetimlere de uyar.
+  - Gerçek uygulama turu (`win-gercek.yml`): her uygulama türünden bir açık kaynak uygulama, toplam 10, sürüm ve
+    SHA-256 sabit. Tur PR'a `gercek-tur` ya da `gercek-tur:<uygulama>` etiketi eklenerek başlatılır. Aracın 17
+    dakikada bitmediği koşuda yığın dökümü alınır.
+  - Turdan çıkan düzeltmeler:
+    - Uygulamanın açtığı tarayıcı hedef sayılmaz.
+    - Süreç kimliği pid ile birlikte oluşturulma zamanıdır. Çıkan uygulamanın pid'ini devralan süreç ve
+      bayat ppid'i ona denk gelen eski süreç hedef sayılmaz, öldürülmez. Dışlanan süreç
+      `pid_identity_excluded` teknik kaydıyla yazılır. Sık yeniden açılan bir uygulamada araç yönetici
+      koşucuda yabancı bir süreci hedef sayabiliyordu.
+    - Electron betik taramasındaki üstel geri izleme giderildi. Windows statik analizi `static.timeout_s`
+      sınırına uyar.
+    - Java, Qt, Flutter ve Chromium çalışma zamanı ikilileri incelenmez. Ana exe dışındaki ikililerin
+      sertleştirme, imza ve içe aktarma bulguları kural başına tek bulguda toplanır.
+    - Pencere öne alma eşzamansızdır ve süreyle sınırlıdır; donmuş pencereye dokunulmaz.
+    - Klasör seçiciler dosya diyaloğu sayılır.
+    - .NET barındırıcı hata kodları uygulamanın reddi sayılır, ölüm sayılmaz.
+    - 0xC000041D ve benzeri kodlar native çökme olarak sınıflanır.
+    - Kapat düğmesinden ya da pencereyi kapatan BACK'ten sonra uygulamanın kendi koduyla çıkması ölüm
+      sayılmaz.
+    - Yeni ekranlar keşfedilirken nesne sayısındaki artış sızıntı sayılmaz.
+    - Betik kodunda genel gizli değer yalnız dizge sabitiyse bildirilir.
+    - Aracın denediği argümanı adıyla anan hata mesajı genel hata sayılmaz.
+    - Ağaçsız ekranda donukluk kararı verilmez.
+    - İmzalı MSIX paketindeki ikili imzasız sayılmaz.
 - **W-Faz 8 — Windows saldırı yüzeyi ve stres** (ADR 0046):
   - Bileşen fazı Windows'ta uygulamayı bozuk komut satırı argümanları, bozuk protokol adresleri ve bozuk örnek
     dosyalarla yeniden başlatır (`platform.windows.surface`). Giriş noktaları statik ipuçlarından, kayıt

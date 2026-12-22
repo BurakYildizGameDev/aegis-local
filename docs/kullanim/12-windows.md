@@ -18,7 +18,7 @@ aegis run --platform windows --artifact .\test-targets\windows\AegisTargetWin\ou
 
 Taşınabilir uygulamalar için `.exe` içeren klasörü, kurulu uygulamalar için `.exe` yolunu verebilirsiniz.
 Paket uygulamalarında InstallLocation klasörüyle AUMID ve `platform.windows.launch: aumid` kullanılır.
-MSI/MSIX/AppX kurucuları çalıştırılmaz; `launch: shell` W9'a bırakılmıştır.
+MSI/MSIX/AppX kurucuları çalıştırılmaz; `launch: shell` W11'e bırakılmıştır.
 
 Taşınabilir uygulama klasörlerinde CLEAR_DATA ve REINSTALL kullanılabilir. Kurulu `.exe` verisini silmek
 için ayrıca `--allow-clear-data` gerekir; yalnızca `app_data_paths` altında izin verilen yollar silinir.
@@ -68,7 +68,8 @@ Uygulamanın kendi ikilileri çalışma zamanından ayrılır: şirket adı "Mic
 `Microsoft.*.dll`, VC++ ve .NET çalışma zamanı ile Chromium/Electron dosyaları kurallara girmez. Kardeş `.dll`'si olan
 .NET başlatıcısına (apphost) sertleştirme kuralları uygulanmaz. Paketler diske açılmaz; boyut, üye sayısı ve iç içe
 derinlik sınırlıdır, yol geçişi içeren paket atlanır. MSI içindeki CAB'ler yalnızca MSZIP ise açılır; LZX (WiX'in
-varsayılanı) W9'a kadar "eksik analiz" olarak bildirilir.
+varsayılanı) W11'e kadar "eksik analiz" olarak bildirilir. İmzalı MSIX paketinde (kurulu paket klasöründe ya da
+`.msix` içinde `AppxSignature.p7x` varsa) imza paket düzeyindedir; içindeki ikililere `STATIC-WIN-006` yazılmaz.
 
 ## Çökme, donma ve WER
 
@@ -152,6 +153,26 @@ istemcisi algılandığında kurulur. `platform.windows.chromium_accessibility` 
 
 AUMID ile başlatılan paket uygulamalarına komut satırı bayrağı eklenemediği için bu mekanizma uygulanmaz ve
 `chromium_accessibility` olayı `reason: aumid` ile kaydedilir.
+
+## Uygulama türleri ve kör mod
+
+Aracın ekranı görmesi uygulamanın UI Automation desteğine bağlıdır. Rapor uygulama türünü statik analizden tanır
+(`ui_frameworks`: Electron, CEF, WebView2, WPF, WinForms, Avalonia, WinUI, Qt, Flutter, JavaFX, Swing). Raporun
+"UI ağacı" satırı (`report.json`'da `coverage.ui_tree`) şunları verir: hedef ekran sayısı, ağacı okunamayan (kör)
+ekran sayısı, ekran başına etkileşimli öğe medyanı ve metni ya da ipucu olan öğelerin oranı. Türlere göre ölçülen
+sonuçlar [Windows yol haritasının](../tdd/5_AegisLocal_Yol_Haritasi_Windows.md) §1.5 destek matrisindedir.
+
+- **Kör mod:** Hedef pencerede çerçeve dışında etkileşimli öğe yoksa (oyun, tuval, Flutter'ın boş semantik ağacı,
+  Swing) ekran görüntü özetiyle ayırt edilir ve keşif hedef pencerenin içine kurulan koordinat ızgarasıyla sürer.
+  Çökme, donma ve sızıntı yine yakalanır; rapor "UI ağacı okunamadı" sınırlamasını yazar.
+- **Başka pencereye dokunmama:** Her fare eyleminden önce noktadaki en üst pencereye bakılır; hedef sürece ait
+  değilse eylem gönderilmez (`OUTSIDE_TARGET`). Uygulamanın açtığı tarayıcı, posta istemcisi ya da Explorer hedef
+  sayılmaz.
+- **Java Swing/AWT:** Swing arayüzü UIA ile okunmaz. Java Access Bridge ayrı bir API'dir ve araçta istemcisi yoktur.
+  Swing uygulamaları kör modla koşar.
+- **Adsız giriş denetimleri:** Adı olmayan ComboBox, Edit, Spinner ya da Slider'a solundaki ya da hemen üstündeki
+  etiket ipucu olarak verilir (`label_inferred`). `explore.avoid` kalıpları bu ipucuna da uyar. Örneğin arayüz dili
+  kutusundan kaçınmak için etiketiyle eşleşen bir kalıp yazılabilir.
 
 ## Yarıda kalan koşu
 
