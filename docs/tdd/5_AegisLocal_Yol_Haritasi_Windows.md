@@ -707,7 +707,7 @@ sayılıyordu. Referans pencere listeleri ikinci turdan sonra yazıldı, kapsam 
 ### W-Faz 10 — Windows Kabulü → **v1.1.0**
 
 **Görevler:**
-- [ ] (W9b'den) Keşif: ana pencere kuralının yanlış pencereyi seçmesi, çok sekmeli diyalogların pencere payı.
+- [x] (W9b'den) Keşif: ana pencere kuralının yanlış pencereyi seçmesi, çok sekmeli diyalogların pencere payı.
 - [x] Tam tespit matrisi (`expected_findings_win.yaml`): 3 tohum × standard mod; `windows-2025`, `windows-2022`,
       `windows-11-arm`.
 - [x] Uzak ajan modu: Linux'taki motor ↔ Windows ajanı (GitHub'da iki iş arasında değil, aynı Windows makinesinde
@@ -718,7 +718,7 @@ sayılıyordu. Referans pencere listeleri ikinci turdan sonra yazıldı, kapsam 
 - [x] Belgeler: Windows hızlı başlangıç, destek matrisi (kullanıcı sürümü), `isolation: none` uyarısı, uzak ajan
       kurulumu, bilinen sınırlar; örnek GitHub Actions iş akışı (`windows-latest`).
 - [x] K-2: x64 istemci Windows'ta ayrıca doğrulama yapılmaz (karar: yalnız CI); sınır belgede yazılı.
-- [ ] Sürüm `v1.1.0`.
+- [x] Sürüm `v1.1.0` (2026-12-23).
 
 **Kabul kriterleri:**
 - Tespit matrisi WT01–WT12 + WN01–WN02 ≥ %80, 3 tohumun 2'sinde, üç makinede de; negatif kontroller temiz.
