@@ -10,7 +10,7 @@ from collections.abc import Mapping, Sequence
 from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path, PureWindowsPath
-from typing import Literal, cast
+from typing import Literal, Protocol, cast
 
 import psutil
 
@@ -224,10 +224,18 @@ def window_owned(window: WindowInfo, pids: set[int]) -> bool:
     )
 
 
-def window_on_screen(window: WindowInfo, pids: set[int]) -> bool:
-    """(W9b, ADR 0048 §12) Hedefin görünen penceresi mi? Kapatılınca penceresini gizleyip arka planda yaşayan
-    uygulamada (Joplin) gizli pencere bir süre ön plan sayılmaya devam eder; ona girdi gönderilemez."""
-    return window.visible and window_owned(window, pids)
+class _HasWindows(Protocol):
+    def pids(self) -> set[int]: ...
+    def windows(self) -> list[WindowInfo]: ...
+
+
+def target_on_screen(window: WindowInfo, proc: _HasWindows) -> bool:
+    """(W9b, ADR 0048 §12) Ön plandaki pencere hedefin mi ve hedef ekranda mı?
+
+    Kapatılınca penceresini gizleyip arka planda yaşayan uygulamada (Joplin) gizli pencere ön plan sayılmaya
+    devam eder: görünür penceresi kalmayan hedef ekranda değildir. Başka görünür penceresi varsa gizli pencere
+    açılmakta olan bir diyalogdur (Notepad++ Yazdır) ve hedef ekranda sayılır."""
+    return window_owned(window, proc.pids()) and (window.visible or bool(proc.windows()))
 
 
 def expand_data_paths(
