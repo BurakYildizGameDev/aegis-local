@@ -102,14 +102,11 @@ def test_sustained_unresponsiveness_emits_single_anr_and_resets_on_recovery(
     clock.advance(2.0)
     assert drv.drain_events() == []  # t=52.25 -> 52.50
     clock.advance(2.5)
-    events = drv.drain_events()  # t=55.00 -> 55.25 (duration=5.25 >= 5.0)
-    assert len(events) == 1
-    assert events[0].type is DeviceEventType.ANR
-    assert events[0].metadata["duration_s"] == pytest.approx(5.25)
-    assert events[0].metadata["is_hung"] is False
-    assert events[0].metadata["send_message_timeout"] is True
+    # t=55.00 -> 55.25 (duration=5.25 >= 5.0): (W9b) takılma bekleyen olur, olay düzelince gelir.
+    assert drv.drain_events() == []
+    assert drv._hang_pending is not None
 
-    # Donma sürerken ikinci ANR üretilmez.
+    # Donma sürerken olay üretilmez.
     clock.advance(2.0)
     assert drv.drain_events() == []
 
@@ -120,28 +117,39 @@ def test_sustained_unresponsiveness_emits_single_anr_and_resets_on_recovery(
     assert drv.drain_events() == []
     assert probes == [("is_hung", 77)]
 
-    # Toparlanınca (is_hung=False + 250 ms yoklama True) sıfırlanır.
+    # Toparlanınca (is_hung=False + 250 ms yoklama True) tek ANR gelir ve sıfırlanır.
     probes.clear()
     clock.advance(1.5)
     state["is_hung"] = False
     state["responsive"] = True
     state["smt_advance_s"] = 0.0
-    assert drv.drain_events() == []
+    events = drv.drain_events()
+    assert len(events) == 1
+    assert events[0].type is DeviceEventType.ANR
+    assert events[0].timestamp == pytest.approx(55.25)  # eşiğin dolduğu an
+    assert events[0].metadata["duration_s"] == pytest.approx(11.0)
+    assert events[0].metadata["recovered"] is True
+    assert events[0].metadata["is_hung"] is False
+    assert events[0].metadata["send_message_timeout"] is True
     assert probes == [("is_hung", 77), ("smt", 250)]
     assert drv._hang_since is None
     assert drv._hang_reported is False
 
-    # Yeniden donarsa (is_hung=True) yeni bir ANR üretilir, süre en az 5.0 sn.
+    # Yeniden donarsa (is_hung=True) yeni takılma; düzelmezse HANG_CONFIRM_S sonra "düzelmedi" bildirilir.
     probes.clear()
     clock.advance(1.5)
     state["is_hung"] = True
     state["responsive"] = False
+    assert drv.drain_events() == []
+    assert probes == [("is_hung", 77)]
+    clock.advance(driver_mod.HANG_CONFIRM_S)
     second = drv.drain_events()
     assert len(second) == 1
-    assert second[0].type is DeviceEventType.ANR
-    assert second[0].metadata["duration_s"] >= 5.0
+    assert second[0].metadata["duration_s"] >= driver_mod.HANG_CONFIRM_S
+    assert second[0].metadata["recovered"] is False
     assert second[0].metadata["is_hung"] is True
-    assert probes == [("is_hung", 77)]
+    clock.advance(5.0)
+    assert drv.drain_events() == []  # aynı takılma bir kez
 
 
 def test_rate_limit_prevents_second_probe_within_one_second_and_after_uia_timeout(
@@ -182,7 +190,39 @@ def test_rate_limit_prevents_second_probe_within_one_second_and_after_uia_timeou
     assert probes == [("is_hung", 77)]
 
     probes.clear()
+    assert drv.drain_events() == []  # yoklama sınırı: ikinci yoklama yok, takılma bekliyor
+    assert probes == []
+    clock.advance(driver_mod.HANG_CONFIRM_S)
     events = drv.drain_events()
     assert len(events) == 1
     assert events[0].type is DeviceEventType.ANR
-    assert probes == []
+    assert events[0].metadata["recovered"] is False
+
+
+def test_hang_records_the_action_before_it_and_survives_process_death(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """(W9b) ANR olayı takılmadan önceki aksiyonu taşır; takılıyken süreç ölürse olay kaybolmaz."""
+    drv, clock, state, _ = _setup_probe(tmp_path, monkeypatch, start=0.0)
+    drv._recent_actions.extend(
+        [(-7.0, "system", "theme_change", "theme_toggle"), (0.5, "tap", "", "")]  # dokunma takılmadan sonra
+    )
+    clock.advance(1.0)
+    state["is_hung"] = True
+    state["responsive"] = False
+    assert drv.drain_events() == []  # IsHungAppWindow: en az 5 sn takılı, bekleyen
+    pending = drv._hang_pending
+    assert pending is not None
+    assert pending.start == pytest.approx(-4.0)
+
+    drv.proc = type(
+        "Dead", (), {"pids": lambda self: set(), "windows": lambda self: [], "exit_code": lambda self: None}
+    )()  # type: ignore[assignment]
+    events = drv.drain_events()
+    assert len(events) == 1
+    meta = events[0].metadata
+    assert meta["recovered"] is None
+    assert meta["after_action"] == "system"
+    assert meta["after_stress"] == "theme_change"
+    assert meta["after_command"] == "theme_toggle"
+    assert meta["since_action_s"] == pytest.approx(3.0)

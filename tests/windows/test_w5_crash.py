@@ -110,8 +110,9 @@ def test_wt03_hang_anr(target_dir: Path, tmp_path: Path) -> None:
         tap(driver, main, "heavyButton")
         time.sleep(0.5)
 
+        # (W9b) Olay takılma düzelince gelir: hedef UI iş parçacığında 15 sn uyur, sonra düzelir.
         anrs: list[DeviceEvent] = []
-        deadline = time.monotonic() + 12.0
+        deadline = time.monotonic() + 30.0
         while time.monotonic() < deadline:
             batch = [ev for ev in driver.drain_events() if ev.type is DeviceEventType.ANR]
             if batch:
@@ -119,7 +120,9 @@ def test_wt03_hang_anr(target_dir: Path, tmp_path: Path) -> None:
                 break
             time.sleep(0.5)
         assert len(anrs) == 1
-        assert float(anrs[0].metadata["duration_s"]) >= 5.0
+        assert float(anrs[0].metadata["duration_s"]) >= 10.0
+        assert anrs[0].metadata["recovered"] is True
+        assert anrs[0].metadata["after_action"] == "tap"
 
         again = [ev for ev in driver.drain_events() if ev.type is DeviceEventType.ANR]
         assert again == []

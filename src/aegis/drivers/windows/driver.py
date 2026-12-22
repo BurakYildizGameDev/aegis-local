@@ -5,7 +5,9 @@ from __future__ import annotations
 import hashlib
 import os
 import time
-from collections.abc import Callable, Sequence
+from collections import deque
+from collections.abc import Callable, Iterable, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -105,6 +107,9 @@ WINDOW_GONE_SETTLE_S = 0.2
 HANG_PROBE_TIMEOUT_MS = 250
 HANG_THRESHOLD_S = 5.0
 HANG_PROBE_MIN_INTERVAL_S = 1.0
+# (W9b) Takılma bu kadar sürerse düzelmesi beklenmeden "düzelmedi" olarak bildirilir.
+HANG_CONFIRM_S = 20.0
+RECENT_ACTIONS = 8
 # (W9) Uygulamanın kendi seçtiği çıkış kodu üst sınırı (ExitProcess(n)); NTSTATUS çökmeleri 0xC…, .NET
 # barındırıcı hataları 0x8000… aralığındadır.
 APP_CHOSEN_EXIT_MAX = 0xFFFF
@@ -127,6 +132,20 @@ def _has_chromium_webview(raw: RawTree, elements: Sequence[UIElement]) -> bool:
 
 def _actionable_count(elements: Sequence[UIElement]) -> int:
     return sum(1 for el in elements if el.clickable or el.editable or el.checkable)
+
+
+@dataclass(frozen=True)
+class _PendingHang:
+    """(W9b) Eşiği geçmiş, sonucu (düzeldi / düzelmedi) beklenen takılma."""
+
+    start: float
+    qualified_at: float
+    pid: int
+    hwnd: int
+    window_name: str
+    is_hung: bool
+    send_message_timeout: bool
+    action: tuple[float, str, str, str] | None
 
 
 def _viewport(info: WindowInfo) -> Bounds:
@@ -205,6 +224,7 @@ class WindowsDriver(BaseDriver):
         self._secure_windows: set[str] = set()
         self._known_pids: set[int] = set()
         self._cpu_previous: tuple[float, float] | None = None
+        self._ui_cpu_previous: tuple[int, float, float] | None = None  # (W9b) (tid, zaman, cpu sn)
         self._closing = False
         self._closed_by_back = 0.0
         self._closed_by_user = 0.0
@@ -212,6 +232,9 @@ class WindowsDriver(BaseDriver):
         self._excluded_reported: set[int] = set()
         self._hang_since: float | None = None
         self._hang_reported = False
+        self._hang_pending: _PendingHang | None = None
+        # (W9b) Son aksiyonlar (zaman, tür, stres, komut): ANR'yi tetikleyen, takılmadan önceki aksiyondur.
+        self._recent_actions: deque[tuple[float, str, str, str]] = deque(maxlen=RECENT_ACTIONS)
         self._last_hang_probe: float | None = None
         self._last_target_hwnd: int | None = None
         self._last_target_window_name = ""
@@ -463,8 +486,7 @@ class WindowsDriver(BaseDriver):
 
     def launch(self) -> None:
         self._death_reported = False
-        self._hang_since = None
-        self._hang_reported = False
+        self._reset_hang()
         self._last_hang_probe = None
         self._last_target_hwnd = None
         self._last_target_window_name = ""
@@ -723,6 +745,7 @@ class WindowsDriver(BaseDriver):
         window = win32.window_info(fg) if fg else None
         owned = bool(window and window_owned(window, pids))
         pid = self._started_pid() or (min(pids) if pids else None)
+        ui_cpu = self._ui_thread_cpu(window if owned else None, pids, now)
         return TelemetrySnapshot(
             timestamp=self.clock.now(),
             process_alive=bool(pids),
@@ -737,8 +760,37 @@ class WindowsDriver(BaseDriver):
                 "handles": float(handles),
                 "gdi_objects": float(gdi_objects),
                 "user_objects": float(user_objects),
+                **({"main_thread_cpu_percent": ui_cpu} if ui_cpu is not None else {}),
             },
         )
+
+    def _ui_thread_cpu(self, window: WindowInfo | None, pids: Iterable[int], now: float) -> float | None:
+        """(W9b) Hedef pencerenin sahibi olan UI iş parçacığının CPU'su, tek çekirdeğe göre yüzde.
+
+        `cpu_percent` sürecin bütün iş parçacıklarının toplamıdır (JVM'in GC/JIT iş parçacıkları dahil);
+        PERF-CPU-001 "UI kilitlenmesi" der ve varsa bu ölçüyü kullanır. İki örnek aynı iş parçacığında
+        alınmadıysa ölçü verilmez."""
+        if window is None and self._last_target_hwnd is not None:
+            last = win32.window_info(self._last_target_hwnd)
+            window = last if last is not None and window_owned(last, set(pids)) else None
+        tid = win32.window_thread_id(window.hwnd) if window is not None else 0
+        if window is None or not tid:
+            self._ui_cpu_previous = None
+            return None
+        try:
+            spent = next(
+                (t.user_time + t.system_time for t in psutil.Process(window.pid).threads() if t.id == tid),
+                None,
+            )
+        except (psutil.NoSuchProcess, psutil.AccessDenied, OSError):
+            spent = None
+        if spent is None:
+            self._ui_cpu_previous = None
+            return None
+        previous, self._ui_cpu_previous = self._ui_cpu_previous, (tid, now, spent)
+        if previous is None or previous[0] != tid or now <= previous[1]:
+            return None
+        return round(max(0.0, (spent - previous[2]) / (now - previous[1]) * 100), 1)
 
     def _started_pid(self) -> int | None:
         process = self.proc
@@ -755,6 +807,9 @@ class WindowsDriver(BaseDriver):
                 # Pid'i devralan ya da bayat ppid'li süreç: oluşturulma zamanı onu hedef dışı bıraktı (W9).
                 self._notices.append({"name": "pid_identity_excluded", "pid": pid, "image": excluded[pid]})
             self._excluded_reported |= set(excluded)
+            if not alive and self._hang_pending is not None:
+                pending, self._hang_pending = self._hang_pending, None  # takılıyken öldü: sonuç bilinmiyor
+                result.append(self._hang_event(pending, self.clock.now(), recovered=None))
             if alive:
                 anr = self._check_hang()
                 if anr is not None:
@@ -879,34 +934,72 @@ class WindowsDriver(BaseDriver):
         probe_end = self.clock.now()
         self._last_hang_probe = probe_end
         if not hung_api and responsive:
+            pending = self._hang_pending
+            self._hang_pending = None
             self._hang_since = None
             self._hang_reported = False
-            return None
+            return self._hang_event(pending, probe_end, recovered=True) if pending is not None else None
         if self._hang_since is None:
             self._hang_since = probe_start
         duration_s = probe_end - self._hang_since
         if hung_api:
             duration_s = max(duration_s, HANG_THRESHOLD_S)
         if (hung_api or duration_s >= HANG_THRESHOLD_S) and not self._hang_reported:
+            # (W9b) Takılma hemen bildirilmez: düzelince ya da HANG_CONFIRM_S dolunca süresiyle bildirilir.
+            # IsHungAppWindow doğruysa pencere en az 5 sn mesaj işlememiştir; başlangıç ona göre geri alınır.
             self._hang_reported = True
-            wname = self._last_target_window_name or target.title or target.class_name
-            return DeviceEvent(
-                type=DeviceEventType.ANR,
-                timestamp=probe_end,
+            start = min(self._hang_since, probe_end - HANG_THRESHOLD_S) if hung_api else self._hang_since
+            self._hang_pending = _PendingHang(
+                start=start,
+                qualified_at=probe_end,
                 pid=target.pid,
-                summary=f"Uygulama yanıt vermiyor ({wname}, {duration_s:.1f} sn)",
-                metadata={
-                    "source": "win32_hung",
-                    "duration_s": round(duration_s, 2),
-                    "is_hung": hung_api,
-                    "send_message_timeout": smt_timed_out,
-                    "hwnd": target.hwnd,
-                    "window_name": wname,
-                    "activity": wname,
-                    "reason": f"Window not responding ({duration_s:.1f}s)",
-                },
+                hwnd=target.hwnd,
+                window_name=self._last_target_window_name or target.title or target.class_name,
+                is_hung=hung_api,
+                send_message_timeout=smt_timed_out,
+                action=next((a for a in reversed(self._recent_actions) if a[0] <= start + 0.5), None),
             )
+            return None
+        pending = self._hang_pending
+        if pending is not None and probe_end - pending.start >= HANG_CONFIRM_S:
+            self._hang_pending = None
+            return self._hang_event(pending, probe_end, recovered=False)
         return None
+
+    def _reset_hang(self) -> None:
+        """Süreç kapatıldı ya da yeniden başlatıldı: bekleyen takılma sonucu bilinmeden bildirilir."""
+        pending, self._hang_pending = self._hang_pending, None
+        if pending is not None:
+            self._events.append(self._hang_event(pending, self.clock.now(), recovered=None))
+        self._hang_since = None
+        self._hang_reported = False
+
+    @staticmethod
+    def _hang_event(pending: _PendingHang, end: float, *, recovered: bool | None) -> DeviceEvent:
+        duration_s = max(end - pending.start, HANG_THRESHOLD_S)
+        name = pending.window_name
+        action = pending.action
+        return DeviceEvent(
+            type=DeviceEventType.ANR,
+            timestamp=pending.qualified_at,
+            pid=pending.pid,
+            summary=f"Uygulama yanıt vermiyor ({name}, {duration_s:.1f} sn)",
+            metadata={
+                "source": "win32_hung",
+                "duration_s": round(duration_s, 2),
+                "recovered": recovered,
+                "is_hung": pending.is_hung,
+                "send_message_timeout": pending.send_message_timeout,
+                "hwnd": pending.hwnd,
+                "window_name": name,
+                "activity": name,
+                "reason": f"Window not responding ({duration_s:.1f}s)",
+                "after_action": action[1] if action else "",
+                "after_stress": action[2] if action else "",
+                "after_command": action[3] if action else "",
+                "since_action_s": round(pending.start - action[0], 2) if action else None,
+            },
+        )
 
     def _exit_events(self, code: int) -> list[DeviceEvent]:
         info = ntstatus.describe(code)
@@ -1205,8 +1298,7 @@ class WindowsDriver(BaseDriver):
         finally:
             self._closing = False
         self._death_reported = False
-        self._hang_since = None
-        self._hang_reported = False
+        self._reset_hang()
         self._last_hang_probe = None
         self._last_target_hwnd = None
         self._last_target_window_name = ""
@@ -1261,6 +1353,15 @@ class WindowsDriver(BaseDriver):
     def perform(self, action: Action) -> ActionResult:
         if self.performer is None:
             raise DriverError("Windows sürücüsü kurulmamış")
+        # (W9b) ANR olayına "hangi aksiyondan sonra" bilgisi için.
+        self._recent_actions.append(
+            (
+                self.clock.now(),
+                action.type.value,
+                str(action.params.get("stress") or ""),
+                str(action.params.get("command") or ""),
+            )
+        )
         screen = self._last_screen
         if screen is None:
             no_screen_action = (
@@ -1356,8 +1457,7 @@ class WindowsDriver(BaseDriver):
                 if errs:
                     self._notices.append({"name": "wer_restore_failed", "errors": errs})
             self._closing = False
-            self._hang_since = None
-            self._hang_reported = False
+            self._reset_hang()
             self._last_hang_probe = None
             self._torn_down = True
 

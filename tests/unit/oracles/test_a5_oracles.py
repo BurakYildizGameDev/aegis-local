@@ -329,3 +329,42 @@ def test_cpu_hang_resets_on_screen_change_or_low_cpu() -> None:
     assert oracle.on_event(ctx, tele(1.0, cpu=95.0)) == []
     assert oracle.on_event(ctx, tele(1.0, cpu=95.0)) == []
     assert oracle.on_event(ctx, tele(1.0)) == []  # CPU yok
+
+
+def _win_hang(**meta: Any) -> RunEvent:
+    base = {
+        "source": "win32_hung",
+        "reason": "Window not responding (6.2s)",
+        "activity": "MainWindow",
+        "duration_s": 6.2,
+        "recovered": True,
+        "after_action": "system",
+        "after_stress": "theme_change",
+        "since_action_s": 1.5,
+    }
+    return dev("anr", **{**base, **meta})
+
+
+def test_windows_hang_after_environment_change_that_recovers_is_possible() -> None:
+    """(W9b) Tema değişikliğinden hemen sonra başlayıp düzelen kısa takılma: POSSIBLE, bağlamıyla."""
+    [c] = AnrOracle().on_event(Ctx(), _win_hang())
+    assert c.confidence is Confidence.POSSIBLE
+    assert "theme_change sonrası, 6.2 sn'de düzeldi" in c.title
+    assert "GPU'suz" in c.description
+    assert c.extra["recovered"] is True
+    assert c.extra["after_stress"] == "theme_change"
+
+
+@pytest.mark.parametrize(
+    "meta",
+    [
+        {"recovered": False, "duration_s": 21.0},  # düzelmedi
+        {"recovered": None},  # takılıyken öldü
+        {"after_stress": "", "after_action": "tap"},  # sıradan dokunma
+        {"since_action_s": 30.0},  # çevre değişikliğinden çok sonra
+    ],
+)
+def test_windows_hang_stays_confirmed_otherwise(meta: dict[str, Any]) -> None:
+    [c] = AnrOracle().on_event(Ctx(), _win_hang(**meta))
+    assert c.confidence is Confidence.CONFIRMED
+    assert "sonrası" not in c.title
