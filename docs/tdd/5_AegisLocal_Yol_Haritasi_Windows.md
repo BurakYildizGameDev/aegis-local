@@ -726,7 +726,8 @@ sayılıyordu. Referans pencere listeleri ikinci turdan sonra yazıldı, kapsam 
 - [ ] VM imajı hazırlama belgesi (ajan kurulumu, otomatik oturum açma, ağ).
 - [ ] (W8/W9'dan, isteğe bağlı) Sürükle-bırak ile bozuk dosya girdisi (ADR 0047 §7): VM içinde Explorer'dan gerçek
       sürükleme ya da `WM_DROPFILES`.
-- [ ] (W9'dan, isteğe bağlı) Java Access Bridge istemcisi: Swing/AWT arayüzlerinin okunması (ADR 0047 §5).
+- [x] (W9'dan, isteğe bağlı) Java Access Bridge istemcisi: Swing/AWT arayüzlerinin okunması. W9b'de yapıldı
+      (ADR 0048 §8).
 
 **Kabul kriterleri:**
 - Checkpoint'e dönüşle sıfırlama çalışıyor; stres fazında RESET_SNAPSHOT kullanılıyor.

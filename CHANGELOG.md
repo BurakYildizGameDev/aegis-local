@@ -17,6 +17,11 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
     değişikliğinden sonra kendiliğinden düzelen takılma `POSSIBLE` güvenle raporlanır.
   - Swing/AWT ekranları Java Access Bridge ile okunur (`platform.windows.java_access_bridge`). Köprü yalnız
     uygulamanın Java çalışma zamanı onu taşıyorsa ve yalnız başlatılan süreç için açılır.
+  - İki diyalog arasında dönüp duran keşif, ana pencerede denenmemiş aday varsa oraya geri döner.
+  - `PERF-HANDLE-001` tek seferlik artışı, iş parçacığı patlamasını ve yeni alt süreçlerin tutamaçlarını sızıntı
+    saymaz.
+  - Düzeltildi: uygulamanın açtığı başka bir program (Paint), uygulama kapanınca hedef sayılabiliyor ve araç onun
+    içinde aksiyon yapabiliyordu.
 - **W-Faz 9 — Windows uygulama türleri, kör mod ve gerçek uygulama turu** (ADR 0047):
   - Kör mod Windows'ta gerçekten çalışır. Hedef pencerede çerçeve (başlık çubuğu, sistem düğmeleri, kaydırma
     çubukları) dışında etkileşimli öğe yoksa ekran ağaçsız sayılır. Koordinat ızgarası hedef pencerenin içine

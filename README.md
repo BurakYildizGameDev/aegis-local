@@ -25,7 +25,7 @@ Her bulgunun kanıtı (ekran görüntüsü, stack trace, maskelenmiş log) ve te
 **Windows (önizleme):** Windows 10/11 masaüstü uygulamalarını UI Automation ve gerçek fare/klavye girdisiyle
 keşfeder ve fuzz eder (paketli UWP/WinUI uygulamaları AUMID ile başlatılır). Her uygulama türünden bir açık
 kaynak uygulamayla denendi. Ekranın ne kadar okunduğu türe göre değişir; ölçümler yol haritasının destek
-matrisinde. Ağacı okunamayan uygulamalar (Swing, Flutter, oyunlar) kör modla koşar. Çökme (.NET ve native), donma
+matrisinde. Ağacı okunamayan uygulamalar (Flutter, oyunlar) kör modla koşar. Çökme (.NET ve native), donma
 ve çıkış nedenini Event Log ve NTSTATUS ile bulur; tutamaç/GDI sızıntısını ve dosyaya,
 kayıt defterine, `OutputDebugString`'e ya da Event Log'a düz yazılan
 parolayı yakalar. Henüz izolasyon yoktur: gerçek masaüstünde çalışır ve `--allow-unisolated` onayı ister. PE, .NET, MSIX,
