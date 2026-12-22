@@ -249,8 +249,7 @@ class HandleTrendOracle(Oracle):
                 f"çıktı (artış +{growth}, son {PERSIST_SAMPLES} ölçümde en az {held} / kalıcı artış "
                 f"+{persisted}, eşik {threshold}). Sürecin ilk {WARMUP_S:.0f} sn'si taban sayılmadı"
                 + (
-                    f"; yeni ekran açılan aralıklardaki +{excused} artış keşfe "
-                    "yazılıp düşüldü"
+                    f"; yeni ekran açılan aralıklardaki +{excused} artış keşfe yazılıp düşüldü"
                     if excused
                     else ""
                 )
