@@ -95,7 +95,7 @@ Doküman 3 §0.3 ve Android'de uygulanan kurallar aynen geçerli:
 | Windows sürücüsü, test uygulamaları, tespit matrisi (`isolation: none`) | GitHub `windows-2025` | PR'da |
 | Aynısı, uyumluluk | GitHub `windows-2022` ve `windows-11-arm` | PR'da etiketle ya da elle; sürüm öncesi zorunlu |
 | Gerçek uygulama turu | GitHub `windows-2025` (+ `windows-11-arm`'da paketli uygulamalar) | W9 ve sürüm öncesi |
-| x64 Windows 11 / Windows 10 istemci | **Karar bekliyor (K-2)** | Sürüm öncesi |
+| x64 Windows 11 / Windows 10 istemci | Otomatik test yok (K-2 kararı: yalnız CI) | — |
 | Windows Sandbox, Hyper-V, izolasyonlu kabul | **Karar bekliyor (K-1)** | W11, W12, W14 |
 
 GitHub makineleri her işte sıfırdan gelir ve iş bitince silinir; izolasyonsuz mod orada güvenlidir ve geliştirme
@@ -120,7 +120,7 @@ Doküman 3 §0.4'teki K1–K10'a ek olarak:
 | # | Konu | Ne zamana | Seçenekler |
 |---|---|---|---|
 | K-1 | Sandbox ve Hyper-V testleri nerede koşacak | W11 | Geliştirme bilgisayarında kısa ve seyrek koşular (Sandbox özelliği bir kez açılır); GitHub'ın ücretli büyük makineleri (Windows'ta iç içe sanallaştırma desteği doğrulanmalı); bilgisayarda kendi barındırılan koşucu (açık depoda güvenlik riski) |
-| K-2 | x64 Windows 11 ve Windows 10 istemcide test | W10 | Geliştirme bilgisayarı (Windows 11 Pro 26H2) sürüm öncesi kısa koşu; Windows 10 için Hyper-V sanal makinesi (değerlendirme imajının bulunabilirliği doğrulanmalı); gönüllü kullanıcı geri bildirimi |
+| K-2 | x64 Windows 11 ve Windows 10 istemcide test | W10 | **Karar (2026-12-22):** bütün testler CI'da; geliştirme bilgisayarında koşu yapılmaz. x64 istemci Windows, CI'da makinesi olmadığı için ayrıca doğrulanmaz: istemci davranışı `windows-11-arm`, x64 davranışı `windows-2025` ve `windows-2022` ile sınanır; kalan fark bilinen sınır olarak yazılır |
 | K-3 | Test uygulamalarının imzalanması | W3 | İmzasız bırakıp Smart App Control'ün kapalı olması gerektiğini belgelemek; ücretli kod imzalama (sertifika ya da bulut imzalama hizmeti) |
 | K-4 | Gerçek uygulama turunun son listesi | W9 | Ek B'deki adaylar; lisans, boyut ve kararlılığa göre seçilir |
 
@@ -717,7 +717,7 @@ sayılıyordu. Referans pencere listeleri ikinci turdan sonra yazıldı, kapsam 
 - [x] `doctor`: §1.7–1.8'deki bütün denetimler.
 - [x] Belgeler: Windows hızlı başlangıç, destek matrisi (kullanıcı sürümü), `isolation: none` uyarısı, uzak ajan
       kurulumu, bilinen sınırlar; örnek GitHub Actions iş akışı (`windows-latest`).
-- [ ] K-2'ye göre x64 istemci Windows'ta doğrulama.
+- [x] K-2: x64 istemci Windows'ta ayrıca doğrulama yapılmaz (karar: yalnız CI); sınır belgede yazılı.
 - [ ] Sürüm `v1.1.0`.
 
 **Kabul kriterleri:**
