@@ -1,6 +1,6 @@
 # ADR 0048 — Keşif kapsamı, statik analiz hızı, belirsiz kuralların inceltilmesi ve Java Access Bridge (W9b)
 
-- **Durum:** Önerildi
+- **Durum:** Kabul edildi
 - **Tarih:** 2026-12-22
 - **Faz:** W9b (Doküman 5, W-Faz 9b; W9'un iyileştirme fazı, W10'dan önce)
 
@@ -196,8 +196,10 @@ aksiyonun en az yedisi hiç gönderilmemişti). İlk teşhis "pencere örtülü"
 azaltmadı. Kayıtlarda red dizilerinin neredeyse hepsi pencereyi kapatan BACK'in hemen ardından başlıyor: Joplin
 kapatılınca penceresini gizleyip bir süre yaşıyor, araç da gizli pencereyi hedef ekran sayıyordu.
 
-- Ön plandaki hedef pencere görünür değilse 0,6 sn beklenir; hâlâ gizliyse ekranda hedef yoktur
-  (`target_window_hidden`). Kurtarma uygulamayı geri getirir ve keşif o ekranda BACK'in uygulamayı kapattığını
+- Ön plandaki hedef pencere gizliyse ve hedefin başka görünür penceresi yoksa 0,6 sn beklenir; durum sürerse
+  ekranda hedef yoktur (`target_window_hidden`). Başka görünür pencere varsa gizli pencere açılmakta olan bir
+  diyalogdur ve hedef sayılır. Bu ayrım olmadan araç Notepad++'ta açılan Yazdır diyaloğunu BACK ile kapatıp
+  aynı düğmeyi yineledi (kapsam dört koşuda %45–55). Kurtarma uygulamayı geri getirir ve keşif o ekranda BACK'in uygulamayı kapattığını
   öğrenir (§3).
 - Nokta ön plandaki hedef pencerenin içindeyse ve başka uygulama onu örtüyorsa hedef pencere bir kez üste alınır
   (odak ve konum değişmez), sonra sahiplik yeniden denetlenir. Örten pencereye dokunulmaz.
@@ -206,4 +208,38 @@ kapatılınca penceresini gizleyip bir süre yaşıyor, araç da gizli pencereyi
 
 ## Sonuçlar
 
-Son tur ölçümü (kapsam, aksiyon hızı, triyaj), matris değişikliği ve Android etkisi fazın sonunda buraya yazılır.
+Son ölçüm turu `51117573631`'dir (208b014, on uygulama, 600'er saniye).
+
+- **Sağlamlık:** On uygulamanın onu da raporla ve motor hatasız bitti. Beklenen süreçler dışında hiçbir program
+  hedef sayılmadı. Fazın son turlarında çıkan üç araç hatası düzeltildi:
+  - açılmakta olan diyaloğun BACK ile kapatılması (§12);
+  - uygulamanın geri verdiği yarım emojinin olay günlüğünü düşürmesi (JabRef);
+  - 15 sn'lik pencere bekleme süresinin soğuk JVM'e yetmemesi (muCommander; süre 30 sn oldu).
+- **Kapsam** (88c66e9'dan, yani son davranış değişikliğinden sonraki bütün koşular):
+
+  | Tür | W9 (3.–7. tur) | W9b |
+  |---|---|---|
+  | Win32 (Notepad++) | %45–60 | altı koşuda %60–75 (beşi tam %60) |
+  | WinForms (ShareX) | %7–71 | altı koşuda %14–64 |
+  | WPF (ScreenToGif) | %70 | %70–80 |
+  | WinUI (Hesap Makinesi) | %100 | bütün turlarda %100 |
+
+- **Matris:** Win32 "Kısmen"den "İyi"ye çıkar: altı koşunun hepsi ölçütü tutar, ama beşi tam sınırdadır. WinForms "Kısmen" kalır. Swing "Sınırlı"dan "Kısmen"e çıkar.
+- **Swing (muCommander):** kör ekran 9/9'dan koşu başına 1–2'ye indi, görülen pencere 8'den 25–43'e çıktı.
+- **Joplin:** gönderilmeyen aksiyon koşu başına 74–104'ten en çok 8'e indi.
+- **Triyaj (son tur, 42 bulgu):** 40 doğru, 2 belirsiz, 0 yanlış.
+  - Doğru: 35 statik bulgu (tek tek bakılan tur `51104369934` ile aynı parmak izleri); düz metin saklanan girdi
+    (ScreenToGif × 2, muCommander); KeePassXC'nin tema değişiminde çökmesi (çıkış kodu ve olay günlüğü doğruluyor);
+    JabRef'in 6,6 sn yanıt vermemesi.
+  - Belirsiz: JabRef'te iki `UX-STUCK-001`. Uygulama uzun metin girişinden sonra gerçekten yanıt vermiyordu, ama araç
+    4–5 sn sonra yeniden başlattığı için donmanın kalıcı olup olmadığı görülmedi.
+  - Önceki bir turda bir yanlış pozitif vardı: JabRef'in tanıtım katmanında `UX-STUCK-001`.
+- **Android:** ortak strateji, fuzz ve ANR değişiklikleriyle bütün cihaz işleri geçti (`51092976449`, 95108ef).
+  Sonradan ortak koda giren üç değişikliğin ikisini Android tetiklemez: `undelivered` sayacının hata kodlarını ve
+  tutamaç serilerini yalnız Windows sürücüsü üretir. Üçüncüsü olay yazıcısının hata yoludur (yarım vekil karakter).
+- **Kalan sınırlar:**
+  - Ana pencere kuralı (§2) yanılabilir. Keşif ana pencereye hiç dönmeden bir alt pencereye iki farklı diyalogdan
+    dönerse o alt pencere "ana" sayılır. ShareX'te altı koşunun birinde böyle oldu ve kapsam %14'te kaldı.
+    Düzeltme Android'le ortak stratejiyi değiştirdiği için W10'a bırakıldı.
+  - Bul/Değiştir gibi sekmeleri ayrı pencere adı taşıyan diyaloglar pencere payını her sekme için ayrı alır.
+  - JVM'de `PERF-MEM-001`: yığın çöp toplamadan önce büyür; Private Bytes artışı tek başına sızıntı demek değildir.
