@@ -18,7 +18,7 @@ from aegis.core.models import (
 )
 from aegis.engine.canary import CanaryFactory, CanaryRegistry
 from aegis.engine.fuzzer import Fuzzer, form_identity, is_submit
-from aegis.engine.payloads import dictionary, load_library
+from aegis.engine.payloads import PayloadSpec, dictionary, load_library
 from aegis.engine.screen_graph import ScreenGraph
 from aegis.engine.strategies.candidates import ActionPolicy
 
@@ -350,6 +350,32 @@ def test_guessed_submit_also_tries_the_other_buttons() -> None:
         assert last.target is not None
         pressed.append(last.target.resource_id)
     assert pressed == ["p:id/first", "p:id/second"] * 2
+
+
+def test_long_texts_are_shared_between_guessed_buttons() -> None:
+    """(W11, WN01b) İki uzun metin de tek sayılı vakaya düşünce ikisi de ilk düğmeye gidiyordu."""
+    fuzzer = _fuzzer(max_payloads_per_field=1)
+    fuzzer.policy = ActionPolicy.from_config(ExploreSection())
+    form = _screen(
+        "s:long",
+        _el("input", editable=True, y=100),
+        _el("first", text="Yığın taşması", y=200),
+        _el("second", text="Tampon taşması", y=300),
+    )
+    plan = fuzzer._plan_for(form)
+    assert plan is not None
+    signature = plan.pending[0][0]
+    specs = [
+        PayloadSpec(id=f"t.{n}", category="t", generator="repeat", params={"char": "a", "count": count})
+        for n, count in enumerate((256, 3, 5001, 3))
+    ]
+    plan.pending = [(signature, spec) for spec in specs]
+    pressed = []
+    for _ in specs:
+        last = _drain_case(fuzzer, form)[-1]
+        assert last.target is not None
+        pressed.append(last.target.resource_id)
+    assert pressed == ["p:id/first", "p:id/second", "p:id/second", "p:id/second"]
 
 
 def _check(rid: str, text: str, y: int, checked: bool = False) -> UIElement:
