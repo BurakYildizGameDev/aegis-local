@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 
 from aegis.core.clock import FakeClock
-from aegis.core.errors import NotLaunchable
+from aegis.core.errors import DriverTimeout, NotLaunchable
 from aegis.core.events import RunEvent
 from aegis.core.findings import Confidence, FindingCandidate, FindingCategory
 from aegis.core.models import (
@@ -25,6 +25,7 @@ from aegis.core.models import (
 from aegis.drivers.fake.app_model import FakeAppModel
 from aegis.drivers.fake.driver import FakeDriver
 from aegis.engine.strategies.base import BudgetView, ExplorationStrategy, ScreenGraphView
+from aegis.engine.strategies.unvisited_first import UnvisitedFirst
 from aegis.oracles.base import Oracle, OracleContext
 
 from .helpers import config, run_fake
@@ -115,6 +116,53 @@ def test_max_recoveries_stops_run(tmp_path: Path) -> None:
     assert events[-1].kind == "run_finished"
     assert events[-1].data["reason"] == "max_recoveries"
     assert [e.data["step"] for e in events if e.kind == "recovery"][-1] == "give_up"
+
+
+def test_action_that_hangs_the_screen_read_counts_as_tried(tmp_path: Path) -> None:
+    """(W10) Basınca donan düğmeden sonra ekran okunamıyor; aksiyon denenmiş sayılmadığı için her yeniden
+    başlatmada yine o seçiliyordu (kabul koşusunda 603 sn'nin 406 sn'si tek düğmeye gitti)."""
+    app = {
+        "app_id": "com.t",
+        "start": "home",
+        "screens": {"home": {"elements": [{"id": n, "type": "button"} for n in ("heavy", "a", "b", "c")]}},
+    }
+
+    class HangingDriver(FakeDriver):
+        hung = False
+
+        def reconnect(self) -> bool:
+            return True
+
+        def perform(self, action: Action) -> ActionResult:
+            result = super().perform(action)
+            self.hung = action.target is not None and "heavy" in (action.target.resource_id or "")
+            return result
+
+        def get_screen(self) -> ScreenState:
+            if self.hung:
+                self.hung = False
+                self.clock.sleep(3.0)
+                raise DriverTimeout("UIA çağrısı zaman aşımına uğradı")
+            return super().get_screen()
+
+    for seed in range(1, 7):
+        driver = HangingDriver(FakeAppModel.model_validate(app), FakeClock())
+        _, events, _ = run_fake(
+            tmp_path,
+            app,
+            driver=driver,
+            strategy=UnvisitedFirst(driver.capabilities()),
+            seed=seed,
+            cfg=config(duration_s=60),
+            name=f"events-{seed}.jsonl",
+        )
+        taps = [
+            e.data["action"]["target"]["resource_id"].rsplit("/", 1)[-1]
+            for e in events
+            if e.kind == "action_planned" and e.data["action"]["type"] == "tap"
+        ]
+        # Her düğme bir kez denenmeden hiçbiri yinelenmez.
+        assert sorted(taps[:4]) == ["a", "b", "c", "heavy"], (seed, taps[:8])
 
 
 def test_event_order_and_phases(tmp_path: Path) -> None:
