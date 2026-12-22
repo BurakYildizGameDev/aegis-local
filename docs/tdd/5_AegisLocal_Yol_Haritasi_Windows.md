@@ -60,13 +60,13 @@ W2'de yapılır; sonraki fazlarda motor değişikliği gerekirse bu bir W2 kaça
 |---|---|
 | W0 | — (plan, destek matrisi, ADR 0011) |
 | W1, W2 | Faz 15 |
-| W3–W10 | Faz 16 → v1.1 (W8, W9 ve uzak ajan Doküman 3'te yoktu) |
+| W3–W10 | Faz 16 → v1.1 (W8, W9, W9b ve uzak ajan Doküman 3'te yoktu) |
 | W11–W14 | Faz 17 → v2.0 |
 
 ### 0.3 Bağımlılık grafiği
 
 ```text
-W0 ─► W1 (RPC, uzak ajan) ─► W2 (platform bağımsızlığı) ─► W4 (sürücü) ─► W5 (çökme/donma) ─► W6 (telemetri/gizlilik) ─► W8 (saldırı yüzeyi, stres) ─► W9 (uygulama türleri, gerçek uygulamalar) ─► W10 (v1.1)
+W0 ─► W1 (RPC, uzak ajan) ─► W2 (platform bağımsızlığı) ─► W4 (sürücü) ─► W5 (çökme/donma) ─► W6 (telemetri/gizlilik) ─► W8 (saldırı yüzeyi, stres) ─► W9 (uygulama türleri, gerçek uygulamalar) ─► W9b (kapsam, JAB) ─► W10 (v1.1)
                                    W3 (test uygulamaları) ─┘                        W7 (statik analiz) ─┘
 W10 ─► W11 (ajan paketi, Sandbox, kurucular) ─► W12 (Hyper-V, VM sıfırlama) ─► W13 (Windows ağı) ─► W14 (v2.0)
 ```
@@ -197,15 +197,15 @@ Aracın ekranı "görebilmesi" uygulamanın erişilebilirlik (UI Automation) des
 
 | Uygulama türü | Ekran okuma | Not | Doğrulama |
 |---|---|---|---|
-| Win32 (C/C++ standart kontroller), MFC | Kısmen (W9: ağaç iyi, kapsam ölçütü tutmadı) | Özel çizilmiş kontroller görünmez. Adlı öğe %74, ekran başına medyan 32,5 öğe. Referans pencerelerin %45–60'ına ulaşıldı: menüden açılan çok sayıda diyaloğun bir kısmı keşif bütçesinde kalıyor | AegisTargetNative (W3); Notepad++ (W9, 5 ölçüm turu) |
-| WinForms (.NET Framework 4.8, .NET 8+) | Kısmen (W9: ağaç iyi, kapsam ölçütü tutmadı) | Adlı öğe %92, medyan 25 öğe. Kapsam turdan tura %7–71 oynadı: adsız bir dil kutusu arayüz dilini değiştirince keşif kendi menülerini tanıyamadı; komşu etiket çıkarımından sonra %50–57 | AegisTargetWin (W3); W4 keşfi 6/6 pencere; ShareX (W9, 5 ölçüm turu) |
+| Win32 (C/C++ standart kontroller), MFC | İyi (W9b: ölçüldü) | Özel çizilmiş kontroller görünmez. Adlı öğe %70–83, ekran başına medyan 30–34 öğe. Kapsam W9'da %45–60, W9b'de altı koşuda %60–75 (beşi tam %60); koşudan koşuya oynuyor, çünkü çok sekmeli diyaloglar keşif bütçesini tüketebiliyor | AegisTargetNative (W3); Notepad++ (W9, W9b) |
+| WinForms (.NET Framework 4.8, .NET 8+) | Kısmen (W9b: ağaç okunuyor, kapsam ölçütü her koşuda tutmuyor) | Adlı öğe %49–65, medyan 20–29 öğe. Kapsam W9'da %7–71, W9b'de altı koşuda %14–64; %14'lük koşuda keşif ayarlar penceresinde kaldı (ADR 0048, kalan sınırlar) | AegisTargetWin (W3); W4 keşfi 6/6 pencere; ShareX (W9, W9b) |
 | WPF | İyi (W9: ölçüldü) | Adlı öğe %72, medyan 17 öğe, kapsam beş turda da %70. Büyük DataGrid'lerde ağaç yavaş (sınırlar) | ScreenToGif (W9) |
 | WinUI 3, UWP, .NET MAUI (Windows) | İyi (W9: ölçüldü) | Paketli; AUMID ile başlatılır. Adlı öğe %100, medyan 21 öğe, kapsam beş turda da %100 | `windows-11-arm` Hesap Makinesi (AUMID, koşu `49695363485`; W9 turu) |
 | Electron, CEF, WebView2 | Kısmen → iyi | Chromium 138+ UIA'yı kendisi sunar; web içeriği ağacı bazen yalnızca erişilebilirlik istemcisi algılanınca açılır, gerekirse `--force-renderer-accessibility` ile başlatılır. W9: adlı öğe %84, medyan 38 öğe, 305 hedef ekrandan 3'ü kör; bayrak gerekmedi | Joplin (W9) |
 | Qt 5.11+, Qt 6 | Kısmen → iyi | Qt 5.11'den beri UIA; özel widget'lar zayıf. W9: adlı öğe %79, medyan 57 öğe, 177 hedef ekrandan 1'i kör | KeePassXC (W9) |
 | Qt 5.10 ve öncesi | Sınırlı | Eski MSAA köprüsü | — |
 | JavaFX | Kısmen | W9: adlı öğe %39–51, medyan 106–130 öğe. Rehberli tur katmanı gibi girdiyi engelleyen bindirmeler ağaçta engelleyici görünmez | JabRef (W9) |
-| Java Swing/AWT | Sınırlı | UIA ile okunmaz: Java Access Bridge ayrı bir API'dir, araçta istemcisi yok (W12, isteğe bağlı). Kör modla koşar; W9'da bütün ekranlar kördü, koşu 10 dakikada yaklaşık 800 aksiyonla bitti | muCommander (W9) |
+| Java Swing/AWT | Kısmen (W9b) | UIA boş görür; Java Access Bridge ile okunur. Uygulamanın 64 bit Java'sında `jdk.accessibility` modülü gerekir, yoksa (Java 8 dahil) kör mod. Adlı öğe %87–90, medyan 19–44 öğe; W9'da bütün ekranlar kördü, W9b'de koşu başına 1–2 | muCommander (W9, W9b); AegisSwing (W9b) |
 | SWT (Eclipse tabanlı) | Kısmen | Yerel Win32 kontrolleri | — |
 | Delphi VCL | Kısmen | Standart kontroller görünür, özel bileşenler görünmeyebilir | — |
 | Avalonia | Kısmen | W9: adlı öğe %57–60, medyan 67–69 öğe, hedef ekranların %2'si kör | UVtools (W9) |
@@ -667,9 +667,47 @@ sayılıyordu. Referans pencere listeleri ikinci turdan sonra yazıldı, kapsam 
 
 ---
 
+### W-Faz 9b — Keşif Kapsamı, Belirsiz Kurallar ve Java Access Bridge
+
+**Amaç:** W9 turunun zayıf çıkan sonuçlarını W10 kabulünden önce iyileştirmek.
+
+**Görevler:**
+- [x] Keşif: önce gezinme, pencere başına pay, ana pencereye dönüş, satır içi fuzz'ın pencere başına sınırı.
+- [x] Statik analiz hızı (çıktı bayt bayt aynı).
+- [x] Belirsiz kurallar: `STAB-ANR-001` (süre, düzelme, tetikleyici), `PERF-CPU-001` (UI iş parçacığı),
+      `PERF-HANDLE-001` (havuz, iş parçacığı patlaması, yeni alt süreç), `UX-STUCK-001` (gönderilmeyen aksiyon).
+- [x] Java Access Bridge istemcisi (W12'nin isteğe bağlı maddesiydi).
+- [x] Hedef sınırı: uygulamanın açtığı başka program ve gizlenen pencere hedef sayılmaz.
+
+**Kabul kriterleri:**
+- On uygulamanın onu da raporla bitiyor; beklenen süreçler dışında hiçbir programa dokunulmuyor.
+- "İyi" yazılan türlerde kapsam ≥ %60; tutmayan tür "Kısmen" kalır.
+- Android cihaz koşusu ortak kod değişiklikleriyle geçiyor.
+
+**Sonuç (22 Aralık 2026, ADR 0048 kabul edildi):** Son ölçüm turu `51117573631`'dir.
+
+- **Sağlamlık:** On uygulamanın onu da raporla ve motor hatasız bitti.
+- **Kapsam:** Win32 altı koşuda %60–75 (beşi tam %60); WinForms altı koşuda %14–64; WPF %70–80; WinUI %100. Win32 "Kısmen"den "İyi"ye çıkar: altı koşunun hepsi ölçütü tutar, ama beşi tam sınırdadır. WinForms "Kısmen" kalır.
+- **Swing:** kör ekran 9/9'dan koşu başına 1–2'ye indi, görülen pencere 8'den 25–43'e çıktı.
+- **Statik analiz:** ShareX'te koşucuda 188 sn yerine 47–58 sn.
+- **Yanlış pozitif triyajı (son tur, 42 bulgu):** 40 doğru, 2 belirsiz, 0 yanlış.
+  - Doğru: 35 statik bulgu (tek tek bakılan tur `51104369934` ile aynı parmak izleri); düz metin saklanan girdi
+    (ScreenToGif × 2, muCommander); KeePassXC'nin tema değişiminde çökmesi (çıkış kodu ve olay günlüğü doğruluyor);
+    JabRef'in 6,6 sn yanıt vermemesi.
+  - Belirsiz: JabRef'te iki `UX-STUCK-001`. Uygulama uzun metin girişinden sonra gerçekten yanıt vermiyordu, ama araç
+    4–5 sn sonra yeniden başlattığı için donmanın kalıcı olup olmadığı görülmedi.
+  - Önceki bir turda bir yanlış pozitif vardı: JabRef'in tanıtım katmanında `UX-STUCK-001`.
+- **Bu fazda bulunan ciddi hata:** araç, Joplin'in açtığı Paint'te 456 aksiyon yapmıştı; tur özeti yalnız tarayıcı
+  ve kabuğa baktığı için görülmemişti. Özet artık listede olmayan her süreci hata sayar.
+- **Android:** cihaz koşusu `51092976449` bütün işlerde geçti.
+- **Kalanlar (W10):** ana pencere kuralının yanılması ve çok sekmeli diyalogların pencere payı; ayrıntı ADR 0048'de.
+
+---
+
 ### W-Faz 10 — Windows Kabulü → **v1.1.0**
 
 **Görevler:**
+- [ ] (W9b'den) Keşif: ana pencere kuralının yanlış pencereyi seçmesi, çok sekmeli diyalogların pencere payı.
 - [ ] Tam tespit matrisi (`expected_findings_win.yaml`): 3 tohum × standard mod; `windows-2025`, `windows-2022`,
       `windows-11-arm`.
 - [ ] Uzak ajan modu: Linux'taki motor ↔ Windows ajanı (GitHub'da iki iş arasında değil, aynı Windows makinesinde
@@ -726,7 +764,8 @@ sayılıyordu. Referans pencere listeleri ikinci turdan sonra yazıldı, kapsam 
 - [ ] VM imajı hazırlama belgesi (ajan kurulumu, otomatik oturum açma, ağ).
 - [ ] (W8/W9'dan, isteğe bağlı) Sürükle-bırak ile bozuk dosya girdisi (ADR 0047 §7): VM içinde Explorer'dan gerçek
       sürükleme ya da `WM_DROPFILES`.
-- [ ] (W9'dan, isteğe bağlı) Java Access Bridge istemcisi: Swing/AWT arayüzlerinin okunması (ADR 0047 §5).
+- [x] (W9'dan, isteğe bağlı) Java Access Bridge istemcisi: Swing/AWT arayüzlerinin okunması. W9b'de yapıldı
+      (ADR 0048 §8).
 
 **Kabul kriterleri:**
 - Checkpoint'e dönüşle sıfırlama çalışıyor; stres fazında RESET_SNAPSHOT kullanılıyor.

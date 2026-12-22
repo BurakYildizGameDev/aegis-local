@@ -187,3 +187,45 @@ def test_foreign_window_is_never_closed_by_back(target_dir: Path, tmp_path: Path
         foreign.terminate()
         with suppress(subprocess.TimeoutExpired):
             foreign.wait(timeout=5)
+
+
+def test_covered_foreground_window_is_raised_before_tap(target_dir: Path, tmp_path: Path) -> None:
+    """(W9b, ADR 0048) Hedef ön planda sayılırken başka uygulama onu örtüyor (Joplin + Paint): araç hedefi
+    üste alıp tıklar, yabancı pencereye tıklamaz."""
+    import ctypes
+
+    from aegis.drivers.windows import win32
+    from aegis.drivers.windows.input import point_on_target
+
+    driver = launch(target_dir, tmp_path)
+    foreign = None
+    try:
+        screen = driver.get_screen()
+        button = next(e for e in screen.elements if e.clickable)
+        x, y = button.bounds.center
+        code = "import ctypes; ctypes.windll.user32.MessageBoxW(0, 'foreign', 'AegisCoverTest', 0)"
+        foreign = subprocess.Popen([getattr(sys, "_base_executable", sys.executable), "-c", code])
+        cover = None
+        deadline = time.monotonic() + 10
+        while cover is None and time.monotonic() < deadline:
+            cover = next((w for w in win32.enum_top_windows() if w.title == "AegisCoverTest"), None)
+            time.sleep(0.1)
+        assert cover is not None
+        target = driver.proc.windows()[0].hwnd
+        assert win32.activate(target)
+        for order in (-1, -2):  # TOPMOST → NOTOPMOST, NOACTIVATE: üstte ama ön planda değil
+            win32._user().SetWindowPos(cover.hwnd, ctypes.c_void_p(order), x - 150, y - 80, 300, 160, 0x0010)
+        time.sleep(0.3)
+        assert win32.root_owner(win32.foreground_window()) == win32.root_owner(target)
+        assert not point_on_target(x, y, set(driver.proc.pids()))
+        tap = driver.perform(
+            Action(action_id="tap", type=ActionType.TAP, target=button.locator, origin="explorer")
+        )
+        assert tap.ok, tap
+        assert win32.window_info(cover.hwnd) is not None
+    finally:
+        driver.teardown()
+        if foreign is not None:
+            foreign.terminate()
+            with suppress(subprocess.TimeoutExpired):
+                foreign.wait(timeout=5)

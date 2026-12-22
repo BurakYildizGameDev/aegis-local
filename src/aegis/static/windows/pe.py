@@ -6,7 +6,6 @@ Kurallar: STATIC-WIN-001, 002, 003, 004, 005, 006, 009, 010, 016.
 
 from __future__ import annotations
 
-import contextlib
 import datetime as dt
 import re
 import struct
@@ -111,6 +110,7 @@ def analyze_pe(
     *,
     today: dt.date,
     hardening: bool = True,
+    strings: bool = True,
 ) -> PeReport:
     """Tek bir PE (EXE/DLL) ikilisini bellekten analiz eder; asla istisna fırlatmaz."""
     if len(data) > MAX_PE_BYTES:
@@ -124,97 +124,99 @@ def analyze_pe(
     except Exception as exc:
         return PeReport(rel_path=rel_path, skipped=[f"{rel_path}: PE ayrıştırılamadı ({exc})"])
 
-    with contextlib.closing(pe):
-        try:
-            if not hasattr(pe, "FILE_HEADER") or not hasattr(pe, "OPTIONAL_HEADER"):
-                return PeReport(rel_path=rel_path, skipped=[f"{rel_path}: eksik PE başlığı"])
-            pe.parse_data_directories(directories=_PARSE_DIRECTORIES)
-            file_chars = int(pe.FILE_HEADER.Characteristics)
-            dll_chars = int(pe.OPTIONAL_HEADER.DllCharacteristics)
-            magic = int(pe.OPTIONAL_HEADER.Magic)
-            machine = _MACHINES.get(int(pe.FILE_HEADER.Machine), "")
-        except Exception as exc:
-            return PeReport(
-                rel_path=rel_path,
-                skipped=[f"{rel_path}: PE başlığı veya dizinleri ayrıştırılamadı ({exc})"],
-            )
-
-        is_dll = bool(file_chars & _IMAGE_FILE_DLL)
-        is_exe = not is_dll
-
-        com_dir = _data_directory(pe, _DIR_COM_DESCRIPTOR)
-        is_dotnet = bool(com_dir is not None and int(com_dir.Size) > 0)
-        il_only = _is_il_only(pe, com_dir) if is_dotnet else False
-        company = _company_name(pe)
-
-        sec_dir = _data_directory(pe, _DIR_SECURITY)
-        signed = bool(sec_dir is not None and int(sec_dir.Size) > 0)
-        has_bundle = _has_bundle(data)
-        is_apphost = is_exe and not is_dotnet and b"hostfxr" in data
-
-        findings: list[StaticFinding] = []
-        skipped: list[str] = []
-
-        if hardening:
-            _check_hardening(
-                pe,
-                rel_path=rel_path,
-                machine=machine,
-                magic=magic,
-                file_chars=file_chars,
-                dll_chars=dll_chars,
-                is_exe=is_exe,
-                il_only=il_only,
-                findings=findings,
-            )
-
-        if not signed:
-            findings.append(
-                finding(
-                    "STATIC-WIN-006",
-                    "İkili dijital olarak imzalanmamış",
-                    "PE dosyasında Authenticode güvenlik dizini bulunmuyor; dağıtım sırasında "
-                    "bütünlük ve yayıncı doğrulaması yapılamaz. Üretim ikililerini geçerli bir "
-                    "kod imzalama sertifikasıyla imzalayın.",
-                    StaticLocation(file=rel_path, element="Authenticode"),
-                    cwe="CWE-345",
-                )
-            )
-        else:
-            _check_signature_expiry(data, sec_dir, rel_path, today, findings, skipped)
-
-        if is_exe and any(_requires_admin(text) for text in _manifest_texts(pe)):
-            findings.append(
-                finding(
-                    "STATIC-WIN-010",
-                    "Uygulama yönetici ayrıcalığı istiyor (requireAdministrator)",
-                    "Gömülü uygulama manifestinde requestedExecutionLevel "
-                    'level="requireAdministrator" tanımlı; uygulama her başlatıldığında '
-                    "yükseltilmiş haklarla çalışır ve olası bir güvenlik açığının etkisini "
-                    "büyütür. Gerekmiyorsa asInvoker kullanın.",
-                    StaticLocation(
-                        file=rel_path,
-                        element="manifest.requestedExecutionLevel",
-                        excerpt='level="requireAdministrator"',
-                    ),
-                    cwe="CWE-250",
-                )
-            )
-
+    # (W9b) `close` çağrılmaz: bellekten (data=) açılan nesnede yalnızca `gc.collect()` çalıştırır. Yüzlerce
+    # ikilili bir uygulamada yerel ölçümde statik fazın üçte biri buydu; referans bırakılınca nesne serbest
+    # kalır.
+    try:
+        if not hasattr(pe, "FILE_HEADER") or not hasattr(pe, "OPTIONAL_HEADER"):
+            return PeReport(rel_path=rel_path, skipped=[f"{rel_path}: eksik PE başlığı"])
+        pe.parse_data_directories(directories=_PARSE_DIRECTORIES)
+        file_chars = int(pe.FILE_HEADER.Characteristics)
+        dll_chars = int(pe.OPTIONAL_HEADER.DllCharacteristics)
+        magic = int(pe.OPTIONAL_HEADER.Magic)
+        machine = _MACHINES.get(int(pe.FILE_HEADER.Machine), "")
+    except Exception as exc:
         return PeReport(
             rel_path=rel_path,
-            machine=machine,
-            is_dll=is_dll,
-            is_dotnet=is_dotnet,
-            il_only=il_only,
-            is_apphost=is_apphost,
-            company=company,
-            signed=signed,
-            has_bundle=has_bundle,
-            findings=findings,
-            strings=extract_strings(data),
-            skipped=skipped,
+            skipped=[f"{rel_path}: PE başlığı veya dizinleri ayrıştırılamadı ({exc})"],
         )
+
+    is_dll = bool(file_chars & _IMAGE_FILE_DLL)
+    is_exe = not is_dll
+
+    com_dir = _data_directory(pe, _DIR_COM_DESCRIPTOR)
+    is_dotnet = bool(com_dir is not None and int(com_dir.Size) > 0)
+    il_only = _is_il_only(pe, com_dir) if is_dotnet else False
+    company = _company_name(pe)
+
+    sec_dir = _data_directory(pe, _DIR_SECURITY)
+    signed = bool(sec_dir is not None and int(sec_dir.Size) > 0)
+    has_bundle = _has_bundle(data)
+    is_apphost = is_exe and not is_dotnet and b"hostfxr" in data
+
+    findings: list[StaticFinding] = []
+    skipped: list[str] = []
+
+    if hardening:
+        _check_hardening(
+            pe,
+            rel_path=rel_path,
+            machine=machine,
+            magic=magic,
+            file_chars=file_chars,
+            dll_chars=dll_chars,
+            is_exe=is_exe,
+            il_only=il_only,
+            findings=findings,
+        )
+
+    if not signed:
+        findings.append(
+            finding(
+                "STATIC-WIN-006",
+                "İkili dijital olarak imzalanmamış",
+                "PE dosyasında Authenticode güvenlik dizini bulunmuyor; dağıtım sırasında "
+                "bütünlük ve yayıncı doğrulaması yapılamaz. Üretim ikililerini geçerli bir "
+                "kod imzalama sertifikasıyla imzalayın.",
+                StaticLocation(file=rel_path, element="Authenticode"),
+                cwe="CWE-345",
+            )
+        )
+    else:
+        _check_signature_expiry(data, sec_dir, rel_path, today, findings, skipped)
+
+    if is_exe and any(_requires_admin(text) for text in _manifest_texts(pe)):
+        findings.append(
+            finding(
+                "STATIC-WIN-010",
+                "Uygulama yönetici ayrıcalığı istiyor (requireAdministrator)",
+                "Gömülü uygulama manifestinde requestedExecutionLevel "
+                'level="requireAdministrator" tanımlı; uygulama her başlatıldığında '
+                "yükseltilmiş haklarla çalışır ve olası bir güvenlik açığının etkisini "
+                "büyütür. Gerekmiyorsa asInvoker kullanın.",
+                StaticLocation(
+                    file=rel_path,
+                    element="manifest.requestedExecutionLevel",
+                    excerpt='level="requireAdministrator"',
+                ),
+                cwe="CWE-250",
+            )
+        )
+
+    return PeReport(
+        rel_path=rel_path,
+        machine=machine,
+        is_dll=is_dll,
+        is_dotnet=is_dotnet,
+        il_only=il_only,
+        is_apphost=is_apphost,
+        company=company,
+        signed=signed,
+        has_bundle=has_bundle,
+        findings=findings,
+        strings=extract_strings(data) if strings else [],
+        skipped=skipped,
+    )
 
 
 def _check_hardening(

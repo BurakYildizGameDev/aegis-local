@@ -5,6 +5,11 @@ Kaynaklar: sürücünün `ANR` cihaz olayı (Android: `am_anr` + `ANR in` bloğu
 `DIALOG_GRACE_S` içinde gelirse diyalog ayrıca bulgu üretmez (bir ANR → bir bulgu). Başka bir uygulamanın
 diyaloğu (`metadata.other_app`, ör. başlatıcı yanıt vermiyor) hedefin bulgusu değildir (A17).
 Parmak izi: `normalize_anr` (sebep kategorisi + ana thread frame'leri, yoksa Activity).
+
+(W9b) Windows takılma olayı süreyi, düzelip düzelmediğini (`recovered`) ve takılmadan önceki aksiyonu taşır.
+Tema, DPI, pencere boyutu değişikliği ya da arka plandan dönüşten (`ENV_STRESS`) en çok `ENV_WINDOW_S` sonra
+başlayıp kendiliğinden düzelen takılma `POSSIBLE` güvenle raporlanır: GPU'suz (yazılımla çizim yapan) makinede
+yeniden çizim uzun sürebilir. Bulgu silinmez; W9b turunda aynı tetikleyiciden sonra bir uygulama çöktü de.
 """
 
 from __future__ import annotations
@@ -21,6 +26,8 @@ RULE = "STAB-ANR-001"
 DIALOG_GRACE_S = 15.0
 EVIDENCE = ("screenshot_now", "ui_tree_now", "log_window:-10s:+2s")
 _ANR_DIALOG = "app_anr"
+ENV_STRESS = frozenset({"theme_change", "dpi_change", "resize", "background"})
+ENV_WINDOW_S = 10.0
 
 
 class AnrOracle(Oracle):
@@ -68,16 +75,43 @@ class AnrOracle(Oracle):
         key = normalize_anr(reason, str(device_event.get("raw", "")), activity)
         category = anr_category(reason)
         where = f" ({activity})" if activity else ""
+        title = f"Uygulama yanıt vermiyor (ANR, {category}){where}"
+        description = (reason or str(device_event.get("summary", "ANR")))[:1000]
+        confidence = Confidence.CONFIRMED
+        stress = str(meta.get("after_stress") or "")
+        since = meta.get("since_action_s")
+        duration = meta.get("duration_s")
+        if (
+            meta.get("recovered") is True
+            and stress in ENV_STRESS
+            and isinstance(since, int | float)
+            and 0 <= since <= ENV_WINDOW_S
+            and isinstance(duration, int | float)
+        ):
+            confidence = Confidence.POSSIBLE
+            title += f" — {stress} sonrası, {duration:.1f} sn'de düzeldi"
+            description += (
+                " Tema, DPI, pencere boyutu değişikliği ya da arka plandan dönüş sonrası yeniden çizim; "
+                "GPU'suz (yazılımla çizim yapan) makinede bu süre uzayabilir."
+            )
+        extra: dict[str, Any] = {
+            "anr_category": category,
+            "pid": device_event.get("pid"),
+            "source": meta.get("source"),
+        }
+        for name in ("duration_s", "recovered", "after_action", "after_stress"):
+            if name in meta:
+                extra[name] = meta[name]
         return FindingCandidate(
             rule_id=RULE,
-            title=f"Uygulama yanıt vermiyor (ANR, {category}){where}",
+            title=title,
             category=FindingCategory.STABILITY,
-            confidence=Confidence.CONFIRMED,
+            confidence=confidence,
             fingerprint_key=key,
-            description=(reason or str(device_event.get("summary", "ANR")))[:1000],
+            description=description,
             related_seqs=(event.seq,),
             evidence_requests=EVIDENCE,
-            extra={"anr_category": category, "pid": device_event.get("pid"), "source": meta.get("source")},
+            extra=extra,
         )
 
     @staticmethod

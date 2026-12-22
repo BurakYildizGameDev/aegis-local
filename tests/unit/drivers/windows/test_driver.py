@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import time
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -88,6 +89,53 @@ def test_foreign_window_tree_is_not_read(tmp_path: Path, monkeypatch):
     events = driver.drain_events()
     assert len(events) == 1
     assert events[0].metadata["other_app"] is True
+
+
+@pytest.mark.parametrize(
+    ("returns", "other_visible"),
+    [(False, False), (True, False), (False, True)],
+    ids=["gizli-kaliyor", "yeniden-gorunuyor", "diyalog-aciliyor"],
+)
+def test_hidden_foreground_window_is_not_a_target_screen(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, returns: bool, other_visible: bool
+) -> None:
+    """(W9b, Joplin) Kapatılan pencere gizlenip süreç yaşarken hedef ekranda sayılmaz; geçiş anı beklenir.
+    Ana pencere görünürken gizli pencere açılmakta olan diyalogdur (Notepad++ Yazdır): hedef sayılır."""
+    import aegis.drivers.windows.driver as module
+
+    shown = WindowInfo(1, 11, "target.exe", "Target", "target", (0, 0, 100, 100))
+    hidden = replace(shown, visible=False)
+    answers = [hidden, hidden, shown] if returns else [hidden]
+
+    class Process:
+        def pids(self) -> set[int]:
+            return {11}
+
+        def windows(self) -> list[WindowInfo]:
+            return [replace(shown, hwnd=5)] if other_visible else []
+
+    class Read(Exception):
+        pass
+
+    class Reader:
+        def read_window(self, *args: object, **kwargs: object) -> None:
+            raise Read
+
+    monkeypatch.setattr(module.win32, "foreground_window", lambda: 1)
+    monkeypatch.setattr(
+        module.win32, "window_info", lambda hwnd: answers.pop(0) if len(answers) > 1 else answers[0]
+    )
+    driver = WindowsDriver(RunConfig(), FakeClock(), tmp_path, allow_unisolated=True)
+    driver.proc = Process()  # type: ignore[assignment]
+    driver.uia = Reader()  # type: ignore[assignment]
+    if returns or other_visible:
+        with pytest.raises(Read):
+            driver.get_screen()
+        return
+    screen = driver.get_screen()
+    assert not screen.is_target_app
+    assert screen.foreground_app == ""
+    assert driver.drain_notices() == [{"name": "target_window_hidden", "window": "Target"}]
 
 
 def test_process_death_and_expected_back_close_are_distinct(tmp_path: Path):

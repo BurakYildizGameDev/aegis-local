@@ -100,6 +100,8 @@ varsayılanı) W11'e kadar "eksik analiz" olarak bildirilir. İmzalı MSIX paket
 - **Tutamaç ve GUI nesneleri (`PERF-HANDLE-001`):** Telemetri süreç ailesinin çekirdek tutamacı, GDI ve USER nesne
   sayılarını toplar. Bir seride son 3 ölçümün en düşüğü, tabandan GDI/USER için en az 100, tutamaç için en az 1000
   yüksekse olası sızıntı bildirilir. Sürecin ilk 10 sn'si taban sayılmaz; tek seferlik sıçramalar bulgu değildir.
+  Tutamaçta artış tekrarlanmalıdır: bir kez büyüyüp sabit kalan havuz, iş parçacığı patlaması ve yeni alt
+  süreçlerin getirdiği tutamaçlar sayılmaz.
   Bellek trendi (`PERF-MEM-001`) Windows'ta Private Bytes ile ölçülür.
 - **Depolama (`PRIV-STORE-001/002`):** Form gönderiminden sonra, belirli aralıklarla ve koşu sonunda girilen
   canary'ler ve setup flow sırları UTF-8 ve UTF-16LE olarak aranır:
@@ -162,14 +164,20 @@ Aracın ekranı görmesi uygulamanın UI Automation desteğine bağlıdır. Rapo
 ekran sayısı, ekran başına etkileşimli öğe medyanı ve metni ya da ipucu olan öğelerin oranı. Türlere göre ölçülen
 sonuçlar [Windows yol haritasının](../tdd/5_AegisLocal_Yol_Haritasi_Windows.md) §1.5 destek matrisindedir.
 
-- **Kör mod:** Hedef pencerede çerçeve dışında etkileşimli öğe yoksa (oyun, tuval, Flutter'ın boş semantik ağacı,
-  Swing) ekran görüntü özetiyle ayırt edilir ve keşif hedef pencerenin içine kurulan koordinat ızgarasıyla sürer.
+- **Kör mod:** Hedef pencerede çerçeve dışında etkileşimli öğe yoksa (oyun, tuval, Flutter'ın boş semantik ağacı)
+  ekran görüntü özetiyle ayırt edilir ve keşif hedef pencerenin içine kurulan koordinat ızgarasıyla sürer.
   Çökme, donma ve sızıntı yine yakalanır; rapor "UI ağacı okunamadı" sınırlamasını yazar.
 - **Başka pencereye dokunmama:** Her fare eyleminden önce noktadaki en üst pencereye bakılır; hedef sürece ait
   değilse eylem gönderilmez (`OUTSIDE_TARGET`). Uygulamanın açtığı tarayıcı, posta istemcisi ya da Explorer hedef
-  sayılmaz.
-- **Java Swing/AWT:** Swing arayüzü UIA ile okunmaz. Java Access Bridge ayrı bir API'dir ve araçta istemcisi yoktur.
-  Swing uygulamaları kör modla koşar.
+  sayılmaz. Uygulama kendi penceresini açtıysa, kapandıktan sonra geride bıraktığı başka bir program (Paint gibi)
+  da hedef sayılmaz. Bu yüzden açılış ekranı gösterip işi başka klasördeki bir exe'ye devreden başlatıcıyı
+  değil, asıl exe'yi verin.
+- **Java Swing/AWT:** Swing arayüzü UIA'ya boş görünür; araç onu Java Access Bridge ile okur
+  (`platform.windows.java_access_bridge`, varsayılan `auto`). Uygulamanın kullandığı Java'da `jdk.accessibility`
+  modülü ve köprü DLL'leri varsa uygulama bir kez köprü açık olarak yeniden başlatılır. Ayar yalnız bu sürecin
+  ortamına girer, kullanıcı ayarınız değişmez. Yoksa (Java 8, 32 bit JVM, küçültülmüş çalışma zamanı) uygulama kör
+  modla koşar ve neden `java_access_bridge` teknik kaydına yazılır. Uygulama başka bir Java ile alt süreç başlatıp
+  çöküyorsa ayarı `never` yapın.
 - **Adsız giriş denetimleri:** Adı olmayan ComboBox, Edit, Spinner ya da Slider'a solundaki ya da hemen üstündeki
   etiket ipucu olarak verilir (`label_inferred`). `explore.avoid` kalıpları bu ipucuna da uyar. Örneğin arayüz dili
   kutusundan kaçınmak için etiketiyle eşleşen bir kalıp yazılabilir.

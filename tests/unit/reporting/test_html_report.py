@@ -8,6 +8,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+import pytest
 from typer.testing import CliRunner
 
 from aegis.cli.app import app
@@ -186,6 +187,20 @@ def test_windows_ui_tree_quality_and_notes(tmp_path: Path) -> None:
     assert any("%25'inin adı var" in item for item in report.limitations)
     html = render_html(report, run_dir)
     assert "2 hedef ekran · 1 kör ekran · ekran başına medyan 2 öğe · adlı öğe %25" in html
+
+
+@pytest.mark.parametrize(("applied", "noted"), [(True, False), (False, True)])
+def test_swing_note_depends_on_the_java_access_bridge(tmp_path: Path, applied: bool, noted: bool) -> None:
+    """(W9b, ADR 0048 §8) Köprü açıldıysa "Swing okunamıyor" denmez; açılmadıysa nedeni yazılır."""
+    _, _, run_dir = _run(tmp_path)
+    _windows_events(run_dir, ["swing"], named=1)
+    lines = run_dir.events_path.read_text(encoding="utf-8").splitlines()
+    data = {"name": "java_access_bridge", "applied": applied, "reason": "no_jdk_accessibility"}
+    bridge = json.dumps({**json.loads(lines[0]), "kind": "technical", "data": data})
+    run_dir.events_path.write_text("\n".join([lines[0], bridge, *lines[1:]]) + "\n", encoding="utf-8")
+    swing = [item for item in build_report(run_dir).limitations if "Java Swing" in item]
+    assert bool(swing) is noted
+    assert all("no_jdk_accessibility" in item for item in swing)
 
 
 def test_windows_notes_absent_when_tree_is_good(tmp_path: Path) -> None:

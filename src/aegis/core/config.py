@@ -110,6 +110,9 @@ class ExploreSection(ConfigModel):
     refine_threshold: int = Field(default=4, ge=1)
     # Bir ekranda en çok bu kadar aksiyon denenir
     max_actions_per_screen: int = Field(default=40, gt=0)
+    # (W9b) Aynı adlı pencerede art arda bu kadar aksiyondan sonra, başka pencerede denenmemiş aday varsa
+    # oraya gidilir (yol bilinmiyorsa BACK ile pencere kapatılır). 0: kapalı
+    max_actions_per_window: int = Field(default=40, ge=0)
     # Ekran içeriği bu kadar ardışık aksiyonda hiç değişmezse "donuk": BACK, sonra RESTART.
     stuck_after_actions: int = Field(default=8, ge=2)
     # Aynı parmak izli başlatma çökmesi art arda bu kadar olursa çökme döngüsü: CLEAR_DATA.
@@ -136,6 +139,9 @@ class ExploreSection(ConfigModel):
     )
     # Keşif yeni bir form görünce hemen birkaç fuzz vakası çalıştırır
     inline_fuzz: bool = True
+    # (W9b) unvisited_first önce yeni ekran açabilecek öğeleri dener ("..." ile bitenler en önde); metin
+    # alanları ve onay kutuları, gezinme adayı kalmış ekran yoksa denenir
+    navigation_first: bool = True
 
     @field_validator("dangerous_patterns", "avoid_patterns")
     @classmethod
@@ -242,7 +248,8 @@ class FuzzSection(ConfigModel):
     # (W8) Formun ilk vakasından sonra onay kutuları ve anahtarlar varsayılanın tersine çevrilip öyle
     # bırakılır: seçenek açıkken çalışan kod yolları da (başka ekranlarda da) denensin
     toggle_options: bool = True
-    # explore.inline_fuzz: keşif yeni bir form ekranı görünce o ekranda hemen çalıştırılan vaka sayısı
+    # explore.inline_fuzz: keşif yeni bir form ekranı görünce o ekranda (ve aynı adlı pencerede toplam) hemen
+    # çalıştırılan vaka sayısı
     inline_cases_per_screen: int = Field(default=2, ge=0)
     # Gönderimde diğer alanlara yazılan geçerli değerler; `{canary}` yeni canary ile değişir.
     valid_values: dict[str, str] = Field(
@@ -726,6 +733,11 @@ class WindowsSection(ConfigModel):
     # (W9, ADR 0047) Chromium tabanlı arayüzlerde (Electron, CEF, WebView2) web içeriği ağacını açma:
     # auto → ağaç boşsa bir kez --force-renderer-accessibility ile yeniden başlatır; always → her başlatmada
     chromium_accessibility: Literal["auto", "always", "never"] = "auto"
+    # (W9b) Swing/AWT pencerelerini Java Access Bridge ile okuma. auto → Swing penceresinde UIA ağacı boşsa ve
+    # uygulamanın Java çalışma zamanında jdk.accessibility modülü ile köprü DLL'leri varsa, uygulama bir kez
+    # köprü açık olarak yeniden başlatılır (yalnız süreç ortamı; kullanıcı ayarı değişmez).
+    # never → kapalı
+    java_access_bridge: Literal["auto", "never"] = "auto"
     # (W8) Saldırı yüzeyi fazı
     surface: WindowsSurfaceConfig = Field(default_factory=WindowsSurfaceConfig)
     # (W8) Windows stres komutları

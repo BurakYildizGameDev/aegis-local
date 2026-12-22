@@ -601,6 +601,26 @@ def test_ozet_tarayici_hedef_sayilirsa_kaldi(tmp_path: Path) -> None:
     assert mod.main([str(kirli), "--liste", str(liste)]) == 1
 
 
+def test_ozet_beklenmeyen_surec_hedef_sayilirsa_kaldi(tmp_path: Path) -> None:
+    """(W9b) Joplin'in açtığı Paint hedef sayılmıştı; tarayıcı listesinde olmadığı için denetim geçiyordu."""
+    mod = _ozet_modulu()
+    liste = tmp_path / "uygulamalar.yaml"
+    kayit = {"tur": "electron", "makine": "windows-2025", "exe": "Uyg.exe", "surecler": ["yardimci.exe"]}
+    liste.write_text(yaml.safe_dump({"uygulamalar": {"uyg": kayit}}), encoding="utf-8")
+    rapor = {"run": {"reason": "budget_exhausted", "duration_s": 60.0}, "summary": {"actions": 10}}
+
+    def ekran(surec: str) -> dict[str, Any]:
+        veri = {"screen_hash": surec, "window_name": surec, "is_target_app": True, "foreground_app": surec}
+        return {"kind": "screen_observed", "data": veri}
+
+    for ad, surecler, beklenen in (
+        ("temiz", ["UYG.exe", "Yardimci.exe"], 0),
+        ("kirli", ["Uyg.exe", "mspaint.exe"], 1),
+    ):
+        _sahte_kosu_yaz(tmp_path / ad, "uyg", rapor=rapor, olaylar=[ekran(s) for s in surecler])
+        assert mod.main([str(tmp_path / ad), "--liste", str(liste)]) == beklenen
+
+
 def test_ozet_pencere_kaliplari() -> None:
     """(W9) Referans pencere listesinde `*` kalıbı: başlığı değişen pencereler (Notepad++ dosya adı)."""
     mod = _ozet_modulu()

@@ -14,7 +14,9 @@ hangi canary'nin hangi aksiyonla girildiği aksiyon gönderilince bağlanır (`b
 
 Satır içi fuzz (`explore.inline_fuzz`): keşif yeni bir form ekranı gördüğünde orkestratör o ekran için
 `inline_cases_per_screen` vaka çalıştırır; böylece fuzz yalnızca keşfin sonradan ulaştığı ekranlarla
-sınırlı kalmaz.
+sınırlı kalmaz. (W9b) Sınır pencere adı başına da uygulanır: fuzz'ın yazdığı metin aynı diyaloğu yeni ekran
+kimliklerine böler ve alanlarının kararlı kimliği yoksa her biri ayrı form sayılır. W9 turunda keşif
+aksiyonlarının üçte biri aynı birkaç diyaloğun satır içi vakalarına gidiyordu; kalan vakaları fuzz fazı yapar.
 """
 
 from __future__ import annotations
@@ -106,6 +108,10 @@ def form_identity(screen: ScreenState) -> str:
     return "|".join(["form", screen.window_name or "", *sorted(fields), button])
 
 
+def _window_key(screen: ScreenState) -> str:
+    return f"window:{screen.window_name}" if screen.window_name else screen.screen_hash
+
+
 def _signature(element: UIElement) -> str:
     return action_signature(
         Action(action_id="", type=ActionType.INPUT_TEXT, target=element.locator, origin="fuzzer")
@@ -139,6 +145,7 @@ class Fuzzer:
         self._option_defaults: dict[tuple[str, str], bool] = {}  # (form, seçenek imzası) → ilk görülen durum
         self.cases = 0
         self.payloads_sent: dict[str, int] = {}
+        self._inline_windows: dict[str, int] = {}  # (W9b) pencere adı → satır içi vaka sayısı
 
     # ------------------------------------------------------------ dış arayüz
     @property
@@ -161,8 +168,12 @@ class Fuzzer:
         if self._queue and self._queue_form == form_identity(screen):
             return True
         plan = self._plan_for(screen)
+        limit = self.config.inline_cases_per_screen
         return (
-            plan is not None and bool(plan.pending) and plan.inline_done < self.config.inline_cases_per_screen
+            plan is not None
+            and bool(plan.pending)
+            and plan.inline_done < limit
+            and self._inline_windows.get(_window_key(screen), 0) < limit
         )
 
     def next_action(self, screen: ScreenState, graph: ScreenGraphView, inline: bool = False) -> Action | None:
@@ -182,6 +193,8 @@ class Fuzzer:
             self._goal = None
             if inline:
                 plan.inline_done += 1
+                key = _window_key(screen)
+                self._inline_windows[key] = self._inline_windows.get(key, 0) + 1
             return self._start_case(screen, plan)
         if inline:
             return None

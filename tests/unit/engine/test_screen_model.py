@@ -36,7 +36,7 @@ from aegis.engine.setup_flows import SetupFlowRunner, condition_holds, match_loc
 from aegis.engine.strategies.candidates import ActionPolicy, build_candidates
 from aegis.engine.strategies.coordinate_grid import CoordinateGrid
 from aegis.engine.strategies.registry import STRATEGIES
-from aegis.engine.strategies.unvisited_first import UnvisitedFirst
+from aegis.engine.strategies.unvisited_first import STALE_LIMIT, UnvisitedFirst
 from aegis.engine.strategies.weighted_novelty import WeightedNovelty
 
 PKG = "com.t"
@@ -498,4 +498,262 @@ def test_unreliable_edge_is_not_a_path_and_failing_goal_is_dropped() -> None:
         assert action_signature(action) == "tap:id=go"
         strategy.on_result(action, ActionResult(action_id="", ok=True, started_at=0, ended_at=0), a)  # sapma
         assert strategy.goal_failures["b"] == attempt
-    assert strategy._goal_with_frontier("a", g2) is None  # hedef bırakıldı
+    assert strategy._goal_with_frontier("a", g2, strategy.frontier) is None  # hedef bırakıldı
+
+
+def test_candidate_tiers_opener_navigation_form() -> None:
+    """(W9b) "..." ile biten öğe diyalog açar (0), düz düğme gezinme (1), alan ve onay kutusu form (2)."""
+    s = screen(
+        el("0/0", "prefs", "Preferences..."),
+        el("0/1", "save", "Save As…"),
+        el("0/2", "ok", "OK"),
+        el("0/3", "case", "Match case", checkable=True),
+        el("0/4", "query", "", editable=True, clickable=False),
+    )
+    tiers = {c.signature: c.tier for c in build_candidates(s, CAPS, ActionPolicy(), random.Random(0))}
+    assert tiers["tap:id=prefs"] == tiers["tap:id=save"] == 0
+    assert tiers["tap:id=ok"] == 1
+    assert tiers["tap:id=case"] == 2
+    assert [t for sig, t in tiers.items() if sig.startswith("input_text")] == [2]
+
+
+def test_navigation_first_leaves_form_fields_until_no_navigation_frontier() -> None:
+    """(W9b) Formda denenmemiş alanlar varken, gezinme adayı kalmış başka ekran önce gelir; alanlar sonra."""
+    caps = frozenset({Capability.TAP, Capability.BACK, Capability.INPUT_TEXT})
+    strategy = UnvisitedFirst(caps, ExploreSection(dangerous_probability=0))
+    g = ScreenGraph()
+    for h in ("main", "dialog"):
+        g.observe(h)
+    main = screen(el("0/0", "open", "Find..."), el("0/1", "menu", "Edit")).model_copy(
+        update={"screen_hash": "main"}
+    )
+    dialog = screen(
+        el("0/0", "close", "Close"),
+        el("0/1", "case", "Match case", checkable=True),
+        el("0/2", "what", "", editable=True, clickable=False),
+        window=".Find",
+    ).model_copy(update={"screen_hash": "dialog"})
+    rng = random.Random(1)
+
+    first = strategy.next_action(main, g, rng, _Budget())
+    assert first is not None
+    assert action_signature(first) == "tap:id=open"  # diyalog açan önce
+    g.record("main", first.model_copy(update={"screen_hash_before": "main"}), "dialog")
+
+    close = strategy.next_action(dialog, g, rng, _Budget())
+    assert close is not None
+    assert action_signature(close) == "tap:id=close"  # formdan önce gezinme
+    g.record("dialog", close.model_copy(update={"screen_hash_before": "dialog"}), "main")
+
+    # Diyalogda yalnız form adayları kaldı; ana ekranda denenmemiş "Edit" var: oraya gidilir.
+    back_to_main = strategy.next_action(dialog, g, rng, _Budget())
+    assert back_to_main is not None
+    assert action_signature(back_to_main) == "tap:id=close"
+    edit = strategy.next_action(main, g, rng, _Budget())
+    assert edit is not None
+    assert action_signature(edit) == "tap:id=menu"
+    g.record("main", edit.model_copy(update={"screen_hash_before": "main"}), "main")
+
+    # Gezinme adayı kalmadı (ana ekranın sınırı ziyaretle tazelenir): form alanları denenir.
+    strategy.next_action(main, g, rng, _Budget())
+    strategy.reset_plan()
+    form = {
+        action_signature(a)
+        for a in (strategy.next_action(dialog, g, random.Random(i), _Budget()) for i in range(6))
+        if a is not None
+    }
+    assert form
+    assert form <= {"tap:id=case", "input_text:id=what"}
+
+
+def test_navigation_first_off_keeps_previous_order() -> None:
+    caps = frozenset({Capability.TAP, Capability.BACK, Capability.INPUT_TEXT})
+    s = screen(
+        el("0/0", "open", "Find..."),
+        el("0/1", "case", "Match case", checkable=True),
+        el("0/2", "what", "", editable=True, clickable=False),
+    ).model_copy(update={"screen_hash": "h"})
+    old = UnvisitedFirst(caps, ExploreSection(dangerous_probability=0, navigation_first=False))
+    g = ScreenGraph()
+    g.observe("h")
+    picks = {
+        action_signature(a)
+        for a in (old.next_action(s, g, random.Random(i), _Budget()) for i in range(30))
+        if a
+    }
+    assert {"tap:id=case", "input_text:id=what"} & picks  # formlar da ilk turda seçilebilir
+
+
+def _windowed(h: str, window: str, *rids: str) -> ScreenState:
+    return screen(*(el(f"0/{i}", rid, rid.upper()) for i, rid in enumerate(rids)), window=window).model_copy(
+        update={"screen_hash": h}
+    )
+
+
+def test_window_share_leaves_a_dialog_that_keeps_changing_screens() -> None:
+    """(W9b) Diyalog her aksiyonda yeni ekran kimliği üretse de pencere payı dolunca başka pencereye
+    gidilir."""
+    caps = frozenset({Capability.TAP, Capability.BACK})
+    strategy = UnvisitedFirst(caps, ExploreSection(dangerous_probability=0, max_actions_per_window=3))
+    g = ScreenGraph()
+    main = _windowed("main", "Main", "open", "other")
+    g.observe("main")
+    first = strategy.next_action(main, g, random.Random(0), _Budget())
+    assert first is not None
+    g.record("main", first.model_copy(update={"screen_hash_before": "main"}), "d0")
+    picks = []
+    for i in range(4):
+        dialog = _windowed(f"d{i}", "Settings", *(f"m{i}_{k}" for k in range(5)))
+        g.observe(f"d{i}")
+        action = strategy.next_action(dialog, g, random.Random(i), _Budget())
+        assert action is not None
+        picks.append(action.type)
+        g.record(f"d{i}", action.model_copy(update={"screen_hash_before": f"d{i}"}), f"d{i + 1}")
+    # Üç karar diyalogda; dördüncüde ana pencerede denenmemiş aday var ve yol bilinmiyor: BACK.
+    assert picks[:3] == [ActionType.TAP] * 3
+    assert picks[3] is ActionType.BACK
+
+
+def test_window_share_plans_a_path_when_one_is_known_and_ignores_single_window_apps() -> None:
+    caps = frozenset({Capability.TAP, Capability.BACK})
+    strategy = UnvisitedFirst(caps, ExploreSection(dangerous_probability=0, max_actions_per_window=2))
+    g = ScreenGraph()
+    for h in ("main", "d0"):
+        g.observe(h)
+    strategy.window_of["main"] = "Main"
+    strategy.frontier["main"] = 1
+    g.record(
+        "d0",
+        Action(
+            action_id="",
+            type=ActionType.TAP,
+            target=el("0/0", "close").locator,
+            origin="explorer",
+            screen_hash_before="d0",
+        ),
+        "main",
+    )
+    dialog = _windowed("d0", "Settings", "close", "a", "b", "c")
+    actions = [strategy.next_action(dialog, g, random.Random(i), _Budget()) for i in range(3)]
+    assert actions[2] is not None
+    assert action_signature(actions[2]) == "tap:id=close"  # bilinen yol
+
+    single = UnvisitedFirst(caps, ExploreSection(dangerous_probability=0, max_actions_per_window=2))
+    g2 = ScreenGraph()
+    g2.observe("only")
+    lone = _windowed("only", "Calc", *(f"k{i}" for i in range(6)))
+    kinds = {
+        a.type for a in (single.next_action(lone, g2, random.Random(i), _Budget()) for i in range(6)) if a
+    }
+    assert kinds == {ActionType.TAP}  # başka pencere yok: pay uygulanmaz
+
+
+def test_back_that_closed_the_app_is_not_an_exploration_candidate() -> None:
+    """(W9b) Tek pencereli uygulamada BACK uygulamayı kapatır; o ekranda bir daha keşif adayı olmaz."""
+    caps = frozenset({Capability.TAP, Capability.BACK})
+    strategy = UnvisitedFirst(caps, ExploreSection(dangerous_probability=0))
+    g = ScreenGraph()
+    g.observe("home")
+    g.observe("s:foreign", is_target_app=False)
+    home = _windowed("home", "Main", "a", "b")
+    for rid in ("a", "b"):
+        for _ in range(3):
+            g.record("home", tap(rid, "home"), "home")
+    back = Action(action_id="", type=ActionType.BACK, origin="explorer", screen_hash_before="home")
+    g.record("home", back, "s:foreign")
+    picks = [strategy.next_action(home, g, random.Random(i), _Budget()) for i in range(20)]
+    assert all(p is not None and p.type is ActionType.TAP for p in picks)
+
+    grid = CoordinateGrid(caps)
+    g.observe("blind")
+    g.record("blind", back.model_copy(update={"screen_hash_before": "blind"}), "s:foreign")
+    blind = screen(tree=False).model_copy(update={"screen_hash": "blind"})
+    kinds = {grid.next_action(blind, g, random.Random(i), _Budget()).type for i in range(40)}  # type: ignore[union-attr]
+    assert kinds == {ActionType.TAP}
+
+
+def test_away_streak_returns_to_the_home_window_across_alternating_dialogs() -> None:
+    """(W9b) İki diyalog birbirini açarken pencere adı her kararda değişir; ana pencereden uzak kalma sınırı
+    (2 × pencere payı) dolunca ana pencereye dönülür."""
+    caps = frozenset({Capability.TAP, Capability.BACK})
+    strategy = UnvisitedFirst(caps, ExploreSection(dangerous_probability=0, max_actions_per_window=2))
+    g = ScreenGraph()
+    main = _windowed("main", "Main", *(f"m{k}" for k in range(4)))
+    for h, seen in (
+        ("w", _windowed("w", "Welcome", "ok")),
+        ("main", main),
+        ("d", _windowed("d", "Find", "a")),
+    ):
+        g.observe(h)
+        strategy.next_action(seen, g, random.Random(0), _Budget())
+    strategy.next_action(
+        main, g, random.Random(0), _Budget()
+    )  # ikinci farklı pencereden dönüldü: ana pencere
+    kinds = []
+    for i in range(6):
+        h = f"d{i}"
+        g.observe(h)
+        dialog = _windowed(h, "Hotkeys" if i % 2 == 0 else f"Task {i}", *(f"x{i}_{k}" for k in range(4)))
+        action = strategy.next_action(dialog, g, random.Random(i), _Budget())
+        assert action is not None
+        kinds.append(action.type)
+    assert kinds[:4] == [ActionType.TAP] * 4  # pencere başına sayaç hiç dolmadı
+    assert ActionType.BACK in kinds[4:]  # uzak kalma sınırı: yol bilinmiyor, BACK
+
+
+def test_home_window_is_not_taken_over_by_a_dialog_visited_more_often() -> None:
+    strategy = UnvisitedFirst(CAPS, ExploreSection(dangerous_probability=0))
+    g = ScreenGraph()
+    for h, window in (("w", "Welcome"), ("m", "Main"), ("a", "About"), ("m", "Main"), ("t", "Task settings")):
+        g.observe(h)
+        strategy.next_action(_windowed(h, window, "x", "y"), g, random.Random(0), _Budget())
+    for _ in range(50):
+        g.observe("t")
+    assert strategy._home_window(g) == "Main"
+
+
+def test_unproductive_loop_between_dialogs_retreats_to_the_home_window() -> None:
+    """(W9b) Gerçek tur: görev ayarları ile klasör seçici arasında, her seferinde "bilinen yol"
+    izleyen planlarla 80 aksiyonluk döngü. BACK diyalogları kapatır; ana pencerede aday kalmıştır."""
+    caps = frozenset({Capability.TAP, Capability.BACK})
+    strategy = UnvisitedFirst(caps, ExploreSection(dangerous_probability=0))
+    g, rng = ScreenGraph(), random.Random(1)
+    screens = {
+        "w": _windowed("w", "Welcome", "ok"),
+        "m": _windowed("m", "Main", *(f"m{k}" for k in range(30))),
+        "a": _windowed("a", "About", "close"),
+        "t": _windowed("t", "Task settings", "browse"),
+        "f": _windowed("f", "Choose folder", "cancel"),
+    }
+    for h in ("w", "m", "a", "m"):
+        g.observe(h)
+        strategy.next_action(screens[h], g, rng, _Budget())
+    parent = {"f": "t", "t": "m"}
+    here, steps = "t", 0
+    while here != "m" and steps < 40:
+        g.observe(here)
+        action = strategy.next_action(screens[here], g, rng, _Budget())
+        assert action is not None
+        after = parent[here] if action.type is ActionType.BACK else {"t": "f", "f": "t"}[here]
+        g.record(here, action.model_copy(update={"screen_hash_before": here}), after)
+        strategy.on_result(action, _ok(action), screens[after])
+        here, steps = after, steps + 1
+    assert here == "m"
+    assert steps <= 20
+
+
+def test_retreat_back_that_does_not_close_the_window_is_not_repeated_at_once() -> None:
+    strategy = UnvisitedFirst(CAPS, ExploreSection(dangerous_probability=0))
+    g = ScreenGraph()
+    strategy._home, strategy._stale = "Main", STALE_LIMIT
+    strategy.window_of["m"], strategy.frontier["m"] = "Main", 2
+    g.observe("d")
+    assert strategy._retreat("d", "Dialog", "Main", g) is not None
+    assert strategy._retreat("d", "Dialog", "Main", g) is None
+    assert strategy._stale < STALE_LIMIT
+    strategy._stale, strategy.frontier["m"] = STALE_LIMIT, 0
+    assert strategy._retreat("d", "Dialog", "Main", g) is None  # ana pencerede yapılacak iş yok
+
+
+def _ok(action: Action) -> ActionResult:
+    return ActionResult(action_id=action.action_id, ok=True, started_at=0.0, ended_at=0.0)

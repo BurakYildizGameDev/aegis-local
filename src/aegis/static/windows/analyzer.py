@@ -35,7 +35,7 @@ from aegis.static.windows.model import (
     SUPPORTED_SUFFIXES,
     ExtractedFile,
 )
-from aegis.static.windows.strings import find_cli_flags, find_schemes, find_urls
+from aegis.static.windows.strings import extract_strings, find_cli_flags, find_schemes, find_urls
 
 # ADR 0045 §3: ada göre çalışma zamanı (küçük harf, fnmatch)
 RUNTIME_NAMES = (
@@ -303,13 +303,15 @@ class WindowsStaticAnalyzer(StaticAnalyzer):
 
     def _pe(self, item: ExtractedFile, st: _State, *, depth: int, siblings: frozenset[str]) -> None:
         name = PurePosixPath(item.rel_path.rsplit("!/", 1)[-1]).name.casefold()
-        report = pe.analyze_pe(item.data, item.rel_path, today=st.today)
+        if any(fnmatch.fnmatch(name, pat) for pat in RUNTIME_NAMES):
+            st.runtime += 1  # (W9b) adı çalışma zamanı: ayrıştırılmaz
+            return
+        # (W9b) Dizgeler çalışma zamanı denetiminden sonra çıkarılır: yüzlerce çerçeve DLL'i taranmaz.
+        report = pe.analyze_pe(item.data, item.rel_path, today=st.today, strings=False)
         st.skipped += report.skipped
         if report.skipped and not report.machine:
             return  # PE değil ya da bozuk
-        if any(fnmatch.fnmatch(name, pat) for pat in RUNTIME_NAMES) or (
-            (report.company or "").strip().rstrip(".").casefold() in RUNTIME_COMPANIES
-        ):
+        if (report.company or "").strip().rstrip(".").casefold() in RUNTIME_COMPANIES:
             st.runtime += 1
             return
         if len(st.own) >= MAX_OWN_BINARIES:
@@ -327,18 +329,20 @@ class WindowsStaticAnalyzer(StaticAnalyzer):
         ):
             findings = [f for f in findings if f.candidate.rule_id not in HARDENING_RULES]
         st.findings += findings
-        if report.strings:
-            st.flags.extend(f for f in find_cli_flags(report.strings) if f not in st.flags)
-            st.schemes.update(find_schemes(report.strings))
-            st.sources.append(SecretSource(item.rel_path, "strings", "\n".join(report.strings)))
-            st.urls += find_urls(report.strings)
+        strings = extract_strings(item.data)
+        if strings:
+            st.flags.extend(f for f in find_cli_flags(strings) if f not in st.flags)
+            st.schemes.update(find_schemes(strings))
+            st.sources.append(SecretSource(item.rel_path, "strings", "\n".join(strings)))
+            st.urls += find_urls(strings)
         if name.endswith(".exe") and not report.is_dll and st.main_exe is None and depth == 0:
             st.main_exe = item.rel_path
         if report.is_dotnet or report.has_bundle:
-            net = dotnet.analyze_dotnet(item.data, item.rel_path)
+            loaded = dotnet.load(item.data)
+            net = dotnet.analyze_dotnet(item.data, item.rel_path, loaded)
+            st.dotnet_refs.extend(dotnet.assembly_refs(item.data, loaded))
+            st.constants += il.extract(item.data, item.rel_path, loaded)
             st.findings += net.findings
-            st.dotnet_refs.extend(dotnet.assembly_refs(item.data))
-            st.constants += il.extract(item.data, item.rel_path)
             st.skipped += net.skipped
             if net.user_strings:
                 st.flags.extend(f for f in find_cli_flags(net.user_strings) if f not in st.flags)

@@ -89,6 +89,21 @@ def test_ui_stuck_not_judged_when_only_back_was_tried() -> None:
     assert other.on_event(ctx, ev("recovery", 8, **data, other_actions=5, clickable=4, responsive=True)) == []
 
 
+def test_ui_stuck_not_judged_when_actions_never_reached_the_app() -> None:
+    """W9b (Joplin): Paint pencereyi örttüğü için tıklamalar gönderilmedi; ekran donuk sayılmaz."""
+    data = {
+        "reason": "ui_stuck",
+        "step": "back",
+        "back_effective": False,
+        "actions": 8,
+        "screen_hash": "s1:k",
+    }
+    covered = ev("recovery", 5, **data, other_actions=8, clickable=55, undelivered=7)
+    assert UiStuckOracle().on_event(Ctx(), covered) == []
+    sent = ev("recovery", 5, **data, other_actions=8, clickable=55, undelivered=0)
+    assert len(UiStuckOracle().on_event(Ctx(), sent)) == 1
+
+
 def test_ui_stuck_suppressed_by_recent_anr() -> None:
     anr = ev("device_event", event={"type": "anr"})
     assert UiStuckOracle().on_event(RecentCtx([anr]), stuck(False)) == []

@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from aegis.core.errors import DriverError, DriverTimeout
+from aegis.core.text import clean_text
 from aegis.drivers.windows.types import WindowInfo
 
 # `sys.platform` doğrudan karşılaştırılırsa mypy (Linux'ta) sonrasını erişilemez sayar; bu yüzden değişkenle.
@@ -135,6 +136,8 @@ def _user() -> Any:
     user.SetWindowPos.restype = wintypes.BOOL
     user.GetWindow.argtypes = [wintypes.HWND, wintypes.UINT]
     user.GetWindow.restype = wintypes.HWND
+    user.GetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int]
+    user.GetWindowLongW.restype = wintypes.LONG
     user.GetAncestor.argtypes = [wintypes.HWND, wintypes.UINT]
     user.GetAncestor.restype = wintypes.HWND
     user.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
@@ -244,7 +247,7 @@ def _text(hwnd: int) -> str:
     length = int(user.GetWindowTextLengthW(hwnd))
     buf = ctypes.create_unicode_buffer(min(length + 1, 32768))
     user.GetWindowTextW(hwnd, buf, len(buf))
-    return buf.value
+    return clean_text(buf.value)
 
 
 def _class(hwnd: int) -> str:
@@ -283,6 +286,16 @@ def client_rect_screen(hwnd: int) -> tuple[int, int, int, int] | None:
     if rect.right <= 0 or rect.bottom <= 0:
         return None
     return origin.x, origin.y, origin.x + rect.right, origin.y + rect.bottom
+
+
+def window_thread_id(hwnd: int) -> int:
+    """(W9b) Pencerenin sahibi olan (UI) iş parçacığı; geçersiz pencere ya da Windows dışı → 0."""
+    if not IS_WINDOWS or not hwnd:
+        return 0
+    try:
+        return int(_user().GetWindowThreadProcessId(hwnd, None))
+    except OSError:
+        return 0
 
 
 def window_info(hwnd: int) -> WindowInfo | None:
@@ -402,6 +415,21 @@ def restore(hwnd: int) -> None:
 def _bring_to_top(hwnd: int) -> None:
     flags = 0x0001 | 0x0002 | SWP_ASYNCWINDOWPOS  # SWP_NOSIZE | SWP_NOMOVE
     _user().SetWindowPos(hwnd, ctypes.c_void_p(0), 0, 0, 0, 0, flags)
+
+
+def raise_window(hwnd: int) -> None:
+    """(W9b, ADR 0048) Pencereyi ve sahibini Z-sırasında üste alır; odağı ve yerini değiştirmez.
+
+    Windows bir pencereyi ön plan sayarken başka uygulamanın penceresini üstte bırakabilir. Ön plan hakkı
+    olmayan süreçte `HWND_TOP` etkisiz kalır; TOPMOST → NOTOPMOST sıçraması çalışır. Zaten TOPMOST olan
+    pencereye dokunulmaz (özelliği silinirdi), donmuş pencereye de."""
+    user = _user()
+    flags = 0x0001 | 0x0002 | 0x0010 | SWP_ASYNCWINDOWPOS  # NOSIZE | NOMOVE | NOACTIVATE
+    for window in dict.fromkeys((root_owner(hwnd), hwnd)):
+        if not window or user.IsHungAppWindow(window) or user.GetWindowLongW(window, -20) & 0x0008:
+            continue
+        user.SetWindowPos(window, ctypes.c_void_p(-1), 0, 0, 0, 0, flags)
+        user.SetWindowPos(window, ctypes.c_void_p(-2), 0, 0, 0, 0, flags)
 
 
 def post_close(hwnd: int) -> None:

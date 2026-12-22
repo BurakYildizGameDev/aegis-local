@@ -110,6 +110,8 @@ _ORACLE_KINDS = frozenset(
     }
 )
 _TLS_FAILURES = frozenset({"tls_failed_client", "tls_failed_server"})
+# (W9b) Girdi uygulamaya hiç ulaşmadı (üstünde başka pencere vardı): ekranın tepkisizliğine kanıt değildir.
+UNDELIVERED = frozenset({"OUTSIDE_TARGET", "TARGET_NOT_FOREGROUND"})
 CHAOS_LOADING = "chaos_loading_stuck"  # (A14) bozuk yanıttan sonra yüklenme göstergesi kaybolmadı
 # `technical` olaylarından oracle'lara verilenler.
 _ORACLE_NOTICES = frozenset({"tls_failed_client", CHAOS_LOADING})
@@ -275,6 +277,7 @@ class Orchestrator:
         self._pending: tuple[ScreenState, str, Action, ActionResult] | None = None
         self._no_effect = 0  # içeriği değiştirmeyen ardışık aksiyon sayısı
         self._no_effect_other = 0  # bunlardan BACK olmayanlar (yalnızca BACK serisi donukluk değil)
+        self._undelivered = 0  # bunlardan uygulamaya ulaşmayanlar
         self._responsive: set[str] = set()  # bir aksiyonun içeriği değiştirdiği ekranlar (donuk sayılmaz)
         self._foreign_actions = 0
         self._rerun_flows = False
@@ -1079,6 +1082,7 @@ class Orchestrator:
                 Problem.STUCK,
                 actions=self._no_effect,
                 other_actions=self._no_effect_other,
+                undelivered=self._undelivered,
                 responsive=screen.screen_hash in self._responsive,
                 clickable=sum(1 for e in screen.elements if e.clickable or e.editable),
                 screen_hash=screen.screen_hash,
@@ -1199,8 +1203,9 @@ class Orchestrator:
         if content_digest(screen) == digest:
             self._no_effect += 1
             self._no_effect_other += action.type is not ActionType.BACK
+            self._undelivered += result.error_code in UNDELIVERED
         else:
-            self._no_effect = self._no_effect_other = 0
+            self._no_effect = self._no_effect_other = self._undelivered = 0
             self._responsive.add(before.screen_hash)
 
     def _perform(self, planned: Action, screen: ScreenState, secret: bool = False) -> ActionResult:
@@ -1332,7 +1337,7 @@ class Orchestrator:
     def _after_start(self, triggers: tuple[str, ...]) -> list[str]:
         self._since_reset = []
         self._pending = None
-        self._no_effect = self._no_effect_other = 0
+        self._no_effect = self._no_effect_other = self._undelivered = 0
         self.strategy.reset_plan()
         if self.fuzzer is not None:
             self.fuzzer.reset_plan()
@@ -1346,7 +1351,7 @@ class Orchestrator:
         resume = self.sm.state if self.sm.state in TEST_PHASES else self.sm.resume_phase
         self._go(RunState.RECOVER)
         self._pending = None
-        self._no_effect = self._no_effect_other = 0
+        self._no_effect = self._no_effect_other = self._undelivered = 0
         self._foreign_actions = 0
         self.strategy.reset_plan()
         if self.fuzzer is not None:

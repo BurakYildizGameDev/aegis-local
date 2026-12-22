@@ -31,7 +31,9 @@ jobs:
       - name: platform bağımsızlığı (W2)
         run: uv run python scripts/check_platform_neutral.py
       - run: uv run lint-imports
-      - run: uv run pip-audit --skip-editable
+      # CVE-2026-137940: Pillow ImageMath tamsayı taşması, henüz düzeltilmiş sürüm yok. Proje ImageMath
+      # kullanmıyor (yalnız Image ve ImageStat). Düzeltme çıkınca kaldırın.
+      - run: uv run pip-audit --skip-editable --ignore-vuln CVE-2026-137940
       - name: şemalar koddan güncel üretilmiş mi
         run: uv run aegis schema export --check
       - name: ayar referansı güncel mi
