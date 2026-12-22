@@ -110,6 +110,9 @@ class ExploreSection(ConfigModel):
     refine_threshold: int = Field(default=4, ge=1)
     # Bir ekranda en çok bu kadar aksiyon denenir
     max_actions_per_screen: int = Field(default=40, gt=0)
+    # (W9b) Aynı adlı pencerede art arda bu kadar aksiyondan sonra, başka pencerede denenmemiş aday varsa
+    # oraya gidilir (yol bilinmiyorsa BACK ile pencere kapatılır). 0: kapalı
+    max_actions_per_window: int = Field(default=40, ge=0)
     # Ekran içeriği bu kadar ardışık aksiyonda hiç değişmezse "donuk": BACK, sonra RESTART.
     stuck_after_actions: int = Field(default=8, ge=2)
     # Aynı parmak izli başlatma çökmesi art arda bu kadar olursa çökme döngüsü: CLEAR_DATA.

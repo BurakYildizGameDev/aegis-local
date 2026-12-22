@@ -582,3 +582,67 @@ def test_navigation_first_off_keeps_previous_order() -> None:
         if a
     }
     assert {"tap:id=case", "input_text:id=what"} & picks  # formlar da ilk turda seçilebilir
+
+
+def _windowed(h: str, window: str, *rids: str) -> ScreenState:
+    return screen(*(el(f"0/{i}", rid, rid.upper()) for i, rid in enumerate(rids)), window=window).model_copy(
+        update={"screen_hash": h}
+    )
+
+
+def test_window_share_leaves_a_dialog_that_keeps_changing_screens() -> None:
+    """(W9b) Diyalog her aksiyonda yeni ekran kimliği üretse de pencere payı dolunca başka pencereye
+    gidilir."""
+    caps = frozenset({Capability.TAP, Capability.BACK})
+    strategy = UnvisitedFirst(caps, ExploreSection(dangerous_probability=0, max_actions_per_window=3))
+    g = ScreenGraph()
+    main = _windowed("main", "Main", "open", "other")
+    g.observe("main")
+    first = strategy.next_action(main, g, random.Random(0), _Budget())
+    assert first is not None
+    g.record("main", first.model_copy(update={"screen_hash_before": "main"}), "d0")
+    picks = []
+    for i in range(4):
+        dialog = _windowed(f"d{i}", "Settings", *(f"m{i}_{k}" for k in range(5)))
+        g.observe(f"d{i}")
+        action = strategy.next_action(dialog, g, random.Random(i), _Budget())
+        assert action is not None
+        picks.append(action.type)
+        g.record(f"d{i}", action.model_copy(update={"screen_hash_before": f"d{i}"}), f"d{i + 1}")
+    # Üç karar diyalogda; dördüncüde ana pencerede denenmemiş aday var ve yol bilinmiyor: BACK.
+    assert picks[:3] == [ActionType.TAP] * 3
+    assert picks[3] is ActionType.BACK
+
+
+def test_window_share_plans_a_path_when_one_is_known_and_ignores_single_window_apps() -> None:
+    caps = frozenset({Capability.TAP, Capability.BACK})
+    strategy = UnvisitedFirst(caps, ExploreSection(dangerous_probability=0, max_actions_per_window=2))
+    g = ScreenGraph()
+    for h in ("main", "d0"):
+        g.observe(h)
+    strategy.window_of["main"] = "Main"
+    strategy.frontier["main"] = 1
+    g.record(
+        "d0",
+        Action(
+            action_id="",
+            type=ActionType.TAP,
+            target=el("0/0", "close").locator,
+            origin="explorer",
+            screen_hash_before="d0",
+        ),
+        "main",
+    )
+    dialog = _windowed("d0", "Settings", "close", "a", "b", "c")
+    actions = [strategy.next_action(dialog, g, random.Random(i), _Budget()) for i in range(3)]
+    assert actions[2] is not None
+    assert action_signature(actions[2]) == "tap:id=close"  # bilinen yol
+
+    single = UnvisitedFirst(caps, ExploreSection(dangerous_probability=0, max_actions_per_window=2))
+    g2 = ScreenGraph()
+    g2.observe("only")
+    lone = _windowed("only", "Calc", *(f"k{i}" for i in range(6)))
+    kinds = {
+        a.type for a in (single.next_action(lone, g2, random.Random(i), _Budget()) for i in range(6)) if a
+    }
+    assert kinds == {ActionType.TAP}  # başka pencere yok: pay uygulanmaz

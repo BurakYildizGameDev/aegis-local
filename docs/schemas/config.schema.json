@@ -472,6 +472,12 @@
           "title": "Max Actions Per Screen",
           "type": "integer"
         },
+        "max_actions_per_window": {
+          "default": 40,
+          "minimum": 0,
+          "title": "Max Actions Per Window",
+          "type": "integer"
+        },
         "navigation_first": {
           "default": true,
           "title": "Navigation First",
