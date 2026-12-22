@@ -187,6 +187,18 @@ yalnız tarayıcı ve kabuk adlarına baktığı için görülmedi. Notepad++'ta
 - **Bilinen sınır:** önce açılış ekranı gösterip işi başka klasördeki bir exe'ye devreden başlatıcı
   desteklenmez; asıl exe hedef verilmelidir.
 
+### 12. Örtülen pencere ve gönderilmeyen aksiyon (UX-STUCK-001)
+
+Windows bir pencereyi ön plan sayarken başka uygulamanın penceresini onun üstünde bırakabilir. Joplin'in açtığı
+Paint böyle kaldı: sahiplik denetimi tıklamaları doğru biçimde reddetti, ama bir koşuda 755 aksiyonun 128'i boşa
+gitti ve ekran "donuk" sayıldı. Kayıtlı beş Joplin bulgusunun dördünde serideki sekiz aksiyonun en az yedisi hiç
+gönderilmemişti.
+
+- Nokta ön plandaki hedef pencerenin içindeyse ve başka uygulama onu örtüyorsa hedef pencere bir kez üste alınır
+  (odak ve konum değişmez), sonra sahiplik yeniden denetlenir. Örten pencereye dokunulmaz.
+- Gönderilmeyen aksiyonlar kurtarmayı yine tetikler, ama seride biri bile varsa `UX-STUCK-001` kararı verilmez
+  (`recovery.undelivered`).
+
 ## Sonuçlar
 
 Son tur ölçümü (kapsam, aksiyon hızı, triyaj), matris değişikliği ve Android etkisi fazın sonunda buraya yazılır.
