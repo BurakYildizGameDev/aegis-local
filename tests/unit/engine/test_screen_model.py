@@ -646,3 +646,27 @@ def test_window_share_plans_a_path_when_one_is_known_and_ignores_single_window_a
         a.type for a in (single.next_action(lone, g2, random.Random(i), _Budget()) for i in range(6)) if a
     }
     assert kinds == {ActionType.TAP}  # başka pencere yok: pay uygulanmaz
+
+
+def test_back_that_closed_the_app_is_not_an_exploration_candidate() -> None:
+    """(W9b) Tek pencereli uygulamada BACK uygulamayı kapatır; o ekranda bir daha keşif adayı olmaz."""
+    caps = frozenset({Capability.TAP, Capability.BACK})
+    strategy = UnvisitedFirst(caps, ExploreSection(dangerous_probability=0))
+    g = ScreenGraph()
+    g.observe("home")
+    g.observe("s:foreign", is_target_app=False)
+    home = _windowed("home", "Main", "a", "b")
+    for rid in ("a", "b"):
+        for _ in range(3):
+            g.record("home", tap(rid, "home"), "home")
+    back = Action(action_id="", type=ActionType.BACK, origin="explorer", screen_hash_before="home")
+    g.record("home", back, "s:foreign")
+    picks = [strategy.next_action(home, g, random.Random(i), _Budget()) for i in range(20)]
+    assert all(p is not None and p.type is ActionType.TAP for p in picks)
+
+    grid = CoordinateGrid(caps)
+    g.observe("blind")
+    g.record("blind", back.model_copy(update={"screen_hash_before": "blind"}), "s:foreign")
+    blind = screen(tree=False).model_copy(update={"screen_hash": "blind"})
+    kinds = {grid.next_action(blind, g, random.Random(i), _Budget()).type for i in range(40)}  # type: ignore[union-attr]
+    assert kinds == {ActionType.TAP}

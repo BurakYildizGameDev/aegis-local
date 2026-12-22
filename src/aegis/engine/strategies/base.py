@@ -39,6 +39,14 @@ class ScreenGraphView(Protocol):
     def reachable(self, start: str) -> dict[str, int]: ...
 
 
+def leaves_app(graph: ScreenGraphView, screen_hash: str, signature: str) -> bool:
+    """(W9b) Bu ekranda bu aksiyon daha önce uygulamadan çıkardı mı (hedef dışı bir ekrana geçiş)?
+
+    Tek pencereli masaüstü uygulamasında ya da Android'in kök ekranında BACK uygulamayı kapatır; keşif onu
+    yeniden başlatıp aynı ekrana döner. W9b turunda bir uygulama 600 sn'de 137 kez böyle kapatıldı."""
+    return any(not graph.is_target(target) for target in graph.targets(screen_hash, signature))
+
+
 class BudgetView(Protocol):
     @property
     def remaining_s(self) -> float: ...

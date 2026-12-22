@@ -13,7 +13,7 @@ from typing import ClassVar
 from aegis.core.config import ExploreSection, GridConfig
 from aegis.core.models import Action, ActionType, Bounds, Capability, DeviceInfo, Locator, ScreenState
 from aegis.engine.screen_graph import action_signature
-from aegis.engine.strategies.base import BudgetView, ExplorationStrategy, ScreenGraphView
+from aegis.engine.strategies.base import BudgetView, ExplorationStrategy, ScreenGraphView, leaves_app
 
 TOP_MARGIN = 0.08
 DEFAULT_SIZE = (1080, 2400)
@@ -68,11 +68,12 @@ class CoordinateGrid(ExplorationStrategy):
         self, screen: ScreenState, graph: ScreenGraphView, rng: random.Random, budget: BudgetView
     ) -> Action | None:
         actions = self.actions(screen.viewport)
-        if self._can_back:
+        h = screen.screen_hash
+        # (W9b) Bu ekranda BACK daha önce uygulamayı kapattıysa ızgara hücreleri varken seçilmez.
+        if self._can_back and not (actions and leaves_app(graph, h, "back")):
             actions.append(Action(action_id="", type=ActionType.BACK, origin="explorer"))
         if not actions:
             return None
-        h = screen.screen_hash
 
         def score(action: Action) -> int:
             sig = action_signature(action)
