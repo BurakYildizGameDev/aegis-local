@@ -713,7 +713,7 @@ sayılıyordu. Referans pencere listeleri ikinci turdan sonra yazıldı, kapsam 
 - [x] Uzak ajan modu: Linux'taki motor ↔ Windows ajanı (GitHub'da iki iş arasında değil, aynı Windows makinesinde
       loopback ile; ayrıca belgeli el ile kurulum).
 - [x] Replay, minimizasyon ve `aegis diff`'in Windows koşularıyla çalışması (düzeltilmiş derlemeyle).
-- [ ] Windows'ta 2 saatlik koşu (bellek, kota, günlük döndürme).
+- [x] Windows'ta 2 saatlik koşu (bellek, kota, günlük döndürme).
 - [x] `doctor`: §1.7–1.8'deki bütün denetimler.
 - [x] Belgeler: Windows hızlı başlangıç, destek matrisi (kullanıcı sürümü), `isolation: none` uyarısı, uzak ajan
       kurulumu, bilinen sınırlar; örnek GitHub Actions iş akışı (`windows-latest`).
@@ -725,6 +725,7 @@ sayılıyordu. Referans pencere listeleri ikinci turdan sonra yazıldı, kapsam 
   **Sağlandı:** art arda dört turda üç makine de üç tohumla geçti (36 koşu, %80–100). En sık kaçan WT04 (GDI sızıntısı);
   WT01 (uzun başlık) ARM64'te bazı koşularda kaçıyor.
 - 2 saatlik koşuda araç belleği < 1 GB ve sabit.
+  **Sağlandı:** en yüksek 80 MB, son yarıda saatte 1,6 MB artış (koşu `51157018778`).
 - Android tespit matrisi ve cihaz turu değişmedi.
 
 ---
