@@ -734,6 +734,12 @@ sayılıyordu. Referans pencere listeleri ikinci turdan sonra yazıldı, kapsam 
 ### W-Faz 11 — Ajan Paketi, Windows Sandbox ve İzole Kurulum
 
 **Görevler:**
+- [ ] (W10'dan) Yarıda kesilen form denemesi: metin yazıldıktan sonra başka bir pencere öne geçerse gönder düğmesine
+      basılmıyor ve o metin bir daha denenmiyor. WT01, ARM64'te dört kaçırmanın ikisinde bu yüzden kaçtı (koşucunun
+      açık Terminal penceresi); diğer ikisinde uzun başlığa süre yetmedi. Kesilen deneme bir kez yinelenmeli.
+- [ ] (W10'dan) `PERF-HANDLE-001` keşif payı: sızıntı artışı, süreçte ilk kez açılan bir ekranla aynı ölçüm aralığına
+      denk gelirse düşülüyor. WT04, tohum 41'de +150 GDI artışına rağmen eşiğin (100) hemen altında kalıp kaçıyor.
+      Değişiklik gerçek uygulama turunda yanlış pozitif üretmediği görülerek yapılmalı.
 - [ ] `drivers/windows/agent_main.py`: Sandbox/VM içinde `aegis agent serve --driver windows`.
 - [ ] Ajan paketi `aegis-agent-win.zip` (x64, ARM64): gömülü Python dağıtımı + bağımlılıklar; CI'da üretilir; sürüm
       el sıkışması.
