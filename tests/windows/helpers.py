@@ -34,11 +34,23 @@ def launch(
 
 
 def wait_window(driver: WindowsDriver, name: str, timeout_s: float = 15.0) -> ScreenState:
+    """Runner penceresi (ölçüldü: ARM'de WindowsTerminal) öne geçip kalırsa motorun kurtarmada yaptığı
+    gibi hedef öne alınır; yoksa açık pencere hiç görülmez."""
     deadline = time.monotonic() + timeout_s
+    foreign_since: float | None = None
     while time.monotonic() < deadline:
         screen = driver.get_screen()
         if screen.is_target_app and screen.window_name == name:
             return screen
+        now = time.monotonic()
+        if screen.is_target_app:
+            foreign_since = None
+        elif foreign_since is None:
+            foreign_since = now
+        elif now - foreign_since >= 2.0:
+            print(f"yabancı pencere önde ({screen.foreground_app}); hedef öne alınıyor")
+            driver.perform(Action(action_id="recover", type=ActionType.FOREGROUND, origin="recovery"))
+            foreign_since = None
         time.sleep(0.2)
     raise AssertionError(f"{name} penceresi {timeout_s:.0f} sn içinde açılmadı")
 
