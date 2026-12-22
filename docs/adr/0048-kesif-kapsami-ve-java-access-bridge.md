@@ -171,7 +171,7 @@ yüzlerce ekran okuması boyunca sabit kaldı, yani artış köprüden gelmiyor.
   kalan havuz artık bulgu değildir; bir kerelik büyük bir sızıntı da raporlanmaz (bilinçli sınır).
 - Seri süreç ailesinin toplamıdır. Taban, son ölçümlerden az süreçli örneklerden alınmaz: Joplin'de 6 → 13 süreç
   tutamaç sayısını 2818'den 5311'e çıkardı.
-- Kayıtlı 144 tur koşusunda eski kural 5 bulgu veriyordu, yenisi 0. Beşi de bu üç nedenle açıklanıyor.
+- Kayıtlı 182 tur koşusunda eski kural 13 bulgu veriyordu, yenisi 0.
 - Süreç sayısı kuralı GDI ve USER serilerine de uygulanır: Joplin'de 7 → 14 süreç USER nesnesini 83'ten 186'ya
   çıkardı. Bu serilerin eşikleri ve öteki kuralları değişmedi.
 
