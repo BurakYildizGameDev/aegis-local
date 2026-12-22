@@ -712,7 +712,7 @@ sayılıyordu. Referans pencere listeleri ikinci turdan sonra yazıldı, kapsam 
       `windows-11-arm`.
 - [x] Uzak ajan modu: Linux'taki motor ↔ Windows ajanı (GitHub'da iki iş arasında değil, aynı Windows makinesinde
       loopback ile; ayrıca belgeli el ile kurulum).
-- [ ] Replay, minimizasyon ve `aegis diff`'in Windows koşularıyla çalışması (düzeltilmiş derlemeyle).
+- [x] Replay, minimizasyon ve `aegis diff`'in Windows koşularıyla çalışması (düzeltilmiş derlemeyle).
 - [ ] Windows'ta 2 saatlik koşu (bellek, kota, günlük döndürme).
 - [x] `doctor`: §1.7–1.8'deki bütün denetimler.
 - [x] Belgeler: Windows hızlı başlangıç, destek matrisi (kullanıcı sürümü), `isolation: none` uyarısı, uzak ajan
@@ -722,7 +722,8 @@ sayılıyordu. Referans pencere listeleri ikinci turdan sonra yazıldı, kapsam 
 
 **Kabul kriterleri:**
 - Tespit matrisi WT01–WT12 + WN01–WN02 ≥ %80, 3 tohumun 2'sinde, üç makinede de; negatif kontroller temiz.
-  **Sağlandı:** art arda üç turda üç makine de üç tohumla geçti (27 koşu, %80–100). En sık kaçan WT04 (GDI sızıntısı).
+  **Sağlandı:** art arda dört turda üç makine de üç tohumla geçti (36 koşu, %80–100). En sık kaçan WT04 (GDI sızıntısı);
+  WT01 (uzun başlık) ARM64'te bazı koşularda kaçıyor.
 - 2 saatlik koşuda araç belleği < 1 GB ve sabit.
 - Android tespit matrisi ve cihaz turu değişmedi.
 

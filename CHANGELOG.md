@@ -5,8 +5,16 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-23
+
+Windows masaüstü uygulamaları desteği (Doküman 5, W-Faz 0–10). `aegis run --platform windows` uygulamayı UI Automation
+ve gerçek fare/klavye girdisiyle kullanır; çökme, donma, sızıntı ve gizlilik sorunlarını raporlar. Kabul: bilerek
+yerleştirilen 15 hatanın tespiti üç makinede (Windows Server 2025, Server 2022, Windows 11 ARM64), son dört turda ve her
+turda üç tohumla %80–100. Sınırlar: koşu gerçek masaüstünü kullanır (`--allow-unisolated`), ağ yakalama ve Sandbox
+desteği yoktur, x64 Windows 11 istemcisi otomatik test edilmez. Başlangıç: `docs/kullanim/12-windows.md`.
+
 ### Eklendi
-- **W-Faz 10 — Windows kabulü** (sürüyor):
+- **W-Faz 10 — Windows kabulü**:
   - Düzeltildi: keşif, sekmeleri ayrı pencere adı taşıyan bir diyaloğu ana pencere sanabiliyordu (Notepad++ "Bul").
   - Keşif payı ana pencereden açılan dal başınadır; çok sekmeli diyalog her sekme için ayrı pay almaz. Belge adı ya
     da "değişti" yıldızı değişen ana pencere yeni pencere sayılmaz.
