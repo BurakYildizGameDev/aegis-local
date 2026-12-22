@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -13,10 +14,14 @@ import yaml
 from typer.testing import CliRunner
 
 from aegis.cli.app import app
+from aegis.cli.commands import replay as replay_mod
+from aegis.core.clock import FakeClock
 from aegis.core.errors import DriverTimeout
 from aegis.core.events import EventReader
 from aegis.core.rundir import RunDir
+from aegis.drivers.fake.app_model import load_app_model
 from aegis.drivers.fake.driver import FakeDriver
+from aegis.reporting.builder import build_report
 
 REPO = Path(__file__).resolve().parents[3]
 NOTES = REPO / "tests" / "fixtures" / "fake_apps" / "notes.yaml"
@@ -143,3 +148,58 @@ def test_attempts_that_never_ran_are_not_counted(tmp_path: Path, monkeypatch: py
     assert f"{fid}: 1/1 denemede yeniden üretildi (1 deneme hatayla yarım kaldı, sayılmadı)" in mixed.output
     none = runner.invoke(app, command)
     assert none.exit_code == 2, none.output  # hiçbir deneme çalışmadı: sonuç yok, araç hatası
+
+
+def test_windows_run_is_replayed_with_consent_and_recorded_app_id(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """(W10) Windows koşusu Android sanılıyor, replay ve küçültme APK okumaya çalışırken düşüyordu."""
+    original = _run(NOTES, tmp_path / "orig")
+    fid = _crash(original)["finding_id"]
+    manifest = json.loads(original.manifest_path.read_text(encoding="utf-8"))
+    manifest.update({"platform": "windows", "app_id": "Notlar.exe"})
+    original.manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    asked: list[Any] = []
+
+    def plan(artifact: Path, app_id: str | None, launch: str) -> SimpleNamespace:
+        asked.append((artifact, app_id))
+        return SimpleNamespace(app_name="notlar", exe=artifact)
+
+    def driver(config: Any, clock: Any, run_dir: Any, launch_plan: Any, consent: bool, clear: bool) -> Any:
+        asked.append((consent, clear))
+        return FakeDriver(load_app_model(NOTES), FakeClock())
+
+    monkeypatch.setattr(replay_mod, "resolve_launch", plan)
+    monkeypatch.setattr(replay_mod, "_windows_driver", driver)
+    monkeypatch.setattr(replay_mod, "SystemClock", FakeClock)
+    command = ["replay", str(original.root), "--until", fid, "--out", str(tmp_path / "r")]
+    refused = runner.invoke(app, command)
+    assert refused.exit_code == 3
+    assert "--allow-unisolated" in refused.output
+    assert asked == []  # onaysız sürücü kurulmaz
+
+    done = runner.invoke(app, [*command, "--allow-unisolated"])
+    assert f"{fid}: 1/1 denemede yeniden üretildi" in done.output, done.output
+    assert asked == [(NOTES, "Notlar.exe"), (True, False)]
+    [again] = [p for p in (tmp_path / "r").iterdir() if p.is_dir()]
+    assert json.loads(RunDir(again).manifest_path.read_text(encoding="utf-8"))["app_id"] == "Notlar.exe"
+
+
+def test_unisolated_flag_is_refused_for_other_platforms(tmp_path: Path) -> None:
+    original = _run(NOTES, tmp_path / "orig")
+    result = runner.invoke(app, ["replay", str(original.root), "--allow-unisolated"])
+    assert result.exit_code == 3
+    assert "yalnızca Windows" in result.output
+
+
+def test_reported_replay_command_carries_windows_consent(tmp_path: Path) -> None:
+    original = _run(NOTES, tmp_path / "orig")
+    assert "--allow-unisolated" not in _crash(original)["repro"]["replay_command"]
+    text = original.events_path.read_text(encoding="utf-8")
+    assert text.count('"platform":"fake","mode"') == 1
+    original.events_path.write_text(
+        text.replace('"platform":"fake","mode"', '"platform":"windows","mode"'), encoding="utf-8"
+    )
+    commands = [f.repro.replay_command for f in build_report(original).findings if f.repro is not None]
+    assert commands
+    assert all(c.endswith(" --allow-unisolated") for c in commands)
