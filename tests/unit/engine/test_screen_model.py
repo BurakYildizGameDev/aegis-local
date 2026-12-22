@@ -713,8 +713,8 @@ def test_home_window_is_not_taken_over_by_a_dialog_visited_more_often() -> None:
 
 
 def test_unproductive_loop_between_dialogs_retreats_to_the_home_window() -> None:
-    """(W9b) Gerçek tur: görev ayarları ile klasör seçici arasında, her seferinde "bilinen yol" izleyen planlarla
-    80 aksiyonluk döngü. BACK diyalogları kapatır; ana pencerede denenmemiş aday kalmıştır."""
+    """(W9b) Gerçek tur: görev ayarları ile klasör seçici arasında, her seferinde "bilinen yol"
+    izleyen planlarla 80 aksiyonluk döngü. BACK diyalogları kapatır; ana pencerede aday kalmıştır."""
     caps = frozenset({Capability.TAP, Capability.BACK})
     strategy = UnvisitedFirst(caps, ExploreSection(dangerous_probability=0))
     g, rng = ScreenGraph(), random.Random(1)
