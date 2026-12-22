@@ -24,6 +24,10 @@ harcanıyor, menülerin açtığı pencerelere hiç gidilmiyordu.
 ve başka bir pencerede denenmemiş aday kalmışsa oraya en kısa yoldan gidilir; yol bilinmiyorsa BACK (diyaloğu
 kapatır) denenir. Ekran sınırı (`max_actions_per_screen`) burada işe yaramaz: açılır menüler ve sekmeler aynı
 diyaloğu sürekli yeni ekran kimliklerine böler (W9b turunda bir ayarlar diyaloğu 170 aksiyon tuttu).
+Ana pencereden uzak kalma da sınırlıdır: ana pencere (ekranları en çok ziyaret edilen hedef pencere)
+dışında art arda `2 × max_actions_per_window` karardan sonra, ana pencerede denenmemiş aday varsa oraya
+dönülür. Birbirini açan diyaloglar (ayar → her görev için ayrı başlıklı alt diyalog) pencere adını sürekli
+değiştirdiği için pencere başına sayaç dolmuyordu; ikinci W9b turunda keşif ana pencereye bir daha dönmedi.
 """
 
 from __future__ import annotations
@@ -55,6 +59,7 @@ class UnvisitedFirst(ExplorationStrategy):
         self.window_of: dict[str, str] = {}  # ekran → pencere adı (yalnız hedef uygulama)
         self._window: str | None = None
         self._window_streak = 0
+        self._away_streak = 0  # ana pencere dışında art arda verilen karar
         self.grid = CoordinateGrid(capabilities, explore)
         self.frontier: dict[
             str, int
@@ -103,6 +108,8 @@ class UnvisitedFirst(ExplorationStrategy):
         if window != self._window:
             self._window, self._window_streak = window, 0
         self._window_streak += 1
+        home = self._home_window(graph)
+        self._away_streak = 0 if not window or window == home else self._away_streak + 1
         if self._plan:
             return self._fresh(self._plan.pop(0))
 
@@ -120,6 +127,10 @@ class UnvisitedFirst(ExplorationStrategy):
         self.frontier[h] = len(untried)
         self.form_frontier[h] = len(form_untried)
 
+        if self.window_share and window and self._away_streak > 2 * self.window_share and home:
+            step = self._leave_window(h, window, graph, only=home)
+            if step is not None:
+                return step
         if self.window_share and window and self._window_streak > self.window_share:
             step = self._leave_window(h, window, graph)
             if step is not None:
@@ -176,12 +187,23 @@ class UnvisitedFirst(ExplorationStrategy):
         ]
         return min(options)[2] if options else None
 
-    def _leave_window(self, here: str, window: str, graph: ScreenGraphView) -> Action | None:
-        """Pencere payı doldu: başka pencerede denenmemiş adayı olan ekrana git, yol yoksa BACK."""
+    def _home_window(self, graph: ScreenGraphView) -> str:
+        """Ekranları toplamda en çok ziyaret edilen hedef pencere (eşitlikte ilk görülen)."""
+        visits: dict[str, int] = {}
+        for screen_hash, name in self.window_of.items():
+            visits[name] = visits.get(name, 0) + graph.visit_count(screen_hash)
+        return max(visits, key=lambda name: visits[name]) if visits else ""
+
+    def _leave_window(
+        self, here: str, window: str, graph: ScreenGraphView, only: str | None = None
+    ) -> Action | None:
+        """Pencere payı doldu: başka pencerede (`only` verildiyse yalnız o pencerede) denenmemiş adayı olan
+        ekrana git, yol yoksa BACK."""
         elsewhere = {
             s
             for s, w in self.window_of.items()
             if w != window
+            and (only is None or w == only)
             and (self.frontier.get(s, 0) > 0 or self.form_frontier.get(s, 0) > 0)
             and self._usable(s)
         }
@@ -194,7 +216,10 @@ class UnvisitedFirst(ExplorationStrategy):
                 return step
         if Capability.BACK not in self.capabilities:
             return None
-        self._window_streak = self.window_share // 2  # BACK pencereyi kapatmadıysa bir süre sonra yeniden
+        # BACK pencereyi kapatmadıysa bir süre sonra yeniden; ana pencereye dönüşte birkaç karar sonra.
+        self._window_streak = self.window_share // 2
+        if only is not None:
+            self._away_streak = 2 * self.window_share - 2
         return Action(action_id="", type=ActionType.BACK, origin="explorer")
 
     def _least_visited(self, here: str, graph: ScreenGraphView) -> str | None:

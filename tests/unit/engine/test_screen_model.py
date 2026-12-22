@@ -670,3 +670,26 @@ def test_back_that_closed_the_app_is_not_an_exploration_candidate() -> None:
     blind = screen(tree=False).model_copy(update={"screen_hash": "blind"})
     kinds = {grid.next_action(blind, g, random.Random(i), _Budget()).type for i in range(40)}  # type: ignore[union-attr]
     assert kinds == {ActionType.TAP}
+
+
+def test_away_streak_returns_to_the_home_window_across_alternating_dialogs() -> None:
+    """(W9b) İki diyalog birbirini açarken pencere adı her kararda değişir; ana pencereden uzak kalma sınırı
+    (2 × pencere payı) dolunca ana pencereye dönülür."""
+    caps = frozenset({Capability.TAP, Capability.BACK})
+    strategy = UnvisitedFirst(caps, ExploreSection(dangerous_probability=0, max_actions_per_window=2))
+    g = ScreenGraph()
+    g.observe("main")
+    for _ in range(5):
+        g.observe("main")  # ana pencere en çok ziyaret edilen
+    strategy.window_of["main"] = "Main"
+    strategy.frontier["main"] = 3
+    kinds = []
+    for i in range(6):
+        h = f"d{i}"
+        g.observe(h)
+        dialog = _windowed(h, "Hotkeys" if i % 2 == 0 else f"Task {i}", *(f"x{i}_{k}" for k in range(4)))
+        action = strategy.next_action(dialog, g, random.Random(i), _Budget())
+        assert action is not None
+        kinds.append(action.type)
+    assert kinds[:4] == [ActionType.TAP] * 4  # pencere başına sayaç hiç dolmadı
+    assert ActionType.BACK in kinds[4:]  # uzak kalma sınırı: yol bilinmiyor, BACK
