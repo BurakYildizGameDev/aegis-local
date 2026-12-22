@@ -26,7 +26,7 @@ from aegis.core.models import (
 from aegis.drivers.base import UNSUPPORTED
 from aegis.drivers.locator import LocatorResolver, Resolution
 from aegis.drivers.windows import dialogs, keys, surface, win32
-from aegis.drivers.windows.process import AppProcess, window_owned
+from aegis.drivers.windows.process import AppProcess, window_on_screen, window_owned
 from aegis.drivers.windows.stress_ops import StressRefused, StressTarget, WinStressOps
 from aegis.drivers.windows.uia import UiaClient
 
@@ -236,11 +236,11 @@ class WinInputPerformer:
         raise _Refused(UNSUPPORTED)
 
     def _uncover(self, x: int, y: int) -> bool:
-        """(W9b) Ön plandaki hedef pencerenin bu noktasını başka bir uygulama örtüyorsa (Joplin'in açtığı
-        Paint) hedef pencereyi bir kez üste alır; örten pencereye dokunmaz. Sonucu yine denetim söyler."""
+        """(W9b) Ön plandaki hedef pencerenin bu noktasını başka bir uygulama örtüyorsa hedef pencereyi bir
+        kez üste alır; örten pencereye dokunmaz. Sonucu yine denetim söyler."""
         hwnd = win32.foreground_window()
         info = win32.window_info(hwnd) if hwnd else None
-        if info is None or not window_owned(info, self.proc.pids()):
+        if info is None or not window_on_screen(info, self.proc.pids()):
             return False
         x1, y1, x2, y2 = info.rect
         if not (x1 <= x < x2 and y1 <= y < y2):
@@ -260,14 +260,14 @@ class WinInputPerformer:
         pids = self.proc.pids()
         fg = win32.foreground_window()
         info = win32.window_info(fg) if fg else None
-        if info is not None and window_owned(info, pids):
+        if info is not None and window_on_screen(info, pids):
             return True
         windows = self.proc.windows()
         if windows:
             win32.activate(windows[0].hwnd)
             fg = win32.foreground_window()
             info = win32.window_info(fg) if fg else None
-        return bool(info is not None and window_owned(info, self.proc.pids()))
+        return bool(info is not None and window_on_screen(info, self.proc.pids()))
 
     def _resolve(self, action: Action, screen: ScreenState, required: bool = True) -> Resolution | None:
         if action.target is None:

@@ -224,6 +224,12 @@ def window_owned(window: WindowInfo, pids: set[int]) -> bool:
     )
 
 
+def window_on_screen(window: WindowInfo, pids: set[int]) -> bool:
+    """(W9b, ADR 0048 §12) Hedefin görünen penceresi mi? Kapatılınca penceresini gizleyip arka planda yaşayan
+    uygulamada (Joplin) gizli pencere bir süre ön plan sayılmaya devam eder; ona girdi gönderilemez."""
+    return window.visible and window_owned(window, pids)
+
+
 def expand_data_paths(
     templates: Sequence[str],
     app_name: str,

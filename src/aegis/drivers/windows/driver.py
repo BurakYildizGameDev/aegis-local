@@ -51,6 +51,7 @@ from aegis.drivers.windows.process import (
     LaunchPlan,
     expand_data_paths,
     resolve_launch,
+    window_on_screen,
     window_owned,
 )
 from aegis.drivers.windows.storage import (
@@ -105,6 +106,8 @@ EVENTLOG_TEXT_POLL_S = 2.0  # Event Log canary taraması en sık bu aralıkla (h
 
 WINDOW_GONE_RETRIES = 3  # okuma sırasında kapanan pencere için yeniden deneme
 WINDOW_GONE_SETTLE_S = 0.2
+HIDDEN_WINDOW_RETRIES = 3  # ön plandaki gizli hedef pencerenin görünmesi için bekleme sayısı
+HIDDEN_WINDOW_SETTLE_S = 0.2
 HANG_PROBE_TIMEOUT_MS = 250
 HANG_THRESHOLD_S = 5.0
 HANG_PROBE_MIN_INTERVAL_S = 1.0
@@ -560,6 +563,8 @@ class WindowsDriver(BaseDriver):
         proc = self._require_proc()
         pids = proc.pids()
         self._known_pids.update(pids)
+        if info and window_owned(info, pids) and not info.visible:
+            info = self._wait_visible(pids)
         if info and window_owned(info, pids):
             current = info
             self._last_target_hwnd = current.hwnd
@@ -659,6 +664,19 @@ class WindowsDriver(BaseDriver):
         self._last_screen = screen
         return screen
 
+    def _wait_visible(self, pids: set[int]) -> WindowInfo | None:
+        """Ön plandaki hedef pencere gizli: geçiş anı olabilir, kısa süre beklenir. Gizli kalırsa ekranda
+        hedef yoktur (None) ve kurtarma merdiveni uygulamayı geri getirir."""
+        info: WindowInfo | None = None
+        for _ in range(HIDDEN_WINDOW_RETRIES):
+            self.clock.sleep(HIDDEN_WINDOW_SETTLE_S)
+            fg = win32.foreground_window()
+            info = win32.window_info(fg) if fg else None
+            if info is None or info.visible or not window_owned(info, pids):
+                return info
+        self._notices.append({"name": "target_window_hidden", "window": info.class_name if info else ""})
+        return None
+
     def _dialog_event(self, dialog: dialogs.WinDialog, other_app: bool) -> DeviceEvent:
         return DeviceEvent(
             type=DeviceEventType.SYSTEM_DIALOG,
@@ -676,14 +694,14 @@ class WindowsDriver(BaseDriver):
         proc = self._require_proc()
         fg = win32.foreground_window()
         info = win32.window_info(fg) if fg else None
-        if info and window_owned(info, proc.pids()):
+        if info and window_on_screen(info, proc.pids()):
             return True
         windows = proc.windows()
         if windows:
             win32.activate(windows[0].hwnd)
         fg = win32.foreground_window()
         info = win32.window_info(fg) if fg else None
-        return bool(info and window_owned(info, proc.pids()))
+        return bool(info and window_on_screen(info, proc.pids()))
 
     def capture_screenshot(self, dest: Path) -> Path:
         proc = self._require_proc()

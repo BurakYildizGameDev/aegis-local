@@ -20,9 +20,9 @@ Yanlış pozitif önlemleri:
   (`responsive`). Keşif, etkisi bilinen aksiyonu tekrar seçmeyip etkisizleri denediğinde ekran donuk
   görünüyordu (A17 4. tur ve geniş tur tekrarı). Bedeli: önce çalışıp sonra ağacı değişmeden donan ekran
   bulunmaz; kural kullanıcının hiç ilerleyemediği ekranı arar.
-- (W9b) Serideki aksiyonlardan biri uygulamaya hiç ulaşmadıysa (`undelivered`: üstünde başka bir pencere
-  vardı) karar verilmez. Joplin'in açtığı Paint, Not Defteri ya da tarayıcı pencereyi örtünce kayıtlı beş
-  bulgunun dördü yanlış pozitif çıkmıştı.
+- (W9b) Serideki aksiyonlardan biri uygulamaya hiç ulaşmadıysa (`undelivered`: noktada başka bir
+  pencere vardı) karar verilmez. Kapatılınca penceresini gizleyen Joplin'de kayıtlı beş
+  bulgunun dördü böyleydi.
 """
 
 from __future__ import annotations
