@@ -46,8 +46,8 @@ x64 ve ARM64 makineler test edilir. Windows 11'in otomatik testi ARM64'tedir; x6
 
 | Uygulama türü | Ekranı okuma |
 |---|---|
-| WPF, WinUI 3, UWP | İyi |
-| Win32, WinForms, Electron, WebView2, Qt 5.11+, JavaFX, Java Swing, Avalonia | Kısmen: bazı pencereler ya da özel kontroller atlanabilir |
+| WPF, WinUI 3, UWP, Win32 | İyi |
+| WinForms, Electron, WebView2, Qt 5.11+, JavaFX, Java Swing, Avalonia | Kısmen: bazı pencereler ya da özel kontroller atlanabilir |
 | Flutter | Sınırlı |
 | Oyunlar, DirectX/OpenGL, Unity, Unreal | Yok: [kör mod](#uygulama-türleri-ve-kör-mod) |
 
@@ -61,6 +61,8 @@ x64 ve ARM64 makineler test edilir. Windows 11'in otomatik testi ARM64'tedir; x6
 - Her hata her koşuda bulunmaz. Önemli bir sürümden önce farklı `--seed` değerleriyle birkaç koşu yapın.
 - Çok sekmeli ayar pencereleri keşif süresinin büyük bölümünü alabilir; bazı pencereler hiç açılmayabilir. Raporun
   kapsam bölümü hangi pencerelerin görüldüğünü yazar.
+- Uygulamanın eski bir koşudan (ya da sizden) kalan kayıt defteri değerleri silinmez. Düzelttiğiniz bir parola sızıntısı
+  yine görünüyorsa `HKCU\Software\<uygulama>` altındaki eski değeri silip yeniden deneyin.
 - Ağ trafiği yakalanmaz; ağ ve yetkilendirme denetimleri Windows'ta yoktur.
 - Uygulama Windows Sandbox'ta ya da sanal makinede otomatik açılmaz; yalıtımı siz sağlarsınız.
 - Yönetici olarak çalışan uygulama için aracı da yönetici olarak başlatmanız gerekir. UAC onayı otomatikleştirilmez.

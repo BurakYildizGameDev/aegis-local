@@ -588,7 +588,7 @@ def test_ozet_kismen_turde_dusuk_kapsam_bilgidir_turu_dusurmez(tmp_path: Path) -
         tmp_path / "kosu", "uyg", rapor=rapor, olaylar=[{"kind": "screen_observed", "data": olay}]
     )
     md = tmp_path / "ozet.md"
-    for tur, beklenen in (("winforms", 0), ("win32", 0), ("wpf", 1), ("winui", 1)):
+    for tur, beklenen in (("winforms", 0), ("win32", 1), ("wpf", 1), ("winui", 1)):
         kayit = {"tur": tur, "makine": "windows-2025", "pencereler": ["Ana", "Ayarlar", "Hakkinda"]}
         liste = tmp_path / f"{tur}.yaml"
         liste.write_text(yaml.safe_dump({"uygulamalar": {"uyg": kayit}}), encoding="utf-8")
