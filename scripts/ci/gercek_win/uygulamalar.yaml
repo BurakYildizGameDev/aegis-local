@@ -132,7 +132,7 @@ uygulamalar:
     bicim: zip
     exe: mucommander.exe
     makine: windows-2025
-    not: "Swing: UIA ağacı beklenmiyor (Java Access Bridge UIA değildir); kör mod ölçülür"
+    not: "Swing: UIA ağacı boştur; ekranlar Java Access Bridge ile okunur (W9b, ADR 0048 §8)"
     pencereler: []
   appflowy:
     tur: flutter

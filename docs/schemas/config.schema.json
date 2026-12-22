@@ -1484,6 +1484,15 @@
           "title": "Isolation",
           "type": "string"
         },
+        "java_access_bridge": {
+          "default": "auto",
+          "enum": [
+            "auto",
+            "never"
+          ],
+          "title": "Java Access Bridge",
+          "type": "string"
+        },
         "launch": {
           "default": "exe",
           "enum": [

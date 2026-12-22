@@ -1,0 +1,158 @@
+# ADR 0048 — Keşif kapsamı, statik analiz hızı, belirsiz kuralların inceltilmesi ve Java Access Bridge (W9b)
+
+- **Durum:** Önerildi
+- **Tarih:** 2026-12-22
+- **Faz:** W9b (Doküman 5, W-Faz 9b; W9'un iyileştirme fazı, W10'dan önce)
+
+## Bağlam
+
+W9 gerçek uygulama turu (ADR 0047) kabul edildi ama sonuçları zayıftı:
+
+- Win32 ve WinForms "İyi" türleri kapsam ölçütünü (referans pencerelerin ≥ %60'ı) tutturamadı ve matriste
+  "Kısmen"e düşürüldü (Notepad++ %55, ShareX %50).
+- Son turdaki 45 bulgunun 6'sı belirsiz kaldı. Bunlardan ANR (2) ve CPU (2) GPU'suz koşucuda tetiklenmişti;
+  bellek trendi (1) JVM yığınıydı.
+- Swing (muCommander) tamamen kördü: ekranlar yalnız görüntü hash'iyle ayırt ediliyordu.
+- Bazı AppFlowy koşuları takılıyor ve koşucu ajanı yanıt veremez hâle geliyordu; neden bilinmiyordu.
+
+Tur kayıtlarından ölçülen nedenler:
+
+1. **Bütçe tek diyalogda tükeniyordu.** Notepad++'ta keşif aksiyonlarının yarısından fazlası Bul/Değiştir
+   diyaloğunun sekmelerine gidiyordu. ShareX'te ayarlar diyaloğu 170 aksiyon tuttu: açılır menüler ve sekmeler
+   diyaloğu her aksiyonda yeni ekran kimliğine böldüğü için ekran başına sınır (`max_actions_per_screen`) hiç
+   dolmuyordu. Menülerden açılan pencerelere (Tercihler, Kısayol eşleyici, Hakkında…) ulaşılmıyordu.
+2. **Satır içi fuzz aynı diyaloğu tekrar tekrar fuzz'lıyordu.** Fuzz'ın yazdığı metin diyaloğu yeni ekran
+   kimliklerine bölüyordu; kararlı kimliği olmayan alanlarda her parça ayrı form sayılıyordu. Notepad++'ta keşif
+   aksiyonlarının %31'i (475'ten 149'u) satır içi fuzz'dı.
+3. **Statik analiz bütçeyi yiyordu.** 600 sn'lik koşunun ShareX'te 188 sn'si statik fazdı.
+4. **BACK uygulamayı kapatıyordu.** Tek pencereli uygulamada BACK pencereyi kapatıyor, uygulama yeniden
+   başlıyordu: AppFlowy'de koşu başına 100–143 kez.
+5. **Belirsiz kurallar yanlış ölçüyü okuyordu.**
+   - CPU kuralı Windows'ta süreç toplamını kullanıyordu; JVM'in GC/JIT iş parçacıkları da bu toplamdaydı.
+   - ANR olayı süreyi, takılmanın düzelip düzelmediğini ve onu neyin tetiklediğini taşımıyordu.
+
+## Karar
+
+### 1. Önce gezinme (`explore.navigation_first`, varsayılan açık)
+
+`unvisited_first` adayları üç katmana ayırır:
+
+- **0:** etiketi üç nokta ile biten öğeye dokunma. Masaüstü kuralı olarak bu öğe diyalog açar.
+- **1:** diğer dokunmalar, kaydırma ve döndürme.
+- **2:** metin girme ve işaretlenebilir öğeye dokunma.
+
+Sıra şöyledir:
+
+1. Bu ekrandaki denenmemiş gezinme adayları, en düşük katman önce.
+2. Gezinme adayı kalmış, ulaşılabilen ekranlar.
+3. Bu ekrandaki form adayları.
+4. Form adayı kalmış ekranlar.
+
+Formları fuzz fazı ayrıca dener. `false` eski sırayı aynı rastgele sayı tüketimiyle korur.
+
+### 2. Pencere payı ve ana pencere (`explore.max_actions_per_window`, varsayılan 40)
+
+- **Pencere başına sınır:** aynı adlı pencerede art arda 40 karardan sonra, başka bir pencerede denenmemiş aday
+  varsa oraya en kısa bilinen yoldan gidilir. Yol bilinmiyorsa BACK (diyaloğu kapatır) denenir.
+- **Ana pencereden uzaklık sınırı:** ana pencere, ekranları toplamda en çok ziyaret edilen hedef penceredir. Onun
+  dışında art arda 80 karardan sonra ana pencereye dönülür. Bu sınır, birbirini açan ve başlığı değişen
+  diyaloglar için gerekli: ShareX'in kısayol ayarları her görev için "Task settings for …" adlı ayrı bir alt
+  diyalog açıyor ve pencere başına sayaç hiç dolmuyordu.
+- **Tek pencereli uygulama:** hiçbir şey değişmez.
+
+### 3. Uygulamayı kapatan BACK
+
+Bir ekranda BACK daha önce hedef dışı bir ekrana geçirdiyse (uygulama kapandı), `unvisited_first` ve
+`coordinate_grid` başka aday varken onu seçmez. Takılma kurtarması ve stres BACK'leri değişmedi.
+
+### 4. Satır içi fuzz pencere başına
+
+`inline_cases_per_screen` aynı adlı pencerede toplam satır içi vaka sayısını da sınırlar.
+
+### 5. Statik analiz hızı
+
+Çıktı eski kodla bayt bayt aynıdır (ShareX ve ScreenToGif üzerinde karşılaştırıldı).
+
+- Her .NET derlemesi bir kez ayrıştırılır (`dotnet.load`). Önceden `analyze_dotnet`, `assembly_refs` ve
+  `il.extract` aynı derlemeyi ayrı ayrı ayrıştırıyordu.
+- pefile `close()` çağrılmaz. Bellekten açılan nesnede yalnızca `gc.collect()` çalıştırıyordu, ikili başına
+  ~40 ms.
+- Çalışma zamanı ikililerinden dizge çıkarılmaz; adı çalışma zamanı desenine uyan ikili hiç ayrıştırılmaz.
+
+Yerel ölçüm:
+
+| Uygulama | Önce | Sonra |
+|---|---|---|
+| ShareX | 111 sn | 29 sn |
+| ScreenToGif | 66 sn | 23 sn |
+
+Koşucuda ShareX'in statik fazı 188 sn'den 56 sn'ye indi.
+
+### 6. UI iş parçacığı CPU'su (PERF-CPU-001)
+
+Windows telemetrisi, hedef pencerenin sahibi olan iş parçacığının CPU'sunu da verir
+(`metrics.main_thread_cpu_percent`, tek çekirdeğe göre). İş parçacığı `GetWindowThreadProcessId` ile, süre
+psutil `threads()` ile alınır. Oracle bu ölçüyü zaten tercih ediyordu (Android). Sınır: Swing'de pencereleri AWT
+iş parçacığı sahiplenir; EDT'deki meşgul döngü bu ölçüye girmez.
+
+### 7. ANR: süre, düzelme, tetikleyici (STAB-ANR-001)
+
+- **Bildirim zamanı:** eşiği geçen takılma hemen bildirilmez. Şu durumlardan birinde ölçülen süreyle bildirilir:
+  - düzelince: `recovered=true`;
+  - 20 sn dolunca: `recovered=false`;
+  - süreç takılıyken ölünce ya da yeniden başlatılınca: `recovered=null`.
+
+  Olayın zamanı eşiğin dolduğu andır. `IsHungAppWindow` doğruysa pencere en az 5 sn mesaj işlememiştir;
+  başlangıç buna göre geri alınır.
+- **Tetikleyici:** olay, takılmanın başından önceki son aksiyonu taşır (`after_action`, `after_stress`,
+  `after_command`, `since_action_s`).
+- **Güven düzeyi:** tema, DPI, boyut değişikliği ya da arka plandan dönüşten en çok 10 sn sonra başlayıp
+  kendiliğinden düzelen takılma `POSSIBLE` güvenle, başlığında bağlamıyla raporlanır. Bulgu silinmez: bu fazın
+  ilk turunda KeePassXC iki tema değişikliğinden sonra ANR verdi, sonraki turda aynı tetikleyiciden sonra
+  `Qt6Widgets.dll` içinde çöktü (0xC000041D).
+- **Bilinen sınırlar:**
+  - Ekran görüntüsü kanıtı takılma anında değil, olay bildirilirken alınır.
+  - Koşunun son 20 sn'sinde başlayıp düzelmeyen takılma raporlanmayabilir.
+
+### 8. Java Access Bridge (Swing/AWT)
+
+- **Ne zaman açılır:** `platform.windows.java_access_bridge: auto` (varsayılan) iken pencere sınıfı `SunAwt*` ve
+  UIA ağacı etkileşimsizse. Java dizini, sürecin yüklediği `jvm.dll`'den bulunur; `java.exe` görüntü yolu ancak
+  DLL görülemezse kullanılır, çünkü PATH'teki `java.exe` yalnızca bir yönlendirici olabilir.
+- **Güvenlik koşulu:** o çalışma zamanının `release` dosyasında `jdk.accessibility` modülü ve `bin` altında
+  `WindowsAccessBridge-64.dll` ile `javaaccessbridge.dll` varsa uygulama bir kez, yalnız kendi ortamında
+  `JAVA_TOOL_OPTIONS=-Djavax.accessibility.assistive_technologies=com.sun.java.accessibility.AccessBridge`
+  ile yeniden başlatılır. Modül yoksa köprü açılmaz, çünkü AWT başlarken `AWTError` ile uygulama çökebilir.
+- **Kullanıcı ayarı değişmez:** `~/.accessibility.properties` ve `jabswitch` kullanılmaz.
+- **İstemci:** DLL koşu klasörüne kopyalanıp oradan yüklenir. Uygulamanın kopyasındaki dosya yüklenseydi
+  kilitlenir, REINSTALL ve kapanış kopyayı silemezdi. Çağrılar tek bir özel iş parçacığında, mesaj döngüsüyle
+  yapılır; kapanışta DLL bırakılır.
+- **Okuma sınırları:** görünmeyen düğümün altına inilmez, düğüm başına en çok 500 çocuk okunur, süre sınırı
+  UIA'nınkiyle aynıdır. Alınan her Java nesnesi serbest bırakılır; aksi hâlde hedef JVM'de bellek sızıntısı
+  oluşur ve bellek kuralları yanlış bulgu üretirdi.
+- **Girdi:** değişmedi. Girdi koordinat tabanlıdır; metin, UIA değer yolu yoksa klavyeyle girilir.
+- **Bilinen sınırlar:**
+  - Java 8 ve 32 bit JVM desteklenmez; bu uygulamalar kör modda kalır.
+  - `JAVA_TOOL_OPTIONS` hedefin başlattığı alt süreçlere de geçer. Alt süreç `jdk.accessibility` modülü
+    olmayan başka bir Java ile pencere açarsa çökebilir. Böyle bir durumda ayar `never` yapılmalıdır.
+
+### 9. Süreç kimliği: W9'daki koşucu takılmasının açıklaması
+
+Bu fazın ilk turunda AppFlowy yeniden başlarken aldığı pid, oturum süreçlerinin bayat ebeveyn pid'iyle çakıştı:
+csrss, winlogon, dwm, fontdrvhost. W9'da eklenen kimlik denetimi (ADR 0047 §10, oluşturulma zamanı) bunları
+hedef dışı bıraktı ve `pid_identity_excluded` olarak yazdı. Bu, o kanıt kaydının ilk kez tetiklendiği koşudur.
+
+Denetimden önceki kod bu süreçleri hedefin çocuğu sayıyordu. Yeniden başlatma ve kapanışta hedef ağacını
+sonlandırırken kritik bir sistem sürecini (csrss) de sonlandırmış olabilirdi; bu da makineyi durdurur. W9'da
+gözlenen belirtiler bununla uyuşuyor:
+
+- koşucu ajanı birden yanıt vermez oluyordu;
+- günlük kalmıyordu;
+- iptal isteği yanıtsız kalıyordu;
+- takılmalar belirli bir zaman aralığında yoğunlaşıyordu (pid yeniden kullanımı makinenin yaşına bağlı).
+
+Doğrudan kanıt yok: o koşulardan günlük kalmadı. Ama nedenin en güçlü adayı budur ve düzeltme yerindedir.
+
+## Sonuçlar
+
+Son tur ölçümü (kapsam, aksiyon hızı, triyaj), matris değişikliği ve Android etkisi fazın sonunda buraya yazılır.
