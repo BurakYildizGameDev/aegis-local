@@ -174,6 +174,19 @@ yüzlerce ekran okuması boyunca sabit kaldı, yani artış köprüden gelmiyor.
 - Kayıtlı 144 tur koşusunda eski kural 5 bulgu veriyordu, yenisi 0. Beşi de bu üç nedenle açıklanıyor.
 - GDI ve USER serileri değişmedi.
 
+### 11. Başlatıcı devri: uygulamanın açtığı başka program hedef değildir
+
+Joplin bir resmi Paint'te açtı, sonra kapandı. Devir kuralı (ADR 0047 §2: kök çıktıysa klasör dışı alt süreç
+hedeftir) Paint'i devralan süreç saydı ve araç Paint'te 456 aksiyon yaptı. Önceki bir turda da olmuştu; tur özeti
+yalnız tarayıcı ve kabuk adlarına baktığı için görülmedi. Notepad++'ta aynı açık `splwow64.exe`'yi hedef yaptı.
+
+- Uygulamanın kendi klasöründen bir süreç yaşıyorsa devir yoktur.
+- Bu başlatmada uygulamanın kendi penceresi görüldüyse devir yoktur: pencere açan uygulama başlatıcı değildir.
+- Devralan sürecin alt süreçleri yalnız onun klasöründense hedeftir.
+- Tur özeti artık listedeki `exe` ve `surecler` dışındaki her hedef süreci hata sayar.
+- **Bilinen sınır:** önce açılış ekranı gösterip işi başka klasördeki bir exe'ye devreden başlatıcı
+  desteklenmez; asıl exe hedef verilmelidir.
+
 ## Sonuçlar
 
 Son tur ölçümü (kapsam, aksiyon hızı, triyaj), matris değişikliği ve Android etkisi fazın sonunda buraya yazılır.

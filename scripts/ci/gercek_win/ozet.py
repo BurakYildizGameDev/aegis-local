@@ -75,6 +75,8 @@ class Kosu:
     asili: bool = False
     # (W9) Hedef sayılan tarayıcı/kabuk ekranları: aracın başka bir uygulamaya dokunduğunu gösterir
     yabanci_hedef: Counter[str] = field(default_factory=Counter)
+    # (W9b) exe ve `surecler`; boşsa (listede ikisi de yok) yalnız YABANCI_SURECLER denetlenir
+    beklenen_surecler: frozenset[str] = frozenset()
     bulgular: Counter[str] = field(default_factory=Counter)
     kurallar: Counter[tuple[str, str]] = field(default_factory=Counter)
     sinirlamalar: list[str] = field(default_factory=list)
@@ -120,7 +122,9 @@ def _olaylari_oku(kosu: Kosu, olay_yolu: Path) -> bool:
                 continue
             if tur == "screen_observed" and veri.get("is_target_app"):
                 surec = str(veri.get("foreground_app") or "").casefold()
-                if surec in YABANCI_SURECLER:
+                if surec in YABANCI_SURECLER or (
+                    surec and kosu.beklenen_surecler and surec not in kosu.beklenen_surecler
+                ):
                     kosu.yabanci_hedef[surec] += 1
                 anahtar = str(veri.get("screen_hash") or f"__gozlem_{indeks}")
                 hedef_son[anahtar] = veri
@@ -190,6 +194,8 @@ def oku(kok: Path, *, liste_yolu: Path = LISTE, uygulama: str | None = None) -> 
         onceki = sum(1 for k in kosular if _temel_ad(k) == ad)
         anahtar = f"{ad} #{onceki + 1}" if onceki else ad
         kosu = Kosu(uygulama=anahtar, tur=str(kayit.get("tur") or "-"), referans_pencereler=referans)
+        beklenen = [kayit.get("exe"), *(kayit.get("surecler") or [])]
+        kosu.beklenen_surecler = frozenset(str(s).casefold() for s in beklenen if s)
         kosular[anahtar] = kosu
 
         kod_dosyasi = aday / "cikis_kodu"
@@ -347,7 +353,7 @@ def degerlendir(
     ]
     gecti &= not yabanci
     satirlar.append(
-        "- Başka uygulamaya dokunulmadı (tarayıcı/kabuk hedef sayılmadı): "
+        "- Başka uygulamaya dokunulmadı (beklenen süreç dışında hedef yok): "
         + (f"hedef sayılan: {'; '.join(yabanci)} ✗" if yabanci else "✓")
     )
     satirlar.append("- Yanlış pozitif: elle triyaj gerekir (aşağıdaki kural sayıları)")

@@ -111,6 +111,17 @@ FOREIGN_IMAGES = frozenset(
 )
 
 
+def is_own_process(proc: ProcInfo, app_dir: str | None, package_family: str | None) -> bool:
+    """Süreç uygulama klasöründen ya da paketinden mi çalışıyor?"""
+    base = PureWindowsPath(app_dir).as_posix().rstrip("/").casefold() if app_dir else None
+    exe = PureWindowsPath(proc.exe).as_posix().casefold() if proc.exe else ""
+    if base and exe.startswith(base + "/"):
+        return True
+    return bool(
+        package_family and proc.package_family and proc.package_family.casefold() == package_family.casefold()
+    )
+
+
 def target_pids(
     procs: Sequence[ProcInfo],
     *,
@@ -118,6 +129,7 @@ def target_pids(
     app_dir: str | None,
     package_family: str | None,
     root_created: Mapping[int, float] | None = None,
+    allow_handoff: bool = True,
 ) -> set[int]:
     """Kökleri, alt süreçleri ve aynı uygulama klasörü/paketi kullananları bulur.
 
@@ -129,6 +141,11 @@ def target_pids(
     açılan tarayıcı, `mailto:` ile açılan posta istemcisi, "klasörü aç" ile Explorer) başka bir
     uygulamadır; araç ona dokunmaz. Tarayıcılar klasör dışındaysa hiçbir koşulda hedef değildir.
 
+    (W9b, ADR 0048 §11) Devir, uygulamanın kendi klasöründen bir süreç yaşıyorsa da yoktur. `allow_handoff`
+    yanlışsa (uygulama kendi penceresini açmıştı: başlatıcı değil) hiç yoktur: gerçek turda Joplin bir resmi
+    Paint'te açıp kapanınca Paint hedef sayılıyordu. Devralan sürecin alt süreçleri yalnız onun klasöründense
+    hedeftir (Java ile devralan bir dosya yöneticisinin açtığı düzenleyici değildir).
+
     (W9) Windows çıkan sürecin pid'ini hızla yeniden verir. Kökün oluşturulma zamanı
     (`root_created`) biliniyorsa o pid'i şimdi taşıyan başka bir süreç kök sayılmaz. Bir alt süreç de
     ebeveyninden sonra oluşmuş olmalıdır; ebeveynin pid'ini şimdi başka bir süreç taşıyorsa, o süreçten
@@ -138,14 +155,9 @@ def target_pids(
     by_pid = {proc.pid: proc for proc in procs}
     alive = set(by_pid)
     recorded = dict(root_created or {})
-    base = PureWindowsPath(app_dir).as_posix().rstrip("/").casefold() if app_dir else None
-    family = package_family.casefold() if package_family else None
 
     def own(proc: ProcInfo) -> bool:
-        exe = PureWindowsPath(proc.exe).as_posix().casefold() if proc.exe else ""
-        if base and exe.startswith(base + "/"):
-            return True
-        return bool(family and proc.package_family and proc.package_family.casefold() == family)
+        return is_own_process(proc, app_dir, package_family)
 
     def impostor(pid: int) -> ProcInfo | None:
         """Kökün pid'ini şimdi taşıyan başka süreç (oluşturulma zamanı kayıtlıdan farklı)."""
@@ -172,17 +184,33 @@ def target_pids(
         other = impostors.get(parent)
         return not (other is not None and other.created is not None and proc.created >= other.created)
 
-    handoff = not ((set(root_pids) & alive) - set(impostors))
+    handoff = (
+        allow_handoff
+        and not ((set(root_pids) & alive) - set(impostors))
+        and not any(own(proc) for proc in procs)
+    )
     found = set(root_pids)
+    heirs: dict[int, str] = {}  # devralan süreç → klasörü
     changed = True
     while changed:
         changed = False
         for proc in procs:
             if proc.ppid not in found or proc.pid in found or not child_of(proc, proc.ppid):
                 continue
-            if own(proc) or (handoff and proc.name.casefold() not in FOREIGN_IMAGES):
-                found.add(proc.pid)
-                changed = True
+            folder = PureWindowsPath(proc.exe).parent.as_posix().casefold() if proc.exe else ""
+            if own(proc):
+                pass
+            elif not handoff or proc.name.casefold() in FOREIGN_IMAGES:
+                continue
+            elif proc.ppid in heirs:
+                inherited = heirs[proc.ppid]
+                if not inherited or not f"{folder}/".startswith(f"{inherited}/"):
+                    continue
+                heirs[proc.pid] = inherited
+            else:
+                heirs[proc.pid] = folder
+            found.add(proc.pid)
+            changed = True
     found -= {pid for pid, proc in impostors.items() if not own(proc)}
     found.update(proc.pid for proc in procs if own(proc))
     return found & alive
@@ -311,6 +339,9 @@ class AppProcess:
         self._root_pids: set[int] = set()
         self._root_created: dict[int, float] = {}
         self._popen: subprocess.Popen[bytes] | None = None
+        # (W9b) Bu başlatmada uygulamanın kendi penceresi görüldü mü? Görüldüyse başlatıcı değildir.
+        self._own_window_seen = False
+        self._outside_pids: set[int] = set()  # son sorguda hedef sayılan klasör dışı süreçler (devir)
         # Oluşturulma zamanı olmadan (eski kural) hedef sayılacak ama artık sayılmayan süreçler: pid → imaj.
         self.identity_excluded: dict[int, str] = {}
 
@@ -452,6 +483,8 @@ class AppProcess:
     def _set_root(self, pid: int) -> None:
         self._root_pids = {pid}
         self._root_created = {}
+        self._own_window_seen = False
+        self._outside_pids = set()
         with suppress(psutil.Error, OSError):
             self._root_created[pid] = float(psutil.Process(pid).create_time())
 
@@ -464,12 +497,24 @@ class AppProcess:
             root_created=self._root_created,
             app_dir=app_dir,
             package_family=self.plan.package_family,
+            allow_handoff=not self._own_window_seen,
         )
+        self._outside_pids = {
+            proc.pid
+            for proc in procs
+            if proc.pid in found
+            and proc.pid not in self._root_pids
+            and not is_own_process(proc, app_dir, self.plan.package_family)
+        }
         if self._root_created:
             # Kanıt: oluşturulma zamanı olmadan hedef sayılacak süreçler (pid'i devralan, bayat ppid'li).
             # Sürücü bunları `pid_identity_excluded` teknik olayıyla bir kez yazar.
             legacy = target_pids(
-                procs, root_pids=self._root_pids, app_dir=app_dir, package_family=self.plan.package_family
+                procs,
+                root_pids=self._root_pids,
+                app_dir=app_dir,
+                package_family=self.plan.package_family,
+                allow_handoff=not self._own_window_seen,
             )
             names = {proc.pid: proc.name for proc in procs}
             for pid in legacy - found:
@@ -480,7 +525,11 @@ class AppProcess:
         require_windows("Pencere sorgusu yalnızca Windows'ta")
         from aegis.drivers.windows.win32 import enum_top_windows
 
-        return [w for w in enum_top_windows() if window_owned(w, self.pids())]
+        pids = self.pids()
+        found = [w for w in enum_top_windows() if window_owned(w, pids)]
+        if any(w.pid not in self._outside_pids for w in found):
+            self._own_window_seen = True
+        return found
 
     def wait_window(self, timeout_s: float) -> WindowInfo | None:
         started = time.monotonic()
