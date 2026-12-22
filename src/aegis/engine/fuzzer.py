@@ -167,6 +167,9 @@ class Fuzzer:
         self._forms: dict[str, _ScreenPlan] = {}  # form kimliği → plan
         self._queue: list[Action] = []
         self._queue_form: str | None = None
+        self._case: tuple[str, PayloadSpec] | None = None  # süren vaka (alan imzası, payload)
+        self._case_window: str | None = None  # satır içi vakanın pencere anahtarı
+        self._retried: set[tuple[str, str, str]] = set()  # (form, alan, payload): vaka başına tek yineleme
         self._nav: list[Action] = []
         self._goal: str | None = None
         self.goal_failures: dict[str, int] = {}
@@ -180,8 +183,26 @@ class Fuzzer:
     def enabled(self) -> bool:
         return Capability.INPUT_TEXT in self.capabilities and len(self.library) > 0
 
+    def requeue_interrupted(self) -> bool:
+        """(W11) Araya giren başka bir pencere yüzünden gönderilemeyen vaka bir kez daha denenir. Ölçüldü: WT01'i
+        üreten metin ARM64'te iki koşuda yazıldı, "Kaydet"ten önce Terminal öne geçti ve metin kayboldu."""
+        form, case = self._queue_form, self._case
+        plan = self._forms.get(form) if form is not None else None
+        if form is None or case is None or plan is None or not self._queue:
+            return False
+        key = (form, case[0], case[1].id)
+        if key in self._retried:
+            return False
+        self._retried.add(key)
+        plan.pending.insert(0, case)
+        if self._case_window is not None:  # yarım kalan vaka satır içi paydan düşmez
+            plan.inline_done -= 1
+            self._inline_windows[self._case_window] -= 1
+        return True
+
     def reset_plan(self) -> None:
         """Başlatma/kurtarma sonrası yarım vaka ve gezinme planı geçersizdir."""
+        self._case = self._case_window = None
         self._queue = []
         self._queue_form = None
         self._nav = []
@@ -219,9 +240,10 @@ class Fuzzer:
         if plan is not None and plan.pending:
             self._nav = []
             self._goal = None
+            self._case_window = None
             if inline:
                 plan.inline_done += 1
-                key = _window_key(screen)
+                key = self._case_window = _window_key(screen)
                 self._inline_windows[key] = self._inline_windows.get(key, 0) + 1
             return self._start_case(screen, plan)
         if inline:
@@ -299,6 +321,7 @@ class Fuzzer:
             target = fields.get(signature)
             if target is None:
                 continue  # alan bu gözlemde yok (ör. klavye örttü); vaka atlanır
+            self._case = (signature, spec)
             plan.done += 1
             self.cases += 1
             steps = [self._input(target, spec, screen)]

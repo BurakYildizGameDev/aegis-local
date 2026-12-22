@@ -414,3 +414,39 @@ def test_options_toggle_can_be_disabled() -> None:
     fuzzer = _fuzzer(toggle_options=False)
     steps = _drain_case(fuzzer, SETTINGS) + _drain_case(fuzzer, SETTINGS)
     assert not any(s.params.get("toggle_option") for s in steps)
+
+
+def test_case_interrupted_by_another_window_is_retried_once() -> None:
+    """(W11) Metin yazıldıktan sonra başka pencere öne geçince vaka kayboluyordu (WT01, ARM64)."""
+    fuzzer = _fuzzer()
+    graph = ScreenGraph()
+    first = fuzzer.next_action(LOGIN, graph)
+    assert first is not None
+    assert fuzzer.requeue_interrupted()
+    fuzzer.reset_plan()
+    again = fuzzer.next_action(LOGIN, graph)
+    assert again is not None
+    assert (again.target, again.payload_id) == (first.target, first.payload_id)
+    assert not fuzzer.requeue_interrupted()  # sürekli araya giren pencere aynı vakayı döndürüp durmaz
+    fuzzer.reset_plan()
+    following = fuzzer.next_action(LOGIN, graph)
+    assert following is not None
+    assert (following.target, following.payload_id) != (first.target, first.payload_id)
+
+
+def test_submitted_case_is_not_retried() -> None:
+    fuzzer = _fuzzer()
+    assert _drain_case(fuzzer, LOGIN)[-1].params == {"submit": True}
+    assert not fuzzer.requeue_interrupted()
+
+
+def test_interrupted_inline_case_gives_its_share_back() -> None:
+    fuzzer = _fuzzer(inline_cases_per_screen=1)
+    graph = ScreenGraph()
+    assert fuzzer.next_action(LOGIN, graph, inline=True) is not None
+    assert fuzzer.requeue_interrupted()
+    fuzzer.reset_plan()
+    assert fuzzer.wants_inline(LOGIN)
+    assert fuzzer.next_action(LOGIN, graph, inline=True) is not None
+    fuzzer.reset_plan()
+    assert not fuzzer.wants_inline(LOGIN)

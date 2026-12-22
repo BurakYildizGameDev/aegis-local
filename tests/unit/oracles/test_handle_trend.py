@@ -413,3 +413,35 @@ def test_new_child_processes_do_not_count_as_user_object_growth() -> None:
         metrics = {"user_objects": 186 + 40 * i, "processes": 14}
         out += oracle.on_event(ctx, _telemetry(i + 8, 70.0 + 10 * i, metrics=metrics))  # type: ignore[arg-type]
     assert [c.extra["series"] for c in out] == ["user_objects"]
+
+
+def _run_gdi(samples: list[tuple[int, bool]]) -> list[Any]:
+    """(GDI sayısı, bu aralıkta yeni ekran açıldı mı) örnekleri; ilk örnek ısınmadan sonraki taban."""
+    oracle = HandleTrendOracle()
+    ctx = _Ctx()
+    out = list(oracle.on_event(ctx, _telemetry(1, 0.0, metrics={"gdi_objects": 31})))
+    seq = 1
+    for i, (gdi, fresh) in enumerate(samples):
+        ts = WARMUP_S + 1 + i * 3
+        if fresh:
+            seq += 1
+            out += oracle.on_event(ctx, _screen(seq, ts, f"s:yeni{i}"))
+        seq += 1
+        out += oracle.on_event(ctx, _telemetry(seq, ts + 1, metrics={"gdi_objects": gdi}))
+    return out + oracle.finalize(ctx)
+
+
+def test_leak_step_that_meets_a_new_screen_still_counts() -> None:
+    """(W11) WT04, tohum 41: üç açılışın biri yeni ekranla aynı aralıktaydı, +147 sızıntı bildirilmiyordu."""
+    grown = [(131, False), (178, True), (178, False), (228, False), (231, False), (278, False)]
+    out = _run_gdi([*grown, *[(278, False)] * 3])
+    assert len(out) == 1
+    assert out[0].extra["persisted_growth"] == 147
+    assert "keşfe" not in out[0].description
+
+
+def test_new_screen_growth_that_is_not_repeated_stays_excused() -> None:
+    different_size = [(31, False), (131, True), (171, False), *[(211, False)] * 4]
+    assert _run_gdi(different_size) == []
+    repeated_once = [(31, False), (81, True), (131, True), *[(181, False)] * 4]
+    assert _run_gdi(repeated_once) == []

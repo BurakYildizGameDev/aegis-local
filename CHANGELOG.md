@@ -5,6 +5,13 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 
 ## [Unreleased]
 
+### Değişti
+- **W-Faz 11** (sürüyor):
+  - Metin yazıldıktan sonra başka bir pencere öne geçerse form denemesi bir kez yinelenir; önceden metin hiç
+    gönderilmeden atlanıyordu.
+  - `PERF-HANDLE-001`: yeni ekranla aynı aralığa denk gelen GDI/USER artışı, aynı büyüklükte yinelendiyse sızıntıya
+    sayılır.
+
 ## [1.1.0] - 2026-12-23
 
 Windows masaüstü uygulamaları desteği (Doküman 5, W-Faz 0–10). `aegis run --platform windows` uygulamayı UI Automation

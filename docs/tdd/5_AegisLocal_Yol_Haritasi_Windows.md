@@ -736,10 +736,11 @@ sayılıyordu. Referans pencere listeleri ikinci turdan sonra yazıldı, kapsam 
 **Görevler:**
 - [ ] (W10'dan) Yarıda kesilen form denemesi: metin yazıldıktan sonra başka bir pencere öne geçerse gönder düğmesine
       basılmıyor ve o metin bir daha denenmiyor. WT01, ARM64'te dört kaçırmanın ikisinde bu yüzden kaçtı (koşucunun
-      açık Terminal penceresi); diğer ikisinde uzun başlığa süre yetmedi. Kesilen deneme bir kez yinelenmeli.
+      açık Terminal penceresi); diğer ikisinde uzun başlığa süre yetmedi. Kesilen deneme artık bir kez yineleniyor; matriste doğrulanacak.
 - [ ] (W10'dan) `PERF-HANDLE-001` keşif payı: sızıntı artışı, süreçte ilk kez açılan bir ekranla aynı ölçüm aralığına
       denk gelirse düşülüyor. WT04, tohum 41'de +150 GDI artışına rağmen eşiğin (100) hemen altında kalıp kaçıyor.
-      Değişiklik gerçek uygulama turunda yanlış pozitif üretmediği görülerek yapılmalı.
+      Yeni ekran açılmadan aynı büyüklükte en az iki kez yinelenen artış artık düşülmüyor; matriste ve gerçek uygulama
+      turunda (yanlış pozitif) doğrulanacak.
 - [ ] `drivers/windows/agent_main.py`: Sandbox/VM içinde `aegis agent serve --driver windows`.
 - [ ] Ajan paketi `aegis-agent-win.zip` (x64, ARM64): gömülü Python dağıtımı + bağımlılıklar; CI'da üretilir; sürüm
       el sıkışması.
