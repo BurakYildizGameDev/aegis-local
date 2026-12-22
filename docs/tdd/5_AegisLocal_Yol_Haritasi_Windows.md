@@ -734,16 +734,17 @@ sayılıyordu. Referans pencere listeleri ikinci turdan sonra yazıldı, kapsam 
 ### W-Faz 11 — Ajan Paketi, Windows Sandbox ve İzole Kurulum
 
 **Görevler:**
-- [ ] (W10'dan) Yarıda kesilen form denemesi: metin yazıldıktan sonra başka bir pencere öne geçerse gönder düğmesine
+- [x] (W10'dan) Yarıda kesilen form denemesi: metin yazıldıktan sonra başka bir pencere öne geçerse gönder düğmesine
       basılmıyor ve o metin bir daha denenmiyor. WT01, ARM64'te dört kaçırmanın ikisinde bu yüzden kaçtı (koşucunun
-      açık Terminal penceresi); diğer ikisinde uzun başlığa süre yetmedi. Kesilen deneme artık bir kez yineleniyor; matriste doğrulanacak.
+      açık Terminal penceresi); diğer ikisinde uzun başlığa süre yetmedi. Kesilen deneme artık bir kez yineleniyor.
+      Sonraki üç matriste (27 koşu) WT01 hiç kaçmadı.
 - [x] (W10'dan) `PERF-HANDLE-001` keşif payı: sızıntı artışı, süreçte ilk kez açılan bir ekranla aynı ölçüm aralığına
       denk gelirse düşülüyor. WT04, tohum 41'de +150 GDI artışına rağmen eşiğin (100) hemen altında kalıp kaçıyor.
       Aynı büyüklükte üç artıştan en az biri yeni ekran açılmadan geldiyse artık hiçbiri düşülmüyor. Matriste (`51179233746`)
       dokuz koşuda da bulundu; gerçek uygulama turunda (`51179259282`) yeni bir uygulamada uyarı çıkmadı.
-- [ ] WN01b, ARM64'te tohum 41'de beş turun beşinde kaçtı: iki uzun metin de "Yığın taşması" düğmesine düşüyor,
-      "Tampon taşması" en çok 18 karakter alıyordu. Uzun metin artık en az uzun metin almış düğmeye gidiyor; matriste
-      doğrulanacak.
+- [x] WN01b, ARM64'te tohum 41'de beş turun beşinde kaçtı: iki uzun metin de "Yığın taşması" düğmesine düşüyor,
+      "Tampon taşması" en çok 18 karakter alıyordu. Uzun metin artık en az uzun metin almış düğmeye gidiyor.
+      Matris `51189702782`: üç makine, üç tohum, dokuz koşunun dokuzu da %100.
 - [ ] `drivers/windows/agent_main.py`: Sandbox/VM içinde `aegis agent serve --driver windows`.
 - [ ] Ajan paketi `aegis-agent-win.zip` (x64, ARM64): gömülü Python dağıtımı + bağımlılıklar; CI'da üretilir; sürüm
       el sıkışması.
