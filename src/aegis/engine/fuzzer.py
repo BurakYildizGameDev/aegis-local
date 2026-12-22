@@ -184,8 +184,9 @@ class Fuzzer:
         return Capability.INPUT_TEXT in self.capabilities and len(self.library) > 0
 
     def requeue_interrupted(self) -> bool:
-        """(W11) Araya giren başka bir pencere yüzünden gönderilemeyen vaka bir kez daha denenir. Ölçüldü: WT01'i
-        üreten metin ARM64'te iki koşuda yazıldı, "Kaydet"ten önce Terminal öne geçti ve metin kayboldu."""
+        """(W11) Araya giren başka bir pencere yüzünden gönderilemeyen vaka bir kez daha denenir.
+        Ölçüldü: WT01'i üreten metin ARM64'te iki koşuda yazıldı, "Kaydet"ten önce Terminal öne geçti ve metin
+        kayboldu."""
         form, case = self._queue_form, self._case
         plan = self._forms.get(form) if form is not None else None
         if form is None or case is None or plan is None or not self._queue:

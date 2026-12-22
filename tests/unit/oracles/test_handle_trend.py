@@ -432,11 +432,11 @@ def _run_gdi(samples: list[tuple[int, bool]]) -> list[Any]:
 
 
 def test_leak_step_that_meets_a_new_screen_still_counts() -> None:
-    """(W11) WT04, tohum 41: üç açılışın biri yeni ekranla aynı aralıktaydı, +147 sızıntı bildirilmiyordu."""
-    grown = [(131, False), (178, True), (178, False), (228, False), (231, False), (278, False)]
+    """(W11) WT04, tohum 41: üç açılışın biri yeni ekranla aynı aralıktaydı; +147'nin 50'si düşülünce kalan 97, eşiğin altındaydı."""
+    grown = [(131, False), (178, False), (178, False), (228, True), (228, False), (278, False)]
     out = _run_gdi([*grown, *[(278, False)] * 3])
     assert len(out) == 1
-    assert out[0].extra["persisted_growth"] == 147
+    assert out[0].extra["persisted_growth"] == 147  # son üç ölçüm 278
     assert "keşfe" not in out[0].description
 
 
