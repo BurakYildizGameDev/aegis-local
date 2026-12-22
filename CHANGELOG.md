@@ -8,6 +8,8 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 ### Eklendi
 - **W-Faz 10 — Windows kabulü** (sürüyor):
   - Düzeltildi: keşif, sekmeleri ayrı pencere adı taşıyan bir diyaloğu ana pencere sanabiliyordu (Notepad++ "Bul").
+  - Keşif payı ana pencereden açılan dal başınadır; çok sekmeli diyalog her sekme için ayrı pay almaz. Belge adı ya
+    da "değişti" yıldızı değişen ana pencere yeni pencere sayılmaz.
   - Düzeltildi: gönder düğmesi alanın sağındaysa ve adı tanınmıyorsa fuzz metinleri yazılıyor ama gönderilmiyordu.
   - Windows kabul matrisi: 3 tohum × 3 makine (`win-kabul.yml`, `scripts/win_matrix.py`).
 - **W-Faz 9b — Keşif kapsamı, belirsiz kurallar ve Java Access Bridge** (ADR 0048):
