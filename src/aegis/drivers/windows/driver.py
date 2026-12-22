@@ -104,6 +104,8 @@ LOG_LINES_KEPT = 500  # drain_log_lines arasında tutulan en çok satır
 EVENTLOG_TEXT_POLL_S = 2.0  # Event Log canary taraması en sık bu aralıkla (her biri bir wevtutil süreci)
 
 
+# (W9b) Soğuk JVM koşucuda 13–17 sn'de pencere açar; süreç ölürse bekleme zaten hemen biter.
+LAUNCH_WINDOW_TIMEOUT_S = 30.0
 WINDOW_GONE_RETRIES = 3  # okuma sırasında kapanan pencere için yeniden deneme
 WINDOW_GONE_SETTLE_S = 0.2
 HIDDEN_WINDOW_RETRIES = 3  # ön plandaki gizli hedef pencerenin görünmesi için bekleme sayısı
@@ -503,15 +505,16 @@ class WindowsDriver(BaseDriver):
         args = self.target.launch_args if self.target else ()
         pid = self._launch_proc(proc, args)
         self._known_pids = {pid}
-        window = proc.wait_window(15)
+        window = proc.wait_window(LAUNCH_WINDOW_TIMEOUT_S)
         if window is None:
             code = proc.exit_code()
             if code is not None:
                 info = ntstatus.describe(code)
                 if info.kind in {"managed_crash", "native_crash", "abort"}:
                     return
-                raise DriverError(f"Uygulama pencere açmadan çıktı (çıkış kodu {info.code_hex})")
-            raise DriverError("Uygulama penceresi 15 saniye içinde açılmadı")
+                if not proc.alive():  # başlatıcı çıkmış ama devrettiği süreç yaşıyorsa sorun gecikmedir
+                    raise DriverError(f"Uygulama pencere açmadan çıktı (çıkış kodu {info.code_hex})")
+            raise DriverError(f"Uygulama penceresi {LAUNCH_WINDOW_TIMEOUT_S:.0f} saniye içinde açılmadı")
         self._last_target_hwnd = window.hwnd
         self._last_target_window_name = window.title
         if win32.process_elevated(window.pid) and not win32.self_elevated():

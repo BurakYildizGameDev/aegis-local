@@ -112,6 +112,9 @@ class FakeProc:
     def exit_code(self) -> int | None:
         return self._exit
 
+    def alive(self) -> bool:
+        return bool(self._pids)
+
     def kill(self) -> None:
         self.killed += 1
 
@@ -319,8 +322,17 @@ def test_launch_errors_uipi_and_success(tmp_path: Path, monkeypatch: pytest.Monk
     drv.target = TargetSpec(artifact_path=tmp_path, platform=Platform.WINDOWS, launch_args=("--test",))
 
     proc.wait_result = None
-    with pytest.raises(DriverError, match="15 saniye"):
+    with pytest.raises(DriverError, match="30 saniye"):
         drv.launch()
+
+    # (W9b, muCommander) Başlatıcı 0 ile çıkmış, devrettiği JVM yaşıyor: "çıktı" değil, gecikme.
+    proc._exit = 0
+    with pytest.raises(DriverError, match="30 saniye"):
+        drv.launch()
+    proc._pids = set()
+    with pytest.raises(DriverError, match="pencere açmadan çıktı"):
+        drv.launch()
+    proc._exit, proc._pids = None, {11}
 
     proc.wait_result = win
     monkeypatch.setattr(driver_mod.win32, "process_elevated", lambda pid: True)
