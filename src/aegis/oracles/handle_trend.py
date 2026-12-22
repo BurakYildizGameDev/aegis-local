@@ -12,6 +12,9 @@ görüntülerinde bu seriler bulunmadığından oracle sessiz kalır ve raporda 
 - (W9) Keşif payı: iki örnek arasında hedefte ilk kez görülen bir ekran açıldıysa o aralıktaki artış keşfe
   yazılır ve seriden düşülür. Masaüstü uygulamaları diyalogları ilk açılışta oluşturup gizli tutar (gerçek
   turda yeni diyaloglarla +500 USER nesnesi); sızıntı, yeni ekran açılmadan da süren artıştır.
+- (W11) Keşfe yazılan GDI/USER artışı, yeni ekran açılmadan da en az `REPEATS` kez aynı büyüklükte
+  yinelendiyse sızıntının bir adımıdır ve geri eklenir. Ölçüldü: WT04 her açılışta +50 sızdırıyor; adımlardan
+  biri yeni ekranla aynı aralığa düşünce +150'lik sızıntı eşiğin altında kalıyordu.
 - (W9b, ADR 0048 §10) İş parçacığı patlaması: iş parçacığı sayısı sürecin en düşük değerinin
   `THREAD_BURST` üstündeyken artan çekirdek tutamacı seriden düşülür. JVM biten iş parçacıklarının
   tutamaçlarını yeniden kullanmak için saklar (gerçek turda 60 → 314 iş parçacığı, 963 → 6000 tutamaç, sonra
@@ -39,6 +42,9 @@ PERSIST_SAMPLES = 3
 WARMUP_S = 10.0
 SERIES_SHOWN = 24
 THREAD_BURST = 100
+REPEATS = 2
+REPEAT_MIN = 20  # daha küçük artışlar olağan dalgalanmadır
+REPEAT_TOLERANCE = 0.2
 THRESHOLDS: dict[str, int] = {
     "gdi_objects": 100,
     "user_objects": 100,
@@ -63,6 +69,9 @@ class HandleTrendOracle(Oracle):
         self._discovered = False  # son örnekten beri hedefte yeni ekran açıldı mı
         self._last_raw: dict[str, int] = {}
         self._discovery_growth: dict[str, int] = dict.fromkeys(THRESHOLDS, 0)
+        # Adımlar: keşfe yazılan artışlar (örnek sırası, artış) ve yeni ekran açılmadan görülen artışlar.
+        self._excused: dict[str, list[tuple[int, int]]] = {name: [] for name in THRESHOLDS}
+        self._plain_steps: dict[str, list[int]] = {name: [] for name in THRESHOLDS}
         self._threads_min: int | None = None
         self._burst_samples = 0  # art arda kaç örnektir iş parçacığı patlaması sürüyor
         self._burst_growth = 0
@@ -106,11 +115,14 @@ class HandleTrendOracle(Oracle):
             previous = self._last_raw.get(series_name)
             if previous is not None and self._discovered and value > previous:
                 self._discovery_growth[series_name] += value - previous
+                self._excused[series_name].append((len(self._series[series_name]), value - previous))
             elif previous is not None and series_name == "handles":
                 if value < previous:  # bırakılan tutamaç önce patlama payından düşer
                     self._burst_growth = max(0, self._burst_growth - (previous - value))
                 elif in_burst:
                     self._burst_growth += value - previous
+            if previous is not None and not self._discovered and value - previous >= REPEAT_MIN:
+                self._plain_steps[series_name].append(value - previous)
             if series_name == "handles":
                 self._burst_offsets.append(self._burst_growth)
             self._process_counts[series_name].append(round(float(metrics.get("processes") or 1)))
@@ -135,10 +147,24 @@ class HandleTrendOracle(Oracle):
         self._burst_samples = self._burst_samples + 1 if elevated else 0
         return elevated or was_burst
 
+    def _returned(self, series_name: str) -> list[tuple[int, int]]:
+        """Keşfe yazılmış ama yeni ekran açılmadan da aynı büyüklükte yinelenen artışlar."""
+        steps = self._plain_steps[series_name]
+        return [
+            (start, growth)
+            for start, growth in self._excused[series_name]
+            if growth >= REPEAT_MIN
+            and sum(abs(step - growth) <= REPEAT_TOLERANCE * growth for step in steps) >= REPEATS
+        ]
+
     def _judged_samples(self, series_name: str, *, clear: bool) -> list[tuple[int, int]]:
         samples = self._series[series_name]
         if series_name != "handles":
-            return samples
+            returned = self._returned(series_name)
+            return [
+                (value + sum(growth for start, growth in returned if index >= start), seq)
+                for index, (value, seq) in enumerate(samples)
+            ]
         if self._burst_samples:
             if not clear:
                 return []
@@ -157,6 +183,8 @@ class HandleTrendOracle(Oracle):
         self._series = {name: [] for name in THRESHOLDS}
         self._last_raw = {}
         self._discovery_growth = dict.fromkeys(THRESHOLDS, 0)
+        self._excused = {name: [] for name in THRESHOLDS}
+        self._plain_steps = {name: [] for name in THRESHOLDS}
         # Yeni süreç diyaloglarını yeniden oluşturur: ekranlar süreç başına ilk kez görülmüş sayılır.
         self._screens = set()
 
@@ -207,6 +235,9 @@ class HandleTrendOracle(Oracle):
         else:
             series_text = " → ".join(map(str, shown))
         label = _SERIES_LABELS[series_name]
+        excused = self._discovery_growth[series_name]
+        if series_name != "handles":
+            excused -= sum(step for _, step in self._returned(series_name))
         return FindingCandidate(
             rule_id=RULE,
             title=f"{label} sızıntısı olası: {base} → {last} (+{growth})",
@@ -218,9 +249,9 @@ class HandleTrendOracle(Oracle):
                 f"çıktı (artış +{growth}, son {PERSIST_SAMPLES} ölçümde en az {held} / kalıcı artış "
                 f"+{persisted}, eşik {threshold}). Sürecin ilk {WARMUP_S:.0f} sn'si taban sayılmadı"
                 + (
-                    f"; yeni ekran açılan aralıklardaki +{self._discovery_growth[series_name]} artış keşfe "
+                    f"; yeni ekran açılan aralıklardaki +{excused} artış keşfe "
                     "yazılıp düşüldü"
-                    if self._discovery_growth[series_name]
+                    if excused
                     else ""
                 )
                 + f". Örnekler: {series_text}."
