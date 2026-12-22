@@ -1,6 +1,6 @@
 # ADR 0047 — Windows uygulama türleri, kör mod ve gerçek uygulama turu
 
-- **Durum:** Taslak
+- **Durum:** Kabul edildi (2026-12-22)
 - **Tarih:** 2026-12-20
 - **Faz:** W9 (Doküman 5, W-Faz 9; §1.5, Ek B; K-4)
 
@@ -167,3 +167,70 @@ doğurdu:
   ısındırmasından sonra açık örnekler aracın kendi ölçütüyle kapatılır (`acik_ornek.py`).
 - İlk tur geçerli bir ölçüm sayılmaz; §8'deki `pencereler` referans listeleri ikinci turdan sonra yazılır, kapsam
   üçüncü turda ölçülür.
+
+### 10. Üçüncü–yedinci turlar: düzeltmeler, ölçüm ve bilinen sınırlar
+
+Düzeltmeler (her biri bir turun çıktısından):
+
+- **Pencere öne alma:** `ShowWindowAsync` ve `SWP_ASYNCWINDOWPOS` kullanılır. Yanıt vermeyen pencereye
+  (`IsHungAppWindow`) dokunulmaz. Öne alma 5 saniyelik süreyle ayrı bir iş parçacığında yapılır; dönmezse
+  `DriverTimeout` yükselir ve önceki çağrı bitmeden yenisi yapılmaz. Modal diyaloğu açık bir uygulamada eşzamanlı
+  çağrı aracı kilitlemişti.
+- **Klasör seçici:** `SHBrowseForFolder` ve IFileDialog klasör seçicisi dosya diyaloğu sayılır. Keşif sistemin klasör
+  ağacında kalıyordu.
+- **Çıkış kodları:**
+  - .NET barındırıcı hataları (`0x80008080`–`0x800080AF`) uygulamanın reddi (`rejected`) sayılır, ölüm sayılmaz.
+    Argüman fuzz'ı barındırıcının kendi bayraklarına denk geliyordu.
+  - `0xC000041D`, `0xC0000417`, `0xC0000420` ve `0xC0000602` native çökmedir.
+  - Kapat ya da çıkış düğmesinden ya da pencereyi kapatan BACK'ten sonraki 5 saniye içinde 0–0xFFFF koduyla
+    çıkış uygulamanın kendi kararıdır (`app_closed_by_user`, `app_closed_by_back`).
+- **Gürültü:**
+  - .NET barındırıcı bayrakları (`--depsfile`, `--runtimeconfig` vb.) uygulama bayrağı sayılmaz.
+  - `createdump.exe` çalışma zamanıdır.
+  - `PERF-HANDLE-001` yeni ekranların keşfedildiği aralıklardaki artışı düşer.
+  - `STATIC-SECRET-GENERIC` betik kodunda yalnız dizge sabitinde aranır.
+  - Aracın denediği argümanı adıyla anan hata mesajı `UX-ERRDLG-001` sayılmaz.
+  - Ağaçsız ekranda `UX-STUCK-001` kararı verilmez.
+  - İmzalı MSIX paketindeki (`AppxSignature.p7x`) ikili `STATIC-WIN-006` sayılmaz.
+- **Adsız denetim:** Bir WinForms uygulamasında adı olmayan dil kutusu keşifte değişti ve arayüz dili değişince
+  keşif kendi menülerini tanıyamadı (kapsam %71'den %7'ye düştü). Adı olmayan ComboBox, Edit, Spinner ve Slider'a
+  solundaki ya da hemen üstündeki etiket ipucu olarak verilir (`label_inferred`). Aksiyon politikası ipucunu da
+  okur. Tur ayarı dil denetimlerinden kaçınır.
+- **Süreç kimliği:** Bir uygulamanın takılmasını incelerken (aşağıda) `target_pids`'te gerçek bir hata bulundu.
+  Uygulama BACK ile ana penceresini kapattığı için koşu boyunca yaklaşık 100 kez kapanıp yeniden açılıyor.
+  `target_pids` iki durumda yabancı süreci hedef sayıyordu:
+  - Kökün pid'i başka bir sürece verildiyse o süreç kök sayılıyordu.
+  - Kök çıkınca devir kipi açılıyordu. Ebeveyni çoktan çıkmış uzun ömürlü bir sürecin bayat ppid'i ölü kökün
+    pid'ine denk gelirse o süreç, alt süreçleriyle birlikte, devir sayılıyordu. Birim testi bunu koşucu
+    ajanının süreç adlarıyla gösteriyor.
+
+  Hedef sayılan süreç `kill()`, süreç ölümü stresi ve bellek baskısı iş nesnesi tarafından, yönetici koşucuda,
+  kullanılabiliyordu. Süreç kimliği artık pid ile oluşturulma zamanıdır. Pid'i başka oluşturulma zamanıyla
+  taşıyan süreç kök değildir. Alt süreç ebeveyninden sonra oluşmuş olmalıdır. Eski kuralın hedef sayacağı ama
+  artık sayılmayan süreç, imaj adıyla `pid_identity_excluded` teknik olayına yazılır.
+- **İş akışı:** Koşu adımının kendi süre sınırı vardır. Aracın stdin, stdout ve stderr'i dosyadır. 17 dakikada
+  bitmeyen koşuda Python süreçlerinin yığını `py-spy` ile dökülür ve kalan süreçler listelenir. Koşucu ajanı
+  düştüğünde bunların hiçbiri çalışmaz. `gercek-tur:<uygulama>*<n>` bir uygulamayı n paralel işte koşturur.
+
+Ölçüm ve triyaj Doküman 5'teki W-Faz 9 sonucundadır. "İyi" türlerden Win32 ve WinForms kapsam ölçütünü tutturamadı
+ve matriste düşürüldü (§8). WPF ve WinUI ölçütü tuttu. Yanlış pozitif oranı son turda %2'dir (45 bulgudan 1'i,
+düzeltildi); 6 bulgu belirsiz kaldı.
+
+Bilinen sınırlar:
+
+- Girdiyi engelleyen bindirme (ör. rehberli tur katmanı) UIA ağacında engelleyici görünmezse keşif etkisiz
+  aksiyonlar yapar ve `UX-STUCK-001` yanlış pozitif verebilir.
+- Uygulamanın kalıcı bir ayarını değiştiren denetimler (arayüz dili gibi) sonraki keşfi bozabilir. Tur ayarı
+  bunlardan kaçınır; kullanıcı kendi koşusunda `explore.avoid` ile ekler.
+- Swing penceresi JVM açılırken birkaç saniye yanıt vermez. Yeniden başlatmalarda öne alma 3 saniyede
+  başaramayabilir (`activate_failed` teknik olayı); koşu sürer.
+- Kapsam aynı tohumla bile turdan tura oynar (zamanlama ve uygulamanın kendi durumu). Ölçüt bu yüzden tek tur
+  yerine beş turla değerlendirildi.
+- **Nedeni bulunamayan takılma:** AppFlowy'nin işi 21 Aralık'ta 20:22–22:42 UTC arasında başlayan dört koşunun
+  üçünde bitmedi. Adım ne 17 dakikalık kendi sınırıyla ne adım sınırıyla bitti; iptal isteğine yanıt gelmedi ve
+  günlük yüklenmedi, yani koşucu ajanı yanıt veremez hâle gelmişti. Aynı turlardaki diğer dokuz uygulamada bu
+  görülmedi. Bu pencerenin öncesinde ve sonrasında başlayan 18 AppFlowy koşusunun hepsi raporla bitti. Bunlardan
+  14'ü süreç kimliği düzeltmesinden sonraydı. Son beşinde eski ve yeni kuralın farkı (`pid_identity_excluded`)
+  doğrudan ölçüldü, önceki altısında yalnız kökle ilgili durumlar ölçülüyordu; hiçbirinde dışlanan süreç
+  çıkmadı. Yani takılmanın nedeni süreç kimliği hatası olarak gösterilemedi; neden bilinmiyor. Koşucu ajanı düşerse iş akışı
+  kanıt toplayamaz ve iş yalnız 45 dakikalık sınırda iptal olur.
