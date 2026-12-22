@@ -12,6 +12,8 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
     da "değişti" yıldızı değişen ana pencere yeni pencere sayılmaz.
   - Düzeltildi: gönder düğmesi alanın sağındaysa ve adı tanınmıyorsa fuzz metinleri yazılıyor ama gönderilmiyordu.
     Gönder düğmesi tahminse formun diğer düğmeleri de sırayla denenir.
+  - Basınca uygulamayı donduran düğme denenmiş sayılıyor. Önceden ekran okunamadığı için sayılmıyor, araç her
+    yeniden başlatmada aynı düğmeye basıyordu (kabul koşularında sürenin üçte ikisine kadar).
   - Windows kabul matrisi: 3 tohum × 3 makine (`win-kabul.yml`, `scripts/win_matrix.py`).
 - **W-Faz 9b — Keşif kapsamı, belirsiz kurallar ve Java Access Bridge** (ADR 0048):
   - Keşif önce yeni pencere açabilecek öğeleri dener, formlar sonra gelir (`explore.navigation_first`). Aynı
