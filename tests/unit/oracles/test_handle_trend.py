@@ -132,7 +132,8 @@ def test_user_objects_and_handles_thresholds_are_separate_per_series() -> None:
         )
     assert [f.fingerprint_key for f in emitted] == ["PERF-HANDLE-001|user_objects"]
 
-    # handles tekrar tekrar artıp kalıcı olunca (en büyük basamak dışında +1000, W9b) ayrı seri olarak kendi bulgusunu üretir.
+    # handles tekrar tekrar artıp kalıcı olunca (en büyük basamak dışında +1000, W9b)
+    # ayrı seri olarak kendi bulgusunu üretir.
     more = [
         (6, 30.0, 150, 1200),
         (7, 35.0, 160, 1250),
