@@ -24,12 +24,15 @@ harcanıyor, menülerin açtığı pencerelere hiç gidilmiyordu.
 ve başka bir pencerede denenmemiş aday kalmışsa oraya en kısa yoldan gidilir; yol bilinmiyorsa BACK (diyaloğu
 kapatır) denenir. Ekran sınırı (`max_actions_per_screen`) burada işe yaramaz: açılır menüler ve sekmeler aynı
 diyaloğu sürekli yeni ekran kimliklerine böler (W9b turunda bir ayarlar diyaloğu 170 aksiyon tuttu).
-Ana pencereden uzak kalma da sınırlıdır: ana pencere (en az iki farklı pencereden dönülen ilk hedef pencere)
+Ana pencereden uzak kalma da sınırlıdır: ana pencere (ilk geri dönülen pencere; aşağıda)
 dışında art arda `2 × max_actions_per_window` karardan sonra, ana pencerede denenmemiş aday varsa oraya
 dönülür. Birbirini açan diyaloglar (ayar → her görev için ayrı başlıklı alt diyalog) pencere adını sürekli
 değiştirdiği için pencere başına sayaç dolmuyordu; ikinci W9b turunda keşif ana pencereye bir daha dönmedi.
 Ana pencere ziyaret sayısıyla seçilmez: takılınan diyalog bir süre sonra en çok ziyaret edilen olur ve sınır
 kendini kapatır (son W9b turunda iki pencere arasında 80 aksiyon).
+(W10) Ana pencere, başka bir pencereden geri dönülen ilk pencerenin kendisidir; onu açan üst pencerelerden
+birine sonradan dönülürse ana pencere o olur. Önceki kural (iki farklı pencereden girilen ilk pencere) kayıtlı
+Notepad++ koşularının hepsinde "Bul" diyaloğunu seçiyordu: sekmeleri ayrı pencere adı taşır, birbirine geçer.
 
 (W9b) Verimsiz gezinme: ana pencere dışında art arda `STALE_LIMIT` karar yeni bir aday denemediyse (hedefe
 varmayan ya da varınca yeni bir şey bulamayan planlar) ve ana pencerede denenmemiş aday varsa, oraya varana
@@ -69,7 +72,7 @@ class UnvisitedFirst(ExplorationStrategy):
         self._window_streak = 0
         self._away_streak = 0  # ana pencere dışında art arda verilen karar
         self._home: str | None = None
-        self._entered_from: dict[str, set[str]] = {}  # pencere → ona geçilen farklı pencereler
+        self._opener: dict[str, str] = {}  # pencere → ilk girildiği pencere ("": bilinmiyor)
         self._last_target_window = ""
         self._stale = 0  # yeni aday denemeden art arda verilen karar
         self._retreat_from: str | None = None  # verimsizlik BACK'inin yapıldığı pencere
@@ -86,6 +89,11 @@ class UnvisitedFirst(ExplorationStrategy):
         self.grid.on_device(device)
 
     def reset_plan(self) -> None:
+        self._drop_plan()
+        # Kurtarma ya da yeniden başlatma: sonraki pencereye keşif dönmüş sayılmaz (karşılama penceresi).
+        self._last_target_window = ""
+
+    def _drop_plan(self) -> None:
         self._plan = []
         self._goal = None
 
@@ -111,7 +119,7 @@ class UnvisitedFirst(ExplorationStrategy):
         self, screen: ScreenState, graph: ScreenGraphView, rng: random.Random, budget: BudgetView
     ) -> Action | None:
         if not screen.tree_available:
-            self.reset_plan()
+            self._drop_plan()
             return self.grid.next_action(screen, graph, rng, budget)
         h = screen.screen_hash
         self._check_plan(h)
@@ -207,7 +215,7 @@ class UnvisitedFirst(ExplorationStrategy):
         return min(options)[2] if options else None
 
     def _home_window(self, graph: ScreenGraphView) -> str:
-        """En az iki farklı pencereden dönülen ilk hedef pencere; yoksa en çok ziyaret edilen."""
+        """`_note_window`'un seçtiği ana pencere; henüz yoksa en çok ziyaret edilen."""
         if self._home is not None:
             return self._home
         visits: dict[str, int] = {}
@@ -217,12 +225,21 @@ class UnvisitedFirst(ExplorationStrategy):
 
     def _note_window(self, window: str) -> None:
         previous, self._last_target_window = self._last_target_window, window
-        if not previous or previous == window:
+        if previous == window:
             return
-        sources = self._entered_from.setdefault(window, set())
-        sources.add(previous)
-        if self._home is None and len(sources) >= 2:
+        if window not in self._opener:
+            self._opener[window] = previous
+        elif previous and (self._home is None or self._opened(window, self._home)):
             self._home = window
+
+    def _opened(self, ancestor: str, window: str) -> bool:
+        """`window`, `ancestor`'dan (doğrudan ya da ara pencerelerle) mı açılmıştı?"""
+        seen: set[str] = set()
+        while (window := self._opener.get(window, "")) and window not in seen:
+            if window == ancestor:
+                return True
+            seen.add(window)
+        return False
 
     def _retreat(self, here: str, window: str, home: str, graph: ScreenGraphView) -> Action | None:
         """Verimsiz gezinmede ana pencereye varana kadar BACK; pencereyi değiştirmeyen BACK yinelenmez."""
@@ -243,7 +260,7 @@ class UnvisitedFirst(ExplorationStrategy):
         if origin == window:
             self._stale = STALE_LIMIT // 2
             return None
-        self.reset_plan()
+        self._drop_plan()
         self._retreat_from = window
         return Action(action_id="", type=ActionType.BACK, origin="explorer")
 

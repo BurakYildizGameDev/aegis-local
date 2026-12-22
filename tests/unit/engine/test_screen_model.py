@@ -712,6 +712,37 @@ def test_home_window_is_not_taken_over_by_a_dialog_visited_more_often() -> None:
     assert strategy._home_window(g) == "Main"
 
 
+def _visit(strategy: UnvisitedFirst, g: ScreenGraph, *windows: str) -> None:
+    for window in windows:
+        g.observe(window)
+        strategy.next_action(_windowed(window, window, "x", "y"), g, random.Random(0), _Budget())
+
+
+def test_home_window_is_not_a_dialog_whose_tabs_have_their_own_names() -> None:
+    """(W10) Notepad++: Bul diyaloğunun sekmeleri ayrı pencere adıdır, birbirine geçince Bul'a iki farklı
+    pencereden girilmiş olur; kayıtlı 14 koşunun hepsinde ana pencere sanılıyordu."""
+    strategy, g = UnvisitedFirst(CAPS, ExploreSection(dangerous_probability=0)), ScreenGraph()
+    _visit(strategy, g, "Main", "Find", "Main", "Find", "Replace", "Find")
+    assert strategy._home_window(g) == "Main"
+
+
+def test_home_window_moves_up_when_the_opener_is_returned_to() -> None:
+    """(W10) ShareX, UVtools: önce alt pencereye dönüldü; onu açan pencereye dönülünce ana pencere odur."""
+    strategy, g = UnvisitedFirst(CAPS, ExploreSection(dangerous_probability=0)), ScreenGraph()
+    _visit(strategy, g, "Main", "Settings", "Menu editor", "Settings")
+    assert strategy._home_window(g) == "Settings"
+    _visit(strategy, g, "Main", "Settings", "Menu editor", "Settings")
+    assert strategy._home_window(g) == "Main"
+
+
+def test_welcome_window_shown_again_after_a_restart_is_not_the_home_window() -> None:
+    strategy, g = UnvisitedFirst(CAPS, ExploreSection(dangerous_probability=0)), ScreenGraph()
+    _visit(strategy, g, "Welcome", "Main", "About", "Main")
+    strategy.reset_plan()
+    _visit(strategy, g, "Welcome", "Main")
+    assert strategy._home_window(g) == "Main"
+
+
 def test_unproductive_loop_between_dialogs_retreats_to_the_home_window() -> None:
     """(W9b) Gerçek tur: görev ayarları ile klasör seçici arasında, her seferinde "bilinen yol"
     izleyen planlarla 80 aksiyonluk döngü. BACK diyalogları kapatır; ana pencerede aday kalmıştır."""
