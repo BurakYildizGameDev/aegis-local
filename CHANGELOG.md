@@ -22,6 +22,8 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
     saymaz.
   - Düzeltildi: uygulamanın açtığı başka bir program (Paint), uygulama kapanınca hedef sayılabiliyor ve araç onun
     içinde aksiyon yapabiliyordu.
+  - Düzeltildi: başka bir pencere uygulamayı örtünce tıklamalar gönderilmiyor ve `UX-STUCK-001` yanlış çıkıyordu.
+    Uygulama penceresi artık üste alınıyor; gönderilmeyen aksiyon donukluk kanıtı sayılmıyor.
 - **W-Faz 9 — Windows uygulama türleri, kör mod ve gerçek uygulama turu** (ADR 0047):
   - Kör mod Windows'ta gerçekten çalışır. Hedef pencerede çerçeve (başlık çubuğu, sistem düğmeleri, kaydırma
     çubukları) dışında etkileşimli öğe yoksa ekran ağaçsız sayılır. Koordinat ızgarası hedef pencerenin içine

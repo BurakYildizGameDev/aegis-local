@@ -36,6 +36,7 @@ TARGET_IN_FOREGROUND = "TARGET_IN_FOREGROUND"
 FILE_NOT_FOUND = "FILE_NOT_FOUND"
 LAUNCH_FAILED = "LAUNCH_FAILED"
 OUTSIDE_TARGET = "OUTSIDE_TARGET"
+UNCOVER_SETTLE_S = 0.1  # Z-sırası değişikliği eşzamansız uygulanır
 
 
 def _point_on_target_impl(x: int, y: int, pids: set[int]) -> bool:
@@ -234,8 +235,22 @@ class WinInputPerformer:
             return {"achieved": {"from": [x1, y1], "to": [x2, y2]}}
         raise _Refused(UNSUPPORTED)
 
+    def _uncover(self, x: int, y: int) -> bool:
+        """(W9b) Ön plandaki hedef pencerenin bu noktasını başka bir uygulama örtüyorsa (Joplin'in açtığı
+        Paint) hedef pencereyi bir kez üste alır; örten pencereye dokunmaz. Sonucu yine denetim söyler."""
+        hwnd = win32.foreground_window()
+        info = win32.window_info(hwnd) if hwnd else None
+        if info is None or not window_owned(info, self.proc.pids()):
+            return False
+        x1, y1, x2, y2 = info.rect
+        if not (x1 <= x < x2 and y1 <= y < y2):
+            return False
+        win32.raise_window(hwnd)
+        self.clock.sleep(UNCOVER_SETTLE_S)
+        return point_on_target(x, y, set(self.proc.pids()))
+
     def _guard_point(self, x: int, y: int) -> None:
-        if not point_on_target(x, y, set(self.proc.pids())):
+        if not point_on_target(x, y, set(self.proc.pids())) and not self._uncover(x, y):
             raise _Refused(
                 OUTSIDE_TARGET,
                 f"({x}, {y}) noktasındaki pencere hedef uygulamaya ait değil{_window_at_note(x, y)}",
