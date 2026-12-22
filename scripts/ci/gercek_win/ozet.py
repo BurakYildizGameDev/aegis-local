@@ -26,7 +26,9 @@ from typing import Any
 import yaml
 
 LISTE = Path(__file__).with_name("uygulamalar.yaml")
-IYI_TURLER = frozenset({"win32", "winforms", "wpf", "winui"})
+# Yol haritası §1.5'te "İyi" yazan türler; ölçüt yalnız bunları bağlar. "Kısmen" türlerin (Win32, WinForms)
+# oranı bilgi satırında yazılır, turu kırmızı yapmaz. Tür "İyi"ye çıkarılırsa buraya da eklenir.
+IYI_TURLER = frozenset({"wpf", "winui"})
 MIN_KAPSAM = 0.60
 CHROMIUM_NOTU = "erişilebilirlik bayrağıyla yeniden başlatıldı"
 # İş akışı, araç 17 dk içinde bitmeyince çıkış kodu yerine bunu yazar ve yığın dökümünü alır.
@@ -324,14 +326,19 @@ def degerlendir(
 
     kapsam_denetlenen: list[str] = []
     dusuk_kapsam: list[str] = []
+    bilgi: list[str] = []
     for ad, kayit in liste.items():
         tur = str(kayit.get("tur") or "")
         referans = [str(p).strip() for p in (kayit.get("pencereler") or []) if str(p).strip()]
-        if tur not in IYI_TURLER or not referans:
+        if not referans:
             continue
-        kapsam_denetlenen.append(ad)
         k = harita.get(ad)
         oran = k.kapsam if k is not None and k.kapsam is not None else 0.0
+        if tur not in IYI_TURLER:
+            isaret = "" if oran >= MIN_KAPSAM else ", %60 altında"
+            bilgi.append(f"{ad} ({tur}, %{oran * 100:.0f}{isaret})")
+            continue
+        kapsam_denetlenen.append(ad)
         if oran < MIN_KAPSAM:
             dusuk_kapsam.append(f"{ad} ({tur}, %{oran * 100:.0f})")
 
@@ -345,6 +352,9 @@ def degerlendir(
         )
     else:
         satirlar.append(f"- Kapsam (İyi türlerde ≥ %60): altında kalan: {', '.join(dusuk_kapsam)} ✗")
+
+    if bilgi:
+        satirlar.append(f"- Kapsam (Kısmen türler, bilgi; ölçüt değil): {', '.join(bilgi)}")
 
     yabanci = [
         f"{k.uygulama} ({', '.join(f'{s}×{n}' for s, n in sorted(k.yabanci_hedef.items()))})"
