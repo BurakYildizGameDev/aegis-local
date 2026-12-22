@@ -334,3 +334,27 @@ def test_java_runtime_and_qt_plugins_are_runtime_and_jimage_javafx(tmp_path: Pat
 
     modules.write_bytes(bytes.fromhex("dadafeca") + b"\x00" * 64)
     assert _analyze(tmp_path).hints.ui_frameworks.count("swing") == 1
+
+
+def test_runtime_named_binary_is_counted_without_parsing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """(W9b) Adı çalışma zamanı desenine uyan DLL ayrıştırılmaz; kendi ikilisinin dizgeleri yine çıkarılır."""
+    from aegis.static.windows import pe as pe_module
+
+    app_dir = tmp_path / "uygulama"
+    app_dir.mkdir()
+    shutil.copy(PE / "native" / "x64-insecure.exe", app_dir / "Yardimci.exe")
+    shutil.copy(PE / "native" / "x64-insecure.exe", app_dir / "vcruntime140.dll")
+    seen: list[str] = []
+    real = pe_module.analyze_pe
+
+    def spy(data: bytes, rel_path: str, **kwargs: Any) -> Any:
+        seen.append(rel_path)
+        return real(data, rel_path, **kwargs)
+
+    monkeypatch.setattr(pe_module, "analyze_pe", spy)
+    result = _analyze(app_dir)
+    assert seen == ["Yardimci.exe"]
+    assert result.stats["binaries_runtime"] == 1
+    assert result.stats["binaries_own"] == 1
