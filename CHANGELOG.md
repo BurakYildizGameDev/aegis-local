@@ -167,7 +167,7 @@ desteği yoktur, x64 Windows 11 istemcisi otomatik test edilmez. Başlangıç: `
     preflight RDP oturumunda uyarı ve kilitli ekranda engelleyici üretir.
   - `aegis agent serve --driver windows --allow-unisolated` ile uzak ajan olarak
     ([uzak ajan belgesi](docs/kullanim/11-uzak-ajan.md)).
-  - Telemetri ve gizlilik (W6), ağ (W13) henüz yok:
+  - Ağ yakalama henüz yok:
     [Windows belgesi](docs/kullanim/12-windows.md).
 - **W-Faz 1 — uzak ajan** (ADR 0040): sürücü ayrı bir süreçte ya da makinede çalışabilir.
   - `aegis agent serve --driver android|fake --token-file …`: cihazın bağlı olduğu makinede sürücüyü TCP üzerinden
