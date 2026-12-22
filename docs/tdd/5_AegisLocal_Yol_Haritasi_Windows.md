@@ -232,7 +232,7 @@ Aracın ekranı "görebilmesi" uygulamanın erişilebilirlik (UI Automation) des
 | Koşul | Durum | Davranış |
 |---|---|---|
 | Ekran ölçekleme %100–%200, monitör başına farklı DPI | Test edildi (CI'da %100; diğerleri stres varyantı, W8) | Araç DPI farkında süreçtir; koordinatlar fiziksel piksel |
-| Çoklu monitör | En iyi çabayla | Hedef penceresi birincil monitöre taşınır |
+| Çoklu monitör | En iyi çabayla | Pencere bulunduğu monitörde denenir; ekran dışına taşan pencere o monitörün çalışma alanına sığdırılır |
 | Düşük çözünürlük (1024×768, CI) | Test edildi | |
 | Dil: en-US, tr-TR | Test edildi | Düğme adları (İptal/Cancel/Kapat…) yapılandırılabilir; Türkçe `İ/ı` büyük-küçük harf dönüşümü dile duyarsız |
 | Diğer diller, sağdan sola diller | En iyi çabayla | |
