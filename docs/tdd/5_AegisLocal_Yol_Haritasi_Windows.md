@@ -96,7 +96,7 @@ Doküman 3 §0.3 ve Android'de uygulanan kurallar aynen geçerli:
 | Aynısı, uyumluluk | GitHub `windows-2022` ve `windows-11-arm` | PR'da etiketle ya da elle; sürüm öncesi zorunlu |
 | Gerçek uygulama turu | GitHub `windows-2025` (+ `windows-11-arm`'da paketli uygulamalar) | W9 ve sürüm öncesi |
 | x64 Windows 11 / Windows 10 istemci | Otomatik test yok (K-2 kararı: yalnız CI) | — |
-| Windows Sandbox, Hyper-V, izolasyonlu kabul | Linux koşucusunda Windows 11 sanal makinesi (K-1 kararı); Windows Sandbox ertelendi | W11, W12, W14 |
+| Windows Sandbox, Hyper-V, izolasyonlu kabul | GitHub'ın tek kullanımlık Windows makineleri (K-1 kararı); Windows Sandbox ertelendi | W11, W12, W14 |
 
 GitHub makineleri her işte sıfırdan gelir ve iş bitince silinir; izolasyonsuz mod orada güvenlidir ve geliştirme
 bilgisayarına hiçbir şey olmaz.
@@ -734,8 +734,8 @@ sayılıyordu. Referans pencere listeleri ikinci turdan sonra yazıldı, kapsam 
 
 ### W-Faz 11 — Ajan Paketi, Windows Sandbox ve İzole Kurulum
 
-**K-1 kararı (2026-12-23):** İzole koşular `ubuntu-latest` üzerinde kurulan x64 Windows 11 sanal makinesinde yapılır;
-Windows Sandbox desteği ertelendi. Ölçüm:
+**K-1 kararı (2026-12-23):** Kurucular ve izole koşular GitHub'ın Windows makinelerinde denenir: her koşudan sonra
+silindikleri için kendileri yalıtılmış ortamdır. Windows Sandbox desteği ertelendi. Ölçüm:
 
 | Deneme | Sonuç |
 |---|---|
@@ -744,9 +744,10 @@ Windows Sandbox desteği ertelendi. Ölçüm:
 | Aynı makinede Sandbox özelliği (`51172582494`, `51189077967`) | İki denemede de Windows, özellik etkinleştirilip yeniden başlatılınca açılışta takıldı |
 
 Sandbox denemelerinin ikisi de Intel işlemciye denk geldi, kontrol koşusu AMD'ye; AMD'de Sandbox denenmedi (koşucunun
-işlemcisi seçilemiyor). Aşağıda "Sandbox" yazan görevlerden kurulum ve ajanla ilgili olanlar sanal makinede yapılır,
-`sandbox.py` ertelenir. Sanal makine Windows 11 Enterprise deneme sürümünü kullanır: kalıcı iş akışına konmadan önce
-lisans metni okunacak.
+işlemcisi seçilemiyor). Sanal makine teknik olarak çalışıyor ama kalıcı iş akışına konmadı: kurulan Windows 11 Enterprise
+deneme sürümünün sözleşmesi (Nisan 2024) test kullanımına izin verse de yalnız uzaktan kullanılacak makineye kurulumu
+(2.b, 2.c(v)), kopyalamayı (2.c(ii)) ve bazı kullanım amaçlarını (14.d) sınırlıyor. x64 Windows 11 istemcisi bu yüzden
+otomatik test edilmez (K-2). Aşağıda "Sandbox" yazan kurulum görevleri bu makinelerde yapılır; `sandbox.py` ertelenir.
 
 **Görevler:**
 - [x] (W10'dan) Yarıda kesilen form denemesi: metin yazıldıktan sonra başka bir pencere öne geçerse gönder düğmesine
