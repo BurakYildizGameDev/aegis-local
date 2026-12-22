@@ -12,6 +12,8 @@ import pytest
 from aegis.core.errors import DriverError
 from aegis.drivers.windows import win32
 
+_GERCEK_ON_MONITOR = win32.on_monitor  # conftest birim testlerinde yamalar
+
 
 class _FakeUser32:
     def __init__(self, *, fg_hwnd: int = 999, succeed_on: str = "first") -> None:
@@ -639,3 +641,36 @@ def test_activate_times_out_instead_of_hanging(monkeypatch: pytest.MonkeyPatch) 
     monkeypatch.setattr(win32, "_user", lambda: ok_user)
     assert win32.activate(100) is True  # takılan çağrı bitince yeniden denenir
     assert win32._stuck_activation is None
+
+
+@pytest.mark.parametrize(
+    ("rect", "beklenen"),
+    [
+        ((10, 10, 500, 500), (10, 10, 500, 500)),  # sığıyor: dokunulmaz
+        ((154, 109, 1144, 700), (34, 109, 1024, 700)),  # sağdan taşıyor
+        ((154, 109, 1198, 873), (0, 0, 1024, 720)),  # büyük: taşınır ve küçültülür
+        ((-50, 600, 450, 900), (0, 420, 500, 720)),
+    ],
+)
+def test_fitted_rect(rect: tuple[int, int, int, int], beklenen: tuple[int, int, int, int]) -> None:
+    assert win32.fitted_rect(rect, (0, 0, 1024, 720)) == beklenen
+
+
+@pytest.mark.parametrize(("monitorde", "beklenen"), [(True, 100), (False, 0)])
+def test_window_at_ignores_windows_outside_every_monitor(
+    monkeypatch: pytest.MonkeyPatch, monitorde: bool, beklenen: int
+) -> None:
+    """(W10) `WindowFromPoint` ekran dışına taşan pencereyi bulur; imleç ise kenara sıkışır."""
+
+    class _Fn:
+        def __init__(self, value: int) -> None:
+            self.value = value
+
+        def __call__(self, *_args: Any) -> int:
+            return self.value
+
+    user = SimpleNamespace(WindowFromPoint=_Fn(100), MonitorFromPoint=_Fn(int(monitorde)))
+    monkeypatch.setattr(win32, "IS_WINDOWS", True)
+    monkeypatch.setattr(win32, "_user", lambda: user)
+    monkeypatch.setattr(win32, "on_monitor", _GERCEK_ON_MONITOR)
+    assert win32.window_at(200, 815) == beklenen

@@ -13,3 +13,5 @@ def _masaustu_sorgulari(monkeypatch: pytest.MonkeyPatch) -> None:
     testlerinde nokta hedefte sayılır. Denetimin kendisi `test_input_guard.py`'de sınanır."""
     monkeypatch.setattr(input_mod, "point_on_target", lambda x, y, pids: True)
     monkeypatch.setattr(input_mod.win32, "edit_text_limit", lambda x, y, hwnd=0: None)
+    monkeypatch.setattr(input_mod.win32, "on_monitor", lambda x, y: True)
+    monkeypatch.setattr(input_mod.win32, "fit_to_work_area", lambda hwnd: False)

@@ -174,6 +174,28 @@ def test_covered_target_window_is_raised_once(
     assert len(tiklamalar) == int(yukselir)
 
 
+def test_offscreen_button_is_refused_and_window_is_fitted(monkeypatch: pytest.MonkeyPatch) -> None:
+    """(W10) Büyüyen pencerenin düğmesi ekranın altında kaldı; tıklama görev çubuğuna düşüp Arama'yı açtı."""
+    cagrilar: list[Any] = []
+    monkeypatch.setattr(input_mod, "point_on_target", lambda x, y, pids: False)
+    monkeypatch.setattr(input_mod.win32, "on_monitor", lambda x, y: y < 768)
+    monkeypatch.setattr(input_mod.win32, "foreground_window", lambda: 1)
+    monkeypatch.setattr(
+        input_mod.win32, "window_info", lambda h: replace(_pencere(h, 11), rect=(154, 109, 1198, 873))
+    )
+    monkeypatch.setattr(input_mod.win32, "raise_window", lambda h: cagrilar.append(("raise", h)))
+    monkeypatch.setattr(
+        input_mod.win32, "fit_to_work_area", lambda h: bool(cagrilar.append(("fit", h))) or True
+    )
+    monkeypatch.setattr(input_mod.win32, "mouse_click", lambda *a: cagrilar.append(("click", a)))
+    performer = input_mod.WinInputPerformer(_Proc(), _Uia(), WindowsSection(), FakeClock())
+    ekran = _ekran(Bounds(x1=184, y1=800, x2=269, y2=835))
+    action = Action(action_id="a", type=ActionType.TAP, target=ekran.elements[0].locator, origin="explorer")
+    result = performer.perform(action, ekran)
+    assert result.error_code == input_mod.OUTSIDE_TARGET
+    assert cagrilar == [("fit", 1)]
+
+
 def test_rapid_tap_stops_when_point_leaves_target(monkeypatch: pytest.MonkeyPatch) -> None:
     """Hızlı tıklamada her tıklamadan önce yeniden denetlenir (araya bir pencere girerse durur)."""
     cevaplar = iter([True, True, False, True])

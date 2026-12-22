@@ -189,6 +189,37 @@ def test_foreign_window_is_never_closed_by_back(target_dir: Path, tmp_path: Path
             foreign.wait(timeout=5)
 
 
+def test_offscreen_button_never_clicks_the_taskbar(target_dir: Path, tmp_path: Path) -> None:
+    """(W10) Pencere ekranın altına taşınca düğmeye tıklama görev çubuğuna düşüyordu: tıklama reddedilir,
+    hedef pencere ekrana sığdırılır, sonraki okumada düğme çalışır."""
+    from aegis.drivers.windows import win32
+    from aegis.drivers.windows.input import OUTSIDE_TARGET
+
+    driver = launch(target_dir, tmp_path)
+    try:
+        hwnd = driver.proc.windows()[0].hwnd
+        button = next(e for e in driver.get_screen().elements if e.text == "Ayarlar")
+        info = win32.window_info(hwnd)
+        assert info is not None
+        _, vy, _, vh = win32.virtual_screen()
+        top = info.rect[1] + (vy + vh + 40 - button.bounds.y1)  # düğme tümüyle ekranın altında
+        win32._user().SetWindowPos(hwnd, None, info.rect[0], top, 0, 0, 0x0001 | 0x0004 | 0x0010)
+        time.sleep(0.5)
+        driver.get_screen()
+        tap = Action(action_id="tap", type=ActionType.TAP, target=button.locator, origin="explorer")
+        refused = driver.perform(tap)
+        assert refused.error_code == OUTSIDE_TARGET, refused
+        assert win32.root_owner(win32.foreground_window()) == win32.root_owner(hwnd)
+        time.sleep(0.5)
+        driver.get_screen()
+        done = driver.perform(tap)
+        assert done.ok, done
+        time.sleep(1)
+        assert driver.get_screen().is_target_app
+    finally:
+        driver.teardown()
+
+
 def test_covered_foreground_window_is_raised_before_tap(target_dir: Path, tmp_path: Path) -> None:
     """(W9b, ADR 0048) Hedef ön planda sayılırken başka uygulama onu örtüyor (Joplin + Paint): araç hedefi
     üste alıp tıklar, yabancı pencereye tıklamaz."""
