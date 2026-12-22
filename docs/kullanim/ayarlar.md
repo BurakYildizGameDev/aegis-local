@@ -47,6 +47,7 @@ Giriş adımları (`setup_flows`) için: [İlk koşu](02-ilk-kosu.md).
 | `explore.avoid_patterns` | `[]` | liste (metin) | Metni eşleşen öğelere hiç dokunulmaz |
 | `explore.allowed_foreign_apps` | `["com.google.android.permissioncontroller", "com.android.…` | liste (metin) | Öne geçtiğinde kısa süre gezilebilen dış uygulamalar (izin penceresi, dosya seçici) |
 | `explore.inline_fuzz` | `true` | `true`, `false` | Keşif yeni bir form görünce hemen birkaç fuzz vakası çalıştırır |
+| `explore.navigation_first` | `true` | `true`, `false` | (W9b) unvisited_first önce yeni ekran açabilecek öğeleri dener ("..." ile bitenler en önde); metin alanları ve onay kutuları, gezinme adayı kalmış ekran yoksa denenir |
 
 ## fuzz
 
@@ -59,7 +60,7 @@ Giriş adımları (`setup_flows`) için: [İlk koşu](02-ilk-kosu.md).
 | `fuzz.max_dictionary_per_field` | `4` | tamsayı (≥ 0) | Uygulamanın kodundan çıkarılan sabitlerden alan başına denenecek sayı; 0 → kapalı |
 | `fuzz.submit_after_input` | `true` | `true`, `false` | Payload yazıldıktan sonra form gönderilir |
 | `fuzz.toggle_options` | `true` | `true`, `false` | (W8) Formun ilk vakasından sonra onay kutuları ve anahtarlar varsayılanın tersine çevrilip öyle bırakılır: seçenek açıkken çalışan kod yolları da (başka ekranlarda da) denensin |
-| `fuzz.inline_cases_per_screen` | `2` | tamsayı (≥ 0) | explore.inline_fuzz: keşif yeni bir form ekranı görünce o ekranda hemen çalıştırılan vaka sayısı |
+| `fuzz.inline_cases_per_screen` | `2` | tamsayı (≥ 0) | explore.inline_fuzz: keşif yeni bir form ekranı görünce o ekranda (ve aynı adlı pencerede toplam) hemen çalıştırılan vaka sayısı |
 | `fuzz.valid_values` | `{"email": "aegis+{canary}@example.com", "password": "{can…` | eşleme | Gönderimde diğer alanlara yazılan geçerli değerler; `{canary}` yeni canary ile değişir |
 
 ## privacy

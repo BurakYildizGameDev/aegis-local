@@ -136,6 +136,9 @@ class ExploreSection(ConfigModel):
     )
     # Keşif yeni bir form görünce hemen birkaç fuzz vakası çalıştırır
     inline_fuzz: bool = True
+    # (W9b) unvisited_first önce yeni ekran açabilecek öğeleri dener ("..." ile bitenler en önde); metin
+    # alanları ve onay kutuları, gezinme adayı kalmış ekran yoksa denenir
+    navigation_first: bool = True
 
     @field_validator("dangerous_patterns", "avoid_patterns")
     @classmethod
@@ -242,7 +245,8 @@ class FuzzSection(ConfigModel):
     # (W8) Formun ilk vakasından sonra onay kutuları ve anahtarlar varsayılanın tersine çevrilip öyle
     # bırakılır: seçenek açıkken çalışan kod yolları da (başka ekranlarda da) denensin
     toggle_options: bool = True
-    # explore.inline_fuzz: keşif yeni bir form ekranı görünce o ekranda hemen çalıştırılan vaka sayısı
+    # explore.inline_fuzz: keşif yeni bir form ekranı görünce o ekranda (ve aynı adlı pencerede toplam) hemen
+    # çalıştırılan vaka sayısı
     inline_cases_per_screen: int = Field(default=2, ge=0)
     # Gönderimde diğer alanlara yazılan geçerli değerler; `{canary}` yeni canary ile değişir.
     valid_values: dict[str, str] = Field(

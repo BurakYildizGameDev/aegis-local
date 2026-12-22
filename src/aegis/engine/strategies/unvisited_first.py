@@ -13,6 +13,12 @@ Sıra:
 
 Tehlikeli öğeler (`dangerous_patterns`) yalnızca `dangerous_probability` ile seçilir. Ağaçsız
 ekranda `coordinate_grid`'e devredilir.
+
+(W9b) `explore.navigation_first` açıkken 1. ve 2. adım önce form dışı adaylarla yapılır (diyalog açanlar en
+önde; `candidates.py` katmanları): bu ekranda denenmemiş gezinme adayı yoksa formdaki alanlara geçmeden önce
+gezinme adayı kalmış ekrana gidilir. Sonra form adayları, sonra form adayı kalmış ekranlar gelir. W9
+gerçek uygulama turunda keşif bütçesinin yarısından fazlası kırk denetimli tek bir sekmeli diyalogda
+harcanıyor, menülerin açtığı pencerelere hiç gidilmiyordu.
 """
 
 from __future__ import annotations
@@ -23,7 +29,7 @@ from typing import ClassVar
 from aegis.core.config import ExploreSection
 from aegis.core.models import Action, ActionResult, Capability, DeviceInfo, ScreenState
 from aegis.engine.strategies.base import BudgetView, ExplorationStrategy, ScreenGraphView
-from aegis.engine.strategies.candidates import ActionPolicy, Candidate, build_candidates
+from aegis.engine.strategies.candidates import FORM, ActionPolicy, Candidate, build_candidates
 from aegis.engine.strategies.coordinate_grid import CoordinateGrid
 
 SATURATION = 2
@@ -39,8 +45,12 @@ class UnvisitedFirst(ExplorationStrategy):
         self.capabilities = capabilities
         self.policy = ActionPolicy.from_config(explore)
         self.dangerous_p = explore.dangerous_probability if explore else 0.05
+        self.navigation_first = explore.navigation_first if explore else True
         self.grid = CoordinateGrid(capabilities, explore)
-        self.frontier: dict[str, int] = {}  # ekran → son görüldüğünde denenmemiş (güvenli) aday sayısı
+        self.frontier: dict[
+            str, int
+        ] = {}  # ekran → son görüldüğünde denenmemiş (güvenli) gezinme adayı sayısı
+        self.form_frontier: dict[str, int] = {}  # ekran → denenmemiş form adayı (navigation_first açıkken)
         self._plan: list[Action] = []
         self._goal: str | None = None
         self.goal_failures: dict[str, int] = {}
@@ -85,15 +95,30 @@ class UnvisitedFirst(ExplorationStrategy):
         safe = [c for c in candidates if not c.dangerous]
         risky = [c for c in candidates if c.dangerous]
         untried = [c for c in safe if c.signature != BACK_SIG and graph.tried_count(h, c.signature) == 0]
+        if self.navigation_first:
+            form_untried = [c for c in untried if c.tier >= FORM]
+            untried = [c for c in untried if c.tier < FORM]
+        else:
+            form_untried = []
         self.frontier[h] = len(untried)
+        self.form_frontier[h] = len(form_untried)
 
         if risky and rng.random() < self.dangerous_p:
             fresh = [c for c in risky if graph.tried_count(h, c.signature) == 0] or risky
             return rng.choice(fresh).action
         if untried:
+            if self.navigation_first:
+                top = min(c.tier for c in untried)
+                untried = [c for c in untried if c.tier == top]
             return rng.choice(untried).action
 
-        goal = self._goal_with_frontier(h, graph)
+        goal = self._goal_with_frontier(h, graph, self.frontier)
+        if goal is not None and (step := self._start_plan(goal, h, graph)) is not None:
+            return step
+
+        if form_untried:
+            return rng.choice(form_untried).action
+        goal = self._goal_with_frontier(h, graph, self.form_frontier)
         if goal is not None and (step := self._start_plan(goal, h, graph)) is not None:
             return step
 
@@ -118,12 +143,14 @@ class UnvisitedFirst(ExplorationStrategy):
         self._goal = goal
         return self._fresh(path[0])
 
-    def _goal_with_frontier(self, here: str, graph: ScreenGraphView) -> str | None:
+    def _goal_with_frontier(self, here: str, graph: ScreenGraphView, frontier: dict[str, int]) -> str | None:
+        if not frontier:
+            return None
         reachable = graph.reachable(here)
         options = [
             (dist, graph.visit_count(h), h)
             for h, dist in reachable.items()
-            if h != here and self.frontier.get(h, 0) > 0 and self._usable(h)
+            if h != here and frontier.get(h, 0) > 0 and self._usable(h)
         ]
         return min(options)[2] if options else None
 

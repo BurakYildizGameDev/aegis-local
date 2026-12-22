@@ -498,4 +498,87 @@ def test_unreliable_edge_is_not_a_path_and_failing_goal_is_dropped() -> None:
         assert action_signature(action) == "tap:id=go"
         strategy.on_result(action, ActionResult(action_id="", ok=True, started_at=0, ended_at=0), a)  # sapma
         assert strategy.goal_failures["b"] == attempt
-    assert strategy._goal_with_frontier("a", g2) is None  # hedef bırakıldı
+    assert strategy._goal_with_frontier("a", g2, strategy.frontier) is None  # hedef bırakıldı
+
+
+def test_candidate_tiers_opener_navigation_form() -> None:
+    """(W9b) "..." ile biten öğe diyalog açar (0), düz düğme gezinme (1), alan ve onay kutusu form (2)."""
+    s = screen(
+        el("0/0", "prefs", "Preferences..."),
+        el("0/1", "save", "Save As…"),
+        el("0/2", "ok", "OK"),
+        el("0/3", "case", "Match case", checkable=True),
+        el("0/4", "query", "", editable=True, clickable=False),
+    )
+    tiers = {c.signature: c.tier for c in build_candidates(s, CAPS, ActionPolicy(), random.Random(0))}
+    assert tiers["tap:id=prefs"] == tiers["tap:id=save"] == 0
+    assert tiers["tap:id=ok"] == 1
+    assert tiers["tap:id=case"] == 2
+    assert [t for sig, t in tiers.items() if sig.startswith("input_text")] == [2]
+
+
+def test_navigation_first_leaves_form_fields_until_no_navigation_frontier() -> None:
+    """(W9b) Formda denenmemiş alanlar varken, gezinme adayı kalmış başka ekran önce gelir; alanlar sonra."""
+    caps = frozenset({Capability.TAP, Capability.BACK, Capability.INPUT_TEXT})
+    strategy = UnvisitedFirst(caps, ExploreSection(dangerous_probability=0))
+    g = ScreenGraph()
+    for h in ("main", "dialog"):
+        g.observe(h)
+    main = screen(el("0/0", "open", "Find..."), el("0/1", "menu", "Edit")).model_copy(
+        update={"screen_hash": "main"}
+    )
+    dialog = screen(
+        el("0/0", "close", "Close"),
+        el("0/1", "case", "Match case", checkable=True),
+        el("0/2", "what", "", editable=True, clickable=False),
+        window=".Find",
+    ).model_copy(update={"screen_hash": "dialog"})
+    rng = random.Random(1)
+
+    first = strategy.next_action(main, g, rng, _Budget())
+    assert first is not None
+    assert action_signature(first) == "tap:id=open"  # diyalog açan önce
+    g.record("main", first.model_copy(update={"screen_hash_before": "main"}), "dialog")
+
+    close = strategy.next_action(dialog, g, rng, _Budget())
+    assert close is not None
+    assert action_signature(close) == "tap:id=close"  # formdan önce gezinme
+    g.record("dialog", close.model_copy(update={"screen_hash_before": "dialog"}), "main")
+
+    # Diyalogda yalnız form adayları kaldı; ana ekranda denenmemiş "Edit" var: oraya gidilir.
+    back_to_main = strategy.next_action(dialog, g, rng, _Budget())
+    assert back_to_main is not None
+    assert action_signature(back_to_main) == "tap:id=close"
+    edit = strategy.next_action(main, g, rng, _Budget())
+    assert edit is not None
+    assert action_signature(edit) == "tap:id=menu"
+    g.record("main", edit.model_copy(update={"screen_hash_before": "main"}), "main")
+
+    # Gezinme adayı kalmadı (ana ekranın sınırı ziyaretle tazelenir): form alanları denenir.
+    strategy.next_action(main, g, rng, _Budget())
+    strategy.reset_plan()
+    form = {
+        action_signature(a)
+        for a in (strategy.next_action(dialog, g, random.Random(i), _Budget()) for i in range(6))
+        if a is not None
+    }
+    assert form
+    assert form <= {"tap:id=case", "input_text:id=what"}
+
+
+def test_navigation_first_off_keeps_previous_order() -> None:
+    caps = frozenset({Capability.TAP, Capability.BACK, Capability.INPUT_TEXT})
+    s = screen(
+        el("0/0", "open", "Find..."),
+        el("0/1", "case", "Match case", checkable=True),
+        el("0/2", "what", "", editable=True, clickable=False),
+    ).model_copy(update={"screen_hash": "h"})
+    old = UnvisitedFirst(caps, ExploreSection(dangerous_probability=0, navigation_first=False))
+    g = ScreenGraph()
+    g.observe("h")
+    picks = {
+        action_signature(a)
+        for a in (old.next_action(s, g, random.Random(i), _Budget()) for i in range(30))
+        if a
+    }
+    assert {"tap:id=case", "input_text:id=what"} & picks  # formlar da ilk turda seçilebilir
