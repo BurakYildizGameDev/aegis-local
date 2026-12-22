@@ -432,9 +432,9 @@ def _run_gdi(samples: list[tuple[int, bool]]) -> list[Any]:
 
 
 def test_leak_step_that_meets_a_new_screen_still_counts() -> None:
-    """(W11) WT04, tohum 41: üç açılışın biri yeni ekranla aynı aralıktaydı. +147'nin 50'si düşülünce kalan
-    97 eşiğin altındaydı ve sızıntı bildirilmiyordu."""
-    grown = [(131, False), (178, False), (178, False), (228, True), (228, False), (278, False)]
+    """(W11) WT04, tohum 41: süreç yeniden başlayınca ekranlar yine yeni sayılıyor, üç eşit adımın ikisi
+    keşfe yazılıyordu. Kalan +50 eşiğin altındaydı ve sızıntı bildirilmiyordu."""
+    grown = [(131, True), (178, True), (178, False), (228, True), (228, False), (278, False)]
     out = _run_gdi([*grown, *[(278, False)] * 3])
     assert len(out) == 1
     assert out[0].extra["persisted_growth"] == 147  # son üç ölçüm 278
@@ -444,5 +444,13 @@ def test_leak_step_that_meets_a_new_screen_still_counts() -> None:
 def test_new_screen_growth_that_is_not_repeated_stays_excused() -> None:
     different_size = [(31, False), (131, True), (171, False), *[(211, False)] * 4]
     assert _run_gdi(different_size) == []
-    repeated_once = [(31, False), (81, True), (131, True), *[(181, False)] * 4]
-    assert _run_gdi(repeated_once) == []
+    only_new_screens = [(31, False), (81, True), (131, True), *[(181, True)] * 4]
+    assert _run_gdi(only_new_screens) == []
+
+
+def test_reported_counts_are_real_measurements() -> None:
+    """(W11) Gerçek turda "-114 → 33" yazıyordu: keşif payı düşülmüş seri olduğu gibi gösteriliyordu."""
+    [found] = _run_gdi([(40, False), (240, True), (265, False), (310, False), *[(350, False)] * 3])
+    assert found.extra["last"] == 350
+    assert found.extra["base"] == 240
+    assert found.extra["persisted_growth"] == 110

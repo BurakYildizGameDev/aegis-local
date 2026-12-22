@@ -12,9 +12,10 @@ görüntülerinde bu seriler bulunmadığından oracle sessiz kalır ve raporda 
 - (W9) Keşif payı: iki örnek arasında hedefte ilk kez görülen bir ekran açıldıysa o aralıktaki artış keşfe
   yazılır ve seriden düşülür. Masaüstü uygulamaları diyalogları ilk açılışta oluşturup gizli tutar (gerçek
   turda yeni diyaloglarla +500 USER nesnesi); sızıntı, yeni ekran açılmadan da süren artıştır.
-- (W11) Keşfe yazılan GDI/USER artışı, yeni ekran açılmadan da en az `REPEATS` kez aynı büyüklükte
-  yinelendiyse sızıntının bir adımıdır ve geri eklenir. Ölçüldü: WT04 her açılışta +50 sızdırıyor; adımlardan
-  biri yeni ekranla aynı aralığa düşünce +150'lik sızıntı eşiğin altında kalıyordu.
+- (W11) Aynı büyüklükte en az `REPEATS` artış varsa ve bunların en az biri yeni ekran açılmadan geldiyse
+  keşfe yazılanlar sızıntının adımıdır ve geri eklenir. Ölçüldü: WT04 her açılışta +50 sızdırıyor; süreç
+  yeniden başlayınca ekranlar yine "yeni" sayıldığından üç adımın ikisi düşülüyor, sızıntı kaçıyordu.
+- (W11) Bulguda gösterilen sayılar gerçek ölçüme göre kaydırılır: keşif payı düşülmüş seri eksiye inebilir.
 - (W9b, ADR 0048 §10) İş parçacığı patlaması: iş parçacığı sayısı sürecin en düşük değerinin
   `THREAD_BURST` üstündeyken artan çekirdek tutamacı seriden düşülür. JVM biten iş parçacıklarının
   tutamaçlarını yeniden kullanmak için saklar (gerçek turda 60 → 314 iş parçacığı, 963 → 6000 tutamaç, sonra
@@ -42,9 +43,9 @@ PERSIST_SAMPLES = 3
 WARMUP_S = 10.0
 SERIES_SHOWN = 24
 THREAD_BURST = 100
-REPEATS = 2
+REPEATS = 3
 REPEAT_MIN = 20  # daha küçük artışlar olağan dalgalanmadır
-REPEAT_TOLERANCE = 0.2
+REPEAT_TOLERANCE = 0.1
 THRESHOLDS: dict[str, int] = {
     "gdi_objects": 100,
     "user_objects": 100,
@@ -149,12 +150,17 @@ class HandleTrendOracle(Oracle):
 
     def _returned(self, series_name: str) -> list[tuple[int, int]]:
         """Keşfe yazılmış ama yeni ekran açılmadan da aynı büyüklükte yinelenen artışlar."""
-        steps = self._plain_steps[series_name]
+        excused = [item for item in self._excused[series_name] if item[1] >= REPEAT_MIN]
+        plain = self._plain_steps[series_name]
+
+        def alike(steps: list[int], growth: int) -> int:
+            return sum(abs(step - growth) <= REPEAT_TOLERANCE * growth for step in steps)
+
+        sizes = [growth for _, growth in excused]
         return [
             (start, growth)
-            for start, growth in self._excused[series_name]
-            if growth >= REPEAT_MIN
-            and sum(abs(step - growth) <= REPEAT_TOLERANCE * growth for step in steps) >= REPEATS
+            for start, growth in excused
+            if (seen := alike(plain, growth)) and seen + alike(sizes, growth) >= REPEATS
         ]
 
     def _judged_samples(self, series_name: str, *, clear: bool) -> list[tuple[int, int]]:
@@ -222,6 +228,11 @@ class HandleTrendOracle(Oracle):
         held: int,
         threshold: int,
     ) -> FindingCandidate:
+        excused = self._discovery_growth[series_name]
+        if series_name != "handles":
+            excused -= sum(step for _, step in self._returned(series_name))
+            samples = [(value + excused, seq) for value, seq in samples]
+            base, held = base + excused, held + excused
         values = [v for v, _ in samples]
         last = values[-1]
         growth = last - base
@@ -235,9 +246,6 @@ class HandleTrendOracle(Oracle):
         else:
             series_text = " → ".join(map(str, shown))
         label = _SERIES_LABELS[series_name]
-        excused = self._discovery_growth[series_name]
-        if series_name != "handles":
-            excused -= sum(step for _, step in self._returned(series_name))
         return FindingCandidate(
             rule_id=RULE,
             title=f"{label} sızıntısı olası: {base} → {last} (+{growth})",
