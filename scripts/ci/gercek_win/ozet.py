@@ -26,9 +26,9 @@ from typing import Any
 import yaml
 
 LISTE = Path(__file__).with_name("uygulamalar.yaml")
-# Yol haritası §1.5'te "İyi" yazan türler; ölçüt yalnız bunları bağlar. "Kısmen" türlerin (Win32, WinForms)
+# Yol haritası §1.5'te "İyi" yazan türler; ölçüt yalnız bunları bağlar. "Kısmen" türlerin (WinForms gibi)
 # oranı bilgi satırında yazılır, turu kırmızı yapmaz. Tür "İyi"ye çıkarılırsa buraya da eklenir.
-IYI_TURLER = frozenset({"wpf", "winui"})
+IYI_TURLER = frozenset({"wpf", "winui", "win32"})
 MIN_KAPSAM = 0.60
 CHROMIUM_NOTU = "erişilebilirlik bayrağıyla yeniden başlatıldı"
 # İş akışı, araç 17 dk içinde bitmeyince çıkış kodu yerine bunu yazar ve yığın dökümünü alır.

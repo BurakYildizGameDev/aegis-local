@@ -197,7 +197,7 @@ Aracın ekranı "görebilmesi" uygulamanın erişilebilirlik (UI Automation) des
 
 | Uygulama türü | Ekran okuma | Not | Doğrulama |
 |---|---|---|---|
-| Win32 (C/C++ standart kontroller), MFC | Kısmen (W10: ölçüt her koşuda tutmuyor) | Özel çizilmiş kontroller görünmez. Adlı öğe %70–83, ekran başına medyan 30–34 öğe. Kapsam W9'da %45–60, W9b'de altı koşuda %60–75, W10'un ilk sekiz koşusunda %45–75; koşudan koşuya oynuyor, çünkü çok sekmeli diyaloglar keşif bütçesini tüketebiliyor | AegisTargetNative (W3); Notepad++ (W9, W9b) |
+| Win32 (C/C++ standart kontroller), MFC | İyi (W10: ölçüldü) | Özel çizilmiş kontroller görünmez. Adlı öğe %70–83, ekran başına medyan 30–34 öğe. Kapsam W9'da %45–60, W9b'de altı koşuda %60–75, W10'un ilk sekiz koşusunda %45–75. Tahmin edilen düğme ve pencere payı düzeltmelerinden sonra art arda iki turda on iki koşunun hepsi %60–75; iki koşu tam sınırda | AegisTargetNative (W3); Notepad++ (W9, W9b) |
 | WinForms (.NET Framework 4.8, .NET 8+) | Kısmen (W9b: ağaç okunuyor, kapsam ölçütü her koşuda tutmuyor) | Adlı öğe %49–65, medyan 20–29 öğe. Kapsam W9'da %7–71, W9b'de altı koşuda %14–64; %14'lük koşuda keşif ayarlar penceresinde kaldı (ADR 0048, kalan sınırlar) | AegisTargetWin (W3); W4 keşfi 6/6 pencere; ShareX (W9, W9b) |
 | WPF | İyi (W9: ölçüldü) | Adlı öğe %72, medyan 17 öğe, kapsam beş turda da %70. Büyük DataGrid'lerde ağaç yavaş (sınırlar) | ScreenToGif (W9) |
 | WinUI 3, UWP, .NET MAUI (Windows) | İyi (W9: ölçüldü) | Paketli; AUMID ile başlatılır. Adlı öğe %100, medyan 21 öğe, kapsam beş turda da %100 | `windows-11-arm` Hesap Makinesi (AUMID, koşu `49695363485`; W9 turu) |
@@ -708,20 +708,21 @@ sayılıyordu. Referans pencere listeleri ikinci turdan sonra yazıldı, kapsam 
 
 **Görevler:**
 - [ ] (W9b'den) Keşif: ana pencere kuralının yanlış pencereyi seçmesi, çok sekmeli diyalogların pencere payı.
-- [ ] Tam tespit matrisi (`expected_findings_win.yaml`): 3 tohum × standard mod; `windows-2025`, `windows-2022`,
+- [x] Tam tespit matrisi (`expected_findings_win.yaml`): 3 tohum × standard mod; `windows-2025`, `windows-2022`,
       `windows-11-arm`.
-- [ ] Uzak ajan modu: Linux'taki motor ↔ Windows ajanı (GitHub'da iki iş arasında değil, aynı Windows makinesinde
+- [x] Uzak ajan modu: Linux'taki motor ↔ Windows ajanı (GitHub'da iki iş arasında değil, aynı Windows makinesinde
       loopback ile; ayrıca belgeli el ile kurulum).
 - [ ] Replay, minimizasyon ve `aegis diff`'in Windows koşularıyla çalışması (düzeltilmiş derlemeyle).
 - [ ] Windows'ta 2 saatlik koşu (bellek, kota, günlük döndürme).
-- [ ] `doctor`: §1.7–1.8'deki bütün denetimler.
-- [ ] Belgeler: Windows hızlı başlangıç, destek matrisi (kullanıcı sürümü), `isolation: none` uyarısı, uzak ajan
+- [x] `doctor`: §1.7–1.8'deki bütün denetimler.
+- [x] Belgeler: Windows hızlı başlangıç, destek matrisi (kullanıcı sürümü), `isolation: none` uyarısı, uzak ajan
       kurulumu, bilinen sınırlar; örnek GitHub Actions iş akışı (`windows-latest`).
 - [ ] K-2'ye göre x64 istemci Windows'ta doğrulama.
 - [ ] Sürüm `v1.1.0`.
 
 **Kabul kriterleri:**
 - Tespit matrisi WT01–WT12 + WN01–WN02 ≥ %80, 3 tohumun 2'sinde, üç makinede de; negatif kontroller temiz.
+  **Sağlandı:** art arda üç turda üç makine de üç tohumla geçti (27 koşu, %80–100). En sık kaçan WT04 (GDI sızıntısı).
 - 2 saatlik koşuda araç belleği < 1 GB ve sabit.
 - Android tespit matrisi ve cihaz turu değişmedi.
 
