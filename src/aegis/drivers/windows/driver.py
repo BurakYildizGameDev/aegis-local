@@ -1392,7 +1392,8 @@ class WindowsDriver(BaseDriver):
         if (
             result.ok
             and target is not None
-            and action.type in {ActionType.TAP, ActionType.LONG_PRESS}
+            # (W9b) Stresin hızlı dokunması da kapat düğmesine basmaktır (ScreenToGif çıkış kodu 2).
+            and action.type in {ActionType.TAP, ActionType.LONG_PRESS, ActionType.RAPID_TAP}
             and dialogs.is_close_intent(
                 [target.content_desc or "", target.resource_id or "", target.text or ""], screen.window_name
             )

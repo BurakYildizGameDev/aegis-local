@@ -1095,9 +1095,16 @@ def test_identity_excluded_process_is_reported_once_and_app_counts_as_dead(tmp_p
     ]
 
 
-@pytest.mark.parametrize(("name", "marked"), [("Close", True), ("Save", False)])
+@pytest.mark.parametrize(
+    ("name", "kind", "marked"),
+    [
+        ("Close", ActionType.TAP, True),
+        ("Save", ActionType.TAP, False),
+        ("Close", ActionType.RAPID_TAP, True),  # (W9b) stresin hızlı dokunması
+    ],
+)
 def test_perform_marks_close_intent(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str, marked: bool
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str, kind: ActionType, marked: bool
 ) -> None:
     from aegis.core.models import ActionResult, Locator, ScreenState
 
@@ -1118,7 +1125,7 @@ def test_perform_marks_close_intent(
     target = Locator(
         content_desc=name, class_name="Button", structural_path="0/1", bounds=Bounds(x1=0, y1=0, x2=9, y2=9)
     )
-    drv.perform(Action(action_id="A1", type=ActionType.TAP, target=target, origin="explorer"))
+    drv.perform(Action(action_id="A1", type=kind, target=target, origin="explorer"))
     assert (drv._closed_by_user == 50.0) is marked
 
 
