@@ -96,6 +96,22 @@ def _button_below(screen: ScreenState, buttons: list[UIElement]) -> UIElement | 
     return min(below, key=lambda e: (e.bounds.y1, e.bounds.x1), default=None)
 
 
+def _button_beside(screen: ScreenState, buttons: list[UIElement]) -> UIElement | None:
+    """(W10) Altta düğme de yoksa son alanla aynı satırda, sağındaki en yakın düğme (arama kutusu düzeni).
+    Ölçüldü: AegisTargetWin'in "Çalıştır" düğmesi alanın sağında; çökerten metin dört koşuda da yazıldı ama
+    hiç gönderilmedi."""
+    fields = [e.bounds for e in screen.elements if e.editable and e.enabled]
+    if not fields:
+        return None
+    last = max(fields, key=lambda b: (b.y2, b.x2))
+    beside = [
+        e
+        for e in buttons
+        if not e.checkable and e.bounds.x1 >= last.x2 and e.bounds.y1 < last.y2 and e.bounds.y2 > last.y1
+    ]
+    return min(beside, key=lambda e: e.bounds.x1, default=None)
+
+
 def form_identity(screen: ScreenState) -> str:
     """Formun kimliği: pencere + alanlar + gönder düğmesi. Ekran kimliği içerikle değişir (arama sonucu, hata
     metni); form aynı kalır. Alanların kararlı kimliği (resource-id, açıklama) yoksa ekran kimliği döner:
@@ -367,7 +383,11 @@ class Fuzzer:
             for e in screen.elements
             if e.enabled and e.clickable and not e.editable and self.policy.classify(e) == "ok"
         ]
-        chosen = next((e for e in buttons if is_submit(e)), None) or _button_below(screen, buttons)
+        chosen = (
+            next((e for e in buttons if is_submit(e)), None)
+            or _button_below(screen, buttons)
+            or _button_beside(screen, buttons)
+        )
         if chosen is None:
             return None
         return Action(

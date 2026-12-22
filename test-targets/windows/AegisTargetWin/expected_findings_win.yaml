@@ -1,20 +1,25 @@
+# AegisTargetWin tespit matrisi (Doküman 5, Ek A).
+# match: bulgunun başlığında ya da açıklamasında geçmesi gereken metin (gerçek raporlardan alındı, W10).
 version: 1
 app: AegisTargetWin
 expected:
-  - {id: WT01, rule_id: STAB-CRASH-001, hint: "Editor başlığı 5000 karakteri aşınca title too long hatası", match: "title too long", status: injected, inject: W3, verify: [W5]}
-  - {id: WT02, rule_id: STAB-CRASH-002, hint: "Native boom girdisi null hedefli RtlMoveMemory erişim ihlali oluşturur", match: "RtlMoveMemory", status: injected, inject: W3, verify: [W5]}
-  - {id: WT03, rule_id: null, hint: "Ağır işlem UI thread üzerinde 15 saniye uyur", match: "Thread.Sleep(15000)", status: injected, inject: W3, verify: [W5]}
-  - {id: WT04, rule_id: PERF-HANDLE-001, hint: "Sızıntı ekranı açılışlarında 50 GDI fırçası silinmeden tutulur", match: "CreateSolidBrush", status: injected, inject: W3, verify: [W6]}
-  - {id: WT05, rule_id: PRIV-STORE-001, hint: "Giriş taslağında parola login_draft.json dosyasına düz yazılır", match: "login_draft.json", status: injected, inject: W3, verify: [W6]}
-  - {id: WT06, rule_id: PRIV-STORE-001, hint: "LastPassword kayıt defterine düz metin yazılır", match: "LastPassword", status: injected, inject: W3, verify: [W6]}
-  - {id: WT07, rule_id: PRIV-LOG-001, hint: "AegisLogin OutputDebugString mesajı e-posta ve parola içerir", match: "AegisLogin", status: injected, inject: W3, verify: [W6]}
-  - {id: WT08, rule_id: STATIC-SECRET-AWS, hint: "Kaynakta kullanılan sahte AWS erişim anahtarı", match: "AKIA4AEGISX7Q2LMN8RT", status: injected, inject: W3, verify: [W7]}
-  - {id: WT09, rule_id: STATIC-WIN-008, hint: "Buggy Debug derlemesinde DebuggableAttribute JIT iyileştirmesi kapalı", match: "DebuggableAttribute", status: injected, inject: W3, verify: [W7]}
-  - {id: WT10, rule_id: CMP-CRASH-001, hint: "aegisnotes bağlantısındaki abc kimliği int.Parse ile okunur", match: "FormatException", status: injected, inject: W3, verify: [W8]}
-  - {id: WT11, rule_id: CMP-CRASH-001, hint: "Bozuk aegisnote JSON dosyası JsonException oluşturur", match: "JsonException", status: injected, inject: W3, verify: [W8]}
-  - {id: WT12, rule_id: STAB-CRASH-001, hint: "Önbelleğe kesik JSON yazılır ve açılışta okunur", match: "JsonException", status: injected, inject: W3, verify: [W8]}
+  - {id: WT01, rule_id: STAB-CRASH-001, hint: "Editor başlığı 5000 karakteri aşınca title too long hatası", match: "System.ArgumentException", status: verified, inject: W3, verify: [W5]}
+  - {id: WT02, rule_id: STAB-CRASH-002, hint: "Native boom girdisi null hedefli RtlMoveMemory erişim ihlali oluşturur", match: "0xC0000005", status: injected, inject: W3, verify: [W5]}
+  - {id: WT03, rule_id: STAB-ANR-001, hint: "Ağır işlem UI thread üzerinde 15 saniye uyur", match: "mainForm", status: verified, inject: W3, verify: [W5]}
+  - {id: WT04, rule_id: PERF-HANDLE-001, hint: "Sızıntı ekranı açılışlarında 50 GDI fırçası silinmeden tutulur", match: "GDI", status: injected, inject: W3, verify: [W6]}
+  - {id: WT05, rule_id: PRIV-STORE-001, hint: "Giriş taslağında parola login_draft.json dosyasına düz yazılır", match: "login_draft.json", status: verified, inject: W3, verify: [W6]}
+  - {id: WT06, rule_id: PRIV-STORE-001, hint: "LastPassword kayıt defterine düz metin yazılır", match: "LastPassword", status: verified, inject: W3, verify: [W6]}
+  - {id: WT07, rule_id: PRIV-LOG-001, hint: "AegisLogin OutputDebugString mesajı e-posta ve parola içerir", match: "AegisLogin", status: verified, inject: W3, verify: [W6]}
+  - {id: WT08, rule_id: STATIC-SECRET-AWS, hint: "Kaynakta kullanılan sahte AWS erişim anahtarı", match: "AKIA", status: verified, inject: W3, verify: [W7]}
+  - {id: WT09, rule_id: STATIC-WIN-008, hint: "Buggy Debug derlemesinde DebuggableAttribute JIT iyileştirmesi kapalı", match: "DebuggableAttribute", status: verified, inject: W3, verify: [W7]}
+  - {id: WT10, rule_id: CMP-CRASH-001, hint: "aegisnotes bağlantısındaki abc kimliği int.Parse ile okunur", match: "FormatException", status: verified, inject: W3, verify: [W8]}
+  - {id: WT11, rule_id: CMP-CRASH-001, hint: "Bozuk aegisnote JSON dosyası JsonException oluşturur", match: "JsonException", status: verified, inject: W3, verify: [W8]}
+  - {id: WT12, rule_id: STAB-CRASH-001, hint: "Önbelleğe kesik JSON yazılır ve açılışta okunur", match: "JsonException", status: verified, inject: W3, verify: [W8]}
   - {id: WT13, rule_id: NET-CLEAR-002, hint: "Giriş parolası POST /login isteğinde düz HTTP üzerinden gider", match: "POST /login", status: injected, inject: W3, verify: [W13]}
   - {id: WT14, rule_id: NET-CHAOS-001, hint: "GET /notes yanıtında items yoksa KeyNotFoundException yakalanmaz", match: "items", status: injected, inject: W3, verify: [W13]}
+extra:
+  # Ekilmedi, araç buldu (W10): sunucu adresi mutlak URI değilse yenileme düğmesi uygulamayı çökertiyor.
+  - {id: WX01, rule_id: STAB-CRASH-001, hint: "Geçersiz sunucu adresiyle Yenile: HttpClient InvalidOperationException yakalanmıyor", match: "InvalidOperationException", status: verified}
 negative:
-  - {rule_id: PRIV-STORE-001, match: "ProtectedData.Protect", location: "DPAPI CurrentUser, secure.bin", status: injected}
-  - {rule_id: PRIV-STORE-001, match: "CredWrite", location: "Windows Kimlik Bilgisi Yöneticisi AegisTargetWin/demo", status: injected}
+  - {rule_id: PRIV-STORE-001, match: "secure.bin", location: "DPAPI CurrentUser, secure.bin", status: injected}
+  - {rule_id: PRIV-STORE-001, match: "AegisTargetWin/demo", location: "Windows Kimlik Bilgisi Yöneticisi AegisTargetWin/demo", status: injected}

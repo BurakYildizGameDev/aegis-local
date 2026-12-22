@@ -1,0 +1,147 @@
+name: Windows kabul matrisi
+
+# W-Faz 10: ekili hataların tespiti, 3 tohum × 3 makine (scripts/win_matrix.py). Uzun sürdüğü için her push'ta
+# değil: elle (Actions → Windows kabul matrisi) ya da PR'a `windows-kabul` etiketi eklenince çalışır.
+on:
+  pull_request:
+    types: [labeled]
+  workflow_dispatch:
+    inputs:
+      duration:
+        description: "AegisTargetWin koşusunun süresi (sn)"
+        default: "600"
+
+permissions:
+  contents: read
+
+env:
+  PYTHONUTF8: "1"
+  DURATION: ${{ inputs.duration || '600' }}
+  # Test hedefinin demo hesabı; gerçek bir hesap değil.
+  TEST_EMAIL: demo@aegis.test
+  TEST_PASSWORD: Aegis-2026
+
+jobs:
+  kosu:
+    name: ${{ matrix.makine }} · tohum ${{ matrix.tohum }}
+    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'windows-kabul'
+    runs-on: ${{ matrix.makine }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        makine: [windows-2025, windows-2022, windows-11-arm]
+        tohum: [41, 42, 43]
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-dotnet@v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - run: uv sync --locked --extra windows
+      - name: WER başlangıç durumunu kaydet
+        shell: pwsh
+        run: |
+          $werPath = 'HKCU:\Software\Microsoft\Windows\Windows Error Reporting'
+          $props = Get-ItemProperty -Path $werPath -Name DontShowUI -ErrorAction SilentlyContinue
+          $orig = if ($null -ne $props -and $null -ne $props.DontShowUI) { [string]$props.DontShowUI } else { '__ABSENT__' }
+          "ORIG_WER_DONT_SHOW_UI=$orig" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "WER DontShowUI başlangıç: $orig"
+      - name: OOBE WWAHost kapat (windows-11-arm)
+        if: matrix.makine == 'windows-11-arm'
+        shell: pwsh
+        run: |
+          # GitHub windows-11-arm imajında tam ekran OOBE (CloudExperienceHost / WWAHost.exe, WS_EX_TOPMOST)
+          # tüm masaüstü pencerelerinin ön planını kilitler; sürücü yabancı pencereye dokunmaz (kural 5),
+          # bu yüzden yalnızca tek kullanımlık CI koşucusunda test öncesi kapatılır.
+          $oobe = Get-Process -Name WWAHost -ErrorAction SilentlyContinue
+          if ($oobe) {
+            Write-Host "windows-11-arm OOBE WWAHost kapatılıyor: $($oobe.Id -join ', ')"
+            $oobe | Stop-Process -Force -ErrorAction SilentlyContinue
+            Start-Sleep -Seconds 2
+          }
+      - name: Bildirimleri kapat
+        shell: pwsh
+        run: |
+          # İlk turda (ADR 0047 §2) bir bildirim (ShellExperienceHost "New notification") ön planı tuttu ve araç
+          # hedef pencereyi bir daha öne alamadı (activate_failed → max_recoveries). Tek kullanımlık koşucuda
+          # bildirimler kapatılır; araç kendisi kullanıcı ayarına dokunmaz.
+          $anahtarlar = @(
+            @{ Yol = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\PushNotifications'; Ad = 'ToastEnabled'; Deger = 0 },
+            @{ Yol = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Notifications\Settings'; Ad = 'NOC_GLOBAL_SETTING_TOASTS_ENABLED'; Deger = 0 },
+            @{ Yol = 'HKCU:\Software\Policies\Microsoft\Windows\Explorer'; Ad = 'DisableNotificationCenter'; Deger = 1 }
+          )
+          # New-Item -Force var olan anahtarı yeniden yaratmaya çalışır (ilk denemede yetki hatası); yalnız yoksa
+          # oluşturulur. Ayar yapılamazsa tur durmaz, uyarı yazılır (önlem en iyi çaba).
+          foreach ($a in $anahtarlar) {
+            try {
+              if (-not (Test-Path -LiteralPath $a.Yol)) { New-Item -Path $a.Yol -ErrorAction Stop | Out-Null }
+              New-ItemProperty -Path $a.Yol -Name $a.Ad -Value $a.Deger -PropertyType DWord -Force -ErrorAction Stop | Out-Null
+              Write-Host "Ayarlandı: $($a.Yol)\$($a.Ad)=$($a.Deger)"
+            } catch {
+              Write-Host "::warning::Bildirim ayarı yapılamadı ($($a.Yol)\$($a.Ad)): $($_.Exception.Message)"
+            }
+          }
+      - name: Hedefleri derle
+        shell: pwsh
+        run: |
+          $arm = '${{ matrix.makine }}' -eq 'windows-11-arm'
+          $rid = if ($arm) { 'win-arm64' } else { 'win-x64' }
+          $arch = if ($arm) { 'arm64' } else { 'x64' }
+          ./test-targets/windows/AegisTargetWin/build.ps1 -Rid $rid -Variant buggy
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          foreach ($variant in 'secure', 'insecure') {
+            pwsh -NoProfile -File test-targets/windows/AegisTargetNative/build.ps1 -Arch $arch -Variant $variant
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+          "WIN=${{ github.workspace }}/test-targets/windows/AegisTargetWin/out/$rid/buggy" >> $env:GITHUB_ENV
+          "NATIVE=${{ github.workspace }}/test-targets/windows/AegisTargetNative/out/$arch" >> $env:GITHUB_ENV
+      - name: Koşular
+        shell: pwsh
+        run: |
+          $out = "kabul/${{ matrix.makine }}/seed-${{ matrix.tohum }}"
+          # Protokol ve dosya türü kaydı (WT10, WT11) kullanıcının kurduğu durumdaki gibi koşudan önce yapılır.
+          $reg = Start-Process -FilePath "$env:WIN/AegisTargetWin.exe" -ArgumentList '--register' -Wait -PassThru
+          if ($reg.ExitCode) { throw "--register çıkış kodu $($reg.ExitCode)" }
+          try {
+            uv run aegis run --platform windows --artifact $env:WIN --config test-targets/windows/AegisTargetWin/aegis_setup_flows.yaml --duration $env:DURATION --seed ${{ matrix.tohum }} --allow-unisolated --out "$out/win"
+            if ($LASTEXITCODE -notin 0, 1) { exit $LASTEXITCODE }
+          } finally {
+            Start-Process -FilePath "$env:WIN/AegisTargetWin.exe" -ArgumentList '--unregister' -Wait | Out-Null
+          }
+          foreach ($variant in 'secure', 'insecure') {
+            $name = if ($variant -eq 'secure') { 'native' } else { 'insecure' }
+            uv run aegis run --platform windows --artifact "$env:NATIVE/$variant" --duration 90 --seed ${{ matrix.tohum }} --allow-unisolated --out "$out/$name"
+            if ($LASTEXITCODE -notin 0, 1) { exit $LASTEXITCODE }
+          }
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: kabul-${{ matrix.makine }}-${{ matrix.tohum }}
+          path: kabul
+          if-no-files-found: warn
+
+  matris:
+    name: tespit matrisi
+    needs: kosu
+    if: always() && needs.kosu.result != 'skipped'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - run: uv sync --locked
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          pattern: kabul-*
+          path: kabul
+          merge-multiple: true
+      - shell: bash
+        run: |
+          set -o pipefail
+          uv run python scripts/win_matrix.py kabul | tee -a "$GITHUB_STEP_SUMMARY"
