@@ -96,7 +96,7 @@ Doküman 3 §0.3 ve Android'de uygulanan kurallar aynen geçerli:
 | Aynısı, uyumluluk | GitHub `windows-2022` ve `windows-11-arm` | PR'da etiketle ya da elle; sürüm öncesi zorunlu |
 | Gerçek uygulama turu | GitHub `windows-2025` (+ `windows-11-arm`'da paketli uygulamalar) | W9 ve sürüm öncesi |
 | x64 Windows 11 / Windows 10 istemci | Otomatik test yok (K-2 kararı: yalnız CI) | — |
-| Windows Sandbox, Hyper-V, izolasyonlu kabul | **Karar bekliyor (K-1)** | W11, W12, W14 |
+| Windows Sandbox, Hyper-V, izolasyonlu kabul | Linux koşucusunda Windows 11 sanal makinesi (K-1 kararı); Windows Sandbox ertelendi | W11, W12, W14 |
 
 GitHub makineleri her işte sıfırdan gelir ve iş bitince silinir; izolasyonsuz mod orada güvenlidir ve geliştirme
 bilgisayarına hiçbir şey olmaz.
@@ -733,6 +733,20 @@ sayılıyordu. Referans pencere listeleri ikinci turdan sonra yazıldı, kapsam 
 
 ### W-Faz 11 — Ajan Paketi, Windows Sandbox ve İzole Kurulum
 
+**K-1 kararı (2026-12-23):** İzole koşular `ubuntu-latest` üzerinde kurulan x64 Windows 11 sanal makinesinde yapılır;
+Windows Sandbox desteği ertelendi. Ölçüm:
+
+| Deneme | Sonuç |
+|---|---|
+| Windows koşucuları (2025, 2022, 11 ARM) | İç içe sanallaştırma yok |
+| Linux koşucusunda Windows 11 kurulumu (`51189077967`, kontrol) | Yaklaşık 14 dakikada kuruldu; yeniden başlayınca etkileşimli masaüstü açıldı |
+| Aynı makinede Sandbox özelliği (`51172582494`, `51189077967`) | İki denemede de Windows, özellik etkinleştirilip yeniden başlatılınca açılışta takıldı |
+
+Sandbox denemelerinin ikisi de Intel işlemciye denk geldi, kontrol koşusu AMD'ye; AMD'de Sandbox denenmedi (koşucunun
+işlemcisi seçilemiyor). Aşağıda "Sandbox" yazan görevlerden kurulum ve ajanla ilgili olanlar sanal makinede yapılır,
+`sandbox.py` ertelenir. Sanal makine Windows 11 Enterprise deneme sürümünü kullanır: kalıcı iş akışına konmadan önce
+lisans metni okunacak.
+
 **Görevler:**
 - [x] (W10'dan) Yarıda kesilen form denemesi: metin yazıldıktan sonra başka bir pencere öne geçerse gönder düğmesine
       basılmıyor ve o metin bir daha denenmiyor. WT01, ARM64'te dört kaçırmanın ikisinde bu yüzden kaçtı (koşucunun
@@ -748,7 +762,7 @@ sayılıyordu. Referans pencere listeleri ikinci turdan sonra yazıldı, kapsam 
 - [ ] `drivers/windows/agent_main.py`: Sandbox/VM içinde `aegis agent serve --driver windows`.
 - [ ] Ajan paketi `aegis-agent-win.zip` (x64, ARM64): gömülü Python dağıtımı + bağımlılıklar; CI'da üretilir; sürüm
       el sıkışması.
-- [ ] `drivers/windows/sandbox.py`: `wsb start` (ağ, paylaşılan klasörler: ajan, hedef, çıktı), `wsb exec` ile ajanı
+- [ ] (Ertelendi, K-1) `drivers/windows/sandbox.py`: `wsb start` (ağ, paylaşılan klasörler: ajan, hedef, çıktı), `wsb exec` ile ajanı
       kullanıcı oturumunda başlatma, `wsb ip`, hazır bekleme, `wsb stop`; `wsb` yoksa `.wsb` + `LogonCommand`.
 - [ ] Sandbox içinde kurulum: MSIX (imza sertifikası yalnızca Sandbox'a güvenilir eklenir), MSI (`msiexec /qn`),
       bilinen EXE kurucular (sessiz parametreler, en iyi çabayla).
