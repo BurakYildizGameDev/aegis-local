@@ -91,11 +91,16 @@ def test_foreign_window_tree_is_not_read(tmp_path: Path, monkeypatch):
     assert events[0].metadata["other_app"] is True
 
 
-@pytest.mark.parametrize("returns", [False, True], ids=["gizli-kaliyor", "yeniden-gorunuyor"])
+@pytest.mark.parametrize(
+    ("returns", "other_visible"),
+    [(False, False), (True, False), (False, True)],
+    ids=["gizli-kaliyor", "yeniden-gorunuyor", "diyalog-aciliyor"],
+)
 def test_hidden_foreground_window_is_not_a_target_screen(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, returns: bool
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, returns: bool, other_visible: bool
 ) -> None:
-    """(W9b, Joplin) Kapatılan pencere gizlenip süreç yaşarken hedef ekranda sayılmaz; geçiş anı beklenir."""
+    """(W9b, Joplin) Kapatılan pencere gizlenip süreç yaşarken hedef ekranda sayılmaz; geçiş anı beklenir.
+    Ana pencere görünürken gizli pencere açılmakta olan diyalogdur (Notepad++ Yazdır): hedef sayılır."""
     import aegis.drivers.windows.driver as module
 
     shown = WindowInfo(1, 11, "target.exe", "Target", "target", (0, 0, 100, 100))
@@ -107,7 +112,7 @@ def test_hidden_foreground_window_is_not_a_target_screen(
             return {11}
 
         def windows(self) -> list[WindowInfo]:
-            return []
+            return [replace(shown, hwnd=5)] if other_visible else []
 
     class Read(Exception):
         pass
@@ -123,7 +128,7 @@ def test_hidden_foreground_window_is_not_a_target_screen(
     driver = WindowsDriver(RunConfig(), FakeClock(), tmp_path, allow_unisolated=True)
     driver.proc = Process()  # type: ignore[assignment]
     driver.uia = Reader()  # type: ignore[assignment]
-    if returns:
+    if returns or other_visible:
         with pytest.raises(Read):
             driver.get_screen()
         return
