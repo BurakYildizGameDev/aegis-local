@@ -50,19 +50,6 @@ jobs:
           $orig = if ($null -ne $props -and $null -ne $props.DontShowUI) { [string]$props.DontShowUI } else { '__ABSENT__' }
           "ORIG_WER_DONT_SHOW_UI=$orig" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           Write-Host "WER DontShowUI başlangıç: $orig"
-      - name: OOBE WWAHost kapat (windows-11-arm)
-        if: matrix.makine == 'windows-11-arm'
-        shell: pwsh
-        run: |
-          # GitHub windows-11-arm imajında tam ekran OOBE (CloudExperienceHost / WWAHost.exe, WS_EX_TOPMOST)
-          # tüm masaüstü pencerelerinin ön planını kilitler; sürücü yabancı pencereye dokunmaz (kural 5),
-          # bu yüzden yalnızca tek kullanımlık CI koşucusunda test öncesi kapatılır.
-          $oobe = Get-Process -Name WWAHost -ErrorAction SilentlyContinue
-          if ($oobe) {
-            Write-Host "windows-11-arm OOBE WWAHost kapatılıyor: $($oobe.Id -join ', ')"
-            $oobe | Stop-Process -Force -ErrorAction SilentlyContinue
-            Start-Sleep -Seconds 2
-          }
       - name: Bildirimleri kapat
         shell: pwsh
         run: |
@@ -99,31 +86,35 @@ jobs:
           }
           "WIN=${{ github.workspace }}/test-targets/windows/AegisTargetWin/out/$rid/buggy" >> $env:GITHUB_ENV
           "NATIVE=${{ github.workspace }}/test-targets/windows/AegisTargetNative/out/$arch" >> $env:GITHUB_ENV
+      - name: OOBE WWAHost kapat (windows-11-arm)
+        if: matrix.makine == 'windows-11-arm'
+        shell: pwsh
+        run: |
+          # GitHub windows-11-arm imajında tam ekran OOBE (CloudExperienceHost / WWAHost.exe, WS_EX_TOPMOST)
+          # tüm masaüstü pencerelerinin ön planını kilitler; sürücü yabancı pencereye dokunmaz (kural 5),
+          # bu yüzden yalnızca tek kullanımlık CI koşucusunda test öncesi kapatılır.
+          # Derlemeden SONRA, koşudan hemen önce: önce kapatılınca derleme sürerken ön planı Arama paneli ya da
+          # Başlat menüsü alıyor ve hedef hiç öne gelemiyor (ilk iki matris: ARM %33, 0 ekran).
+          $oobe = Get-Process -Name WWAHost -ErrorAction SilentlyContinue
+          if ($oobe) {
+            Write-Host "windows-11-arm OOBE WWAHost kapatılıyor: $($oobe.Id -join ', ')"
+            $oobe | Stop-Process -Force -ErrorAction SilentlyContinue
+            Start-Sleep -Seconds 2
+          }
       - name: Koşular
         shell: pwsh
         run: |
           $out = "kabul/${{ matrix.makine }}/seed-${{ matrix.tohum }}"
-          # windows-11-arm imajında derleme sürerken arama paneli ya da OOBE ön planı alıyor; sürücü yabancı
-          # pencereye dokunmadığı için hedef öne gelemiyor. Yalnız bu tek kullanımlık koşucuda kapatılır.
-          function Clear-Foreground {
-            Get-Process -Name WWAHost, SearchHost -ErrorAction SilentlyContinue | ForEach-Object {
-              Write-Host "kapatılıyor: $($_.ProcessName) ($($_.Id))"
-              Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue
-            }
-            Start-Sleep -Seconds 2
-          }
           # Protokol ve dosya türü kaydı (WT10, WT11) kullanıcının kurduğu durumdaki gibi koşudan önce yapılır.
           $reg = Start-Process -FilePath "$env:WIN/AegisTargetWin.exe" -ArgumentList '--register' -Wait -PassThru
           if ($reg.ExitCode) { throw "--register çıkış kodu $($reg.ExitCode)" }
           try {
-            Clear-Foreground
             uv run aegis run --platform windows --artifact $env:WIN --config test-targets/windows/AegisTargetWin/aegis_setup_flows.yaml --duration $env:DURATION --seed ${{ matrix.tohum }} --allow-unisolated --out "$out/win"
             if ($LASTEXITCODE -notin 0, 1) { exit $LASTEXITCODE }
           } finally {
             Start-Process -FilePath "$env:WIN/AegisTargetWin.exe" -ArgumentList '--unregister' -Wait | Out-Null
           }
           foreach ($variant in 'secure', 'insecure') {
-            Clear-Foreground
             $name = if ($variant -eq 'secure') { 'native' } else { 'insecure' }
             uv run aegis run --platform windows --artifact "$env:NATIVE/$variant" --duration 90 --seed ${{ matrix.tohum }} --allow-unisolated --out "$out/$name"
             if ($LASTEXITCODE -notin 0, 1) { exit $LASTEXITCODE }
