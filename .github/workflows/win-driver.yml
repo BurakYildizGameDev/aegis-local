@@ -283,6 +283,8 @@ jobs:
               $oobe | Stop-Process -Force -ErrorAction SilentlyContinue
               Start-Sleep -Seconds 2
             }
+            uv run python scripts/ci/win_onplan.py  # altından çıkan Arama panelini kapatır
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
             $rid = 'win-arm64'
           } else {
             ./test-targets/windows/AegisTargetWin/build.ps1 -Rid win-x64 -Variant buggy

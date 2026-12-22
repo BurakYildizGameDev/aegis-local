@@ -1,20 +1,75 @@
 # Windows masaüstü uygulamalarını denemek
 
-Windows sürücüsü Windows 10/11 masaüstünde UI Automation ve gerçek fare/klavye girdisi kullanır.
-Kurulumdan sonra Windows bağımlılığını ekleyin:
+Araç uygulamanızı kopyalar, açar, gerçek fare ve klavyeyle kullanır; çökme, donma, sızıntı ve gizlilik sorunlarını
+kanıtıyla raporlar.
 
-```powershell
-uv sync --extra windows
-```
+> **Uyarı: koşu kendi masaüstünüzde çalışır (`isolation: none`).** Fare ve klavye koşu bitene kadar araçtadır. Araç
+> yalnız hedef uygulamanın pencerelerine girdi gönderir, ama uygulamanın kendisi dosya silebilir, ileti gönderebilir
+> ya da ayar değiştirebilir. Günlük bilgisayarınız yerine sanal makine, ayrı bir bilgisayar ya da CI koşucusu
+> kullanın; gerçek hesapla oturum açmayın. Bu yüzden her koşu `--allow-unisolated` onayı ister.
 
-`isolation: none` gerçek masaüstünü kullandığından çalıştırmayı açıkça onaylayın. Koşu boyunca fare ve
-klavyeyi kullanmayın; ön plan doğrulaması yanlış pencereye girdi gönderilmesini önler.
+## Hızlı başlangıç
 
-```powershell
-aegis run --platform windows --artifact .\test-targets\windows\AegisTargetWin\out\win-x64\buggy `
-  --app-id AegisTargetWin.exe `
-  --allow-unisolated --duration 60
-```
+1. Windows bağımlılığını kurun ve makineyi denetleyin:
+
+   ```powershell
+   uv sync --extra windows
+   uv run aegis doctor --platform windows
+   ```
+
+   `doctor` Windows sürümünüzün destek düzeyini ve koşuyu bozacak durumları yazar: kilitli ekran, uzak masaüstü,
+   bekleyen yeniden başlatma, Smart App Control, AppLocker/WDAC, denetimli klasör erişimi.
+
+2. Uygulamayı ve açık belgelerinizi kapatın, sonra koşuyu başlatın:
+
+   ```powershell
+   uv run aegis run --platform windows --artifact .\uygulama_klasoru --app-id Uygulama.exe `
+     --allow-unisolated --duration 300
+   ```
+
+3. `reports\<koşu>\report.html` dosyasını açın ([raporu okumak](03-raporu-okumak.md)). Durdurmak için Ctrl+C'ye bir kez
+   basın; rapor yine yazılır.
+
+CI için hazır iş akışı: [docs/ornekler/github-actions-windows.yml](../ornekler/github-actions-windows.yml).
+Uygulamayı başka bir makinede ya da sanal makinede koşmak için: [uzak ajan](11-uzak-ajan.md#windows-ajanı).
+
+## Neler destekleniyor
+
+| Windows | Durum |
+|---|---|
+| Windows 11 25H2, 26H2; Windows Server 2022, 2025 | Test edildi |
+| Windows 11 24H2, 26H1; Windows 10 22H2; Enterprise LTSC 2021, 2024 | En iyi çabayla |
+| Windows 11 23H2 ve öncesi; Windows 10 21H2 ve öncesi (LTSC 2021 hariç); Server 2019 ve öncesi | Desteklenmiyor: `doctor` uyarır, koşu engellenmez |
+| Windows 11 SE, S modu, Windows 7 ve 8.1 | Çalışmaz |
+
+x64 ve ARM64 makineler test edilir. Windows 11'in otomatik testi ARM64'tedir; x64 Windows 11 için GitHub'da makine yok.
+
+| Uygulama türü | Ekranı okuma |
+|---|---|
+| WPF, WinUI 3, UWP, Win32 | İyi |
+| WinForms, Electron, WebView2, Qt 5.11+, JavaFX, Java Swing, Avalonia | Kısmen: bazı pencereler ya da özel kontroller atlanabilir |
+| Flutter | Sınırlı |
+| Oyunlar, DirectX/OpenGL, Unity, Unreal | Yok: [kör mod](#uygulama-türleri-ve-kör-mod) |
+
+| Kurulum biçimi | Durum |
+|---|---|
+| `.exe` ya da klasör (taşınabilir), kurulu `.exe`, kurulu paket uygulaması (AUMID) | Çalıştırılır |
+| `.msi`, `.msix`, `.appx`, kurucu `.exe` | Kurulmaz; `.msi`, `.msix` ve `.appx` yalnızca [statik analizden](#statik-analiz) geçer |
+
+## Bilinen sınırlar
+
+- Her hata her koşuda bulunmaz. Önemli bir sürümden önce farklı `--seed` değerleriyle birkaç koşu yapın.
+- Çok sekmeli ayar pencereleri keşif süresinin büyük bölümünü alabilir; bazı pencereler hiç açılmayabilir. Raporun
+  kapsam bölümü hangi pencerelerin görüldüğünü yazar.
+- Uygulamanın eski bir koşudan (ya da sizden) kalan kayıt defteri değerleri silinmez. Düzelttiğiniz bir parola sızıntısı
+  yine görünüyorsa `HKCU\Software\<uygulama>` altındaki eski değeri silip yeniden deneyin.
+- Ağ trafiği yakalanmaz; ağ ve yetkilendirme denetimleri Windows'ta yoktur.
+- Uygulama Windows Sandbox'ta ya da sanal makinede otomatik açılmaz; yalıtımı siz sağlarsınız.
+- Yönetici olarak çalışan uygulama için aracı da yönetici olarak başlatmanız gerekir. UAC onayı otomatikleştirilmez.
+- Ekran kilitlenir ya da uzak masaüstü penceresi küçültülürse koşu sürmez.
+- Birden çok monitörlü düzen otomatik testlerde denenmez; sorun çıkarsa tek monitörle koşun.
+
+## Uygulamayı vermek
 
 Taşınabilir uygulamalar için `.exe` içeren klasörü, kurulu uygulamalar için `.exe` yolunu verebilirsiniz.
 Paket uygulamalarında InstallLocation klasörüyle AUMID ve `platform.windows.launch: aumid` kullanılır.
@@ -28,6 +83,19 @@ yalnızca hedefi öne getirir.
 Windows'ta proxy/ağ yakalama W13 kapsamındadır. Çökme, donma ve çıkış nedeni W5 ile, telemetri ve gizlilik W6 ile,
 statik analiz W7 ile, saldırı yüzeyi ve Windows stresi W8 ile etkindir.
 UIPI nedeniyle yönetici olarak çalışan uygulama, araç da yönetici değilse başlatılamaz.
+
+## Bulguyu yeniden üretmek
+
+```powershell
+aegis replay reports\<koşu> --until F-0003 --attempts 3 --allow-unisolated     # kaç denemede yine oluyor
+aegis minimize reports\<koşu> --finding F-0003 --allow-unisolated              # en kısa adım dizisi
+aegis replay reports\<koşu> --until F-0003 --artifact .\yeni-surum --allow-unisolated   # düzeldi mi
+aegis diff reports\<eski-koşu> reports\<yeni-koşu>                             # yeni / kapanan / süren
+```
+
+`replay` ve `minimize` gerçek masaüstüne girdi gönderir; `run` gibi açık onay ister. Kurulum akışında sır varsa özgün
+yapılandırmayı `--config` ile verin. Her deneme uygulamanın verisini sıfırlar: taşınabilir klasörde kopya üzerinde
+çalışır, kurulu `.exe` için `--allow-clear-data` gerekir; veriyi silmeden denemek için `--reset none` kullanın.
 
 ## Statik analiz
 

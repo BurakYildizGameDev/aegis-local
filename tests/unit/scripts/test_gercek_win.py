@@ -579,6 +579,23 @@ def test_win_gercek_workflow_gecerli_yaml() -> None:
     assert isler["ozet"]["needs"] == "gercek"
 
 
+def test_ozet_kismen_turde_dusuk_kapsam_bilgidir_turu_dusurmez(tmp_path: Path) -> None:
+    """(W10) Ölçüt yalnız "İyi" türleri bağlar; "Kısmen" WinForms turu kırmızı yapıyordu."""
+    mod = _ozet_modulu()
+    olay = {"screen_hash": "h1", "window_name": "Ana", "is_target_app": True}
+    rapor = {"run": {"reason": "budget_exhausted", "duration_s": 60.0}, "summary": {"actions": 10}}
+    _sahte_kosu_yaz(
+        tmp_path / "kosu", "uyg", rapor=rapor, olaylar=[{"kind": "screen_observed", "data": olay}]
+    )
+    md = tmp_path / "ozet.md"
+    for tur, beklenen in (("winforms", 0), ("win32", 1), ("wpf", 1), ("winui", 1)):
+        kayit = {"tur": tur, "makine": "windows-2025", "pencereler": ["Ana", "Ayarlar", "Hakkinda"]}
+        liste = tmp_path / f"{tur}.yaml"
+        liste.write_text(yaml.safe_dump({"uygulamalar": {"uyg": kayit}}), encoding="utf-8")
+        assert mod.main([str(tmp_path / "kosu"), "--liste", str(liste), "--md", str(md)]) == beklenen
+        assert f"uyg ({tur}, %33" in md.read_text(encoding="utf-8")  # oran her durumda görünür
+
+
 def test_ozet_tarayici_hedef_sayilirsa_kaldi(tmp_path: Path) -> None:
     """(W9) İlk turda uygulamanın açtığı Edge hedef sayılmıştı; özet bunu yakalamalı."""
     mod = _ozet_modulu()

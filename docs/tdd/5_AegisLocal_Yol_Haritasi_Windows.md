@@ -95,7 +95,7 @@ Doküman 3 §0.3 ve Android'de uygulanan kurallar aynen geçerli:
 | Windows sürücüsü, test uygulamaları, tespit matrisi (`isolation: none`) | GitHub `windows-2025` | PR'da |
 | Aynısı, uyumluluk | GitHub `windows-2022` ve `windows-11-arm` | PR'da etiketle ya da elle; sürüm öncesi zorunlu |
 | Gerçek uygulama turu | GitHub `windows-2025` (+ `windows-11-arm`'da paketli uygulamalar) | W9 ve sürüm öncesi |
-| x64 Windows 11 / Windows 10 istemci | **Karar bekliyor (K-2)** | Sürüm öncesi |
+| x64 Windows 11 / Windows 10 istemci | Otomatik test yok (K-2 kararı: yalnız CI) | — |
 | Windows Sandbox, Hyper-V, izolasyonlu kabul | **Karar bekliyor (K-1)** | W11, W12, W14 |
 
 GitHub makineleri her işte sıfırdan gelir ve iş bitince silinir; izolasyonsuz mod orada güvenlidir ve geliştirme
@@ -120,7 +120,7 @@ Doküman 3 §0.4'teki K1–K10'a ek olarak:
 | # | Konu | Ne zamana | Seçenekler |
 |---|---|---|---|
 | K-1 | Sandbox ve Hyper-V testleri nerede koşacak | W11 | Geliştirme bilgisayarında kısa ve seyrek koşular (Sandbox özelliği bir kez açılır); GitHub'ın ücretli büyük makineleri (Windows'ta iç içe sanallaştırma desteği doğrulanmalı); bilgisayarda kendi barındırılan koşucu (açık depoda güvenlik riski) |
-| K-2 | x64 Windows 11 ve Windows 10 istemcide test | W10 | Geliştirme bilgisayarı (Windows 11 Pro 26H2) sürüm öncesi kısa koşu; Windows 10 için Hyper-V sanal makinesi (değerlendirme imajının bulunabilirliği doğrulanmalı); gönüllü kullanıcı geri bildirimi |
+| K-2 | x64 Windows 11 ve Windows 10 istemcide test | W10 | **Karar (2026-12-22):** bütün testler CI'da; geliştirme bilgisayarında koşu yapılmaz. x64 istemci Windows, CI'da makinesi olmadığı için ayrıca doğrulanmaz: istemci davranışı `windows-11-arm`, x64 davranışı `windows-2025` ve `windows-2022` ile sınanır; kalan fark bilinen sınır olarak yazılır |
 | K-3 | Test uygulamalarının imzalanması | W3 | İmzasız bırakıp Smart App Control'ün kapalı olması gerektiğini belgelemek; ücretli kod imzalama (sertifika ya da bulut imzalama hizmeti) |
 | K-4 | Gerçek uygulama turunun son listesi | W9 | Ek B'deki adaylar; lisans, boyut ve kararlılığa göre seçilir |
 
@@ -197,7 +197,7 @@ Aracın ekranı "görebilmesi" uygulamanın erişilebilirlik (UI Automation) des
 
 | Uygulama türü | Ekran okuma | Not | Doğrulama |
 |---|---|---|---|
-| Win32 (C/C++ standart kontroller), MFC | İyi (W9b: ölçüldü) | Özel çizilmiş kontroller görünmez. Adlı öğe %70–83, ekran başına medyan 30–34 öğe. Kapsam W9'da %45–60, W9b'de altı koşuda %60–75 (beşi tam %60); koşudan koşuya oynuyor, çünkü çok sekmeli diyaloglar keşif bütçesini tüketebiliyor | AegisTargetNative (W3); Notepad++ (W9, W9b) |
+| Win32 (C/C++ standart kontroller), MFC | İyi (W10: ölçüldü) | Özel çizilmiş kontroller görünmez. Adlı öğe %70–83, ekran başına medyan 30–34 öğe. Kapsam W9'da %45–60, W9b'de altı koşuda %60–75, W10'un ilk sekiz koşusunda %45–75. Tahmin edilen düğme ve pencere payı düzeltmelerinden sonra art arda iki turda on iki koşunun hepsi %60–75; iki koşu tam sınırda | AegisTargetNative (W3); Notepad++ (W9, W9b) |
 | WinForms (.NET Framework 4.8, .NET 8+) | Kısmen (W9b: ağaç okunuyor, kapsam ölçütü her koşuda tutmuyor) | Adlı öğe %49–65, medyan 20–29 öğe. Kapsam W9'da %7–71, W9b'de altı koşuda %14–64; %14'lük koşuda keşif ayarlar penceresinde kaldı (ADR 0048, kalan sınırlar) | AegisTargetWin (W3); W4 keşfi 6/6 pencere; ShareX (W9, W9b) |
 | WPF | İyi (W9: ölçüldü) | Adlı öğe %72, medyan 17 öğe, kapsam beş turda da %70. Büyük DataGrid'lerde ağaç yavaş (sınırlar) | ScreenToGif (W9) |
 | WinUI 3, UWP, .NET MAUI (Windows) | İyi (W9: ölçüldü) | Paketli; AUMID ile başlatılır. Adlı öğe %100, medyan 21 öğe, kapsam beş turda da %100 | `windows-11-arm` Hesap Makinesi (AUMID, koşu `49695363485`; W9 turu) |
@@ -232,7 +232,7 @@ Aracın ekranı "görebilmesi" uygulamanın erişilebilirlik (UI Automation) des
 | Koşul | Durum | Davranış |
 |---|---|---|
 | Ekran ölçekleme %100–%200, monitör başına farklı DPI | Test edildi (CI'da %100; diğerleri stres varyantı, W8) | Araç DPI farkında süreçtir; koordinatlar fiziksel piksel |
-| Çoklu monitör | En iyi çabayla | Hedef penceresi birincil monitöre taşınır |
+| Çoklu monitör | En iyi çabayla | Pencere bulunduğu monitörde denenir; ekran dışına taşan pencere o monitörün çalışma alanına sığdırılır |
 | Düşük çözünürlük (1024×768, CI) | Test edildi | |
 | Dil: en-US, tr-TR | Test edildi | Düğme adları (İptal/Cancel/Kapat…) yapılandırılabilir; Türkçe `İ/ı` büyük-küçük harf dönüşümü dile duyarsız |
 | Diğer diller, sağdan sola diller | En iyi çabayla | |
@@ -708,21 +708,24 @@ sayılıyordu. Referans pencere listeleri ikinci turdan sonra yazıldı, kapsam 
 
 **Görevler:**
 - [ ] (W9b'den) Keşif: ana pencere kuralının yanlış pencereyi seçmesi, çok sekmeli diyalogların pencere payı.
-- [ ] Tam tespit matrisi (`expected_findings_win.yaml`): 3 tohum × standard mod; `windows-2025`, `windows-2022`,
+- [x] Tam tespit matrisi (`expected_findings_win.yaml`): 3 tohum × standard mod; `windows-2025`, `windows-2022`,
       `windows-11-arm`.
-- [ ] Uzak ajan modu: Linux'taki motor ↔ Windows ajanı (GitHub'da iki iş arasında değil, aynı Windows makinesinde
+- [x] Uzak ajan modu: Linux'taki motor ↔ Windows ajanı (GitHub'da iki iş arasında değil, aynı Windows makinesinde
       loopback ile; ayrıca belgeli el ile kurulum).
-- [ ] Replay, minimizasyon ve `aegis diff`'in Windows koşularıyla çalışması (düzeltilmiş derlemeyle).
-- [ ] Windows'ta 2 saatlik koşu (bellek, kota, günlük döndürme).
-- [ ] `doctor`: §1.7–1.8'deki bütün denetimler.
-- [ ] Belgeler: Windows hızlı başlangıç, destek matrisi (kullanıcı sürümü), `isolation: none` uyarısı, uzak ajan
+- [x] Replay, minimizasyon ve `aegis diff`'in Windows koşularıyla çalışması (düzeltilmiş derlemeyle).
+- [x] Windows'ta 2 saatlik koşu (bellek, kota, günlük döndürme).
+- [x] `doctor`: §1.7–1.8'deki bütün denetimler.
+- [x] Belgeler: Windows hızlı başlangıç, destek matrisi (kullanıcı sürümü), `isolation: none` uyarısı, uzak ajan
       kurulumu, bilinen sınırlar; örnek GitHub Actions iş akışı (`windows-latest`).
-- [ ] K-2'ye göre x64 istemci Windows'ta doğrulama.
+- [x] K-2: x64 istemci Windows'ta ayrıca doğrulama yapılmaz (karar: yalnız CI); sınır belgede yazılı.
 - [ ] Sürüm `v1.1.0`.
 
 **Kabul kriterleri:**
 - Tespit matrisi WT01–WT12 + WN01–WN02 ≥ %80, 3 tohumun 2'sinde, üç makinede de; negatif kontroller temiz.
+  **Sağlandı:** art arda dört turda üç makine de üç tohumla geçti (36 koşu, %80–100). En sık kaçan WT04 (GDI sızıntısı);
+  WT01 (uzun başlık) ARM64'te bazı koşularda kaçıyor.
 - 2 saatlik koşuda araç belleği < 1 GB ve sabit.
+  **Sağlandı:** en yüksek 80 MB, son yarıda saatte 1,6 MB artış (koşu `51157018778`).
 - Android tespit matrisi ve cihaz turu değişmedi.
 
 ---
@@ -732,6 +735,12 @@ sayılıyordu. Referans pencere listeleri ikinci turdan sonra yazıldı, kapsam 
 ### W-Faz 11 — Ajan Paketi, Windows Sandbox ve İzole Kurulum
 
 **Görevler:**
+- [ ] (W10'dan) Yarıda kesilen form denemesi: metin yazıldıktan sonra başka bir pencere öne geçerse gönder düğmesine
+      basılmıyor ve o metin bir daha denenmiyor. WT01, ARM64'te dört kaçırmanın ikisinde bu yüzden kaçtı (koşucunun
+      açık Terminal penceresi); diğer ikisinde uzun başlığa süre yetmedi. Kesilen deneme bir kez yinelenmeli.
+- [ ] (W10'dan) `PERF-HANDLE-001` keşif payı: sızıntı artışı, süreçte ilk kez açılan bir ekranla aynı ölçüm aralığına
+      denk gelirse düşülüyor. WT04, tohum 41'de +150 GDI artışına rağmen eşiğin (100) hemen altında kalıp kaçıyor.
+      Değişiklik gerçek uygulama turunda yanlış pozitif üretmediği görülerek yapılmalı.
 - [ ] `drivers/windows/agent_main.py`: Sandbox/VM içinde `aegis agent serve --driver windows`.
 - [ ] Ajan paketi `aegis-agent-win.zip` (x64, ARM64): gömülü Python dağıtımı + bağımlılıklar; CI'da üretilir; sürüm
       el sıkışması.

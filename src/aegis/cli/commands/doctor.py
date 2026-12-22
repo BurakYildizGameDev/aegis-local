@@ -19,6 +19,8 @@ from aegis.drivers.android.diagnostics import collect, diagnose
 from aegis.drivers.android.sdk import find_sdk_tools
 from aegis.drivers.windows import win32
 from aegis.drivers.windows.environment import detect as detect_windows_environment
+from aegis.drivers.windows.environment import support_level
+from aegis.drivers.windows.environment import warnings as windows_warnings
 from aegis.drivers.windows.wer import WindowsRegistryGuard, unrestored_windows_guard
 from aegis.network.proxy_manager import network_available, port_is_free, udp_port_is_free
 
@@ -256,7 +258,8 @@ def _windows_section() -> None:
         typer.echo(f"Windows ortamı okunamadı: {type(exc).__name__}: {exc}")
         return
     typer.echo("Windows ortamı")
-    typer.echo(f"  sürüm: {environment.version_name} (build {environment.build})")
+    level = support_level(environment.build, environment.installation_type, environment.edition)
+    typer.echo(f"  sürüm: {environment.version_name} (build {environment.build}); destek: {level}")
     typer.echo(f"  sürüm türü: {environment.installation_type}; mimari: {environment.arch}")
     typer.echo(f"  yönetici: {'evet' if environment.is_admin else 'hayır'}")
     typer.echo(
@@ -267,5 +270,7 @@ def _windows_section() -> None:
     )
     typer.echo(f"  Smart App Control: {environment.smart_app_control}")
     typer.echo(f"  oturum: {environment.session}; DPI: {environment.dpi or 'bilinmiyor'}")
+    for warning in windows_warnings(environment):
+        typer.echo(f"  uyarı: {warning}")
     if not _uia_available():
         typer.echo("  uyarı: UIA bağımlılığı (comtypes) kurulu değil; kurulum: uv sync --extra windows")

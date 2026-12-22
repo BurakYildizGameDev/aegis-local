@@ -224,7 +224,10 @@ def _findings(events: list[RunEvent], run_dir: RunDir) -> list[Finding]:
     merged: dict[str, dict[str, Any]] = {}  # (A12) birleştirmeyle değişen alanlar: origins, merged, severity
     minimized: dict[str, tuple[str, ...]] = {}  # (A10) `aegis minimize` sonucu, koşu sonrası olay
     evidence: dict[str, list[EvidenceRef]] = {}
+    consent = ""  # Windows replay'i açık onay ister; rapordaki komut kopyalanınca çalışmalı
     for event in events:
+        if event.kind == "run_started" and event.data.get("platform") == "windows":
+            consent = " --allow-unisolated"
         if event.kind == "evidence":
             ref = EvidenceRef.model_validate(event.data["ref"])
             refs = evidence.setdefault(str(event.data["finding_id"]), [])
@@ -240,6 +243,7 @@ def _findings(events: list[RunEvent], run_dir: RunDir) -> list[Finding]:
             finding = Finding.model_validate(event.data["finding"])
             if finding.repro is not None:
                 command = finding.repro.replay_command.replace(RUN_DIR_PLACEHOLDER, str(run_dir.root))
+                command += consent
                 finding = finding.model_copy(
                     update={"repro": finding.repro.model_copy(update={"replay_command": command})}
                 )

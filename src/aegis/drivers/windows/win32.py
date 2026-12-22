@@ -380,9 +380,69 @@ def root_owner(hwnd: int) -> int:
     return int(_user().GetAncestor(hwnd, 3) or hwnd)
 
 
+class _MONITORINFO(ctypes.Structure):
+    _fields_ = [
+        ("cbSize", wintypes.DWORD),
+        ("rcMonitor", wintypes.RECT),
+        ("rcWork", wintypes.RECT),
+        ("dwFlags", wintypes.DWORD),
+    ]
+
+
+def on_monitor(x: int, y: int) -> bool:
+    """(W10) Nokta bir monitörde mi (`MONITOR_DEFAULTTONULL`)? Monitörler arası boşluk da dışarıdadır."""
+    require_windows("Monitör sorgusu yalnızca Windows'ta")
+    user = _user()
+    user.MonitorFromPoint.argtypes = [wintypes.POINT, wintypes.DWORD]
+    user.MonitorFromPoint.restype = wintypes.HANDLE
+    return bool(user.MonitorFromPoint(wintypes.POINT(x, y), 0))
+
+
+def fitted_rect(
+    rect: tuple[int, int, int, int], work: tuple[int, int, int, int]
+) -> tuple[int, int, int, int]:
+    """Dikdörtgeni (x1, y1, x2, y2) çalışma alanına taşır; sığmıyorsa küçültür."""
+    w, h = min(rect[2] - rect[0], work[2] - work[0]), min(rect[3] - rect[1], work[3] - work[1])
+    x = min(max(rect[0], work[0]), work[2] - w)
+    y = min(max(rect[1], work[1]), work[3] - h)
+    return x, y, x + w, y + h
+
+
+def fit_to_work_area(hwnd: int) -> bool:
+    """(W10) Ekrandan ya da görev çubuğunun altına taşan pencereyi bulunduğu monitörün çalışma alanına alır.
+    Yalnız hedef uygulamanın penceresi için çağrılır; küçültülmüş, büyütülmüş ve donmuş pencereye dokunmaz."""
+    require_windows("Pencere konumlandırma yalnızca Windows'ta")
+    user = _user()
+    if user.IsIconic(hwnd) or user.IsZoomed(hwnd) or user.IsHungAppWindow(hwnd):
+        return False
+    user.MonitorFromWindow.argtypes = [wintypes.HWND, wintypes.DWORD]
+    user.MonitorFromWindow.restype = wintypes.HANDLE
+    # stress_win32 aynı DLL nesnesine kendi yapısını bağlar; imza her çağrıda yeniden yazılır.
+    user.GetMonitorInfoW.argtypes = [wintypes.HANDLE, ctypes.c_void_p]
+    info = _MONITORINFO(cbSize=ctypes.sizeof(_MONITORINFO))
+    rect = wintypes.RECT()
+    monitor = wintypes.HANDLE(user.MonitorFromWindow(hwnd, 2))  # MONITOR_DEFAULTTONEAREST
+    if not user.GetMonitorInfoW(monitor, ctypes.byref(info)):
+        return False
+    if not user.GetWindowRect(hwnd, ctypes.byref(rect)):
+        return False
+    old = (rect.left, rect.top, rect.right, rect.bottom)
+    work = info.rcWork
+    new = fitted_rect(old, (work.left, work.top, work.right, work.bottom))
+    if new == old:
+        return False
+    flags = 0x0004 | 0x0010 | SWP_ASYNCWINDOWPOS  # NOZORDER | NOACTIVATE
+    return bool(user.SetWindowPos(hwnd, None, new[0], new[1], new[2] - new[0], new[3] - new[1], flags))
+
+
 def window_at(x: int, y: int) -> int:
-    """(W9) Ekran noktasındaki en üstteki pencere (`WindowFromPoint`); ekran dışında 0."""
+    """(W9) Ekran noktasındaki en üstteki pencere (`WindowFromPoint`); ekran dışında 0.
+
+    (W10) `WindowFromPoint` ekranın dışına taşan pencereyi de bulur, ama `SendInput` imleci ekran kenarına
+    sıkıştırır: tıklama hedefe değil kenardaki pencereye (görev çubuğu) düşer. Önce monitöre bakılır."""
     require_windows("Pencere sorgusu yalnızca Windows'ta")
+    if not on_monitor(x, y):
+        return 0
     user = _user()
     user.WindowFromPoint.argtypes = [wintypes.POINT]
     user.WindowFromPoint.restype = wintypes.HWND

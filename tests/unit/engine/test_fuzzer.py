@@ -318,6 +318,40 @@ def test_unknown_button_below_the_fields_is_the_submit() -> None:
     assert _submitted(_screen("s:d", field, _el("logout", text="Hesabı sil", y=200))) is None  # tehlikeli
 
 
+def _at(element: UIElement, x1: int, y1: int, x2: int, y2: int) -> UIElement:
+    return element.model_copy(update={"bounds": Bounds(x1=x1, y1=y1, x2=x2, y2=y2)})
+
+
+def test_unknown_button_on_the_same_row_is_the_submit() -> None:
+    """(W10, WT02) Düğme alanın sağında: çökerten metin yazılıyor ama gönderilmiyordu."""
+    field = _at(_el("native_input", editable=True, y=0), 340, 324, 600, 347)
+    run = _at(_el("native_run", text="Çalıştır", y=0), 606, 324, 681, 349)
+    other = _at(_el("more", text="Daha", y=0), 700, 324, 760, 349)
+    left = _at(_el("menu", text="Menü", y=0), 200, 324, 330, 349)
+    below = _at(_el("go", text="Başlat", y=0), 340, 400, 440, 430)
+    assert _submitted(_screen("s:r1", left, field, other, run)) == "p:id/native_run"
+    assert _submitted(_screen("s:r2", field, run, below)) == "p:id/go"  # alttaki düğme önceliklidir
+    assert _submitted(_screen("s:r3", left, field)) is None
+
+
+def test_guessed_submit_also_tries_the_other_buttons() -> None:
+    """(W10, WN01b) İki eylemli formda ikinci düğme hiçbir metni almıyordu."""
+    fuzzer = _fuzzer(max_payloads_per_field=4)
+    fuzzer.policy = ActionPolicy.from_config(ExploreSection())
+    form = _screen(
+        "s:two",
+        _el("input", editable=True, y=100),
+        _el("first", text="Yığın taşması", y=200),
+        _el("second", text="Tampon taşması", y=300),
+    )
+    pressed = []
+    for _ in range(4):
+        last = _drain_case(fuzzer, form)[-1]
+        assert last.target is not None
+        pressed.append(last.target.resource_id)
+    assert pressed == ["p:id/first", "p:id/second"] * 2
+
+
 def _check(rid: str, text: str, y: int, checked: bool = False) -> UIElement:
     bounds = Bounds(x1=0, y1=y, x2=500, y2=y + 40)
     return UIElement(

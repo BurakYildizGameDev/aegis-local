@@ -1,0 +1,91 @@
+name: Windows uzun koşu
+
+# W-Faz 10: 2 saatlik koşuda araç belleği < 1 GB ve sabit mi, kanıt kotası tutuyor mu (scripts/ci/long_run.py).
+# Elle (Actions → Windows uzun koşu) ya da PR'a `windows-uzun` etiketi eklenince çalışır.
+on:
+  pull_request:
+    types: [labeled]
+  workflow_dispatch:
+    inputs:
+      duration:
+        description: "Koşu süresi (sn)"
+        default: "7200"
+
+permissions:
+  contents: read
+
+env:
+  PYTHONUTF8: "1"
+  DURATION: ${{ inputs.duration || '7200' }}
+  # Test hedefinin demo hesabı; gerçek bir hesap değil.
+  TEST_EMAIL: demo@aegis.test
+  TEST_PASSWORD: Aegis-2026
+
+jobs:
+  uzun:
+    name: uzun koşu
+    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'windows-uzun'
+    runs-on: windows-2025
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-dotnet@v6.1.0
+        with:
+          dotnet-version: "10.0.x"
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - run: uv sync --locked --extra windows
+      - name: Bildirimleri kapat
+        shell: pwsh
+        run: |
+          # İlk turda (ADR 0047 §2) bir bildirim (ShellExperienceHost "New notification") ön planı tuttu ve araç
+          # hedef pencereyi bir daha öne alamadı (activate_failed → max_recoveries). Tek kullanımlık koşucuda
+          # bildirimler kapatılır; araç kendisi kullanıcı ayarına dokunmaz.
+          $anahtarlar = @(
+            @{ Yol = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\PushNotifications'; Ad = 'ToastEnabled'; Deger = 0 },
+            @{ Yol = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Notifications\Settings'; Ad = 'NOC_GLOBAL_SETTING_TOASTS_ENABLED'; Deger = 0 },
+            @{ Yol = 'HKCU:\Software\Policies\Microsoft\Windows\Explorer'; Ad = 'DisableNotificationCenter'; Deger = 1 }
+          )
+          # New-Item -Force var olan anahtarı yeniden yaratmaya çalışır (ilk denemede yetki hatası); yalnız yoksa
+          # oluşturulur. Ayar yapılamazsa tur durmaz, uyarı yazılır (önlem en iyi çaba).
+          foreach ($a in $anahtarlar) {
+            try {
+              if (-not (Test-Path -LiteralPath $a.Yol)) { New-Item -Path $a.Yol -ErrorAction Stop | Out-Null }
+              New-ItemProperty -Path $a.Yol -Name $a.Ad -Value $a.Deger -PropertyType DWord -Force -ErrorAction Stop | Out-Null
+              Write-Host "Ayarlandı: $($a.Yol)\$($a.Ad)=$($a.Deger)"
+            } catch {
+              Write-Host "::warning::Bildirim ayarı yapılamadı ($($a.Yol)\$($a.Ad)): $($_.Exception.Message)"
+            }
+          }
+      - name: Hedefi derle
+        shell: pwsh
+        run: |
+          ./test-targets/windows/AegisTargetWin/build.ps1 -Rid win-x64 -Variant buggy
+          exit $LASTEXITCODE
+      - name: Koşu
+        shell: pwsh
+        env:
+          # 200 görüntü ~2,3 MB tutuyor (ölçüldü): 1 MB kota birkaç dakikada dolar. Varsayılan halka doldurmaz.
+          AEGIS_EVIDENCE__MAX_MB: "1"
+          AEGIS_EVIDENCE__RING_SIZE: "200"
+          AEGIS_RUN__MAX_RECOVERIES: "50"
+        run: |
+          uv run python scripts/ci/win_onplan.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          uv run aegis run --platform windows --artifact test-targets/windows/AegisTargetWin/out/win-x64/buggy --config test-targets/windows/AegisTargetWin/aegis_setup_flows.yaml --duration $env:DURATION --seed 1 --allow-unisolated --fail-on none --out kosu
+          exit $LASTEXITCODE
+      - name: Kabul
+        if: always()
+        shell: pwsh
+        run: |
+          uv run python scripts/ci/long_run.py kosu $env:DURATION
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: windows-uzun
+          path: kosu
+          retention-days: 14
+          if-no-files-found: warn

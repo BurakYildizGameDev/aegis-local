@@ -96,6 +96,10 @@ internal sealed class MainForm : Form
     private async Task RefreshAsync()
     {
         var settings = LoadSettings(_paths);
+#if AEGIS_FIXED
+        // WX01: ayarlardaki adres mutlak http(s) adresi değilse HttpClient yakalanmayan bir hata fırlatır.
+        if (!Uri.TryCreate(settings.Server, UriKind.Absolute, out var server) || (server.Scheme != Uri.UriSchemeHttp && server.Scheme != Uri.UriSchemeHttps)) return;
+#endif
         try
         {
             using var request = new HttpRequestMessage(HttpMethod.Get, settings.Server.TrimEnd('/') + "/notes");

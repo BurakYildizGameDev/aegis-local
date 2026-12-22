@@ -36,7 +36,7 @@ from aegis.engine.setup_flows import SetupFlowRunner, condition_holds, match_loc
 from aegis.engine.strategies.candidates import ActionPolicy, build_candidates
 from aegis.engine.strategies.coordinate_grid import CoordinateGrid
 from aegis.engine.strategies.registry import STRATEGIES
-from aegis.engine.strategies.unvisited_first import STALE_LIMIT, UnvisitedFirst
+from aegis.engine.strategies.unvisited_first import STALE_LIMIT, UnvisitedFirst, window_key
 from aegis.engine.strategies.weighted_novelty import WeightedNovelty
 
 PKG = "com.t"
@@ -689,6 +689,7 @@ def test_away_streak_returns_to_the_home_window_across_alternating_dialogs() -> 
     strategy.next_action(
         main, g, random.Random(0), _Budget()
     )  # ikinci farklı pencereden dönüldü: ana pencere
+    strategy.frontier["w"] = 0  # karşılama penceresinde iş kalmadı
     kinds = []
     for i in range(6):
         h = f"d{i}"
@@ -697,8 +698,8 @@ def test_away_streak_returns_to_the_home_window_across_alternating_dialogs() -> 
         action = strategy.next_action(dialog, g, random.Random(i), _Budget())
         assert action is not None
         kinds.append(action.type)
-    assert kinds[:4] == [ActionType.TAP] * 4  # pencere başına sayaç hiç dolmadı
-    assert ActionType.BACK in kinds[4:]  # uzak kalma sınırı: yol bilinmiyor, BACK
+    assert kinds[:2] == [ActionType.TAP] * 2  # pencere başına sayaç hiç dolmadı
+    assert ActionType.BACK in kinds[2:]  # (W10) dal payı ya da uzak kalma sınırı: yol bilinmiyor, BACK
 
 
 def test_home_window_is_not_taken_over_by_a_dialog_visited_more_often() -> None:
@@ -709,6 +710,118 @@ def test_home_window_is_not_taken_over_by_a_dialog_visited_more_often() -> None:
         strategy.next_action(_windowed(h, window, "x", "y"), g, random.Random(0), _Budget())
     for _ in range(50):
         g.observe("t")
+    assert strategy._home_window(g) == "Main"
+
+
+def _visit(strategy: UnvisitedFirst, g: ScreenGraph, *windows: str) -> None:
+    for window in windows:
+        g.observe(window)
+        strategy.next_action(_windowed(window, window, "x", "y"), g, random.Random(0), _Budget())
+
+
+def test_home_window_is_not_a_dialog_whose_tabs_have_their_own_names() -> None:
+    """(W10) Notepad++: Bul diyaloğunun sekmeleri ayrı pencere adıdır, birbirine geçince Bul'a iki farklı
+    pencereden girilmiş olur; kayıtlı 14 koşunun hepsinde ana pencere sanılıyordu."""
+    strategy, g = UnvisitedFirst(CAPS, ExploreSection(dangerous_probability=0)), ScreenGraph()
+    _visit(strategy, g, "Main", "Find", "Main", "Find", "Replace", "Find")
+    assert strategy._home_window(g) == "Main"
+
+
+def test_home_window_moves_up_when_the_opener_is_returned_to() -> None:
+    """(W10) ShareX, UVtools: önce alt pencereye dönüldü; onu açan pencereye dönülünce ana pencere odur."""
+    strategy, g = UnvisitedFirst(CAPS, ExploreSection(dangerous_probability=0)), ScreenGraph()
+    _visit(strategy, g, "Main", "Settings", "Menu editor", "Settings")
+    assert strategy._home_window(g) == "Settings"
+    _visit(strategy, g, "Main", "Settings", "Menu editor", "Settings")
+    assert strategy._home_window(g) == "Main"
+
+
+def test_window_key_ignores_the_document_part_of_the_title() -> None:
+    assert window_key("new # - Notepad++") == window_key("*new # - Notepad++") == "Notepad++"
+    assert window_key("*untitled – JabRef") == window_key("JabRef") == "JabRef"
+    assert window_key(".MainActivity") == ".MainActivity"
+    assert window_key("***") == "***"
+
+
+def _dialogs_opened(share: int, steps: int, seed: int = 0) -> int:
+    """Notepad++ benzeri uygulama: araç çubuğundan açılan, sekmeleri ayrı adlı beş sekmeli diyalog ve 8 menüde
+    6'şar öğenin açtığı, kendi seçenekleri olan 48 diyalog. Açılan farklı diyalog sayısı döner."""
+    caps = frozenset({Capability.TAP, Capability.BACK})
+    strategy = UnvisitedFirst(caps, ExploreSection(dangerous_probability=0, max_actions_per_window=share))
+    g, rng = ScreenGraph(), random.Random(seed)
+    main = _windowed("main", "doc - App", *(f"find{k}" for k in range(5)), *(f"menu{m}" for m in range(8)))
+    edited = main.model_copy(update={"window_name": "*doc - App"})
+
+    def show(h: str) -> ScreenState:
+        kind, _, rest = h.partition("/")
+        if kind == "main":
+            return edited if g.visit_count("main") % 2 else main
+        if kind == "menu":
+            return _windowed(h, "", *(f"item{rest}_{k}" for k in range(6)))
+        if kind == "tab":  # denenen her seçenek sekmeyi yeni bir ekran kimliğine böler
+            tab, version = rest.split("/")
+            options = (f"opt{tab}_{version}_{n}" for n in range(12))
+            return _windowed(h, f"Tab {tab}", *(f"find{k}" for k in range(5) if str(k) != tab), *options)
+        return _windowed(h, f"Dialog {rest}", "close", *(f"set{rest}_{n}" for n in range(6)))
+
+    here, seen = "main", set()
+    g.observe(here)
+    for _ in range(steps):
+        action = strategy.next_action(show(here), g, rng, _Budget())
+        assert action is not None
+        name = (action.target.resource_id or "").rsplit("/", 1)[-1] if action.target else ""
+        after = here
+        if action.type is ActionType.BACK or name == "close":
+            after = "main"
+        elif name.startswith("find"):
+            after = f"tab/{name[4:]}/0"
+        elif name.startswith("menu"):
+            after = f"menu/{name[4:]}"
+        elif name.startswith("item"):
+            after = f"dialog/{name[4:]}"
+        elif name.startswith("opt"):
+            _, tab, version = here.split("/")
+            after = f"tab/{tab}/{(int(version) + 1) % 8}"
+        g.record(here, action.model_copy(update={"screen_hash_before": here}), after)
+        here = after
+        g.observe(here)
+        strategy.on_result(action, _ok(action), show(here))
+        if here.startswith("dialog"):
+            seen.add(here)
+    return len(seen)
+
+
+def test_tabbed_dialog_does_not_take_a_share_for_every_tab() -> None:
+    """(W10) Notepad++: "Bul" diyaloğunun beş sekmesi keşfin üçte ikisini tüketti."""
+    assert min(_dialogs_opened(share=40, steps=400, seed=seed) for seed in range(3)) >= 40
+
+
+def test_trial_climb_is_undone_when_back_closes_the_app() -> None:
+    """(W10) Ana pencereyi açan bir karşılama penceresiydi: BACK uygulamayı kapatır, seçim geri alınır."""
+    caps = frozenset({Capability.TAP, Capability.BACK})
+    strategy = UnvisitedFirst(caps, ExploreSection(dangerous_probability=0, max_actions_per_window=2))
+    g = ScreenGraph()
+    _visit(strategy, g, "Welcome", "Main", "About", "Main")
+    assert strategy._home_window(g) == "Main"
+    main = _windowed("Main", "Main", *(f"m{k}" for k in range(40)))
+    backs = 0
+    for i in range(30):
+        g.observe("Main")
+        action = strategy.next_action(main, g, random.Random(i), _Budget())
+        assert action is not None
+        if action.type is ActionType.BACK:
+            backs += 1
+            g.observe("s:foreign", is_target_app=False)
+            g.record("Main", action.model_copy(update={"screen_hash_before": "Main"}), "s:foreign")
+    assert backs == 1
+    assert strategy._home_window(g) == "Main"
+
+
+def test_welcome_window_shown_again_after_a_restart_is_not_the_home_window() -> None:
+    strategy, g = UnvisitedFirst(CAPS, ExploreSection(dangerous_probability=0)), ScreenGraph()
+    _visit(strategy, g, "Welcome", "Main", "About", "Main")
+    strategy.reset_plan()
+    _visit(strategy, g, "Welcome", "Main")
     assert strategy._home_window(g) == "Main"
 
 

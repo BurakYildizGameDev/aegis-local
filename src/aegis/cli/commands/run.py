@@ -60,7 +60,7 @@ from aegis.drivers.fake.app_model import load_app_model
 from aegis.drivers.fake.driver import FakeDriver
 from aegis.drivers.rpc.client import RpcDriverClient
 from aegis.drivers.windows.driver import WindowsDriver
-from aegis.drivers.windows.process import resolve_launch
+from aegis.drivers.windows.process import LaunchPlan, resolve_launch
 from aegis.drivers.windows.wer import unrestored_windows_guard
 from aegis.engine.budget import build_phase_plan
 from aegis.engine.component_fuzzer import ComponentSetup, load_extra_dictionary
@@ -387,19 +387,20 @@ def _run(
                 driver_endpoint, token_file, clock, share_dir, config, master_seed, run_dir, artifact
             )
         else:
-            driver = WindowsDriver(
+            driver = _windows_driver(
                 config,
                 clock,
-                run_dir.root,
-                allow_unisolated=allow_unisolated,
-                allow_clear_data=allow_clear_data,
-                target_exe=launch_plan.exe,
-                launch_plan=launch_plan,
-                unrestored_runs=[
-                    r.root for r in unfinished if unrestored_windows_guard(r.windows_guard_path)
-                ],
+                run_dir,
+                launch_plan,
+                allow_unisolated,
+                allow_clear_data,
+                [r.root for r in unfinished if unrestored_windows_guard(r.windows_guard_path)],
             )
-        manifest_extra = {"device": "windows-local", "isolation": config.platform.windows.isolation}
+        manifest_extra = {
+            "device": "windows-local",
+            "isolation": config.platform.windows.isolation,
+            "app_id": app_id,  # ham --app-id: replay aynı hedefi bununla bulur
+        }
         target_app_id = app_id
         app_id = config_app
     if app_id is None:
@@ -584,6 +585,27 @@ def _android_device(config: RunConfig, run_dir: RunDir) -> tuple[AdbClient, Emul
         start_avd_fn=start_avd,
         wait_boot_fn=wait_boot,
         kill_fn=kill,
+    )
+
+
+def _windows_driver(
+    config: RunConfig,
+    clock: Clock,
+    run_dir: RunDir,
+    launch_plan: LaunchPlan,
+    allow_unisolated: bool,
+    allow_clear_data: bool,
+    unrestored: Sequence[Path] = (),
+) -> BaseDriver:
+    return WindowsDriver(
+        config,
+        clock,
+        run_dir.root,
+        allow_unisolated=allow_unisolated,
+        allow_clear_data=allow_clear_data,
+        target_exe=launch_plan.exe,
+        launch_plan=launch_plan,
+        unrestored_runs=unrestored,
     )
 
 
