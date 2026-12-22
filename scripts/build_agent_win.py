@@ -2,8 +2,8 @@
 
     uv run python scripts/build_agent_win.py --arch x64 --out dist
 
-Hedef makinede Python ya da uv gerekmez; zip açılır, `baslat.cmd` çalıştırılır. Tekerlekler hedef platform için
-indirildiğinden paket Linux'ta da üretilir. Bağımlılık sürümleri ve karmaları `uv.lock`'tan gelir.
+Hedef makinede Python ya da uv gerekmez; zip açılır, `baslat.cmd` çalıştırılır. Tekerlekler hedef platform
+için indirildiğinden paket Linux'ta da üretilir. Bağımlılık sürümleri ve karmaları `uv.lock`'tan gelir.
 """
 
 from __future__ import annotations
@@ -76,7 +76,7 @@ def install(arch: str, target: Path) -> None:
     with tempfile.TemporaryDirectory() as tmp:
         lock = Path(tmp) / "kilit.txt"
         subprocess.run(
-            ["uv", "export", "--locked", "--quiet", "--extra", "windows", "--no-emit-project", "-o", str(lock)],
+            ["uv", "export", "-q", "--locked", "--extra", "windows", "--no-emit-project", "-o", str(lock)],
             cwd=REPO,
             check=True,
         )
