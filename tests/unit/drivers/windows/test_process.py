@@ -228,7 +228,7 @@ def test_launch_records_root_creation_time(monkeypatch: pytest.MonkeyPatch, tmp_
     assert app._root_created == {4321: 1234.5}
 
 
-def test_pids_records_reused_root(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+def test_pids_records_identity_excluded(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     import aegis.drivers.windows.process as proc_mod
 
     exe = tmp_path / "app.exe"
@@ -247,7 +247,7 @@ def test_pids_records_reused_root(monkeypatch: pytest.MonkeyPatch, tmp_path: Pat
     impostor = ProcInfo(30, 4, "C:\\Windows\\System32\\svchost.exe", "svchost.exe", created=1800.0)
     monkeypatch.setattr(proc_mod, "_processes", lambda family, name: [impostor])
     assert app.pids() == set()
-    assert app.reused_pids == {30}
+    assert app.identity_excluded == {30: "svchost.exe"}
 
     # Kök çıktı; pid'i tesadüfen ölü kökünkiyle aynı olan eski bir sürecin ebeveyni sayılıyordu.
     listener = ProcInfo(
@@ -256,7 +256,7 @@ def test_pids_records_reused_root(monkeypatch: pytest.MonkeyPatch, tmp_path: Pat
     worker = ProcInfo(41, 40, "C:\\actions-runner\\bin\\Runner.Worker.exe", "Runner.Worker.exe", created=20.0)
     monkeypatch.setattr(proc_mod, "_processes", lambda family, name: [listener, worker])
     assert app.pids() == set()
-    assert app.stale_children == {40: "Runner.Listener.exe"}
+    assert app.identity_excluded == {30: "svchost.exe", 40: "Runner.Listener.exe", 41: "Runner.Worker.exe"}
 
 
 def test_stale_ppid_process_is_not_handoff_child() -> None:

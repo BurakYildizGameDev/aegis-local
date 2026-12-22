@@ -209,8 +209,7 @@ class WindowsDriver(BaseDriver):
         self._closed_by_back = 0.0
         self._closed_by_user = 0.0
         self._death_reported = False
-        self._reused_reported: set[int] = set()
-        self._stale_reported: set[int] = set()
+        self._excluded_reported: set[int] = set()
         self._hang_since: float | None = None
         self._hang_reported = False
         self._last_hang_probe: float | None = None
@@ -751,16 +750,11 @@ class WindowsDriver(BaseDriver):
         proc = self.proc
         if proc and not self._closing:
             alive = proc.pids()
-            reused = set(getattr(proc, "reused_pids", ())) - self._reused_reported
-            for pid in sorted(reused):
-                # Çıkan kökün pid'i başka bir sürece verildi; o süreç hedef sayılmadı (W9).
-                self._notices.append({"name": "pid_reused", "pid": pid})
-            self._reused_reported |= reused
-            stale = dict(getattr(proc, "stale_children", {}))
-            for pid in sorted(set(stale) - self._stale_reported):
-                # ppid'i kökün pid'i olan ama kökten önce oluşmuş süreç: hedefin çocuğu sayılmadı (W9).
-                self._notices.append({"name": "stale_ppid_ignored", "pid": pid, "image": stale[pid]})
-            self._stale_reported |= set(stale)
+            excluded = dict(getattr(proc, "identity_excluded", {}))
+            for pid in sorted(set(excluded) - self._excluded_reported):
+                # Pid'i devralan ya da bayat ppid'li süreç: oluşturulma zamanı onu hedef dışı bıraktı (W9).
+                self._notices.append({"name": "pid_identity_excluded", "pid": pid, "image": excluded[pid]})
+            self._excluded_reported |= set(excluded)
             if alive:
                 anr = self._check_hang()
                 if anr is not None:
