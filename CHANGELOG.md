@@ -14,6 +14,8 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
     Gönder düğmesi tahminse formun diğer düğmeleri de sırayla denenir.
   - Basınca uygulamayı donduran düğme denenmiş sayılıyor. Önceden ekran okunamadığı için sayılmıyor, araç her
     yeniden başlatmada aynı düğmeye basıyordu (kabul koşularında sürenin üçte ikisine kadar).
+  - Düzeltildi (güvenlik): ekranın altına taşan bir düğmeye tıklama görev çubuğuna düşebiliyor, Arama ya da Dosya
+    Gezgini açılabiliyordu. Ekran dışındaki noktaya artık tıklanmaz; hedef pencere ekrana sığdırılır.
   - Windows kabul matrisi: 3 tohum × 3 makine (`win-kabul.yml`, `scripts/win_matrix.py`).
 - **W-Faz 9b — Keşif kapsamı, belirsiz kurallar ve Java Access Bridge** (ADR 0048):
   - Keşif önce yeni pencere açabilecek öğeleri dener, formlar sonra gelir (`explore.navigation_first`). Aynı
