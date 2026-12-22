@@ -198,7 +198,7 @@ def test_offscreen_button_never_clicks_the_taskbar(target_dir: Path, tmp_path: P
     driver = launch(target_dir, tmp_path)
     try:
         hwnd = driver.proc.windows()[0].hwnd
-        button = next(e for e in driver.get_screen().elements if e.text == "Ayarlar")
+        button = next(e for e in driver.get_screen().elements if e.locator.resource_id == "loginButton")
         info = win32.window_info(hwnd)
         assert info is not None
         _, vy, _, vh = win32.virtual_screen()
