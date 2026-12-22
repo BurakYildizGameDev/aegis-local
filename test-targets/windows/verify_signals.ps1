@@ -248,7 +248,13 @@ try {
 
     if (-not $Fixed) {
         # WN01a: AegisTargetNative --crash stack -> 0xC00000FD (-1073741571)
-        $res = Invoke-TargetApp -ExePath $nativeExe -Arguments '--crash stack' -TimeoutSeconds 20
+        # Windows, taşan yığında istisna dağıtımına yer kalmazsa süreci arada bir 0xC0000005 ile bitirir
+        # (CI'da yaklaşık 10 koşuda 1). Yalnız bu kodda yeniden denenir; başka her sonuç hemen kalır.
+        for ($attempt = 1; $attempt -le 3; $attempt++) {
+            $res = Invoke-TargetApp -ExePath $nativeExe -Arguments '--crash stack' -TimeoutSeconds 20
+            if ($res.TimedOut -or $res.ExitCode -ne -1073741819) { break }
+            Write-Warning "WN01a: deneme $attempt 0xC0000005 ile bitti"
+        }
         $ok = (-not $res.TimedOut) -and ($res.ExitCode -eq -1073741571)
         Add-Result -Name 'WN01a' -Passed $ok -Detail ("TimedOut={0}, ExitCode={1}" -f $res.TimedOut, $res.ExitCode)
 
