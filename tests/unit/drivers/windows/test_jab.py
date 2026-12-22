@@ -79,25 +79,25 @@ def test_to_elements_mapping() -> None:
 
 def test_java_home_of(monkeypatch: pytest.MonkeyPatch) -> None:
     process = SimpleNamespace(
-        name=lambda: "javaw.exe", exe=lambda: r"C:\Java\bin\javaw.exe", memory_maps=lambda: []
+        name=lambda: "javaw.exe", exe=lambda: "C:/Java/bin/javaw.exe", memory_maps=lambda: []
     )
     monkeypatch.setattr(jab.psutil, "Process", lambda _pid: process)
-    assert jab.java_home_of([1]) == Path(r"C:\Java")
+    assert jab.java_home_of([1]) == Path("C:/Java")
 
     process = SimpleNamespace(
-        name=lambda: "app.exe", memory_maps=lambda: [SimpleNamespace(path=r"C:\Java\bin\server\jvm.dll")]
+        name=lambda: "app.exe", memory_maps=lambda: [SimpleNamespace(path="C:/Java/bin/server/jvm.dll")]
     )
     monkeypatch.setattr(jab.psutil, "Process", lambda _pid: process)
-    assert jab.java_home_of([2]) == Path(r"C:\Java")
+    assert jab.java_home_of([2]) == Path("C:/Java")
 
     # PATH'teki java.exe yönlendirici olabilir: yüklü jvm.dll görüntü yolundan önceliklidir.
     process = SimpleNamespace(
         name=lambda: "java.exe",
-        exe=lambda: r"C:\javapath\java.exe",
-        memory_maps=lambda: [SimpleNamespace(path=r"C:\Jdk\bin\server\jvm.dll")],
+        exe=lambda: "C:/javapath/java.exe",
+        memory_maps=lambda: [SimpleNamespace(path="C:/Jdk/bin/server/jvm.dll")],
     )
     monkeypatch.setattr(jab.psutil, "Process", lambda _pid: process)
-    assert jab.java_home_of([3]) == Path(r"C:\Jdk")
+    assert jab.java_home_of([3]) == Path("C:/Jdk")
 
     def denied(_pid: int) -> Any:
         raise psutil.AccessDenied(1)
