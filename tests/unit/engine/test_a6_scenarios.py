@@ -14,7 +14,7 @@ import pytest
 from aegis.core.config import RunConfig
 from aegis.core.events import RunEvent
 from aegis.core.findings import Severity
-from aegis.core.models import ActionType, Capability, ScreenState
+from aegis.core.models import Action, ActionResult, ActionType, Capability, ScreenState
 from aegis.core.severity import SeverityRules
 from aegis.drivers.fake.app_model import load_app_model
 from aegis.drivers.fake.driver import FakeDriver
@@ -193,6 +193,39 @@ def test_stuck_screen_back_then_restart_and_ux_finding(tmp_path: Path) -> None:
     [finding] = [f for f in result.findings if f.rule_id == "UX-STUCK-001"]
     assert ".KioskActivity" in finding.title
     assert result.reason == "budget_exhausted"
+
+
+def test_undelivered_actions_are_not_evidence_of_a_stuck_screen(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """(W9b, Joplin + Paint) Dokunuşlar başka pencere yüzünden gönderilmediyse kurtarma yine çalışır ama
+    UX-STUCK-001 üretilmez."""
+    perform = FakeDriver.perform
+
+    def covered(self: FakeDriver, action: Action) -> ActionResult:
+        if action.type is ActionType.TAP and self.get_screen().window_name.endswith("KioskActivity"):
+            now = self.clock.now()
+            return ActionResult(
+                action_id=action.action_id,
+                ok=False,
+                error_code="OUTSIDE_TARGET",
+                started_at=now,
+                ended_at=now,
+            )
+        return perform(self, action)
+
+    monkeypatch.setattr(FakeDriver, "perform", covered)
+    result, events, _ = run_fake(
+        tmp_path,
+        TRAPS,
+        strategy=UnvisitedFirst(CAPS, cfg().explore),
+        cfg=cfg(120, avoid_patterns=["(?i)bozuk|web"], stuck_after_actions=4),
+        oracles=[CrashOracle(), UiStuckOracle()],
+    )
+    stuck = [r for r in recoveries(events) if r["reason"] == "ui_stuck" and r["step"] == "back"]
+    assert stuck
+    assert stuck[0]["undelivered"] > 0
+    assert not [f for f in result.findings if f.rule_id == "UX-STUCK-001"]
 
 
 def test_crash_loop_cleared_by_clear_data_and_run_continues(tmp_path: Path) -> None:

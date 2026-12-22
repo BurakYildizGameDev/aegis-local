@@ -18,6 +18,7 @@ from typing import Any
 
 from aegis.core.hints import InputConstant
 from aegis.static.android_rules.constants import usable
+from aegis.static.windows.dotnet import Loaded, load
 
 WINDOW = 4  # karşılaştırma çağrısından önce bakılan komut sayısı
 MAX_METHODS = 50_000
@@ -281,18 +282,14 @@ def _compressed(blob: bytes, pos: int) -> tuple[int, int] | None:
     return None
 
 
-def extract(data: bytes, where: str) -> list[InputConstant]:
-    """Derlemedeki karşılaştırılan dizge sabitleri (tekrarsız, ilk görülen yer kalır)."""
-    try:
-        import dnfile
-    except ImportError:
-        return []
-    dn: Any = None
+def extract(data: bytes, where: str, loaded: Loaded | None = None) -> list[InputConstant]:
+    """Derlemedeki karşılaştırılan dizge sabitleri (tekrarsız, ilk görülen yer kalır).
+
+    `loaded`: `dotnet.load` ile bir kez ayrıştırılmış derleme."""
+    dn: Any = (load(data) if loaded is None else loaded)[0]
     found: dict[str, InputConstant] = {}
     try:
-        dn_pe: Any = dnfile.dnPE  # dnfile türsüz
-        dn = dn_pe(data=data)
-        if getattr(dn, "net", None) is None or getattr(dn.net, "mdtables", None) is None:
+        if dn is None or getattr(dn, "net", None) is None or getattr(dn.net, "mdtables", None) is None:
             return []
         assembly = _Assembly(dn)
         methods = getattr(assembly.tables, "MethodDef", None)
@@ -313,8 +310,4 @@ def extract(data: bytes, where: str) -> list[InputConstant]:
                 continue
     except Exception:
         return list(found.values())
-    finally:
-        close = getattr(dn, "close", None)
-        if callable(close):
-            close()
     return list(found.values())

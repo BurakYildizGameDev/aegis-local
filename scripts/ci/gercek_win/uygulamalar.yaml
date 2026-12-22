@@ -3,6 +3,7 @@
 # kurmaz (W11'de Sandbox içinde). Bulguların yalnız kural kimliği ve sayısı paylaşılır (Doküman 4, A-Faz 17).
 #
 # adres: indirilecek dosya. bicim: zip | 7z_nsis (electron-builder taşınabilir exe: 7z ile iki kat açılır).
+# surecler: hedef sayılması beklenen başka süreçler; bunların ve exe'nin dışındaki hedef ekran turu düşürür.
 # exe: açılan klasörde başlatılacak ikilinin adı (alt klasörde olabilir; ilk eşleşme). makine: GitHub koşucusu.
 # tur: destek matrisindeki (Doküman 5 §1.5) uygulama türü. pencereler: kapsam ölçütünün referans listesi;
 # ilk geçerli turdan sonra koşu ekran görüntüleri ve uygulamanın menüleri incelenerek yazılır (o zamana dek boş);
@@ -88,6 +89,7 @@ uygulamalar:
     tur: winui
     surum: sistem
     aumid: Microsoft.WindowsCalculator_8wekyb3d8bbwe!App
+    surecler: [ApplicationFrameHost.exe, CalculatorApp.exe]
     makine: windows-11-arm
     not: "Kurulu sistem uygulaması (UWP/WinUI); yalnız okuma ve gezinme"
     # Tek pencereli uygulama: kipler (bilimsel, programcı, dönüştürücüler) aynı pencerede; pencere temelli
@@ -131,8 +133,9 @@ uygulamalar:
     sha256: e6769537bbb56cc52c1289ebef2e3d051912bb8b10691d320f28b945f15819a4
     bicim: zip
     exe: mucommander.exe
+    surecler: [javaw.exe, java.exe]  # başlatıcı işi kurulu Java'ya devreder
     makine: windows-2025
-    not: "Swing: UIA ağacı beklenmiyor (Java Access Bridge UIA değildir); kör mod ölçülür"
+    not: "Swing: UIA ağacı boştur; ekranlar Java Access Bridge ile okunur (W9b, ADR 0048 §8)"
     pencereler: []
   appflowy:
     tur: flutter

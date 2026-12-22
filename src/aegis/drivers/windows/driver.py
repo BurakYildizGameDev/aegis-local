@@ -4,8 +4,11 @@ from __future__ import annotations
 
 import hashlib
 import os
+import shutil
 import time
-from collections.abc import Callable, Sequence
+from collections import deque
+from collections.abc import Callable, Iterable, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -39,7 +42,7 @@ from aegis.core.models import (
     UIElement,
 )
 from aegis.drivers.base import BaseDriver
-from aegis.drivers.windows import dialogs, environment, ntstatus, screenshot, surface, tree, win32
+from aegis.drivers.windows import dialogs, environment, jab, ntstatus, screenshot, surface, tree, win32
 from aegis.drivers.windows.dbwin import DebugOutputCapture
 from aegis.drivers.windows.eventlog import EventLogReader, WinEvent, extract_dotnet_exception
 from aegis.drivers.windows.input import WinInputPerformer
@@ -48,6 +51,7 @@ from aegis.drivers.windows.process import (
     LaunchPlan,
     expand_data_paths,
     resolve_launch,
+    target_on_screen,
     window_owned,
 )
 from aegis.drivers.windows.storage import (
@@ -100,16 +104,24 @@ LOG_LINES_KEPT = 500  # drain_log_lines arasında tutulan en çok satır
 EVENTLOG_TEXT_POLL_S = 2.0  # Event Log canary taraması en sık bu aralıkla (her biri bir wevtutil süreci)
 
 
+# (W9b) Soğuk JVM koşucuda 13–17 sn'de pencere açar; süreç ölürse bekleme zaten hemen biter.
+LAUNCH_WINDOW_TIMEOUT_S = 30.0
 WINDOW_GONE_RETRIES = 3  # okuma sırasında kapanan pencere için yeniden deneme
 WINDOW_GONE_SETTLE_S = 0.2
+HIDDEN_WINDOW_RETRIES = 3  # ön plandaki gizli hedef pencerenin görünmesi için bekleme sayısı
+HIDDEN_WINDOW_SETTLE_S = 0.2
 HANG_PROBE_TIMEOUT_MS = 250
 HANG_THRESHOLD_S = 5.0
 HANG_PROBE_MIN_INTERVAL_S = 1.0
+# (W9b) Takılma bu kadar sürerse düzelmesi beklenmeden "düzelmedi" olarak bildirilir.
+HANG_CONFIRM_S = 20.0
+RECENT_ACTIONS = 8
 # (W9) Uygulamanın kendi seçtiği çıkış kodu üst sınırı (ExitProcess(n)); NTSTATUS çökmeleri 0xC…, .NET
 # barındırıcı hataları 0x8000… aralığındadır.
 APP_CHOSEN_EXIT_MAX = 0xFFFF
 CHROMIUM_A11Y_FLAG = "--force-renderer-accessibility"
 WEBVIEW2_ARGS_ENV = "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"
+JAB_CONNECT_TIMEOUT_S = 5.0  # (W9b) yeniden başlatılan JVM'in Java Access Bridge'e bağlanması
 CHROMIUM_AUTO_MIN_ACTIONABLE = 3
 
 
@@ -127,6 +139,20 @@ def _has_chromium_webview(raw: RawTree, elements: Sequence[UIElement]) -> bool:
 
 def _actionable_count(elements: Sequence[UIElement]) -> int:
     return sum(1 for el in elements if el.clickable or el.editable or el.checkable)
+
+
+@dataclass(frozen=True)
+class _PendingHang:
+    """(W9b) Eşiği geçmiş, sonucu (düzeldi / düzelmedi) beklenen takılma."""
+
+    start: float
+    qualified_at: float
+    pid: int
+    hwnd: int
+    window_name: str
+    is_hung: bool
+    send_message_timeout: bool
+    action: tuple[float, str, str, str] | None
 
 
 def _viewport(info: WindowInfo) -> Bounds:
@@ -205,6 +231,7 @@ class WindowsDriver(BaseDriver):
         self._secure_windows: set[str] = set()
         self._known_pids: set[int] = set()
         self._cpu_previous: tuple[float, float] | None = None
+        self._ui_cpu_previous: tuple[int, float, float] | None = None  # (W9b) (tid, zaman, cpu sn)
         self._closing = False
         self._closed_by_back = 0.0
         self._closed_by_user = 0.0
@@ -212,6 +239,9 @@ class WindowsDriver(BaseDriver):
         self._excluded_reported: set[int] = set()
         self._hang_since: float | None = None
         self._hang_reported = False
+        self._hang_pending: _PendingHang | None = None
+        # (W9b) Son aksiyonlar (zaman, tür, stres, komut): ANR'yi tetikleyen, takılmadan önceki aksiyondur.
+        self._recent_actions: deque[tuple[float, str, str, str]] = deque(maxlen=RECENT_ACTIONS)
         self._last_hang_probe: float | None = None
         self._last_target_hwnd: int | None = None
         self._last_target_window_name = ""
@@ -220,6 +250,10 @@ class WindowsDriver(BaseDriver):
         self._extra_launch_args: tuple[str, ...] = ()
         self._extra_env: dict[str, str] = {}
         self._chromium_a11y_decided = self.cfg.chromium_accessibility == "never"
+        self._java_env: dict[str, str] = {}
+        self._java_a11y_decided = self.cfg.java_access_bridge == "never"
+        self._jab_client: jab.JabClient | None = None
+        self._jab_tree_reported = False
 
     def capabilities(self) -> frozenset[Capability]:
         caps = set(_CAPABILITIES)
@@ -463,8 +497,7 @@ class WindowsDriver(BaseDriver):
 
     def launch(self) -> None:
         self._death_reported = False
-        self._hang_since = None
-        self._hang_reported = False
+        self._reset_hang()
         self._last_hang_probe = None
         self._last_target_hwnd = None
         self._last_target_window_name = ""
@@ -472,15 +505,16 @@ class WindowsDriver(BaseDriver):
         args = self.target.launch_args if self.target else ()
         pid = self._launch_proc(proc, args)
         self._known_pids = {pid}
-        window = proc.wait_window(15)
+        window = proc.wait_window(LAUNCH_WINDOW_TIMEOUT_S)
         if window is None:
             code = proc.exit_code()
             if code is not None:
                 info = ntstatus.describe(code)
                 if info.kind in {"managed_crash", "native_crash", "abort"}:
                     return
-                raise DriverError(f"Uygulama pencere açmadan çıktı (çıkış kodu {info.code_hex})")
-            raise DriverError("Uygulama penceresi 15 saniye içinde açılmadı")
+                if not proc.alive():  # başlatıcı çıkmış ama devrettiği süreç yaşıyorsa sorun gecikmedir
+                    raise DriverError(f"Uygulama pencere açmadan çıktı (çıkış kodu {info.code_hex})")
+            raise DriverError(f"Uygulama penceresi {LAUNCH_WINDOW_TIMEOUT_S:.0f} saniye içinde açılmadı")
         self._last_target_hwnd = window.hwnd
         self._last_target_window_name = window.title
         if win32.process_elevated(window.pid) and not win32.self_elevated():
@@ -532,6 +566,8 @@ class WindowsDriver(BaseDriver):
         proc = self._require_proc()
         pids = proc.pids()
         self._known_pids.update(pids)
+        if info and window_owned(info, pids) and not target_on_screen(info, proc):
+            info = self._wait_visible(proc)
         if info and window_owned(info, pids):
             current = info
             self._last_target_hwnd = current.hwnd
@@ -583,6 +619,10 @@ class WindowsDriver(BaseDriver):
                 elements = result.elements
                 if self._maybe_enable_chromium_accessibility(raw, elements):
                     return self._read_screen_once()
+                if self._maybe_enable_java_access_bridge(current, pids, elements):
+                    return self._read_screen_once()
+                if not tree.has_actionable(elements):
+                    elements = self._java_elements(current.hwnd) or elements
                 parts = [current.process_name, name]
                 occurrences: dict[str, int] = {}
                 for element in elements:
@@ -627,6 +667,19 @@ class WindowsDriver(BaseDriver):
         self._last_screen = screen
         return screen
 
+    def _wait_visible(self, proc: AppProcess) -> WindowInfo | None:
+        """Hedefin görünür penceresi kalmadı: geçiş anı olabilir, kısa süre beklenir. Sürerse ekranda
+        hedef yoktur (None) ve kurtarma merdiveni uygulamayı geri getirir."""
+        info: WindowInfo | None = None
+        for _ in range(HIDDEN_WINDOW_RETRIES):
+            self.clock.sleep(HIDDEN_WINDOW_SETTLE_S)
+            fg = win32.foreground_window()
+            info = win32.window_info(fg) if fg else None
+            if info is None or not window_owned(info, proc.pids()) or target_on_screen(info, proc):
+                return info
+        self._notices.append({"name": "target_window_hidden", "window": info.class_name if info else ""})
+        return None
+
     def _dialog_event(self, dialog: dialogs.WinDialog, other_app: bool) -> DeviceEvent:
         return DeviceEvent(
             type=DeviceEventType.SYSTEM_DIALOG,
@@ -644,14 +697,14 @@ class WindowsDriver(BaseDriver):
         proc = self._require_proc()
         fg = win32.foreground_window()
         info = win32.window_info(fg) if fg else None
-        if info and window_owned(info, proc.pids()):
+        if info and target_on_screen(info, proc):
             return True
         windows = proc.windows()
         if windows:
             win32.activate(windows[0].hwnd)
         fg = win32.foreground_window()
         info = win32.window_info(fg) if fg else None
-        return bool(info and window_owned(info, proc.pids()))
+        return bool(info and target_on_screen(info, proc))
 
     def capture_screenshot(self, dest: Path) -> Path:
         proc = self._require_proc()
@@ -723,6 +776,7 @@ class WindowsDriver(BaseDriver):
         window = win32.window_info(fg) if fg else None
         owned = bool(window and window_owned(window, pids))
         pid = self._started_pid() or (min(pids) if pids else None)
+        ui_cpu = self._ui_thread_cpu(window if owned else None, pids, now)
         return TelemetrySnapshot(
             timestamp=self.clock.now(),
             process_alive=bool(pids),
@@ -737,8 +791,37 @@ class WindowsDriver(BaseDriver):
                 "handles": float(handles),
                 "gdi_objects": float(gdi_objects),
                 "user_objects": float(user_objects),
+                **({"main_thread_cpu_percent": ui_cpu} if ui_cpu is not None else {}),
             },
         )
+
+    def _ui_thread_cpu(self, window: WindowInfo | None, pids: Iterable[int], now: float) -> float | None:
+        """(W9b) Hedef pencerenin sahibi olan UI iş parçacığının CPU'su, tek çekirdeğe göre yüzde.
+
+        `cpu_percent` sürecin bütün iş parçacıklarının toplamıdır (JVM'in GC/JIT iş parçacıkları dahil);
+        PERF-CPU-001 "UI kilitlenmesi" der ve varsa bu ölçüyü kullanır. İki örnek aynı iş parçacığında
+        alınmadıysa ölçü verilmez."""
+        if window is None and self._last_target_hwnd is not None:
+            last = win32.window_info(self._last_target_hwnd)
+            window = last if last is not None and window_owned(last, set(pids)) else None
+        tid = win32.window_thread_id(window.hwnd) if window is not None else 0
+        if window is None or not tid:
+            self._ui_cpu_previous = None
+            return None
+        try:
+            spent = next(
+                (t.user_time + t.system_time for t in psutil.Process(window.pid).threads() if t.id == tid),
+                None,
+            )
+        except (psutil.NoSuchProcess, psutil.AccessDenied, OSError):
+            spent = None
+        if spent is None:
+            self._ui_cpu_previous = None
+            return None
+        previous, self._ui_cpu_previous = self._ui_cpu_previous, (tid, now, spent)
+        if previous is None or previous[0] != tid or now <= previous[1]:
+            return None
+        return round(max(0.0, (spent - previous[2]) / (now - previous[1]) * 100), 1)
 
     def _started_pid(self) -> int | None:
         process = self.proc
@@ -755,6 +838,9 @@ class WindowsDriver(BaseDriver):
                 # Pid'i devralan ya da bayat ppid'li süreç: oluşturulma zamanı onu hedef dışı bıraktı (W9).
                 self._notices.append({"name": "pid_identity_excluded", "pid": pid, "image": excluded[pid]})
             self._excluded_reported |= set(excluded)
+            if not alive and self._hang_pending is not None:
+                pending, self._hang_pending = self._hang_pending, None  # takılıyken öldü: sonuç bilinmiyor
+                result.append(self._hang_event(pending, self.clock.now(), recovered=None))
             if alive:
                 anr = self._check_hang()
                 if anr is not None:
@@ -879,34 +965,72 @@ class WindowsDriver(BaseDriver):
         probe_end = self.clock.now()
         self._last_hang_probe = probe_end
         if not hung_api and responsive:
+            pending = self._hang_pending
+            self._hang_pending = None
             self._hang_since = None
             self._hang_reported = False
-            return None
+            return self._hang_event(pending, probe_end, recovered=True) if pending is not None else None
         if self._hang_since is None:
             self._hang_since = probe_start
         duration_s = probe_end - self._hang_since
         if hung_api:
             duration_s = max(duration_s, HANG_THRESHOLD_S)
         if (hung_api or duration_s >= HANG_THRESHOLD_S) and not self._hang_reported:
+            # (W9b) Takılma hemen bildirilmez: düzelince ya da HANG_CONFIRM_S dolunca süresiyle bildirilir.
+            # IsHungAppWindow doğruysa pencere en az 5 sn mesaj işlememiştir; başlangıç ona göre geri alınır.
             self._hang_reported = True
-            wname = self._last_target_window_name or target.title or target.class_name
-            return DeviceEvent(
-                type=DeviceEventType.ANR,
-                timestamp=probe_end,
+            start = min(self._hang_since, probe_end - HANG_THRESHOLD_S) if hung_api else self._hang_since
+            self._hang_pending = _PendingHang(
+                start=start,
+                qualified_at=probe_end,
                 pid=target.pid,
-                summary=f"Uygulama yanıt vermiyor ({wname}, {duration_s:.1f} sn)",
-                metadata={
-                    "source": "win32_hung",
-                    "duration_s": round(duration_s, 2),
-                    "is_hung": hung_api,
-                    "send_message_timeout": smt_timed_out,
-                    "hwnd": target.hwnd,
-                    "window_name": wname,
-                    "activity": wname,
-                    "reason": f"Window not responding ({duration_s:.1f}s)",
-                },
+                hwnd=target.hwnd,
+                window_name=self._last_target_window_name or target.title or target.class_name,
+                is_hung=hung_api,
+                send_message_timeout=smt_timed_out,
+                action=next((a for a in reversed(self._recent_actions) if a[0] <= start + 0.5), None),
             )
+            return None
+        pending = self._hang_pending
+        if pending is not None and probe_end - pending.start >= HANG_CONFIRM_S:
+            self._hang_pending = None
+            return self._hang_event(pending, probe_end, recovered=False)
         return None
+
+    def _reset_hang(self) -> None:
+        """Süreç kapatıldı ya da yeniden başlatıldı: bekleyen takılma sonucu bilinmeden bildirilir."""
+        pending, self._hang_pending = self._hang_pending, None
+        if pending is not None:
+            self._events.append(self._hang_event(pending, self.clock.now(), recovered=None))
+        self._hang_since = None
+        self._hang_reported = False
+
+    @staticmethod
+    def _hang_event(pending: _PendingHang, end: float, *, recovered: bool | None) -> DeviceEvent:
+        duration_s = max(end - pending.start, HANG_THRESHOLD_S)
+        name = pending.window_name
+        action = pending.action
+        return DeviceEvent(
+            type=DeviceEventType.ANR,
+            timestamp=pending.qualified_at,
+            pid=pending.pid,
+            summary=f"Uygulama yanıt vermiyor ({name}, {duration_s:.1f} sn)",
+            metadata={
+                "source": "win32_hung",
+                "duration_s": round(duration_s, 2),
+                "recovered": recovered,
+                "is_hung": pending.is_hung,
+                "send_message_timeout": pending.send_message_timeout,
+                "hwnd": pending.hwnd,
+                "window_name": name,
+                "activity": name,
+                "reason": f"Window not responding ({duration_s:.1f}s)",
+                "after_action": action[1] if action else "",
+                "after_stress": action[2] if action else "",
+                "after_command": action[3] if action else "",
+                "since_action_s": round(pending.start - action[0], 2) if action else None,
+            },
+        )
 
     def _exit_events(self, code: int) -> list[DeviceEvent]:
         info = ntstatus.describe(code)
@@ -1205,8 +1329,7 @@ class WindowsDriver(BaseDriver):
         finally:
             self._closing = False
         self._death_reported = False
-        self._hang_since = None
-        self._hang_reported = False
+        self._reset_hang()
         self._last_hang_probe = None
         self._last_target_hwnd = None
         self._last_target_window_name = ""
@@ -1261,6 +1384,15 @@ class WindowsDriver(BaseDriver):
     def perform(self, action: Action) -> ActionResult:
         if self.performer is None:
             raise DriverError("Windows sürücüsü kurulmamış")
+        # (W9b) ANR olayına "hangi aksiyondan sonra" bilgisi için.
+        self._recent_actions.append(
+            (
+                self.clock.now(),
+                action.type.value,
+                str(action.params.get("stress") or ""),
+                str(action.params.get("command") or ""),
+            )
+        )
         screen = self._last_screen
         if screen is None:
             no_screen_action = (
@@ -1291,7 +1423,8 @@ class WindowsDriver(BaseDriver):
         if (
             result.ok
             and target is not None
-            and action.type in {ActionType.TAP, ActionType.LONG_PRESS}
+            # (W9b) Stresin hızlı dokunması da kapat düğmesine basmaktır (ScreenToGif çıkış kodu 2).
+            and action.type in {ActionType.TAP, ActionType.LONG_PRESS, ActionType.RAPID_TAP}
             and dialogs.is_close_intent(
                 [target.content_desc or "", target.resource_id or "", target.text or ""], screen.window_name
             )
@@ -1346,6 +1479,9 @@ class WindowsDriver(BaseDriver):
                 self.proc.kill()
             if self.uia:
                 self.uia.close()
+            if self._jab_client:
+                self._jab_client.close()
+                shutil.rmtree(self.run_dir / "jab", ignore_errors=True)
             if self.proc and self.proc.plan.kind == "portable":
                 self.proc.remove_copy()
             if self.proc and (self.proc.pids() or self.proc.windows()):
@@ -1356,8 +1492,7 @@ class WindowsDriver(BaseDriver):
                 if errs:
                     self._notices.append({"name": "wer_restore_failed", "errors": errs})
             self._closing = False
-            self._hang_since = None
-            self._hang_reported = False
+            self._reset_hang()
             self._last_hang_probe = None
             self._torn_down = True
 
@@ -1416,9 +1551,89 @@ class WindowsDriver(BaseDriver):
         if self.cfg.chromium_accessibility == "always" and not self._chromium_a11y_decided:
             self._configure_chromium_accessibility(plan)
         launch_args = self._effective_launch_args(args, plan)
-        if self._extra_env and (plan is None or plan.kind != "aumid"):
-            return proc.launch(launch_args, env=self._extra_env)
+        launch_env = {**self._extra_env, **self._java_env}
+        if launch_env and (plan is None or plan.kind != "aumid"):
+            return proc.launch(launch_args, env=launch_env)
         return proc.launch(launch_args)
+
+    def _maybe_enable_java_access_bridge(
+        self, current: WindowInfo, pids: Iterable[int], elements: Sequence[UIElement]
+    ) -> bool:
+        if (
+            self._java_a11y_decided
+            or self.cfg.java_access_bridge != "auto"
+            or not jab.is_awt_window(current.class_name)
+            or tree.has_actionable(tuple(elements))
+        ):
+            return False
+        self._java_a11y_decided = True
+        home = jab.java_home_of(pids)
+        if home is None:
+            self._notices.append(
+                {"name": "java_access_bridge", "applied": False, "reason": "java_home_not_found"}
+            )
+            return False
+        reason = jab.bridge_support(home)
+        if reason:
+            self._notices.append({"name": "java_access_bridge", "applied": False, "reason": reason})
+            return False
+        proc = self._require_proc()
+        plan: LaunchPlan | None = self.plan if self.plan is not None else getattr(proc, "plan", None)
+        if plan is not None and plan.kind == "aumid":
+            self._notices.append({"name": "java_access_bridge", "applied": False, "reason": "aumid"})
+            return False
+        try:
+            # DLL uygulamanın kopyasından yüklenirse kopya silinemez (REINSTALL, teardown).
+            dll = self.run_dir / "jab" / jab.JAB_CLIENT_DLL
+            dll.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(home / "bin" / jab.JAB_CLIENT_DLL, dll)
+            self._jab_client = jab.JabClient.start(dll)
+        except (DriverError, OSError) as exc:
+            self._notices.append(
+                {
+                    "name": "java_access_bridge",
+                    "applied": False,
+                    "reason": "client_failed",
+                    "error": str(exc)[:300],
+                }
+            )
+            return False
+        self._java_env = {jab.JAVA_TOOL_OPTIONS: jab.JAB_TOOL_OPTION}
+        self._notices.append(
+            {
+                "name": "java_access_bridge",
+                "applied": True,
+                "reason": "awt_window_without_uia",
+                "java_home_version": jab.java_version(home),
+            }
+        )
+        self._restart_for_accessibility()
+        # Yeni JVM köprüye birkaç yüz ms sonra bağlanır; beklenmezse ilk ekran boşuna kör okunur.
+        deadline = self.clock.now() + JAB_CONNECT_TIMEOUT_S
+        while self.clock.now() < deadline:
+            if any(self._jab_client.is_java_window(window.hwnd) for window in proc.windows()):
+                break
+            self.clock.sleep(0.25)
+        return True
+
+    def _java_elements(self, hwnd: int) -> tuple[UIElement, ...]:
+        """Swing penceresinin JAB'den okunan öğeleri; köprü kapalıysa ya da etkileşimli öğe yoksa boş."""
+        client = self._jab_client
+        if client is None or not client.is_java_window(hwnd):
+            return ()
+        nodes = client.read_window(
+            hwnd,
+            max_depth=self.cfg.ui.max_depth,
+            max_elements=self.cfg.ui.max_elements,
+            timeout_s=self.cfg.ui.read_timeout_ms / 1000,
+        )
+        elements = jab.to_elements(nodes)
+        if not tree.has_actionable(elements):
+            return ()
+        if not self._jab_tree_reported:
+            self._jab_tree_reported = True
+            self._notices.append({"name": "jab_tree", "elements": len(elements)})
+        return elements
 
     def _maybe_enable_chromium_accessibility(self, raw: RawTree, elements: Sequence[UIElement]) -> bool:
         if self._chromium_a11y_decided or self.cfg.chromium_accessibility != "auto":
@@ -1449,10 +1664,10 @@ class WindowsDriver(BaseDriver):
                 "actionable_before": actionable,
             }
         )
-        self._restart_for_chromium_accessibility()
+        self._restart_for_accessibility()
         return True
 
-    def _restart_for_chromium_accessibility(self) -> None:
+    def _restart_for_accessibility(self) -> None:
         proc = self._require_proc()
         self._closing = True
         try:

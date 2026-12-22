@@ -378,14 +378,20 @@ def _limitations(events: list[RunEvent], started: RunEvent | None, finished: Run
 
 
 def _windows_tree_notes(events: list[RunEvent], blind: bool) -> list[str]:
-    """(W9, ADR 0047 §4–5) Windows'ta ağaç kalitesi ve Swing sınırlaması."""
+    """(W9, ADR 0047 §4–5; W9b, ADR 0048 §8) Windows'ta ağaç kalitesi ve Swing sınırlaması."""
     notes: list[str] = []
     frameworks = set((_static(events).get("hints") or {}).get("ui_frameworks") or ())
     if blind and "swing" in frameworks:
-        notes.append(
-            "Java Swing arayüzü UI Automation ile okunamıyor (Java Access Bridge istemcisi yok); "
-            "ekranlar kör modda denendi."
-        )
+        bridge = [
+            e.data for e in events if e.kind == "technical" and e.data.get("name") == "java_access_bridge"
+        ]
+        # Köprü açıldıysa okunamayan tek tük ekranı genel "ağaç okunamadı" notu zaten anlatır.
+        if not any(data.get("applied") for data in bridge):
+            reason = str(bridge[-1].get("reason")) if bridge else "denenmedi"
+            notes.append(
+                "Java Swing arayüzü UI Automation'a boş görünür ve Java Access Bridge açılmadı "
+                f"({reason}); ekranlar kör modda denendi."
+            )
     ratio = _ui_tree([e for e in events if e.kind == "screen_observed" and e.data.get("is_target_app")])[
         "named_ratio"
     ]

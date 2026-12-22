@@ -20,6 +20,9 @@ Yanlış pozitif önlemleri:
   (`responsive`). Keşif, etkisi bilinen aksiyonu tekrar seçmeyip etkisizleri denediğinde ekran donuk
   görünüyordu (A17 4. tur ve geniş tur tekrarı). Bedeli: önce çalışıp sonra ağacı değişmeden donan ekran
   bulunmaz; kural kullanıcının hiç ilerleyemediği ekranı arar.
+- (W9b) Serideki aksiyonlardan biri uygulamaya hiç ulaşmadıysa (`undelivered`: noktada başka bir
+  pencere vardı) karar verilmez. Kapatılınca penceresini gizleyen Joplin'de kayıtlı beş
+  bulgunun dördü böyleydi.
 """
 
 from __future__ import annotations
@@ -61,6 +64,8 @@ class UiStuckOracle(Oracle):
         screen_hash = str(event.data.get("screen_hash") or "")
         if screen_hash.startswith(TREELESS_PREFIX) or screen_hash in self._treeless:
             return []
+        if event.data.get("undelivered"):
+            return []  # girdi başka pencere yüzünden gönderilmedi: ekranın tepkisi bilinmiyor
         if event.data.get("responsive"):
             return []  # bu ekranda daha önce bir aksiyon etki etti: kullanıcı ilerleyebilir
         if event.data.get("other_actions") == 0 and int(event.data.get("clickable") or 0) > 0:

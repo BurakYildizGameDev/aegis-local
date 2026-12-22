@@ -6,6 +6,8 @@ import pytest
 
 from aegis.core.errors import ConfigError
 from aegis.drivers.windows.process import (
+    AppProcess,
+    LaunchPlan,
     ProcInfo,
     expand_data_paths,
     resolve_launch,
@@ -273,3 +275,51 @@ def test_stale_ppid_process_is_not_handoff_child() -> None:
         procs, root_pids={30}, app_dir="C:\\App", package_family=None, root_created={30: 1000.0}
     )
     assert found == {42}
+
+
+PAINT = ProcInfo(50, 30, "C:\\Windows\\System32\\mspaint.exe", "mspaint.exe")
+
+
+def test_no_handoff_while_an_own_process_lives() -> None:
+    """(W9b) Uygulama kendini yeniden açıp ilk süreci kapattı: kendi süreci yaşarken devir yoktur."""
+    own = ProcInfo(31, 30, "C:\\App\\app.exe", "app.exe")
+    assert target_pids([own, PAINT], root_pids={30}, app_dir="C:\\App", package_family=None) == {31}
+
+
+def test_heir_children_are_targets_only_from_its_folder() -> None:
+    java = "C:\\Java\\bin"
+    procs = [
+        ProcInfo(60, 30, f"{java}\\javaw.exe", "javaw.exe"),
+        ProcInfo(61, 60, f"{java}\\java.exe", "java.exe"),
+        ProcInfo(62, 60, "C:\\Windows\\System32\\notepad.exe", "notepad.exe"),
+        ProcInfo(63, 60, "C:\\Java\\bin2\\x.exe", "x.exe"),
+    ]
+    assert target_pids(procs, root_pids={30}, app_dir="C:\\App", package_family=None) == {60, 61}
+
+
+def test_app_that_showed_a_window_never_hands_off(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """(W9b) Gerçek tur: Joplin bir resmi Paint'te açtı, sonra kapandı; araç Paint'te 456 aksiyon yaptı."""
+    from aegis.drivers.windows import process as process_mod
+    from aegis.drivers.windows import win32
+
+    def window(pid: int) -> WindowInfo:
+        return WindowInfo(pid, pid, "x.exe", "X", "X", (0, 0, 10, 10))
+
+    app = ProcInfo(30, 1, "C:\\App\\app.exe", "app.exe")
+    alive = [app, PAINT]
+    monkeypatch.setattr(process_mod, "require_windows", lambda _msg="": None)
+    monkeypatch.setattr(process_mod, "_processes", lambda *_a: list(alive))
+    monkeypatch.setattr(win32, "enum_top_windows", lambda: [window(p.pid) for p in alive])
+    plan = LaunchPlan("exe", Path("C:/App"), "app.exe", Path("C:/App/app.exe"), None, "app", None)
+    proc = AppProcess(plan, tmp_path)
+    proc._root_pids = {30}
+    assert [w.pid for w in proc.windows()] == [30]
+    alive.remove(app)
+    assert proc.pids() == set()
+    assert proc.windows() == []
+
+    # Penceresiz başlatıcı: devir sürer, devralanın penceresi uygulamayı "kendi penceresini açtı" yapmaz.
+    launcher = AppProcess(plan, tmp_path)
+    launcher._root_pids = {30}
+    assert [w.pid for w in launcher.windows()] == [50]
+    assert launcher.pids() == {50}

@@ -23,6 +23,22 @@ from aegis.static.windows.model import (
 # .NET tek dosya paketi 32 baytlık imzası (SHA-256(".net core bundle"), ADR 0045 §7)
 BUNDLE_SIGNATURE = bytes.fromhex("8b1202b96a612038727b930214d7a03213f5b9e6efae3318ee3b2dce24b36aae")
 
+# (W9b) Bir kez ayrıştırılmış derleme: (dnfile.dnPE ya da None, hata metni ya da None). `analyze_dotnet`,
+# `assembly_refs` ve `il.extract` aynı ayrıştırmayı paylaşır; önceden her derleme üç kez ayrıştırılıyordu.
+# `close` çağrılmaz: bellekten açılan pefile nesnesinde yalnızca `gc.collect()` çalıştırır (`pe.analyze_pe`).
+Loaded = tuple[Any, str | None]
+
+
+def load(data: bytes) -> Loaded:
+    try:
+        import dnfile
+
+        dn_pe: Any = dnfile.dnPE  # dnfile türsüz
+        return dn_pe(data=data), None
+    except Exception as exc:
+        return None, f"{type(exc).__name__}: {exc}"
+
+
 _DEBUGGABLE_NAMESPACE = "System.Diagnostics"
 _DEBUGGABLE_NAME = "DebuggableAttribute"
 _DISABLE_OPTIMIZATIONS = 0x100
@@ -59,7 +75,7 @@ def decode_debuggable_blob(blob: bytes) -> bool:
     return False
 
 
-def analyze_dotnet(data: bytes, rel_path: str) -> DotnetReport:
+def analyze_dotnet(data: bytes, rel_path: str, loaded: Loaded | None = None) -> DotnetReport:
     """Bir .NET derlemesinin veya tek dosya paketinin statik analiz raporunu döndürür.
 
     CLR başlığı olmayan ikililer boş rapor üretir; ayrıştırma hataları yükseltilmez, `skipped`
@@ -72,14 +88,9 @@ def analyze_dotnet(data: bytes, rel_path: str) -> DotnetReport:
     if has_bundle and not data.startswith(b"MZ"):
         return report
 
-    dn: Any = None
-    try:
-        import dnfile
-
-        dn_pe: Any = dnfile.dnPE
-        dn = dn_pe(data=data)
-    except Exception as exc:
-        report.skipped.append(f"{rel_path}: .NET ayrıştırma hatası: {type(exc).__name__}: {exc}")
+    dn, error = load(data) if loaded is None else loaded
+    if dn is None:
+        report.skipped.append(f"{rel_path}: .NET ayrıştırma hatası: {error}")
         return report
 
     try:
@@ -94,31 +105,19 @@ def analyze_dotnet(data: bytes, rel_path: str) -> DotnetReport:
         _collect_user_strings(dn, net, report)
     except Exception as exc:
         report.skipped.append(f"{rel_path}: CLR üst veri okuma hatası: {type(exc).__name__}: {exc}")
-    finally:
-        close_fn = getattr(dn, "close", None)
-        if callable(close_fn):
-            close_fn()
 
     return report
 
 
-def assembly_refs(data: bytes) -> list[str]:
+def assembly_refs(data: bytes, loaded: Loaded | None = None) -> list[str]:
     """(W9) CLR AssemblyRef adları; bozuk ya da .NET olmayan görüntüde boş liste."""
-    dn: Any = None
+    dn = (load(data) if loaded is None else loaded)[0]
     try:
-        import dnfile
-
-        dn_pe: Any = dnfile.dnPE
-        dn = dn_pe(data=data)
         table = getattr(getattr(getattr(dn, "net", None), "mdtables", None), "AssemblyRef", None)
         rows = getattr(table, "rows", ()) if table is not None else ()
         return [str(row.Name.value) for row in rows if getattr(row, "Name", None) is not None]
     except Exception:
         return []
-    finally:
-        close_fn = getattr(dn, "close", None)
-        if callable(close_fn):
-            close_fn()
 
 
 # ---------------------------------------------------------------- CLR üst verisi

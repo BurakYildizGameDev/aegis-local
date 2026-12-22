@@ -472,6 +472,17 @@
           "title": "Max Actions Per Screen",
           "type": "integer"
         },
+        "max_actions_per_window": {
+          "default": 40,
+          "minimum": 0,
+          "title": "Max Actions Per Window",
+          "type": "integer"
+        },
+        "navigation_first": {
+          "default": true,
+          "title": "Navigation First",
+          "type": "boolean"
+        },
         "refine_threshold": {
           "default": 4,
           "minimum": 1,
@@ -1471,6 +1482,15 @@
             "remote"
           ],
           "title": "Isolation",
+          "type": "string"
+        },
+        "java_access_bridge": {
+          "default": "auto",
+          "enum": [
+            "auto",
+            "never"
+          ],
+          "title": "Java Access Bridge",
           "type": "string"
         },
         "launch": {

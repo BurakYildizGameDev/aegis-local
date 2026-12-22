@@ -5,6 +5,7 @@ masaüstü köşesine düştü. Bu testler `point_on_target` denetimini ve eylem
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Any
 
 import pytest
@@ -129,6 +130,7 @@ def test_pointer_actions_refuse_when_point_is_not_target(
     monkeypatch.setattr(input_mod, "point_on_target", lambda x, y, pids: False)
     monkeypatch.setattr(input_mod.win32, "foreground_window", lambda: 1)
     monkeypatch.setattr(input_mod.win32, "window_info", lambda h: _pencere(h, 11))
+    monkeypatch.setattr(input_mod.win32, "raise_window", lambda h: None)
     for ad in ("mouse_click", "mouse_wheel", "mouse_drag", "send_key_events"):
         monkeypatch.setattr(input_mod.win32, ad, lambda *a, **k: gonderilen.append(a))
     performer = input_mod.WinInputPerformer(_Proc(), _Uia(), WindowsSection(), FakeClock())
@@ -144,6 +146,32 @@ def test_pointer_actions_refuse_when_point_is_not_target(
     result = performer.perform(action, ekran)
     assert gonderilen == []
     assert result.error_code == input_mod.OUTSIDE_TARGET
+
+
+@pytest.mark.parametrize(
+    ("on_plan_pid", "nokta", "yukselir"),
+    [(11, 15, True), (99, 15, False), (11, 5000, False)],
+    ids=["ortulu", "on-plan-baska-uygulama", "nokta-pencere-disinda"],
+)
+def test_covered_target_window_is_raised_once(
+    monkeypatch: pytest.MonkeyPatch, on_plan_pid: int, nokta: int, yukselir: bool
+) -> None:
+    """(W9b) Ön plandaki hedefi başka uygulama örtüyorsa yalnız hedef pencere üste alınır, sonra tıklanır."""
+    yukselen: list[int] = []
+    tiklamalar: list[Any] = []
+    pencere = replace(_pencere(1, on_plan_pid), rect=(0, 0, 100, 100))
+    monkeypatch.setattr(input_mod, "point_on_target", lambda x, y, pids: bool(yukselen))
+    monkeypatch.setattr(input_mod.win32, "foreground_window", lambda: 1)
+    monkeypatch.setattr(input_mod.win32, "window_info", lambda h: pencere)
+    monkeypatch.setattr(input_mod.win32, "raise_window", yukselen.append)
+    monkeypatch.setattr(input_mod.win32, "mouse_click", lambda *a: tiklamalar.append(a))
+    performer = input_mod.WinInputPerformer(_Proc(), _Uia(), WindowsSection(), FakeClock())
+    ekran = _ekran(Bounds(x1=nokta - 5, y1=10, x2=nokta + 5, y2=20))
+    action = Action(action_id="a", type=ActionType.TAP, target=ekran.elements[0].locator, origin="explorer")
+    result = performer.perform(action, ekran)
+    assert result.ok is yukselir
+    assert yukselen == ([1] if yukselir else [])
+    assert len(tiklamalar) == int(yukselir)
 
 
 def test_rapid_tap_stops_when_point_leaves_target(monkeypatch: pytest.MonkeyPatch) -> None:

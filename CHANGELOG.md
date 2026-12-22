@@ -6,6 +6,27 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 ## [Unreleased]
 
 ### Eklendi
+- **W-Faz 9b — Keşif kapsamı, belirsiz kurallar ve Java Access Bridge** (ADR 0048):
+  - Keşif önce yeni pencere açabilecek öğeleri dener, formlar sonra gelir (`explore.navigation_first`). Aynı
+    pencerede art arda 40 aksiyondan sonra başka pencereye geçilir (`explore.max_actions_per_window`). Uygulamayı
+    kapattığı görülen BACK o ekranda yeniden seçilmez.
+  - Satır içi fuzz bütçesi pencere adı başına da sınırlıdır.
+  - Windows statik analizi 3–4 kat hızlandı; çıktı aynıdır.
+  - Windows telemetrisi UI iş parçacığının CPU'sunu ayrı ölçer (`main_thread_cpu_percent`).
+  - ANR bulgusu takılmanın süresini, düzelip düzelmediğini ve öncesindeki aksiyonu yazar. Tema, DPI ya da boyut
+    değişikliğinden sonra kendiliğinden düzelen takılma `POSSIBLE` güvenle raporlanır.
+  - Swing/AWT ekranları Java Access Bridge ile okunur (`platform.windows.java_access_bridge`). Köprü yalnız
+    uygulamanın Java çalışma zamanı onu taşıyorsa ve yalnız başlatılan süreç için açılır.
+  - İki diyalog arasında dönüp duran keşif, ana pencerede denenmemiş aday varsa oraya geri döner.
+  - `PERF-HANDLE-001` tek seferlik artışı, iş parçacığı patlamasını ve yeni alt süreçlerin tutamaçlarını sızıntı
+    saymaz.
+  - Düzeltildi: uygulamanın açtığı başka bir program (Paint), uygulama kapanınca hedef sayılabiliyor ve araç onun
+    içinde aksiyon yapabiliyordu.
+  - Düzeltildi: kapatılınca penceresini gizleyen uygulamada gizli pencere hedef ekran sayılıyor, tıklamalar boşa
+    gidiyor ve `UX-STUCK-001` yanlış çıkıyordu. Gizli pencere artık hedef değildir, örtülen pencere üste alınır,
+    gönderilmeyen aksiyon donukluk kanıtı sayılmaz.
+  - Düzeltildi: uygulama bir emojiyi ortadan bölüp geri verince (JabRef) koşu motor hatasıyla bitiyordu.
+  - Windows'ta uygulama penceresi için bekleme süresi 15 sn'den 30 sn'ye çıktı (soğuk JVM).
 - **W-Faz 9 — Windows uygulama türleri, kör mod ve gerçek uygulama turu** (ADR 0047):
   - Kör mod Windows'ta gerçekten çalışır. Hedef pencerede çerçeve (başlık çubuğu, sistem düğmeleri, kaydırma
     çubukları) dışında etkileşimli öğe yoksa ekran ağaçsız sayılır. Koordinat ızgarası hedef pencerenin içine

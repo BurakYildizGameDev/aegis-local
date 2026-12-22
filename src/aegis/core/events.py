@@ -17,9 +17,11 @@ from types import TracebackType
 from typing import Any, Self
 
 from pydantic import ValidationError
+from pydantic_core import PydanticSerializationError
 
 from aegis.core.clock import Clock
 from aegis.core.models import ContractModel
+from aegis.core.text import clean_data
 
 EVENT_FORMAT_VERSION = 1
 
@@ -99,7 +101,11 @@ class EventWriter:
         event = RunEvent(
             seq=self._seq + 1, ts=round(self._clock.now() - self._t0, 6), kind=kind, data=dict(data or {})
         )
-        line = event.model_dump_json()
+        try:
+            line = event.model_dump_json()
+        except PydanticSerializationError:  # yarım vekil karakter: bir uygulama metni koşuyu düşürmemeli
+            event = event.model_copy(update={"data": clean_data(event.data)})
+            line = event.model_dump_json()
         self._fh.write(line + "\n")
         self._fh.flush()
         self._seq = event.seq

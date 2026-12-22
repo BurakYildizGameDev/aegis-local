@@ -12,12 +12,22 @@ görüntülerinde bu seriler bulunmadığından oracle sessiz kalır ve raporda 
 - (W9) Keşif payı: iki örnek arasında hedefte ilk kez görülen bir ekran açıldıysa o aralıktaki artış keşfe
   yazılır ve seriden düşülür. Masaüstü uygulamaları diyalogları ilk açılışta oluşturup gizli tutar (gerçek
   turda yeni diyaloglarla +500 USER nesnesi); sızıntı, yeni ekran açılmadan da süren artıştır.
+- (W9b, ADR 0048 §10) İş parçacığı patlaması: iş parçacığı sayısı sürecin en düşük değerinin
+  `THREAD_BURST` üstündeyken artan çekirdek tutamacı seriden düşülür. JVM biten iş parçacıklarının
+  tutamaçlarını yeniden kullanmak için saklar (gerçek turda 60 → 314 iş parçacığı, 963 → 6000 tutamaç, sonra
+  sabit). Patlama sürerken karar verilmez; süreç sonunda hâlâ sürüyorsa bu bir iş parçacığı sızıntısı
+  olabilir, ham seriye bakılır.
+- (W9b, ADR 0048 §10) Çekirdek tutamacında tekrar aranır: en büyük tek aralık artışı kalıcı artıştan düşülür,
+  kalan eşiği geçmelidir. Bir kez büyüyüp sabit kalan havuz sızıntı değildir.
+- (W9b) Bütün seriler süreç ailesinin toplamıdır; taban, son ölçümlerden az süreçli örneklerden alınmaz (yeni
+  alt süreç kendi tutamaç ve nesneleriyle gelir).
 - Seri başına koşu başına en fazla bir bulgu üretilir; karar hem her telemetri olayında hem de
   süreç değişiminde / `finalize` aşamasında verilir.
 """
 
 from __future__ import annotations
 
+from itertools import pairwise
 from typing import Any, ClassVar
 
 from aegis.core.events import RunEvent
@@ -28,6 +38,7 @@ RULE = "PERF-HANDLE-001"
 PERSIST_SAMPLES = 3
 WARMUP_S = 10.0
 SERIES_SHOWN = 24
+THREAD_BURST = 100
 THRESHOLDS: dict[str, int] = {
     "gdi_objects": 100,
     "user_objects": 100,
@@ -52,6 +63,12 @@ class HandleTrendOracle(Oracle):
         self._discovered = False  # son örnekten beri hedefte yeni ekran açıldı mı
         self._last_raw: dict[str, int] = {}
         self._discovery_growth: dict[str, int] = dict.fromkeys(THRESHOLDS, 0)
+        self._threads_min: int | None = None
+        self._burst_samples = 0  # art arda kaç örnektir iş parçacığı patlaması sürüyor
+        self._burst_growth = 0
+        self._burst_offsets: list[int] = []  # `handles` serisiyle aynı uzunlukta: düşülen patlama payı
+        # Serilerle aynı uzunlukta: her örnekteki süreç sayısı
+        self._process_counts: dict[str, list[int]] = {name: [] for name in THRESHOLDS}
 
     def on_event(self, ctx: OracleContext, event: RunEvent) -> list[FindingCandidate]:
         del ctx
@@ -80,6 +97,7 @@ class HandleTrendOracle(Oracle):
         if ts - self._started < WARMUP_S:
             return out
         metrics: dict[str, Any] = snapshot.get("metrics") or {}
+        in_burst = self._track_threads(metrics.get("threads"))
         for series_name in THRESHOLDS:
             raw = metrics.get(series_name)
             if raw is None:
@@ -88,6 +106,14 @@ class HandleTrendOracle(Oracle):
             previous = self._last_raw.get(series_name)
             if previous is not None and self._discovered and value > previous:
                 self._discovery_growth[series_name] += value - previous
+            elif previous is not None and series_name == "handles":
+                if value < previous:  # bırakılan tutamaç önce patlama payından düşer
+                    self._burst_growth = max(0, self._burst_growth - (previous - value))
+                elif in_burst:
+                    self._burst_growth += value - previous
+            if series_name == "handles":
+                self._burst_offsets.append(self._burst_growth)
+            self._process_counts[series_name].append(round(float(metrics.get("processes") or 1)))
             self._last_raw[series_name] = value
             self._series[series_name].append((value - self._discovery_growth[series_name], event.seq))
         self._discovered = False
@@ -98,7 +124,36 @@ class HandleTrendOracle(Oracle):
         del ctx
         return self._judge_process(clear=True)
 
+    def _track_threads(self, raw: Any) -> bool:
+        """Son örnek aralığı iş parçacığı patlamasına değiyor mu? (aralığın başında ya da sonunda)"""
+        if raw is None:
+            return False
+        threads = round(float(raw))
+        self._threads_min = threads if self._threads_min is None else min(self._threads_min, threads)
+        was_burst = self._burst_samples > 0
+        elevated = threads - self._threads_min >= THREAD_BURST
+        self._burst_samples = self._burst_samples + 1 if elevated else 0
+        return elevated or was_burst
+
+    def _judged_samples(self, series_name: str, *, clear: bool) -> list[tuple[int, int]]:
+        samples = self._series[series_name]
+        if series_name != "handles":
+            return samples
+        if self._burst_samples:
+            if not clear:
+                return []
+            if self._burst_samples >= PERSIST_SAMPLES:
+                return samples
+        return [
+            (value - offset, seq) for (value, seq), offset in zip(samples, self._burst_offsets, strict=True)
+        ]
+
     def _reset_series(self) -> None:
+        self._threads_min = None
+        self._burst_samples = 0
+        self._burst_growth = 0
+        self._burst_offsets = []
+        self._process_counts = {name: [] for name in THRESHOLDS}
         self._series = {name: [] for name in THRESHOLDS}
         self._last_raw = {}
         self._discovery_growth = dict.fromkeys(THRESHOLDS, 0)
@@ -108,13 +163,22 @@ class HandleTrendOracle(Oracle):
     def _judge_process(self, *, clear: bool) -> list[FindingCandidate]:
         out: list[FindingCandidate] = []
         for series_name, threshold in THRESHOLDS.items():
-            samples = self._series[series_name]
+            samples = self._judged_samples(series_name, clear=clear)
             if series_name in self._reported or len(samples) < PERSIST_SAMPLES + 1:
+                continue
+            step = 0
+            counts = self._process_counts[series_name]
+            processes = min(counts[-PERSIST_SAMPLES:])
+            samples = [s for s, n in zip(samples, counts, strict=True) if n >= processes]
+            if len(samples) < PERSIST_SAMPLES + 1:
                 continue
             values = [v for v, _ in samples]
             base = min(values)
             held = min(values[-PERSIST_SAMPLES:])
-            if held - base < threshold:
+            if series_name == "handles":
+                since = values[values.index(base) :]
+                step = max((b - a for a, b in pairwise(since)), default=0)
+            if held - base - max(step, 0) < threshold:
                 continue
             self._reported.add(series_name)
             out.append(self._build_candidate(series_name, samples, base, held, threshold))

@@ -154,6 +154,26 @@ def test_no_submit_when_disabled_and_inline_budget() -> None:
     assert fuzzer.has_work(LOGIN)  # fuzz fazında devam eder
 
 
+def test_inline_budget_is_shared_by_variants_of_the_same_window() -> None:
+    """(W9b) Kararlı kimliği olmayan alanlar formu ekran kimliğine bağlar; fuzz'ın yazdığı metin aynı diyaloğu
+    yeni ekran kimliklerine böler. Satır içi bütçe pencere adı başına da sınırlıdır."""
+
+    def variant(h: str, window: str) -> ScreenState:
+        field = _el("x", editable=True, y=100)
+        field = field.model_copy(update={"locator": field.locator.model_copy(update={"resource_id": None})})
+        return _screen(h, field, _el("ok", text="OK", y=200)).model_copy(update={"window_name": window})
+
+    fuzzer = _fuzzer(inline_cases_per_screen=1)
+    first, second, other = variant("s:r1", "Replace"), variant("s:r2", "Replace"), variant("s:p", "Prefs")
+    assert form_identity(first) != form_identity(second)  # ayrı formlar
+    assert fuzzer.wants_inline(first)
+    assert fuzzer.next_action(first, ScreenGraph(), inline=True) is not None
+    fuzzer.reset_plan()
+    assert not fuzzer.wants_inline(second)  # aynı pencere: satır içi bütçe bitti
+    assert fuzzer.has_work(second)  # fuzz fazında yapılır
+    assert fuzzer.wants_inline(other)
+
+
 def test_navigates_back_to_unfinished_form() -> None:
     fuzzer = _fuzzer()
     graph = ScreenGraph()

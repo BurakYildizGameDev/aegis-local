@@ -37,6 +37,7 @@ Giriş adımları (`setup_flows`) için: [İlk koşu](02-ilk-kosu.md).
 | `explore.abstraction_level` | `auto` | `auto` ya da tamsayı (≥ 0, ≤ 3) | İki ekran neye göre aynı sayılır. 0: pencere adı, 1: + etkileşimli öğeler, 2: + sabit metinler, 3: + işaretli ve etkin durumları, auto: 1 ile başlar, gereken ekranda 2'ye geçer |
 | `explore.refine_threshold` | `4` | tamsayı (≥ 1) | auto iken: bir ekranın bu sayıdan fazla farklı metinli hali görülürse metinler de ayırt edici olur |
 | `explore.max_actions_per_screen` | `40` | tamsayı (> 0) | Bir ekranda en çok bu kadar aksiyon denenir |
+| `explore.max_actions_per_window` | `40` | tamsayı (≥ 0) | (W9b) Aynı adlı pencerede art arda bu kadar aksiyondan sonra, başka pencerede denenmemiş aday varsa oraya gidilir (yol bilinmiyorsa BACK ile pencere kapatılır). 0: kapalı |
 | `explore.stuck_after_actions` | `8` | tamsayı (≥ 2) | Ekran içeriği bu kadar ardışık aksiyonda hiç değişmezse "donuk": BACK, sonra RESTART |
 | `explore.crash_loop_threshold` | `3` | tamsayı (≥ 1) | Aynı parmak izli başlatma çökmesi art arda bu kadar olursa çökme döngüsü: CLEAR_DATA |
 | `explore.dangerous_probability` | `0.05` | sayı (≥ 0, ≤ 1) | tehlikeli öğeye dokunma olasılığı |
@@ -47,6 +48,7 @@ Giriş adımları (`setup_flows`) için: [İlk koşu](02-ilk-kosu.md).
 | `explore.avoid_patterns` | `[]` | liste (metin) | Metni eşleşen öğelere hiç dokunulmaz |
 | `explore.allowed_foreign_apps` | `["com.google.android.permissioncontroller", "com.android.…` | liste (metin) | Öne geçtiğinde kısa süre gezilebilen dış uygulamalar (izin penceresi, dosya seçici) |
 | `explore.inline_fuzz` | `true` | `true`, `false` | Keşif yeni bir form görünce hemen birkaç fuzz vakası çalıştırır |
+| `explore.navigation_first` | `true` | `true`, `false` | (W9b) unvisited_first önce yeni ekran açabilecek öğeleri dener ("..." ile bitenler en önde); metin alanları ve onay kutuları, gezinme adayı kalmış ekran yoksa denenir |
 
 ## fuzz
 
@@ -59,7 +61,7 @@ Giriş adımları (`setup_flows`) için: [İlk koşu](02-ilk-kosu.md).
 | `fuzz.max_dictionary_per_field` | `4` | tamsayı (≥ 0) | Uygulamanın kodundan çıkarılan sabitlerden alan başına denenecek sayı; 0 → kapalı |
 | `fuzz.submit_after_input` | `true` | `true`, `false` | Payload yazıldıktan sonra form gönderilir |
 | `fuzz.toggle_options` | `true` | `true`, `false` | (W8) Formun ilk vakasından sonra onay kutuları ve anahtarlar varsayılanın tersine çevrilip öyle bırakılır: seçenek açıkken çalışan kod yolları da (başka ekranlarda da) denensin |
-| `fuzz.inline_cases_per_screen` | `2` | tamsayı (≥ 0) | explore.inline_fuzz: keşif yeni bir form ekranı görünce o ekranda hemen çalıştırılan vaka sayısı |
+| `fuzz.inline_cases_per_screen` | `2` | tamsayı (≥ 0) | explore.inline_fuzz: keşif yeni bir form ekranı görünce o ekranda (ve aynı adlı pencerede toplam) hemen çalıştırılan vaka sayısı |
 | `fuzz.valid_values` | `{"email": "aegis+{canary}@example.com", "password": "{can…` | eşleme | Gönderimde diğer alanlara yazılan geçerli değerler; `{canary}` yeni canary ile değişir |
 
 ## privacy
@@ -226,6 +228,7 @@ Giriş adımları (`setup_flows`) için: [İlk koşu](02-ilk-kosu.md).
 | `platform.windows.privacy_registry_keys` | `["Software\\{app}"]` | liste (metin) | HKCU altında taranacak kayıt defteri anahtarları; {app} uygulama adıyla değiştirilir |
 | `platform.windows.launch` | `exe` | `exe`, `aumid`, `shell` | Uygulamayı başlatma yöntemi |
 | `platform.windows.chromium_accessibility` | `auto` | `auto`, `always`, `never` | (W9, ADR 0047) Chromium tabanlı arayüzlerde (Electron, CEF, WebView2) web içeriği ağacını açma: auto → ağaç boşsa bir kez --force-renderer-accessibility ile yeniden başlatır; always → her başlatmada |
+| `platform.windows.java_access_bridge` | `auto` | `auto`, `never` | (W9b) Swing/AWT pencerelerini Java Access Bridge ile okuma. auto → Swing penceresinde UIA ağacı boşsa ve uygulamanın Java çalışma zamanında jdk.accessibility modülü ile köprü DLL'leri varsa, uygulama bir kez köprü açık olarak yeniden başlatılır (yalnız süreç ortamı; kullanıcı ayarı değişmez). never → kapalı |
 | `platform.windows.surface.enabled` | `true` | `true`, `false` | Faz etkin |
 | `platform.windows.surface.budget_ratio` | `0.1` | sayı (≥ 0, ≤ 1) | Koşu süresinin bu faza ayrılan payı |
 | `platform.windows.surface.argv` | `true` | `true`, `false` | Komut satırı argüman fuzz'ı |
