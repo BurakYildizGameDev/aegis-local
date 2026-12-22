@@ -25,6 +25,7 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
   - Düzeltildi: kapatılınca penceresini gizleyen uygulamada gizli pencere hedef ekran sayılıyor, tıklamalar boşa
     gidiyor ve `UX-STUCK-001` yanlış çıkıyordu. Gizli pencere artık hedef değildir, örtülen pencere üste alınır,
     gönderilmeyen aksiyon donukluk kanıtı sayılmaz.
+  - Düzeltildi: uygulama bir emojiyi ortadan bölüp geri verince (JabRef) koşu motor hatasıyla bitiyordu.
 - **W-Faz 9 — Windows uygulama türleri, kör mod ve gerçek uygulama turu** (ADR 0047):
   - Kör mod Windows'ta gerçekten çalışır. Hedef pencerede çerçeve (başlık çubuğu, sistem düğmeleri, kaydırma
     çubukları) dışında etkileşimli öğe yoksa ekran ağaçsız sayılır. Koordinat ızgarası hedef pencerenin içine

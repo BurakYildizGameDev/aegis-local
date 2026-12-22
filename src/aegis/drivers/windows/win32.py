@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from aegis.core.errors import DriverError, DriverTimeout
+from aegis.core.text import clean_text
 from aegis.drivers.windows.types import WindowInfo
 
 # `sys.platform` doğrudan karşılaştırılırsa mypy (Linux'ta) sonrasını erişilemez sayar; bu yüzden değişkenle.
@@ -246,7 +247,7 @@ def _text(hwnd: int) -> str:
     length = int(user.GetWindowTextLengthW(hwnd))
     buf = ctypes.create_unicode_buffer(min(length + 1, 32768))
     user.GetWindowTextW(hwnd, buf, len(buf))
-    return buf.value
+    return clean_text(buf.value)
 
 
 def _class(hwnd: int) -> str:

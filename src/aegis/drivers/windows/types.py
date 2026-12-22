@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from aegis.core.text import clean_text
+
 # UIA ControlType kimlikleri (UIAutomationClient.h, UIA_*ControlTypeId).
 CONTROL_TYPES: dict[int, str] = {
     50000: "Button",
@@ -85,6 +87,12 @@ class RawNode:
     scroll_h: bool = False  # ScrollPattern.HorizontallyScrollable
     scroll_v: bool = False  # ScrollPattern.VerticallyScrollable
     children: tuple[RawNode, ...] = ()
+
+    def __post_init__(self) -> None:
+        for name in ("automation_id", "name", "class_name", "help_text", "value"):
+            text = getattr(self, name)
+            if text and not text.isascii():
+                object.__setattr__(self, name, clean_text(text))
 
 
 @dataclass(frozen=True)
