@@ -9,6 +9,15 @@ ekran içinde kararlı imzasıdır (`screen_graph.action_signature`).
   setup flow'ları yeniden çalıştırır (ör. çıkıştan sonra yeniden giriş).
 
 Eşleştirme öğenin metni, içerik açıklaması ve kaynak kimliği üzerinden yapılır; platform adı geçmez.
+
+(W9b) Her adayın bir **katmanı** vardır; `explore.navigation_first` açıkken strateji yeni ekran açma olasılığı
+yüksek olanı önce dener:
+
+- `OPENER` (0): etiketi üç nokta ile biten öğeye dokunma ("Ayarlar...", "Save As…"): masaüstü kuralı olarak
+  diyalog açar.
+- `NAVIGATION` (1): diğer dokunmalar, kaydırma, döndürme.
+- `FORM` (2): metin girme ve işaretlenebilir öğeye (onay kutusu, radyo, anahtar) dokunma. Bunlar ekranı
+  nadiren değiştirir; fuzz fazı formları ayrıca dener.
 """
 
 from __future__ import annotations
@@ -19,10 +28,15 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 
 from aegis.core.config import ExploreSection
-from aegis.core.models import Action, ActionType, Capability, ScreenState, UIElement
+from aegis.core.models import Action, ActionType, Capability, ElementType, ScreenState, UIElement
 from aegis.engine.screen_graph import action_signature
 
 TEXT_VALUES = ("Aegis", "test 123", "Merhaba dünya", "")
+
+OPENER = 0
+NAVIGATION = 1
+FORM = 2
+_ELLIPSIS = ("...", "…")
 
 
 @dataclass(frozen=True)
@@ -30,6 +44,14 @@ class Candidate:
     action: Action
     signature: str
     dangerous: bool = False
+    tier: int = NAVIGATION
+
+
+def _tap_tier(element: UIElement) -> int:
+    if element.checkable or element.element_type in {ElementType.CHECKBOX, ElementType.SWITCH}:
+        return FORM
+    labels = (element.text.strip(), element.content_desc.strip())
+    return OPENER if any(label.endswith(_ELLIPSIS) for label in labels) else NAVIGATION
 
 
 class ActionPolicy:
@@ -79,14 +101,14 @@ def build_candidates(
     out: list[Candidate] = []
     seen: set[str] = set()
 
-    def add(action: Action, dangerous: bool = False) -> None:
+    def add(action: Action, dangerous: bool = False, tier: int = NAVIGATION) -> None:
         sig = action_signature(action)
         if sig in seen:
             return
         seen.add(sig)
         if dangerous:
             action = action.model_copy(update={"params": {**action.params, "dangerous": True}})
-        out.append(Candidate(action, sig, dangerous))
+        out.append(Candidate(action, sig, dangerous, tier))
 
     for element in screen.elements:
         if not element.enabled:
@@ -105,11 +127,13 @@ def build_candidates(
                     origin="explorer",
                 ),
                 dangerous,
+                FORM,
             )
         elif element.clickable or element.checkable:
             add(
                 Action(action_id="", type=ActionType.TAP, target=element.locator, origin="explorer"),
                 dangerous,
+                _tap_tier(element),
             )
         elif element.long_clickable and can_long:
             add(
