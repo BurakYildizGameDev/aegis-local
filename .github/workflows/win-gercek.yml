@@ -1,0 +1,350 @@
+name: Windows gerçek uygulama turu
+
+# W-Faz 9 (ADR 0047 §1, §2, §8): listedeki açık kaynak Windows uygulamalarının çevrimdışı turu.
+# Yalnızca elle başlatılır; düzenli CI'a girmez: Actions → Windows gerçek uygulama turu, ya da bir PR'a
+# `gercek-tur` etiketi eklenince (iş akışı henüz ana dalda yokken de denenebilsin diye); `gercek-tur:<uygulama>`
+# etiketi yalnız o uygulamayı koşturur; `gercek-tur:<uygulama>*<n>` (n ≤ 5) onu aynı tohumla n paralel işte
+# koşturur (seyrek takılma ya da oynayan sonuç için).
+on:
+  pull_request:
+    types: [labeled]
+  workflow_dispatch:
+    inputs:
+      uygulama:
+        description: "Tek bir uygulama adı (boş: scripts/ci/gercek_win/uygulamalar.yaml'daki hepsi)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+env:
+  PYTHONUTF8: "1"
+
+jobs:
+  liste:
+    name: uygulama listesi
+    if: >-
+      github.event_name == 'workflow_dispatch' || github.event.label.name == 'gercek-tur' ||
+      startsWith(github.event.label.name, 'gercek-tur:')
+    runs-on: ubuntu-latest
+    outputs:
+      matris: ${{ steps.liste.outputs.matris }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - run: uv sync --locked
+      - id: liste
+        env:
+          # Elle başlatmada girdi; PR etiketinde `gercek-tur:<uygulama>` tek uygulamayı seçer.
+          UYGULAMA: ${{ inputs.uygulama || (startsWith(github.event.label.name, 'gercek-tur:') && github.event.label.name) || '' }}
+        run: |
+          uv run python - <<'PY'
+          import json
+          import os
+          import sys
+          from pathlib import Path
+          import yaml
+
+          veri = yaml.safe_load(
+              Path("scripts/ci/gercek_win/uygulamalar.yaml").read_text(encoding="utf-8")
+          )["uygulamalar"]
+          secilen = os.environ.get("UYGULAMA", "").strip().removeprefix("gercek-tur:")
+          secilen, _, tekrar_metni = secilen.partition("*")
+          tekrar = int(tekrar_metni) if tekrar_metni.isdigit() else 1
+          if not 1 <= tekrar <= 5:
+              sys.exit(f"tekrar 1–5 olmalı: {tekrar}")
+          if secilen:
+              if secilen not in veri:
+                  sys.exit(f"listede yok: {secilen} (geçerli: {', '.join(veri)})")
+              adlar = [secilen]
+          else:
+              adlar = list(veri)
+          matris = {
+              "include": [
+                  {"uygulama": ad, "makine": veri[ad]["makine"], "ek": f"-{i}" if tekrar > 1 else ""}
+                  for ad in adlar
+                  for i in range(1, tekrar + 1)
+              ]
+          }
+          metin = json.dumps(matris, ensure_ascii=False)
+          print(metin)
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8", newline="\n") as f:
+              f.write(f"matris={metin}\n")
+          PY
+
+  gercek:
+    name: gerçek · ${{ matrix.uygulama }}${{ matrix.ek }}
+    needs: liste
+    runs-on: ${{ matrix.makine }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.liste.outputs.matris) }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - run: uv sync --locked --extra windows
+      - name: WER başlangıç durumunu kaydet
+        shell: pwsh
+        run: |
+          $werPath = 'HKCU:\Software\Microsoft\Windows\Windows Error Reporting'
+          $props = Get-ItemProperty -Path $werPath -Name DontShowUI -ErrorAction SilentlyContinue
+          $orig = if ($null -ne $props -and $null -ne $props.DontShowUI) { [string]$props.DontShowUI } else { '__ABSENT__' }
+          "ORIG_WER_DONT_SHOW_UI=$orig" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "WER DontShowUI başlangıç: $orig"
+      - name: OOBE WWAHost kapat (windows-11-arm)
+        if: matrix.makine == 'windows-11-arm'
+        shell: pwsh
+        run: |
+          # GitHub windows-11-arm imajında tam ekran OOBE (CloudExperienceHost / WWAHost.exe, WS_EX_TOPMOST)
+          # tüm masaüstü pencerelerinin ön planını kilitler; sürücü yabancı pencereye dokunmaz (kural 5),
+          # bu yüzden yalnızca tek kullanımlık CI koşucusunda test öncesi kapatılır.
+          $oobe = Get-Process -Name WWAHost -ErrorAction SilentlyContinue
+          if ($oobe) {
+            Write-Host "windows-11-arm OOBE WWAHost kapatılıyor: $($oobe.Id -join ', ')"
+            $oobe | Stop-Process -Force -ErrorAction SilentlyContinue
+            Start-Sleep -Seconds 2
+          }
+      - name: Bildirimleri kapat
+        shell: pwsh
+        run: |
+          # İlk turda (ADR 0047 §2) bir bildirim (ShellExperienceHost "New notification") ön planı tuttu ve araç
+          # hedef pencereyi bir daha öne alamadı (activate_failed → max_recoveries). Tek kullanımlık koşucuda
+          # bildirimler kapatılır; araç kendisi kullanıcı ayarına dokunmaz.
+          $anahtarlar = @(
+            @{ Yol = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\PushNotifications'; Ad = 'ToastEnabled'; Deger = 0 },
+            @{ Yol = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Notifications\Settings'; Ad = 'NOC_GLOBAL_SETTING_TOASTS_ENABLED'; Deger = 0 },
+            @{ Yol = 'HKCU:\Software\Policies\Microsoft\Windows\Explorer'; Ad = 'DisableNotificationCenter'; Deger = 1 }
+          )
+          # New-Item -Force var olan anahtarı yeniden yaratmaya çalışır (ilk denemede yetki hatası); yalnız yoksa
+          # oluşturulur. Ayar yapılamazsa tur durmaz, uyarı yazılır (önlem en iyi çaba).
+          foreach ($a in $anahtarlar) {
+            try {
+              if (-not (Test-Path -LiteralPath $a.Yol)) { New-Item -Path $a.Yol -ErrorAction Stop | Out-Null }
+              New-ItemProperty -Path $a.Yol -Name $a.Ad -Value $a.Deger -PropertyType DWord -Force -ErrorAction Stop | Out-Null
+              Write-Host "Ayarlandı: $($a.Yol)\$($a.Ad)=$($a.Deger)"
+            } catch {
+              Write-Host "::warning::Bildirim ayarı yapılamadı ($($a.Yol)\$($a.Ad)): $($_.Exception.Message)"
+            }
+          }
+      - name: Uygulamayı indir ve aç
+        id: indir
+        shell: pwsh
+        env:
+          UYGULAMA: ${{ matrix.uygulama }}
+        run: |
+          uv run python scripts/ci/gercek_win/indir.py $env:UYGULAMA "$env:RUNNER_TEMP\uygulama"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Paketli uygulamayı hazırla (AUMID)
+        if: steps.indir.outputs.aumid != ''
+        shell: pwsh
+        env:
+          AUMID: ${{ steps.indir.outputs.aumid }}
+          KLASOR: ${{ steps.indir.outputs.klasor }}
+        run: |
+          # İlk turda windows-11-arm'da Hesap Makinesi hiç açılmadı (HRESULT 0x80040904/5, Arama penceresi önde);
+          # büyük olasılıkla koşucu yeni açılmışken paket kaydı ve kabuk hazır değildi (sürücü testinde, uzun
+          # derlemeden sonra açılıyor). Uygulama bir kez açılıp kapatılana dek beklenir.
+          $tamam = $false
+          for ($i = 1; $i -le 12 -and -not $tamam; $i++) {
+            try {
+              Start-Process "shell:AppsFolder\$env:AUMID" -ErrorAction Stop
+              Start-Sleep -Seconds 5
+              $p = Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($env:KLASOR, 'OrdinalIgnoreCase') }
+              if ($p) { $tamam = $true; $p | Stop-Process -Force -ErrorAction SilentlyContinue }
+            } catch {
+              Write-Host "deneme ${i}: $($_.Exception.Message)"
+            }
+            if (-not $tamam) { Start-Sleep -Seconds 10 }
+          }
+          if (-not $tamam) { throw "Paketli uygulama 3 dakikada açılamadı: $env:AUMID" }
+          # Araç açık bir örnek varken başlamaz: aynı exe ya da aynı paket ailesinden süreç (klasör dışındaki
+          # süreçler de; ikinci turda yalnız klasöre bakmak yetmedi). Aracın kendi ölçütüyle kapatılır.
+          uv run python scripts/ci/gercek_win/acik_ornek.py $env:KLASOR $env:AUMID aumid
+          if ($LASTEXITCODE) { throw "Paketli uygulamanın açık örneği kapanmadı: $env:AUMID" }
+          Write-Host "Paketli uygulama hazır: $env:AUMID"
+      - name: Ağı kapat
+        shell: pwsh
+        env:
+          UYGULAMA: ${{ matrix.uygulama }}
+          KLASOR: ${{ steps.indir.outputs.klasor }}
+          AUMID: ${{ steps.indir.outputs.aumid }}
+        run: |
+          Set-NetFirewallProfile -All -Enabled True -DefaultOutboundAction Allow
+          if ($env:AUMID) {
+            Write-Host "AUMID uygulaması ($env:UYGULAMA): paket klasörü korumalı ve ağ kullanmıyor, uygulama engeli atlanıyor."
+          } else {
+            $exeler = Get-ChildItem -Path $env:KLASOR -Recurse -Filter '*.exe' -File
+            $sayac = 0
+            foreach ($f in $exeler) {
+              New-NetFirewallRule -DisplayName "aegis-gercek-$env:UYGULAMA" -Direction Outbound -Action Block -Program $f.FullName | Out-Null
+              $sayac++
+            }
+            Write-Host "Güvenlik duvarı: $sayac giden engelleme kuralı eklendi ($env:UYGULAMA)"
+            if ($sayac -eq 0) {
+              throw "Uygulama klasöründe engellenecek *.exe bulunamadı: $env:KLASOR"
+            }
+          }
+          # Uygulamanın açtığı bağlantılar koşucunun tarayıcısında açılır. Araç tarayıcıya dokunmaz
+          # (process.FOREIGN_IMAGES, ADR 0047 §2), ama sayfalar yine de yüklenmesin: ilk turda yüklendi.
+          $tarayicilar = @(
+            "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe",
+            "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe",
+            "$env:ProgramFiles\Google\Chrome\Application\chrome.exe",
+            "${env:ProgramFiles(x86)}\Google\Chrome\Application\chrome.exe",
+            "$env:ProgramFiles\Mozilla Firefox\firefox.exe"
+          )
+          foreach ($t in $tarayicilar) {
+            if (Test-Path $t) {
+              New-NetFirewallRule -DisplayName "aegis-gercek-tarayici" -Direction Outbound -Action Block -Program $t | Out-Null
+              Write-Host "Tarayıcı ağı kapatıldı: $t"
+            }
+          }
+          Get-Process msedge, chrome, firefox -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+      - name: Koşu
+        shell: pwsh
+        # 600 sn koşu + statik + kapanış; iş zaman aşımında iptal edilen işin logu ve yüklemesi kalmaz,
+        # adım sınırında ise sonraki adımlar (WER geri yükleme, çıktı yükleme) yine çalışır.
+        timeout-minutes: 20
+        env:
+          UYGULAMA: ${{ matrix.uygulama }}
+          KLASOR: ${{ steps.indir.outputs.klasor }}
+          EXE: ${{ steps.indir.outputs.exe }}
+          AUMID: ${{ steps.indir.outputs.aumid }}
+        run: |
+          $ad = $env:UYGULAMA
+          $outDir = "kosu/$ad"
+          New-Item -ItemType Directory -Force -Path $outDir | Out-Null
+          if ($env:AUMID) {
+            $appId = $env:AUMID
+            $ayar = 'scripts/ci/gercek_win/tur-aumid.yaml'
+          } else {
+            $appId = $env:EXE
+            $ayar = 'scripts/ci/gercek_win/tur.yaml'
+          }
+          $ErrorActionPreference = 'Continue'
+          # Asılı kalma: araç 17 dk içinde bitmezse Python süreçlerinin yığını (yerel çerçevelerle) dökülür, sonra
+          # aracın ve uygulamanın süreç ağacı öldürülür. Aracın stdin/stdout/stderr'i dosyadır: Windows koşucusu
+          # adımı, adımın borularını miras alan her süreç kapanana dek bitirmez; beşinci ve altıncı turda AppFlowy
+          # işi bu yüzden ne kendi sınırımızla ne adım sınırıyla bitti, 45 dk'da iptal oldu ve çıktı yüklenmedi.
+          # Borular yalnız bu kabukta kaldığı için öldürülemeyen bir süreç bile adımı artık tutamaz.
+          uv tool install py-spy 2>&1 | Out-Null
+          $pyspy = Join-Path $env:UV_TOOL_BIN_DIR 'py-spy.exe'
+          $env:PYTHONUTF8 = '1'
+          $girdi = Join-Path $outDir 'arac_girdi.txt'
+          $cikti = Join-Path $outDir 'arac_cikti.txt'
+          $hata = Join-Path $outDir 'arac_hata.txt'
+          New-Item -ItemType File -Force -Path $girdi | Out-Null
+          $argv = @('run', 'aegis', 'run', '--platform', 'windows', '--artifact', "`"$env:KLASOR`"",
+            '--app-id', "`"$appId`"", '-c', $ayar, '--duration', '600', '--seed', '1', '--fail-on', 'none',
+            '--allow-unisolated', '--out', $outDir)
+          $arac = Start-Process -FilePath 'uv' -ArgumentList $argv -NoNewWindow -PassThru `
+            -RedirectStandardInput $girdi -RedirectStandardOutput $cikti -RedirectStandardError $hata
+          $null = $arac.Handle  # çıkış kodunun okunabilmesi için tutamaç önceden alınır
+          if ($arac.WaitForExit(1020000)) {
+            $kod = $arac.ExitCode
+          } else {
+            $kod = 'zaman_asimi'
+            $dosya = Join-Path $outDir 'asili_yigin.txt'
+            foreach ($p in Get-Process -Name python -ErrorAction SilentlyContinue) {
+              "=== pid $($p.Id) $($p.Path)" | Out-File -FilePath $dosya -Append -Encoding utf8
+              if (-not (Test-Path $pyspy)) { continue }
+              foreach ($kip in @(@('dump', '--native'), @('dump'))) {
+                $gecici = Join-Path $outDir "pyspy_$($p.Id).txt"
+                $dok = Start-Process -FilePath $pyspy -ArgumentList ($kip + @('--pid', $p.Id)) -NoNewWindow -PassThru `
+                  -RedirectStandardInput $girdi -RedirectStandardOutput $gecici -RedirectStandardError "$gecici.err"
+                $null = $dok.Handle
+                $bitti = $dok.WaitForExit(60000)
+                if (-not $bitti) { taskkill /T /F /PID $dok.Id 2>&1 | Out-Null }
+                Get-Content -Path $gecici, "$gecici.err" -ErrorAction SilentlyContinue |
+                  Out-File -FilePath $dosya -Append -Encoding utf8
+                Remove-Item -Path $gecici, "$gecici.err" -ErrorAction SilentlyContinue
+                if ($bitti -and $dok.ExitCode -eq 0) { break }
+                "--- ($($kip -join ' ')) bitmedi ya da hata verdi" | Out-File -FilePath $dosya -Append -Encoding utf8
+              }
+            }
+            taskkill /T /F /PID $arac.Id 2>&1 | Out-Null
+            $kokler = @($env:KLASOR, (Resolve-Path $outDir).Path)
+            Get-Process -ErrorAction SilentlyContinue | Where-Object {
+              $yol = $_.Path; $yol -and ($kokler | Where-Object { $yol.StartsWith($_, 'OrdinalIgnoreCase') })
+            } | ForEach-Object { taskkill /T /F /PID $_.Id 2>&1 | Out-Null }
+            Start-Sleep -Seconds 3
+            Get-CimInstance Win32_Process | Where-Object { $_.Name -match '^(python|uv|aegis)' -or
+              ($_.ExecutablePath -and $_.ExecutablePath.StartsWith($env:KLASOR, 'OrdinalIgnoreCase')) } |
+              Select-Object ProcessId, ParentProcessId, Name, ExecutablePath |
+              Format-Table -AutoSize | Out-String -Width 300 |
+              Out-File -FilePath (Join-Path $outDir 'kalan_surecler.txt') -Encoding utf8
+            Write-Host "::warning::aegis 17 dk içinde bitmedi; yığın dökümü $dosya"
+          }
+          Write-Host "--- aracın son çıktısı ($ad)"
+          Get-Content -Path $cikti, $hata -Tail 80 -ErrorAction SilentlyContinue | Write-Host
+          Set-Content -Path "$outDir/cikis_kodu" -Value ([string]$kod) -Encoding utf8 -NoNewline
+          Write-Host "aegis çıkış kodu ($ad): $kod"
+          exit 0
+      - name: WER durumunu denetle ve gerekirse geri yükle
+        if: always()
+        shell: pwsh
+        env:
+          UYGULAMA: ${{ matrix.uygulama }}
+        run: |
+          $werPath = 'HKCU:\Software\Microsoft\Windows\Windows Error Reporting'
+          $props = Get-ItemProperty -Path $werPath -Name DontShowUI -ErrorAction SilentlyContinue
+          $curr = if ($null -ne $props -and $null -ne $props.DontShowUI) { [string]$props.DontShowUI } else { '__ABSENT__' }
+          if ($curr -ne $env:ORIG_WER_DONT_SHOW_UI) {
+            Write-Host "WER DontShowUI değişmiş (beklenen=$($env:ORIG_WER_DONT_SHOW_UI), mevcut=$curr); doctor --restore deneniyor"
+            $guards = Get-ChildItem -Path "kosu/$env:UYGULAMA" -Recurse -Filter windows_state_guard.json -ErrorAction SilentlyContinue
+            foreach ($g in $guards) {
+              uv run aegis doctor --restore $g.Directory.FullName
+            }
+            $props2 = Get-ItemProperty -Path $werPath -Name DontShowUI -ErrorAction SilentlyContinue
+            $curr2 = if ($null -ne $props2 -and $null -ne $props2.DontShowUI) { [string]$props2.DontShowUI } else { '__ABSENT__' }
+            Write-Host "WER DontShowUI geri yükleme sonrası: $curr2"
+          } else {
+            Write-Host "WER DontShowUI temiz: $curr"
+          }
+      # Raporlar üçüncü taraf uygulamalar hakkında; kısa tutulur.
+      - if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: gercek-win-${{ matrix.uygulama }}${{ matrix.ek }}
+          path: kosu
+          retention-days: 5
+
+  ozet:
+    name: gerçek uygulama turu özeti
+    needs: gercek
+    if: ${{ always() && needs.gercek.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - run: uv sync --locked
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          pattern: "gercek-win-*"
+          path: indirilen
+      - name: Özet ve otomatik ölçütler
+        env:
+          UYGULAMA: ${{ inputs.uygulama || (startsWith(github.event.label.name, 'gercek-tur:') && github.event.label.name) || '' }}
+        run: |
+          UYGULAMA="${UYGULAMA#gercek-tur:}"
+          UYGULAMA="${UYGULAMA%%\**}"  # `<uygulama>*<n>` tekrar eki
+          ek=()
+          if [ -n "$UYGULAMA" ]; then ek=(--uygulama "$UYGULAMA"); fi
+          set +e
+          uv run python scripts/ci/gercek_win/ozet.py indirilen "${ek[@]}" --md ozet.md
+          kod=$?
+          if [ -f ozet.md ]; then
+            cat ozet.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+          exit $kod

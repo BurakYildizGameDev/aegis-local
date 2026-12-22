@@ -2,7 +2,108 @@
 
 from __future__ import annotations
 
-from aegis.static.windows.strings import extract_strings, find_urls
+import pytest
+
+from aegis.static.windows.strings import extract_strings, find_cli_flags, find_schemes, find_urls
+
+
+@pytest.mark.parametrize(
+    "flag",
+    [
+        "-optionsL3B",
+        "-z2i4H",
+        "/IDATx",
+        "-IDAT8",
+        "/u1D9U",
+        "/QQQQQQQQQQQQQQ",
+        "-J4444444444J",
+        "-INFINITL9",
+        "/tAD8o",
+        "-XH33i",
+        "-N27II72NN27II72N",
+        "/FccFEedCHbbHFaa",
+        "-H-H-H",
+        "-S-d-s-",
+        "-TTTTTL",
+        "/e0e1e",
+        "-nVCKKK",
+        "/imageformats",
+        "/platforms",
+        "/icons",
+        "/share",
+        "/cache",
+        "/tmp",
+        "/config",
+        "/texture",
+        "/renderbuffer",
+        "/StatusNotifierItem",
+        "/inputmethod",
+        "/ISO9796-2",
+        "/PKCS1Padding",
+        "/CBC",
+        "/GCM",
+        "-polyton",
+        "-arevmda",
+        "-provenc",
+        "-fonipa",
+        "-navajo",
+    ],
+)
+def test_cli_noise_is_rejected(flag: str) -> None:
+    assert find_cli_flags([flag]) == []
+
+
+@pytest.mark.parametrize(
+    "flag",
+    [
+        "--help",
+        "--version",
+        "-multiInst",
+        "-quickPrint",
+        "-nosession",
+        "-noPlugin",
+        "-alwaysOnTop",
+        "-systemtray",
+        "--no-enable-isolate-groups",
+        "--profiler",
+        "-classpath",
+        "--module-path",
+        "-version",
+        "--dry-run",
+        "-settings",
+        "-verbose",
+        "-clean",
+        "--add-modules",
+        "-n",
+        "-y",
+        "-c",
+    ],
+)
+def test_real_cli_flags_are_kept(flag: str) -> None:
+    assert find_cli_flags([flag]) == [flag]
+
+
+@pytest.mark.parametrize(
+    "scheme",
+    [
+        "bhttp",
+        "chttp",
+        "dhttps",
+        "ehttp",
+        "ihttp",
+        "lhttp",
+        "nhttp",
+        "phttp",
+        "italicmontserrathttps",
+        "openfontlicense.orghttp",
+        "repositoryurl+https",
+        "repositoryurl3https",
+        "repositoryurl8https",
+        "hls+http",
+    ],
+)
+def test_suffixed_scheme_noise_is_rejected(scheme: str) -> None:
+    assert find_schemes([f"{scheme}://host"]) == []
 
 
 def test_ascii_and_utf16le_order_and_dedup() -> None:
@@ -78,3 +179,7 @@ def test_find_urls_dedup_order_and_delimiters() -> None:
         "http://internal.local:8080/health",
         "https://second.example.org/path",
     ]
+
+
+def test_dotnet_host_flags_are_not_app_flags() -> None:
+    assert find_cli_flags(["--depsfile", "--fx-version", "--runtimeconfig", "--verbose"]) == ["--verbose"]

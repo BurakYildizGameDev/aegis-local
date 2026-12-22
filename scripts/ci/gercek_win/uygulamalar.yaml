@@ -1,0 +1,156 @@
+# W-Faz 9 — Windows gerçek uygulama turu (K-4, ADR 0047). Hepsi açık kaynak; GitHub sürümlerinden, sürüm ve SHA-256
+# sabit (sha256: GitHub'ın sürüm dosyası özeti, 2026-12-20). Yalnız taşınabilir paketler: aracın kendisi MSI/MSIX
+# kurmaz (W11'de Sandbox içinde). Bulguların yalnız kural kimliği ve sayısı paylaşılır (Doküman 4, A-Faz 17).
+#
+# adres: indirilecek dosya. bicim: zip | 7z_nsis (electron-builder taşınabilir exe: 7z ile iki kat açılır).
+# exe: açılan klasörde başlatılacak ikilinin adı (alt klasörde olabilir; ilk eşleşme). makine: GitHub koşucusu.
+# tur: destek matrisindeki (Doküman 5 §1.5) uygulama türü. pencereler: kapsam ölçütünün referans listesi;
+# ilk geçerli turdan sonra koşu ekran görüntüleri ve uygulamanın menüleri incelenerek yazılır (o zamana dek boş);
+# girdi birebir pencere adı ya da `*`/`?` kalıbıdır (büyük-küçük harf duyarsız; ör. "* - Notepad++*"); başlıktaki
+# sayılar araçta `#` olur. İlk listeler (2026-12-21) yalnız "iyi" türler için, iki turda görülen pencereler ve
+# uygulamanın menülerinden yazıldı; turda görülmeyen başlıklar kalıptır.
+uygulamalar:
+  notepadpp:
+    tur: win32
+    surum: "8.9.9.1"
+    adres: https://github.com/notepad-plus-plus/notepad-plus-plus/releases/download/v8.9.9.1/npp.8.9.9.1.portable.x64.zip
+    sha256: cbcefa34677e10fe6dd19802f7d6b3b9860cd6de62afeaae7680e09c51b47779
+    bicim: zip
+    exe: notepad++.exe
+    makine: windows-2025
+    not: "Scintilla tabanlı özel düzenleyici kontrolü"
+    pencereler:
+      - "* - notepad++*"
+      - "find"
+      - "replace"
+      - "find in files"
+      - "find in projects"
+      - "mark"
+      - "preferences"
+      - "style configurator*"
+      - "shortcut mapper*"
+      - "go to*"
+      - "run*"
+      - "summary*"
+      - "column*"
+      - "plugins admin*"
+      - "about notepad++*"
+      - "print"
+      - "open"
+      - "save as"
+      - "user defined language*"
+      - "command line arguments"
+  sharex:
+    tur: winforms
+    surum: "22.5.0"
+    adres: https://github.com/ShareX/ShareX/releases/download/v22.5.0/ShareX-22.5.0-portable-x64.zip
+    sha256: 52c398b3fc544c5ee37530f6272f52913aec0ea1dc7666ee50de2ab78bf0df4e
+    bicim: zip
+    exe: ShareX.exe
+    makine: windows-2025
+    not: "Çok pencereli; ekran yakalama ve yükleme (ağ kapalı, yükleme düğmeleri avoid)"
+    pencereler:
+      - "sharex #.# portable"
+      - "sharex - task settings"
+      - "sharex - application settings"
+      - "sharex - hotkey settings"
+      - "sharex - destination settings"
+      - "sharex - history*"
+      - "sharex - image history*"
+      - "sharex - about"
+      - "sharex - scrolling capture"
+      - "region capture"
+      - "sharex - hash checker"
+      - "sharex - qr code"
+      - "sharex - image combiner"
+      - "sharex - stats"
+  screentogif:
+    tur: wpf
+    surum: "2.43.2"
+    adres: https://github.com/NickeManarin/ScreenToGif/releases/download/2.43.2/ScreenToGif.2.43.2.Portable.x64.zip
+    sha256: 42a0b53d67ecae22698b4881ffb2c9c7a9049663f5fbdd2edb779e1971000664
+    bicim: zip
+    exe: ScreenToGif.exe
+    makine: windows-2025
+    not: "Kendi .NET çalışma zamanıyla"
+    pencereler:
+      - "startupwindow"
+      - "recorderlightwindow"
+      - "boardlightwindow"
+      - "webcamwindow"
+      - "editorwindow"
+      - "screentogif - *"
+      - "feedback"
+      - "exiting the editor"
+      - "open"
+      - "save as"
+  hesap-makinesi:
+    tur: winui
+    surum: sistem
+    aumid: Microsoft.WindowsCalculator_8wekyb3d8bbwe!App
+    makine: windows-11-arm
+    not: "Kurulu sistem uygulaması (UWP/WinUI); yalnız okuma ve gezinme"
+    # Tek pencereli uygulama: kipler (bilimsel, programcı, dönüştürücüler) aynı pencerede; pencere temelli
+    # kapsam burada yalnız "açıldı mı"yı ölçer (ADR 0047 §8).
+    pencereler:
+      - "calculator"
+  joplin:
+    tur: electron
+    surum: "3.7.24"
+    adres: https://github.com/laurent22/joplin/releases/download/v3.7.24/JoplinPortable.exe
+    sha256: e0c4e11a0c5ae00ff93dfa0ca6172bde49c739ed85fdd19a6cfbaad0fa247057
+    bicim: 7z_nsis
+    exe: Joplin.exe
+    makine: windows-2025
+    not: "Taşınabilir exe açılıp klasör olarak başlatılır (başlatıcı süreç zinciri ve güvenlik duvarı kuralı için)"
+    pencereler: []
+  keepassxc:
+    tur: qt
+    surum: "2.8.0"
+    adres: https://github.com/keepassxreboot/keepassxc/releases/download/2.8.0/KeePassXC-2.8.0-x64.zip
+    sha256: 48ff4f088e9ce70e241da1270e5081528dba77c38b17dae4aa6690ffc50fc828
+    bicim: zip
+    exe: KeePassXC.exe
+    makine: windows-2025
+    not: "Parola yöneticisi: gizlilik oracle'ları için negatif kontrol"
+    pencereler: []
+  jabref:
+    tur: javafx
+    surum: "6.0"
+    adres: https://github.com/JabRef/jabref/releases/download/v6.0/JabRef-portable_windows.zip
+    sha256: 0f1b104759fdd6eca118fe9b5dd216fb7c8a74f481863431d27731dbbf269768
+    bicim: zip
+    exe: JabRef.exe
+    makine: windows-2025
+    not: "Kendi Java çalışma zamanıyla"
+    pencereler: []
+  mucommander:
+    tur: swing
+    surum: "1.6.2-1"
+    adres: https://github.com/mucommander/mucommander/releases/download/1.6.2-1/mucommander-1.6.2-1-portable-x86_64.zip
+    sha256: e6769537bbb56cc52c1289ebef2e3d051912bb8b10691d320f28b945f15819a4
+    bicim: zip
+    exe: mucommander.exe
+    makine: windows-2025
+    not: "Swing: UIA ağacı beklenmiyor (Java Access Bridge UIA değildir); kör mod ölçülür"
+    pencereler: []
+  appflowy:
+    tur: flutter
+    surum: "0.15.3"
+    adres: https://github.com/AppFlowy-IO/AppFlowy/releases/download/0.15.3/AppFlowy-0.15.3-windows-x86_64.zip
+    sha256: e4f309ac4496fd5c41fc9d458263b0edfa3fd7f712d0fb905eaf50cfcde3e44f
+    bicim: zip
+    exe: AppFlowy.exe
+    makine: windows-2025
+    not: "Yerel çalışma alanı; hesap gerekmez"
+    pencereler: []
+  uvtools:
+    tur: avalonia
+    surum: "7.2.3"
+    adres: https://github.com/sn4k3/UVtools/releases/download/v7.2.3/UVtools_win-x64_v7.2.3.zip
+    sha256: ec82cb65d7f49b7416f31e78b879e12892559633b4d440ce3eed4bcd0bb50d66
+    bicim: zip
+    exe: UVtools.exe
+    makine: windows-2025
+    not: "Avalonia + Skia; ilk turdaki PixiEditor 2.1.2.5 GPU'suz koşucuda başlatmada çöktüğü için (Vulkan/WGL zorunlu) yerine"
+    pencereler: []

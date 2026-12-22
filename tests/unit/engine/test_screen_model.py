@@ -222,6 +222,13 @@ def test_policy_avoid_and_dangerous_candidates() -> None:
     assert risky.action.params["dangerous"] is True
 
 
+def test_policy_reads_field_hint() -> None:
+    """(W9) Adsız denetimin komşu etiketi `hint`'tedir (Windows); kaçınma kalıbı ona da bakar."""
+    policy = ActionPolicy.from_config(ExploreSection(avoid_patterns=["(?i)^language$"]))
+    assert policy.classify(el("0/0", hint="Language")) == "avoid"
+    assert policy.classify(el("0/1", hint="Theme")) == "ok"
+
+
 def test_unvisited_first_tries_new_actions_then_navigates_to_frontier() -> None:
     explore = ExploreSection(dangerous_probability=0.0)
     strategy = UnvisitedFirst(frozenset({Capability.TAP, Capability.BACK}), explore)
@@ -316,6 +323,29 @@ def test_coordinate_grid_cells_skip_status_bar() -> None:
         seen.add(action.target.structural_path)
         g.record("s:driver", action, "s:driver")
     assert len(seen) == 6  # denenmemiş hücreler önce
+
+
+def test_coordinate_grid_stays_inside_the_window_viewport() -> None:
+    """(W9) Windows'ta ızgara hedef pencerenin istemci alanına kurulur (üst pay yok)."""
+    grid = CoordinateGrid(CAPS, ExploreSection(grid={"rows": 2, "cols": 2}))
+    viewport = Bounds(x1=100, y1=200, x2=500, y2=600)
+    cells = grid.cells(viewport)
+    assert [p for p, _ in cells] == ["grid/0/0", "grid/0/1", "grid/1/0", "grid/1/1"]
+    assert cells[0][1] == Bounds(x1=100, y1=200, x2=300, y2=400)
+    assert cells[-1][1] == Bounds(x1=300, y1=400, x2=500, y2=600)
+    action = grid.next_action(
+        screen(tree=False).model_copy(update={"viewport": viewport}),
+        ScreenGraph(),
+        random.Random(1),
+        _Budget(),
+    )
+    assert action is not None
+    assert action.target is not None
+    if action.type is ActionType.TAP:
+        assert action.target.bounds is not None
+        x, y = action.target.bounds.center
+        assert 100 <= x < 500
+        assert 200 <= y < 600
 
 
 def test_average_hash_distinguishes_images() -> None:

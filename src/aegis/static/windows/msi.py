@@ -547,10 +547,10 @@ def extract_cab(
         folder_files = files_by_folder[folder_idx]
 
         if folder.comp_type == _CAB_COMP_LZX:
-            skipped.append(f"{prefix}: LZX sıkıştırma desteklenmiyor (W9)")
+            skipped.append(f"{prefix}: LZX sıkıştırma desteklenmiyor (W11)")
             continue
         if folder.comp_type == _CAB_COMP_QUANTUM:
-            skipped.append(f"{prefix}: Quantum sıkıştırma desteklenmiyor (W9)")
+            skipped.append(f"{prefix}: Quantum sıkıştırma desteklenmiyor (W11)")
             continue
         if folder.comp_type not in (_CAB_COMP_NONE, _CAB_COMP_MSZIP):
             skipped.append(f"{prefix}: desteklenmeyen CAB sıkıştırma türü ({folder.comp_type})")

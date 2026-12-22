@@ -31,6 +31,7 @@ from aegis.static.android_rules import manifest as manifest_rules
 from aegis.static.android_rules import nsc as nsc_rules
 from aegis.static.android_rules import signature as sig_rules
 from aegis.static.base import StaticAnalyzer, StaticContext, StaticResult, check_archive
+from aegis.static.dictionary import dictionary
 from aegis.static.secrets import SecretScanner, SecretSource, load_patterns
 
 TEXT_MAX_BYTES = 1024 * 1024  # assets/raw: bundan büyük dosyalar sır taramasına alınmaz
@@ -215,7 +216,7 @@ class AndroidApkAnalyzer(StaticAnalyzer):
             network_security=network,
             candidate_hosts=tuple(_hosts(urls)),
             urls_in_code=tuple(sorted(urls))[:500],
-            input_constants=_dictionary(
+            input_constants=dictionary(
                 [*(compared[v] for v in sorted(compared)), *native_constants], scanner
             ),
         )
@@ -244,14 +245,6 @@ class AndroidApkAnalyzer(StaticAnalyzer):
             limitations=tuple(limitations),
             stats=stats,
         )
-
-
-def _dictionary(found: list[InputConstant], scanner: SecretScanner) -> tuple[InputConstant, ...]:
-    """Yinelenenler ve sır kalıbına uyanlar çıkarılır: denenen girdiler olay günlüğüne açık yazılır."""
-    unique = {c.value: c for c in reversed(found)}  # aynı değerde ilk kaynak (dex) kalır
-    secrets = {h.value for h in scanner.hits([SecretSource("", "", v) for v in unique])}
-    kept = [unique[v] for v in dict.fromkeys(c.value for c in found) if not any(s in v for s in secrets)]
-    return tuple(kept[: constants.MAX_CONSTANTS])
 
 
 def _sorted(findings: list[StaticFinding]) -> list[StaticFinding]:

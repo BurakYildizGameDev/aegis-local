@@ -6,6 +6,7 @@ Windows API'si kullanmaz; Linux'ta da içe aktarılabilir.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import Any
 
@@ -88,13 +89,29 @@ def element_type(node: RawNode) -> ElementType:
     return ElementType.UNKNOWN
 
 
+_COUNTER_ID_PREFIXES = ("JavaFX", "WindowsForms10.Window.", "HwndWrapper", "Qt", "SWT_Window")
+_TITLE_NUMBER = re.compile(r"\d+")
+_SPACES = re.compile(r"\s+")
+
+
 def window_name(root: RawNode) -> str:
-    """Pencere kimliği: automation_id → name → class_name (ilk boş olmayan, strip)."""
-    for candidate in (root.automation_id, root.name, root.class_name):
-        stripped = candidate.strip()
-        if stripped:
-            return stripped
-    return ""
+    """Pencere kimliği: automation_id → başlık (name) → class_name (ilk boş olmayan).
+
+    (W9, ADR 0047 §9) Sayaçlı çatı kimlikleri (`JavaFX1491`) atlanır. Başlıktan gelen addaki sayılar `#` olur
+    ve boşluklar sadeleşir: başlıkta canlı değer (UVtools "RAM: 171.63 MB") ya da sekme sayacı (Notepad++
+    "new 2") her ekranı yeni pencere yapıyordu."""
+    automation = root.automation_id.strip()
+    base = automation.rstrip("0123456789")
+    if base and base != automation and base.startswith(_COUNTER_ID_PREFIXES):
+        automation = ""
+    else:
+        base = ""
+    if automation:
+        return automation
+    title = _SPACES.sub(" ", _TITLE_NUMBER.sub("#", root.name)).strip()
+    if title:
+        return title
+    return root.class_name.strip() or base
 
 
 def _is_valid_rect(rect: tuple[int, int, int, int]) -> bool:
@@ -103,6 +120,58 @@ def _is_valid_rect(rect: tuple[int, int, int, int]) -> bool:
 
 def _intersects(a: tuple[int, int, int, int], b: tuple[int, int, int, int]) -> bool:
     return a[2] > b[0] and b[2] > a[0] and a[3] > b[1] and b[3] > a[1]
+
+
+_CAPTION_BUTTON_IDS = frozenset({"Minimize", "Maximize", "Restore", "Close"})
+
+
+_CAPTION_BUTTON_NAMES = frozenset(
+    {
+        "minimize",
+        "maximize",
+        "restore",
+        "restore down",
+        "close",
+        "simge durumuna küçült",
+        "ekranı kapla",
+        "aşağı geri getir",
+        "kapat",
+    }
+)
+_CAPTION_BAND_PX = 56  # özel başlık çubuğu yüksekliği (DPI 96'da ~32 px; pay bırakıldı)
+_CAPTION_CORNER_PX = 240  # sağ üst köşede küçült/büyüt/kapat üçlüsünün genişliği
+
+
+def _is_custom_caption_button(node: RawNode, root_rect: tuple[int, int, int, int] | None) -> bool:
+    """(W9) Kendi başlık çubuğunu çizen uygulamaların (ShareX 22.5 ikinci turda) küçült/kapat düğmeleri: ad
+    çerçeve düğmesi adı ve pencerenin sağ üst köşesinde. Diyalogun altındaki "Close" düğmesi bu değildir."""
+    if root_rect is None or not _is_valid_rect(root_rect) or not _is_valid_rect(node.rect):
+        return False
+    if node.name.strip().casefold() not in _CAPTION_BUTTON_NAMES:
+        return False
+    return node.rect[1] < root_rect[1] + _CAPTION_BAND_PX and node.rect[2] > root_rect[2] - _CAPTION_CORNER_PX
+
+
+def is_window_chrome(node: RawNode, root_rect: tuple[int, int, int, int] | None = None) -> bool:
+    """(W9, ADR 0047 §3) Pencere çerçevesi: başlık çubuğu, sistem menüsü, küçült/büyüt/kapat düğmeleri.
+
+    Alt ağacıyla birlikte atılır: keşif bunlara dokunmamalı (kapat, küçült, sistem menüsü) ve boş bir tuval
+    ya da oyun penceresi çerçevesi yüzünden "okunabilir ağaç" sayılmamalı. Pencere kaydırma çubukları zaten
+    `ScrollBar` olarak atılır."""
+    kind = control_type_name(node.control_type)
+    if kind == "TitleBar":
+        return True
+    if kind == "MenuBar" and node.automation_id == "SystemMenuBar":
+        return True
+    if kind != "Button":
+        return False
+    return node.automation_id in _CAPTION_BUTTON_IDS or _is_custom_caption_button(node, root_rect)
+
+
+def has_actionable(elements: tuple[UIElement, ...]) -> bool:
+    """(W9) Ağaçta dokunulabilir, yazılabilir, işaretlenebilir ya da kaydırılabilir öğe var mı? Yoksa ekran
+    kör moddadır: tek bir boş bölme (Swing, oyun, tuval) okunabilir ağaç sayılmaz."""
+    return any(e.clickable or e.editable or e.checkable or e.scrollable for e in elements)
 
 
 def _to_ui_element(node: RawNode, path: str) -> UIElement:
@@ -164,6 +233,50 @@ def _to_ui_element(node: RawNode, path: str) -> UIElement:
     )
 
 
+# (W9) Adsız girdi denetimine komşu etiket: WinForms/Win32'de etiket ayrı bir `Text` öğesidir ve denetimin
+# Name'i boştur (gerçek turda adsız dil seçicisi kaçınma kalıbına takılmadı, keşif arayüz dilini değiştirdi).
+_LABELABLE = frozenset({"ComboBox", "Edit", "Spinner", "Slider"})
+_LABEL_ROW_SLACK_PX = 8  # aynı satır: dikey merkezler bu kadar ve denetim yüksekliğinin yarısı içinde
+_LABEL_ABOVE_PX = 40  # üstteki etiket: denetimin üst kenarına en çok bu kadar uzak
+
+
+def _nearby_label(label: UIElement, control: UIElement) -> bool:
+    lb, cb = label.bounds, control.bounds
+    label_mid = (lb.y1 + lb.y2) / 2
+    control_mid = (cb.y1 + cb.y2) / 2
+    same_row = (
+        abs(label_mid - control_mid) <= max(_LABEL_ROW_SLACK_PX, (cb.y2 - cb.y1) / 2) and lb.x2 <= cb.x1 + 4
+    )
+    above = 0 <= cb.y1 - lb.y2 <= _LABEL_ABOVE_PX and lb.x1 < cb.x2 and lb.x2 > cb.x1
+    return same_row or above
+
+
+def _with_inferred_labels(elements: list[UIElement]) -> list[UIElement]:
+    """Adı ve yardım metni boş girdi denetimine, ön sırada hemen önündeki yakın `Text` öğesi `hint` olur."""
+    out: list[UIElement] = []
+    last_label: UIElement | None = None
+    for element in elements:
+        kind = element.locator.class_name
+        if kind == "Text" and element.content_desc.strip():
+            last_label = element
+        elif (
+            kind in _LABELABLE
+            and not element.content_desc.strip()
+            and not element.hint.strip()
+            and last_label is not None
+            and _nearby_label(last_label, element)
+        ):
+            element = element.model_copy(
+                update={
+                    "hint": last_label.content_desc.strip(),
+                    "attributes": {**element.attributes, "label_inferred": True},
+                }
+            )
+            last_label = None
+        out.append(element)
+    return out
+
+
 def to_elements(tree: RawTree, *, max_depth: int, max_elements: int) -> TreeResult:
     """`RawTree`'yi ön sıralı gezerek `UIElement` listesine dönüştürür."""
     elements: list[UIElement] = []
@@ -181,7 +294,11 @@ def to_elements(tree: RawTree, *, max_depth: int, max_elements: int) -> TreeResu
             record_reason("max_depth")
             return True
         ct_name = control_type_name(node.control_type)
-        if ct_name in _DROPPED_CONTROL_TYPES or node.offscreen:
+        if (
+            ct_name in _DROPPED_CONTROL_TYPES
+            or is_window_chrome(node, root_rect if root_rect_valid else None)
+            or node.offscreen
+        ):
             return True
         valid_rect = _is_valid_rect(node.rect)
         if valid_rect and root_rect_valid and not _intersects(node.rect, root_rect):
@@ -200,4 +317,4 @@ def to_elements(tree: RawTree, *, max_depth: int, max_elements: int) -> TreeResu
         if not walk(child, 1, str(idx)):
             break
 
-    return TreeResult(elements=tuple(elements), partial_reason=reason)
+    return TreeResult(elements=tuple(_with_inferred_labels(elements)), partial_reason=reason)

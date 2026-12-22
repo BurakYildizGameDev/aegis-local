@@ -16,6 +16,7 @@ from aegis.core.models import (
     Action,
     ActionResult,
     ActionType,
+    Bounds,
     Capability,
     ElementType,
     EntryPoints,
@@ -34,6 +35,52 @@ TARGET_NOT_FOREGROUND = "TARGET_NOT_FOREGROUND"
 TARGET_IN_FOREGROUND = "TARGET_IN_FOREGROUND"
 FILE_NOT_FOUND = "FILE_NOT_FOUND"
 LAUNCH_FAILED = "LAUNCH_FAILED"
+OUTSIDE_TARGET = "OUTSIDE_TARGET"
+
+
+def _point_on_target_impl(x: int, y: int, pids: set[int]) -> bool:
+    """(W9, ADR 0047 §3) Tıklanacak noktadaki en üst pencere hedef sürece mi ait?
+
+    Fare olayı o noktadaki pencereye gider; öğe sınırları eski, ekran dışı (küçültülmüş pencerenin -32000
+    koordinatları) ya da üstünde başka bir pencere (bildirim, tarayıcı, görev çubuğu) varsa tıklama başka
+    uygulamaya düşer. Nokta penceresi ya da ebeveyn zincirinin kökü (başka süreçteki WebView2/UWP çocuğu)
+    hedefe ait değilse eylem gönderilmez."""
+    hwnd = win32.window_at(x, y)
+    if not hwnd:
+        return False
+    if win32.window_pid(hwnd) in pids:
+        return True
+    root = win32.top_level(hwnd)
+    info = win32.window_info(root) if root else None
+    return info is not None and window_owned(info, pids)
+
+
+def _visible_center(bounds: Bounds, viewport: Bounds | None) -> tuple[int, int]:
+    """(W9) Öğe hedef pencereden taşıyorsa (uzun metinle genişleyen Edit, uzun bağlantı) görünür kısmın
+    merkezi; pencereyle hiç kesişmiyorsa (açılır liste penceresi) öğenin kendi merkezi — noktayı sahiplik
+    denetimi tartar. Kör mod ızgara hücreleri bu kurala girmez (pencere dışı hücre reddedilir)."""
+    if viewport is None:
+        return bounds.center
+    x1, y1 = max(bounds.x1, viewport.x1), max(bounds.y1, viewport.y1)
+    x2, y2 = min(bounds.x2, viewport.x2), min(bounds.y2, viewport.y2)
+    if x2 <= x1 or y2 <= y1:
+        return bounds.center
+    return (x1 + x2) // 2, (y1 + y2) // 2
+
+
+def _window_at_note(x: int, y: int) -> str:
+    """Ret ayrıntısı: noktadaki pencerenin süreci ve sınıfı (teşhis için; hata yutulur)."""
+    try:
+        hwnd = win32.window_at(x, y)
+        if not hwnd:
+            return " (ekran dışı)"
+        info = win32.window_info(win32.top_level(hwnd))
+        return f" ({info.process_name} {info.class_name})" if info else ""
+    except Exception:
+        return ""
+
+
+point_on_target = _point_on_target_impl  # birim testleri gerçek masaüstüne bakmasın diye yamalanır
 
 
 class WinInputPerformer:
@@ -130,7 +177,17 @@ class WinInputPerformer:
         }:
             found = self._resolve(action, screen)
             assert found is not None
-            x, y = found.bounds.center
+            grid = action.target is not None and action.target.class_name == "grid"
+            x, y = found.bounds.center if grid else _visible_center(found.bounds, screen.viewport)
+            if (
+                screen.viewport is not None
+                and action.target is not None
+                and action.target.class_name == "grid"
+            ):
+                area = screen.viewport
+                if not (area.x1 <= x < area.x2 and area.y1 <= y < area.y2):
+                    raise _Refused(OUTSIDE_TARGET)
+            self._guard_point(x, y)
             if kind is ActionType.TAP:
                 win32.mouse_click(x, y)
             elif kind is ActionType.LONG_PRESS:
@@ -138,9 +195,9 @@ class WinInputPerformer:
             elif kind is ActionType.RAPID_TAP:
                 return self._rapid(action, found)
             elif kind is ActionType.INPUT_TEXT:
-                return self._text(action, found, action.payload or "")
+                return self._text(action, found, action.payload or "", point=(x, y))
             else:
-                return self._text(action, found, "", clear=True)
+                return self._text(action, found, "", clear=True, point=(x, y))
             return self._resolved(found)
         if kind is ActionType.KEY:
             name = str(action.params.get("key") or action.payload or "enter")
@@ -153,6 +210,7 @@ class WinInputPerformer:
         if kind is ActionType.SCROLL:
             found = self._resolve(action, screen, required=False)
             x, y = found.bounds.center if found else self._window_center()
+            self._guard_point(x, y)
             direction = str(action.params.get("direction", "down")).lower()
             clicks = int(action.params.get("clicks", 3))
             if direction in {"down", "forward"}:
@@ -170,9 +228,18 @@ class WinInputPerformer:
             return self._resolved(found) if found else {}
         if kind is ActionType.SWIPE:
             x1, y1, x2, y2 = self._swipe_points(action)
+            self._guard_point(x1, y1)
+            self._guard_point(x2, y2)
             win32.mouse_drag(x1, y1, x2, y2, float(action.params.get("duration_s", 0.3)))
             return {"achieved": {"from": [x1, y1], "to": [x2, y2]}}
         raise _Refused(UNSUPPORTED)
+
+    def _guard_point(self, x: int, y: int) -> None:
+        if not point_on_target(x, y, set(self.proc.pids())):
+            raise _Refused(
+                OUTSIDE_TARGET,
+                f"({x}, {y}) noktasındaki pencere hedef uygulamaya ait değil{_window_at_note(x, y)}",
+            )
 
     def _ensure_target(self) -> bool:
         pids = self.proc.pids()
@@ -207,7 +274,7 @@ class WinInputPerformer:
         stamps: list[float] = []
         sent = 0
         for _ in range(count):
-            if not self._ensure_target():
+            if not self._ensure_target() or not point_on_target(*found.bounds.center, set(self.proc.pids())):
                 break
             stamps.append(time.perf_counter())
             win32.mouse_click(*found.bounds.center)
@@ -227,12 +294,29 @@ class WinInputPerformer:
             },
         }
 
-    def _text(self, action: Action, found: Resolution, text: str, clear: bool = False) -> dict[str, Any]:
-        x, y = found.bounds.center
+    def _text(
+        self,
+        action: Action,
+        found: Resolution,
+        text: str,
+        clear: bool = False,
+        point: tuple[int, int] | None = None,
+    ) -> dict[str, Any]:
+        x, y = point or found.bounds.center
         win32.mouse_click(x, y)
         method = "value"
         used_value = False
+        limit: int | None = None
         if action.params.get("input_method") != "keys":
+            # (W9) Değer yolu Edit'in karakter sınırına uyar: sınırdan uzun WM_SETTEXT, kullanıcının
+            # giremeyeceği bir girdidir (klavye yolu sınıra zaten uyar); bulduğu çökme kullanıcıya ulaşmaz.
+            # Sınır, değerin yazılacağı UIA öğesinin kendi penceresinden okunur (noktadaki pencere yetmedi).
+            node = self.uia.element_at(x, y)
+            limit = win32.edit_text_limit(x, y, node.hwnd if node is not None else 0)
+            if limit is not None and len(text) > limit:
+                text = text[:limit]
+            else:
+                limit = None
             used_value = self.uia.set_value(x, y, text, frozenset(self.proc.pids())) is not None
         if not used_value:
             method = "keys"
@@ -249,7 +333,11 @@ class WinInputPerformer:
         return {
             **self._resolved(found),
             "text_after": text_after,
-            "achieved": {"method": method, "length": len(text)},
+            "achieved": {
+                "method": method,
+                "length": len(text),
+                **({"truncated_to_limit": limit} if limit is not None else {}),
+            },
         }
 
     def _back(self, action: Action, screen: ScreenState) -> dict[str, Any]:
@@ -272,6 +360,7 @@ class WinInputPerformer:
                 None,
             )
             if button:
+                self._guard_point(*button.bounds.center)
                 win32.mouse_click(*button.bounds.center)
                 method = "cancel_button"
                 continue
@@ -402,6 +491,7 @@ class WinInputPerformer:
             found = self._resolve(action, screen)
             assert found is not None
             x, y = found.bounds.center
+            self._guard_point(x, y)
             win32.mouse_click(x, y)
             extra = self._resolved(found)
         target = self._stress_target()

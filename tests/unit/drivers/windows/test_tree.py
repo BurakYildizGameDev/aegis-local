@@ -9,6 +9,8 @@ from aegis.drivers.windows.tree import (
     TEXT_LIMIT,
     control_type_name,
     element_type,
+    has_actionable,
+    is_window_chrome,
     to_elements,
     window_name,
 )
@@ -336,3 +338,99 @@ def test_password_truncation_element_fields_and_stable_id() -> None:
     assert (el_indet.checkable, el_indet.checked) == (True, False)
     assert (el_scroll.scrollable, el_scroll.clickable, el_scroll.long_clickable) == (True, True, False)
     assert el_prog.attributes["progress"] is True
+
+
+def test_window_chrome_is_dropped_with_subtree() -> None:
+    """(W9) Başlık çubuğu, sistem menüsü, küçült/büyüt/kapat düğmeleri ağaca girmez: keşif dokunmaz."""
+    tree = _win(
+        _node(CT_MENUBAR, automation_id="SystemMenuBar", children=(_node(CT_MENUITEM, name="Sistem"),)),
+        _node(CT_BUTTON, automation_id="Minimize", name="Simge durumuna küçült"),
+        _node(CT_BUTTON, automation_id="Close", name="Kapat"),
+        _node(CT_MENUBAR, automation_id="MenuStrip", children=(_node(CT_MENUITEM, name="Dosya"),)),
+        _node(CT_BUTTON, automation_id="closeButton", name="Kapat"),
+    )
+    result = to_elements(tree, max_depth=10, max_elements=100)
+    assert [e.locator.resource_id for e in result.elements] == ["MenuStrip", None, "closeButton"]
+    assert is_window_chrome(_node(CT_TITLEBAR))
+    assert not is_window_chrome(_node(CT_BUTTON, automation_id="okButton"))
+
+
+def test_frame_only_window_has_no_actionable_tree() -> None:
+    """(W9) Yalnız çerçevesi ve boş bir bölmesi olan pencere (tuval, oyun, Swing) kör moddadır."""
+    blank = _win(
+        _node(CT_TITLEBAR, children=(_node(CT_BUTTON, automation_id="Close"),)),
+        _node(CT_PANE, name="Tuval"),
+    )
+    assert not has_actionable(to_elements(blank, max_depth=10, max_elements=100).elements)
+    form = _win(_node(CT_PANE, children=(_node(CT_BUTTON, name="Kaydet", patterns=frozenset({"invoke"})),)))
+    assert has_actionable(to_elements(form, max_depth=10, max_elements=100).elements)
+
+
+@pytest.mark.parametrize(
+    ("automation_id", "name", "class_name", "expected"),
+    [
+        ("JavaFX1491", "Preferences", "GlassWndClass-GlassWindowClass-2", "Preferences"),
+        ("JavaFX572", "", "", "JavaFX"),
+        ("MainWindow", "Ana", "", "MainWindow"),
+        ("Button12", "Tamam", "", "Button12"),
+        ("", "Ayarlar", "Dialog", "Ayarlar"),
+    ],
+)
+def test_counter_framework_ids_are_not_window_names(
+    automation_id: str, name: str, class_name: str, expected: str
+) -> None:
+    """(W9) JavaFX pencere kimlikleri sayaçlıdır (`JavaFX1491`): her diyalog yeni ad olur, kapsam bozulur."""
+    from aegis.drivers.windows.tree import window_name
+
+    node = RawNode(control_type=50032, automation_id=automation_id, name=name, class_name=class_name)
+    assert window_name(node) == expected
+
+
+def test_title_numbers_are_masked_in_window_name() -> None:
+    """(W9) Başlıktaki canlı değerler ve sayaçlar pencere kimliğini değiştirmez."""
+    from aegis.drivers.windows.tree import window_name
+
+    a = RawNode(control_type=50032, name="UVtools 7.2.3 X64   File: demo.sl1s   RAM: 171.63 MB")
+    b = RawNode(control_type=50032, name="UVtools 7.2.3 X64   File: demo.sl1s   RAM: 308.07 MB")
+    assert window_name(a) == window_name(b) == "UVtools #.#.# X# File: demo.sl#s RAM: #.# MB"
+    assert window_name(RawNode(control_type=50032, name="new 2 - Notepad++")) == "new # - Notepad++"
+    assert window_name(RawNode(control_type=50032, automation_id="Form1", name="x 1")) == "Form1"
+
+
+def test_custom_title_bar_caption_buttons_are_chrome() -> None:
+    """(W9) Kendi başlık çubuğunu çizen uygulamada sağ üstteki Minimize/Close düğmeleri çerçevedir; diyalogun
+    altındaki "Close" düğmesi değildir (ikinci turda keşif ShareX'i Close ile tepsiye indirdi)."""
+    from aegis.drivers.windows.tree import is_window_chrome
+
+    pencere = (0, 0, 1000, 700)
+    kapat = RawNode(control_type=50000, name="Close", rect=(950, 4, 990, 32))
+    kucult = RawNode(control_type=50000, name="Minimize", rect=(860, 4, 900, 32))
+    alttaki_kapat = RawNode(control_type=50000, name="Close", rect=(880, 640, 980, 680))
+    soldaki = RawNode(control_type=50000, name="Close", rect=(10, 4, 50, 32))
+    assert is_window_chrome(kapat, pencere)
+    assert is_window_chrome(kucult, pencere)
+    assert not is_window_chrome(alttaki_kapat, pencere)
+    assert not is_window_chrome(soldaki, pencere)
+    assert not is_window_chrome(kapat)  # pencere dikdörtgeni yoksa yalnız otomasyon kimliğine bakılır
+
+
+def test_unnamed_input_gets_neighbouring_label_as_hint() -> None:
+    """(W9) WinForms'ta etiket ayrı `Text` öğesidir; adsız dil seçicisi kaçınma kalıbına takılmıyordu."""
+    tree = _win(
+        _node(CT_TEXT, name="Language", rect=(200, 550, 280, 570)),
+        _node(CT_COMBOBOX, rect=(300, 545, 500, 579)),  # aynı satır, sağda
+        _node(CT_TEXT, name="Name", rect=(200, 100, 260, 118)),
+        _node(CT_EDIT, rect=(200, 125, 500, 150)),  # hemen altta
+        _node(CT_TEXT, name="Uzak etiket", rect=(200, 300, 260, 318)),
+        _node(CT_EDIT, rect=(200, 400, 500, 425)),  # çok aşağıda: etiket verilmez
+        _node(CT_TEXT, name="Adlı", rect=(200, 450, 260, 468)),
+        _node(CT_EDIT, name="Kendi adı", rect=(270, 450, 500, 470)),  # adı var: dokunulmaz
+    )
+    elements = {
+        e.locator.structural_path: e for e in to_elements(tree, max_depth=5, max_elements=50).elements
+    }
+    assert elements["1"].hint == "Language"
+    assert elements["1"].attributes.get("label_inferred") is True
+    assert elements["3"].hint == "Name"
+    assert elements["5"].hint == ""
+    assert elements["7"].hint == ""

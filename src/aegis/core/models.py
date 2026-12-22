@@ -148,6 +148,9 @@ class ScreenState(ContractModel):
     tree_available: bool = True  # False → canvas/oyun; koordinat moduna geç
     secure_window: bool = False  # FLAG_SECURE vb. nedeniyle ekran görüntüsü siyah
     captured_at: float  # RunContext.clock zamanı
+    # (W9, ADR 0047) Hedef pencerenin ekran koordinatlarındaki alanı (Windows); None → bütün ekran (Android).
+    # Kör modun dokunma ızgarası bu alanın içine kurulur.
+    viewport: Bounds | None = None
     raw_tree_ref: str | None = None  # kanıt deposundaki ham XML/JSON kimliği
 
 

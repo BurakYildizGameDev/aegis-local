@@ -7,9 +7,9 @@ import struct
 import pytest
 
 from aegis.core.hints import InputConstant
-from aegis.static.android_apk import _dictionary
 from aegis.static.android_rules.code import Instr, MethodIR
 from aegis.static.android_rules.constants import MAX_LIBRARY_STRINGS, compared, native, rodata_strings
+from aegis.static.dictionary import dictionary
 from aegis.static.secrets import SecretScanner, load_patterns
 
 
@@ -77,5 +77,5 @@ def test_dictionary_never_contains_secrets() -> None:
     aws = "AKIA" + "QZ7RTW3NPLX5VB2K"
     found = [InputConstant(value=v, source="dex") for v in (aws, f"key={aws}", "boom")]
     found.append(InputConstant(value="boom", source="native"))
-    kept = _dictionary(found, SecretScanner(load_patterns()))
+    kept = dictionary(found, SecretScanner(load_patterns()))
     assert [(c.value, c.source) for c in kept] == [("boom", "dex")]

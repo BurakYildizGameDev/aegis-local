@@ -56,6 +56,24 @@ def test_ui_stuck_not_judged_on_treeless_screens() -> None:
     assert oracle.on_event(ctx, event) == []
 
 
+def test_ui_stuck_not_judged_when_tree_unavailable_without_image_hash() -> None:
+    """(W9) Ekran görüntüsü özeti alınamayınca ağaçsız ekran `s:` kimliğiyle kalır (kör mod Swing)."""
+    oracle = UiStuckOracle()
+    ctx = Ctx()
+    oracle.on_event(
+        ctx,
+        ev(
+            "screen_observed",
+            screen_hash="s:b20d",
+            window_name="App",
+            is_target_app=True,
+            tree_available=False,
+        ),
+    )
+    event = ev("recovery", 5, reason="ui_stuck", step="back", back_effective=False, screen_hash="s:b20d")
+    assert oracle.on_event(ctx, event) == []
+
+
 def test_ui_stuck_not_judged_when_only_back_was_tried() -> None:
     """A17 3. tur (Markor): tanıtım sihirbazı BACK'i yok sayar; "İleri" çalışırken ekran donuk değildir."""
     oracle = UiStuckOracle()
@@ -144,3 +162,27 @@ def test_crash_loop_is_separate_stab_crash_003() -> None:
     assert finding.fingerprint_key == "crash_loop|java.lang.X|a.B.c"
     assert "kalıcı bozuk durum" in finding.description
     assert oracle.on_event(Ctx(), ev("recovery", reason="app_died", step="clear_data")) == []
+
+
+def test_error_naming_the_injected_argument_is_not_generic() -> None:
+    """(W9) Araç geçersiz bayrakla başlattı, uygulama bayrağı adıyla reddetti: anlamlı mesaj, bulgu yok."""
+    from aegis.core.models import Action, ActionType
+
+    launch = Action(
+        action_id="A5",
+        type=ActionType.START_COMPONENT,
+        params={"component": "argv", "kind": "argv", "args": ["-framework"]},
+        origin="static",
+    )
+    ctx = Ctx()
+    ctx.recent_actions = lambda n: [launch]  # type: ignore[method-assign]
+    screen = ev(
+        "screen_observed",
+        window_name="Joplin",
+        is_target_app=True,
+        texts=["An error occurred: Unknown flag: -framework"],
+    )
+    assert ErrorDialogOracle().on_event(ctx, screen) == []
+    # Argümanı anmayan genel hata yine bulgu.
+    other = ev("screen_observed", window_name="Joplin", is_target_app=True, texts=["Something went wrong"])
+    assert len(ErrorDialogOracle().on_event(ctx, other)) == 1

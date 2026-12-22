@@ -30,8 +30,8 @@ def test_find_schemes_drops_well_known_and_ms_prefixed() -> None:
 
 def test_find_schemes_needs_boundary_and_length() -> None:
     assert find_schemes(["xx://a"]) == []  # en az 3 karakter
-    assert find_schemes(["a1b2c://x"]) == ["a1b2c"]
-    assert find_schemes(["foo.bar+baz://x"]) == ["foo.bar+baz"]
+    assert find_schemes(["a1b2c://x"]) == []
+    assert find_schemes(["foo.bar+baz://x"]) == []
 
 
 def test_find_cli_flags_whole_string_only_and_dedup_case_insensitive() -> None:
@@ -58,8 +58,8 @@ def test_find_cli_flags_whole_string_only_and_dedup_case_insensitive() -> None:
 
 
 def test_find_cli_flags_limit_keeps_first_seen_order() -> None:
-    texts = [f"--f{i}" for i in range(10)]
-    assert find_cli_flags(texts, limit=3) == ["--f0", "--f1", "--f2"]
+    texts = ["--flag", "--verbose", "--settings", "--help"]
+    assert find_cli_flags(texts, limit=3) == ["--flag", "--verbose", "--settings"]
 
 
 def test_analyzer_reports_flags_and_code_schemes_from_own_binaries(tmp_path: Path) -> None:

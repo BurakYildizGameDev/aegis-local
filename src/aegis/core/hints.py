@@ -50,7 +50,7 @@ class InputConstant(ContractModel):
     """(A16) Uygulamanın kodunda geçen, kullanıcı girdisi olarak denenmeye değer sabit (ADR 0034)."""
 
     value: str
-    source: Literal["dex", "native"]  # dex: karşılaştırmada kullanıldığı kesin
+    source: Literal["dex", "native", "dotnet"]  # dex, dotnet (W9: IL): karşılaştırmada kullanıldığı kesin
     where: str = ""  # metot ya da kütüphane yolu
 
 
@@ -65,6 +65,10 @@ class DynamicHints(ContractModel):
     file_types: tuple[str, ...] = ()  # (W7, ADR 0045) MSIX dosya ilişkilendirmeleri: ".aegisnote"
     # (W8, ADR 0046) Windows ikililerinin dizgelerinden komut satırı bayrakları: "--logout", "/safe"
     cli_flags: tuple[str, ...] = ()
+    # (W9, ADR 0047) Statik olarak tanınan arayüz çatıları: "electron", "cef", "webview2", "wpf", "winforms",
+    # "qt", "javafx", "swing", "flutter", "avalonia", "winui", "win32". Kesin değildir; rapora ve
+    # Chromium erişilebilirlik kararına girer.
+    ui_frameworks: tuple[str, ...] = ()
 
 
 class StaticLocation(ContractModel):

@@ -197,19 +197,19 @@ Aracın ekranı "görebilmesi" uygulamanın erişilebilirlik (UI Automation) des
 
 | Uygulama türü | Ekran okuma | Not | Doğrulama |
 |---|---|---|---|
-| Win32 (C/C++ standart kontroller), MFC | İyi | Özel çizilmiş kontroller görünmez | AegisTargetNative (W3), gerçek uygulama (W9) |
-| WinForms (.NET Framework 4.8, .NET 8+) | İyi (W4: test edildi) | | AegisTargetWin (W3); W4 keşfi 6/6 pencere, windows-2025 |
-| WPF | İyi | Büyük DataGrid'lerde ağaç yavaş (sınırlar) | Gerçek uygulama (W9) |
-| WinUI 3, UWP, .NET MAUI (Windows) | İyi | Paketli; AUMID ile başlatılır | `windows-11-arm` Hesap Makinesi (AUMID, koşu `49695363485` — 9 passed); gerçek uygulama W9 |
-| Electron, CEF, WebView2 | Kısmen → iyi | Chromium 138+ UIA'yı kendisi sunar; web içeriği ağacı bazen yalnızca erişilebilirlik istemcisi algılanınca açılır, gerekirse `--force-renderer-accessibility` ile başlatılır | Gerçek uygulama (W9) |
-| Qt 5.11+, Qt 6 | Kısmen → iyi | Qt 5.11'den beri UIA; özel widget'lar zayıf | Gerçek uygulama (W9) |
+| Win32 (C/C++ standart kontroller), MFC | Kısmen (W9: ağaç iyi, kapsam ölçütü tutmadı) | Özel çizilmiş kontroller görünmez. Adlı öğe %74, ekran başına medyan 32,5 öğe. Referans pencerelerin %45–60'ına ulaşıldı: menüden açılan çok sayıda diyaloğun bir kısmı keşif bütçesinde kalıyor | AegisTargetNative (W3); Notepad++ (W9, 5 ölçüm turu) |
+| WinForms (.NET Framework 4.8, .NET 8+) | Kısmen (W9: ağaç iyi, kapsam ölçütü tutmadı) | Adlı öğe %92, medyan 25 öğe. Kapsam turdan tura %7–71 oynadı: adsız bir dil kutusu arayüz dilini değiştirince keşif kendi menülerini tanıyamadı; komşu etiket çıkarımından sonra %50–57 | AegisTargetWin (W3); W4 keşfi 6/6 pencere; ShareX (W9, 5 ölçüm turu) |
+| WPF | İyi (W9: ölçüldü) | Adlı öğe %72, medyan 17 öğe, kapsam beş turda da %70. Büyük DataGrid'lerde ağaç yavaş (sınırlar) | ScreenToGif (W9) |
+| WinUI 3, UWP, .NET MAUI (Windows) | İyi (W9: ölçüldü) | Paketli; AUMID ile başlatılır. Adlı öğe %100, medyan 21 öğe, kapsam beş turda da %100 | `windows-11-arm` Hesap Makinesi (AUMID, koşu `49695363485`; W9 turu) |
+| Electron, CEF, WebView2 | Kısmen → iyi | Chromium 138+ UIA'yı kendisi sunar; web içeriği ağacı bazen yalnızca erişilebilirlik istemcisi algılanınca açılır, gerekirse `--force-renderer-accessibility` ile başlatılır. W9: adlı öğe %84, medyan 38 öğe, 305 hedef ekrandan 3'ü kör; bayrak gerekmedi | Joplin (W9) |
+| Qt 5.11+, Qt 6 | Kısmen → iyi | Qt 5.11'den beri UIA; özel widget'lar zayıf. W9: adlı öğe %79, medyan 57 öğe, 177 hedef ekrandan 1'i kör | KeePassXC (W9) |
 | Qt 5.10 ve öncesi | Sınırlı | Eski MSAA köprüsü | — |
-| JavaFX | Kısmen | | Gerçek uygulama (W9) |
-| Java Swing/AWT | Sınırlı | Java Access Bridge açık olmalı (`jabswitch -enable`); yoksa tek bir boş pencere görünür | Gerçek uygulama (W9) |
+| JavaFX | Kısmen | W9: adlı öğe %39–51, medyan 106–130 öğe. Rehberli tur katmanı gibi girdiyi engelleyen bindirmeler ağaçta engelleyici görünmez | JabRef (W9) |
+| Java Swing/AWT | Sınırlı | UIA ile okunmaz: Java Access Bridge ayrı bir API'dir, araçta istemcisi yok (W12, isteğe bağlı). Kör modla koşar; W9'da bütün ekranlar kördü, koşu 10 dakikada yaklaşık 800 aksiyonla bitti | muCommander (W9) |
 | SWT (Eclipse tabanlı) | Kısmen | Yerel Win32 kontrolleri | — |
 | Delphi VCL | Kısmen | Standart kontroller görünür, özel bileşenler görünmeyebilir | — |
-| Avalonia | Kısmen | Doğrulanacak | Gerçek uygulama (W9) |
-| Flutter (Windows) | Sınırlı | Semantik ağaç; UIA desteği motor sürümüne bağlı, doğrulanacak | Gerçek uygulama (W9) |
+| Avalonia | Kısmen | W9: adlı öğe %57–60, medyan 67–69 öğe, hedef ekranların %2'si kör | UVtools (W9) |
+| Flutter (Windows) | Sınırlı | Semantik ağaç; UIA desteği motor sürümüne bağlı. W9: AppFlowy 0.15.3'te hedef pencerede ekran başına medyan 1,5 etkileşimli öğe göründü, 2 hedef ekrandan 1'i kördü; keşif kör modla sürdü (10 dakikada yaklaşık 530 aksiyon) | AppFlowy (W9) |
 | Oyunlar, DirectX/OpenGL/Vulkan, Unity, Unreal | Yok | **Kör mod** (W9): ekran okunmadan koordinat tabanlı stres; çökme, donma ve sızıntı yine yakalanır | — |
 | Komut satırı uygulamaları | Yok (arayüz yok) | Yalnızca argüman ve dosya fuzz'ı (W8) | — |
 | Yönetici olarak çalışan uygulamalar | İyi, koşulla | UIPI: araç da yönetici olmalı; UAC onayı otomatikleştirilmez | W4 |
@@ -598,21 +598,72 @@ karşılaştırılan sabitler IL analiziyle seçilmeli.
 doğrulamanın büyük ölçüde kendi test uygulamamıza karşı yapılmasıydı; Windows'ta bu sürümden önce kapatılır.
 
 **Görevler:**
-- [ ] Electron/WebView2: erişilebilirlik ağacının açılması (gerekirse başlatma argümanı), alt süreç takibi.
-- [ ] Qt, JavaFX, Java Swing (Java Access Bridge denetimi ve uyarısı), Flutter, Avalonia: ağacın kalitesi ölçülür.
-- [ ] **Kör mod:** UIA ağacı boş ya da anlamsızsa koordinat tabanlı stres; çökme, donma ve sızıntı yine yakalanır;
+- [x] Electron/WebView2: erişilebilirlik ağacının açılması (gerekirse başlatma argümanı), alt süreç takibi.
+- [x] Qt, JavaFX, Java Swing (Java Access Bridge denetimi ve uyarısı), Flutter, Avalonia: ağacın kalitesi ölçülür.
+- [x] **Kör mod:** UIA ağacı boş ya da anlamsızsa koordinat tabanlı stres; çökme, donma ve sızıntı yine yakalanır;
       rapor "ekran okunamadı" sınırlamasını yazar.
-- [ ] Gerçek uygulama turu: Ek B'deki adaylardan her uygulama türünden en az biri, 8–10 uygulama (K-4). Her biri için:
+- [x] Gerçek uygulama turu: Ek B'deki adaylardan her uygulama türünden en az biri, 8–10 uygulama (K-4). Her biri için:
       ulaşılan ekran oranı, aksiyon hızı, bulgular ve **yanlış pozitif triyajı**.
-- [ ] Destek matrisinin ölçülen sonuçlarla güncellenmesi.
-- [ ] (W8'den) Sürükle-bırak ile bozuk dosya/uzun metin girdisi (en iyi çabayla).
-- [ ] (W7/W8'den) .NET fuzz sözlüğü: IL'de karşılaştırılan dizge sabitleri (`ldstr` + `String.Equals`/`op_Equality`/
+- [x] Destek matrisinin ölçülen sonuçlarla güncellenmesi.
+- [ ] (W8'den) Sürükle-bırak ile bozuk dosya/uzun metin girdisi (en iyi çabayla). Yapılmadı; W12'ye isteğe bağlı
+      olarak kaldı (ADR 0047 §7).
+- [x] (W7/W8'den) .NET fuzz sözlüğü: IL'de karşılaştırılan dizge sabitleri (`ldstr` + `String.Equals`/`op_Equality`/
       `StartsWith`) `input_constants`'a girer; ham `#US` dizgeleri girmez (ADR 0034).
 
 **Kabul kriterleri:**
 - Gerçek uygulamaların her birinde koşu raporla bitiyor (araç çökmüyor, takılmıyor).
 - "İyi" olarak işaretlenen türlerde ekranların ≥ %60'ına ulaşılıyor; tutmayan türün seviyesi düşürülür.
 - Triyajı yapılmış yanlış pozitif oranı yazılı; bilinen yanlış pozitifler düzeltildi ya da sınırlama olarak belgelendi.
+
+**Sonuç (22 Aralık 2026, ADR 0047 kabul edildi):** Gerçek uygulama turu (`win-gercek.yml`) on açık kaynak
+uygulamayla (her türden bir tane, sürüm ve SHA-256 sabit) yedi kez koşturuldu. Her turdan çıkan sorunlar
+düzeltildi (ADR 0047 §9–10). İlk tur bir güvenlik hatası yüzünden iptal edildi: uygulamanın açtığı tarayıcı hedef
+sayılıyordu. Referans pencere listeleri ikinci turdan sonra yazıldı, kapsam üçüncü turdan itibaren ölçüldü. Son
+ölçüm turu `50925317899`'dur.
+
+- **Sağlamlık:** Son turda on uygulamanın onu da 600 saniyelik koşuyu raporla bitirdi. AppFlowy'nin işi 21
+  Aralık'ta 20:22–22:42 UTC arasında başlayan dört koşunun üçünde bitmedi ve koşucu ajanı yanıt veremez hâle
+  geldi; günlük kalmadı. Bu pencerenin dışında başlayan 18 AppFlowy koşusunun hepsi bitti. İnceleme sırasında
+  süreç kimliğinde gerçek bir hata bulunup düzeltildi: araç pid'i devralan ya da bayat ppid'li süreci hedef
+  sayabiliyordu. Ancak düzeltmeden sonraki ölçümlü koşularda bu durum hiç oluşmadı; takılmanın nedeni bilinmiyor
+  (ADR 0047 §10, bilinen sınırlar).
+- **Kapsam ("İyi" türler, referans pencere listesine göre; 3.–7. tur):**
+
+  | Tür | Ölçümler |
+  |---|---|
+  | Win32 | %45, %55, %60, %55, %55 |
+  | WinForms | %21, %71, %7, %57, %50 |
+  | WPF | beş turda da %70 |
+  | WinUI | beş turda da %100 |
+
+  Win32 ve WinForms ölçütü tutturamadı ve matriste "Kısmen"e düşürüldü (§1.5). İkisinde de ağaç iyi (adlı öğe %74
+  ve %92). Kaçan pencereler menülerden açılan diyaloglardı. WinForms'taki büyük oynamanın nedeni adsız bir dil
+  kutusunun arayüz dilini değiştirmesiydi. Paylaşılan keşif stratejisi yalnız bu ölçüt için ayarlanmadı.
+- **Aksiyon hızı:** dakikada 34–105 aksiyon. Alt uçta WinForms (34) ve Avalonia (39), üst uçta Win32 (105), WinUI
+  (98) ve Electron (96) var.
+- **Yanlış pozitif triyajı (son tur, 45 bulgu):** 38 doğru, 1 yanlış (%2), 6 belirsiz.
+
+  | Kural | Doğru | Yanlış | Belirsiz |
+  |---|---|---|---|
+  | `STATIC-WIN-004` | 14 | | |
+  | `STATIC-WIN-009` | 7 | | |
+  | `STATIC-WIN-006` | 7 | | |
+  | `STATIC-WIN-013` | 6 | | |
+  | `STATIC-WIN-001` | 1 | | |
+  | `PRIV-STORE-002` | 2 (bilgi) | | |
+  | `PRIV-LOG-002` | 1 | | |
+  | `STAB-DEATH-001` | | 1 (BACK ile kapanışta uygulamanın kendi çıkış kodu; düzeltildi) | |
+  | `STAB-ANR-001` | | | 2 (GPU'suz koşucu; birinde ekranda sistem uyarısı) |
+  | `PERF-CPU-001` | | | 2 |
+  | `PERF-MEM-001` | | | 1 (JVM yığını GC'den önce büyüyor olabilir) |
+  | `UX-STUCK-001` | | | 1 |
+
+  Önceki turlarda bulunup düzeltilen yanlış pozitiflerin kuralları: `STAB-DEATH-001`, `STATIC-SECRET-GENERIC`,
+  `UX-ERRDLG-001`, `PERF-HANDLE-001`, `UX-STUCK-001`, `STATIC-WIN-006` (imzalı MSIX paketi). Ayrıntı ADR 0047
+  §9–10'da. Önceki turlarda gerçek bulgu olarak `STAB-CRASH-002` (native çökme) de görüldü.
+- **Kalanlar:** Sürükle-bırak ve Java Access Bridge istemcisi W12'ye isteğe bağlı olarak kaldı. LZX CAB açıcı,
+  `launch: shell` ve yalnız MSIX dağıtılan Files W11'e kaldı; W9 turu taşınabilir paketlerle yapıldı ve MSI analizi
+  gerekmedi.
 
 ---
 
@@ -653,6 +704,11 @@ doğrulamanın büyük ölçüde kendi test uygulamamıza karşı yapılmasıyd�
 - [ ] RESET_REINSTALL = Sandbox'ı kapatıp yeniden açmak (yavaş; stres fazında sınırlı).
 - [ ] Sandbox içinde Smart App Control ve Defender davranışının ölçülmesi.
 - [ ] Belgeler: Sandbox gereksinimleri ve özelliğin açılması.
+- [ ] (W7/W9'dan) MSI içindeki LZX (WiX varsayılanı) ve Quantum CAB açıcı. W9 turu yalnız taşınabilir paket
+      kullandığı için gerçek kurucu analizi bu fazda, MSI'lar Sandbox'ta kurulurken anlam kazanır.
+- [ ] (W4/W9'dan) `launch: shell`: kurulu uygulamanın kısayol ya da App Paths üzerinden başlatılması. W9 turundaki
+      bütün uygulamalar `exe` ya da `aumid` ile açıldı.
+- [ ] (W9'dan) Yalnız MSIX olarak dağıtılan Files (WinUI 3) Sandbox'ta kurulup gerçek tura girer.
 
 **Kabul kriterleri:**
 - Sandbox açılış + ajan hazır < 60 sn.
@@ -668,6 +724,9 @@ doğrulamanın büyük ölçüde kendi test uygulamamıza karşı yapılmasıyd�
 - [ ] Uzak ajan için genel sıfırlama kancası: kullanıcının verdiği komut (ör. VirtualBox/VMware anlık görüntüye dönme)
       RESET_SNAPSHOT olarak çalıştırılır; Home kullanıcıları da temiz ortamdan başlayabilir.
 - [ ] VM imajı hazırlama belgesi (ajan kurulumu, otomatik oturum açma, ağ).
+- [ ] (W8/W9'dan, isteğe bağlı) Sürükle-bırak ile bozuk dosya girdisi (ADR 0047 §7): VM içinde Explorer'dan gerçek
+      sürükleme ya da `WM_DROPFILES`.
+- [ ] (W9'dan, isteğe bağlı) Java Access Bridge istemcisi: Swing/AWT arayüzlerinin okunması (ADR 0047 §5).
 
 **Kabul kriterleri:**
 - Checkpoint'e dönüşle sıfırlama çalışıyor; stres fazında RESET_SNAPSHOT kullanılıyor.
