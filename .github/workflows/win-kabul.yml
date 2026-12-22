@@ -94,13 +94,15 @@ jobs:
           # tüm masaüstü pencerelerinin ön planını kilitler; sürücü yabancı pencereye dokunmaz (kural 5),
           # bu yüzden yalnızca tek kullanımlık CI koşucusunda test öncesi kapatılır.
           # Derlemeden SONRA, koşudan hemen önce: önce kapatılınca derleme sürerken ön planı Arama paneli ya da
-          # Başlat menüsü alıyor ve hedef hiç öne gelemiyor (ilk iki matris: ARM %33, 0 ekran).
+          # Başlat menüsü alabiliyor.
           $oobe = Get-Process -Name WWAHost -ErrorAction SilentlyContinue
           if ($oobe) {
             Write-Host "windows-11-arm OOBE WWAHost kapatılıyor: $($oobe.Id -join ', ')"
             $oobe | Stop-Process -Force -ErrorAction SilentlyContinue
             Start-Sleep -Seconds 2
           }
+          uv run python scripts/ci/win_onplan.py  # altından çıkan Arama panelini kapatır
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Koşular
         shell: pwsh
         run: |

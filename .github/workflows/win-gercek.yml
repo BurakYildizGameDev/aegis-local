@@ -112,6 +112,8 @@ jobs:
             $oobe | Stop-Process -Force -ErrorAction SilentlyContinue
             Start-Sleep -Seconds 2
           }
+          uv run python scripts/ci/win_onplan.py  # altından çıkan Arama panelini kapatır
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Bildirimleri kapat
         shell: pwsh
         run: |
