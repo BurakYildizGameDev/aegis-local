@@ -19,6 +19,11 @@ ekranda `coordinate_grid`'e devredilir.
 gezinme adayı kalmış ekrana gidilir. Sonra form adayları, sonra form adayı kalmış ekranlar gelir. W9
 gerçek uygulama turunda keşif bütçesinin yarısından fazlası kırk denetimli tek bir sekmeli diyalogda
 harcanıyor, menülerin açtığı pencerelere hiç gidilmiyordu.
+
+(W9b) Pencere payı (`explore.max_actions_per_window`): aynı adlı pencerede art arda bu kadar karar verildiyse
+ve başka bir pencerede denenmemiş aday kalmışsa oraya en kısa yoldan gidilir; yol bilinmiyorsa BACK (diyaloğu
+kapatır) denenir. Ekran sınırı (`max_actions_per_screen`) burada işe yaramaz: açılır menüler ve sekmeler aynı
+diyaloğu sürekli yeni ekran kimliklerine böler (W9b turunda bir ayarlar diyaloğu 170 aksiyon tuttu).
 """
 
 from __future__ import annotations
@@ -27,7 +32,7 @@ import random
 from typing import ClassVar
 
 from aegis.core.config import ExploreSection
-from aegis.core.models import Action, ActionResult, Capability, DeviceInfo, ScreenState
+from aegis.core.models import Action, ActionResult, ActionType, Capability, DeviceInfo, ScreenState
 from aegis.engine.strategies.base import BudgetView, ExplorationStrategy, ScreenGraphView
 from aegis.engine.strategies.candidates import FORM, ActionPolicy, Candidate, build_candidates
 from aegis.engine.strategies.coordinate_grid import CoordinateGrid
@@ -46,6 +51,10 @@ class UnvisitedFirst(ExplorationStrategy):
         self.policy = ActionPolicy.from_config(explore)
         self.dangerous_p = explore.dangerous_probability if explore else 0.05
         self.navigation_first = explore.navigation_first if explore else True
+        self.window_share = explore.max_actions_per_window if explore else 40
+        self.window_of: dict[str, str] = {}  # ekran → pencere adı (yalnız hedef uygulama)
+        self._window: str | None = None
+        self._window_streak = 0
         self.grid = CoordinateGrid(capabilities, explore)
         self.frontier: dict[
             str, int
@@ -88,6 +97,12 @@ class UnvisitedFirst(ExplorationStrategy):
             return self.grid.next_action(screen, graph, rng, budget)
         h = screen.screen_hash
         self._check_plan(h)
+        window = screen.window_name if screen.is_target_app else ""
+        if window:
+            self.window_of[h] = window
+        if window != self._window:
+            self._window, self._window_streak = window, 0
+        self._window_streak += 1
         if self._plan:
             return self._fresh(self._plan.pop(0))
 
@@ -102,6 +117,11 @@ class UnvisitedFirst(ExplorationStrategy):
             form_untried = []
         self.frontier[h] = len(untried)
         self.form_frontier[h] = len(form_untried)
+
+        if self.window_share and window and self._window_streak > self.window_share:
+            step = self._leave_window(h, window, graph)
+            if step is not None:
+                return step
 
         if risky and rng.random() < self.dangerous_p:
             fresh = [c for c in risky if graph.tried_count(h, c.signature) == 0] or risky
@@ -153,6 +173,27 @@ class UnvisitedFirst(ExplorationStrategy):
             if h != here and frontier.get(h, 0) > 0 and self._usable(h)
         ]
         return min(options)[2] if options else None
+
+    def _leave_window(self, here: str, window: str, graph: ScreenGraphView) -> Action | None:
+        """Pencere payı doldu: başka pencerede denenmemiş adayı olan ekrana git, yol yoksa BACK."""
+        elsewhere = {
+            s
+            for s, w in self.window_of.items()
+            if w != window
+            and (self.frontier.get(s, 0) > 0 or self.form_frontier.get(s, 0) > 0)
+            and self._usable(s)
+        }
+        if not elsewhere:
+            return None
+        reachable = graph.reachable(here)
+        options = sorted((dist, graph.visit_count(s), s) for s, dist in reachable.items() if s in elsewhere)
+        for _, _, goal in options:
+            if (step := self._start_plan(goal, here, graph)) is not None:
+                return step
+        if Capability.BACK not in self.capabilities:
+            return None
+        self._window_streak = self.window_share // 2  # BACK pencereyi kapatmadıysa bir süre sonra yeniden
+        return Action(action_id="", type=ActionType.BACK, origin="explorer")
 
     def _least_visited(self, here: str, graph: ScreenGraphView) -> str | None:
         reachable = graph.reachable(here)

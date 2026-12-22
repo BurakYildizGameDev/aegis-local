@@ -37,6 +37,7 @@ Giriş adımları (`setup_flows`) için: [İlk koşu](02-ilk-kosu.md).
 | `explore.abstraction_level` | `auto` | `auto` ya da tamsayı (≥ 0, ≤ 3) | İki ekran neye göre aynı sayılır. 0: pencere adı, 1: + etkileşimli öğeler, 2: + sabit metinler, 3: + işaretli ve etkin durumları, auto: 1 ile başlar, gereken ekranda 2'ye geçer |
 | `explore.refine_threshold` | `4` | tamsayı (≥ 1) | auto iken: bir ekranın bu sayıdan fazla farklı metinli hali görülürse metinler de ayırt edici olur |
 | `explore.max_actions_per_screen` | `40` | tamsayı (> 0) | Bir ekranda en çok bu kadar aksiyon denenir |
+| `explore.max_actions_per_window` | `40` | tamsayı (≥ 0) | (W9b) Aynı adlı pencerede art arda bu kadar aksiyondan sonra, başka pencerede denenmemiş aday varsa oraya gidilir (yol bilinmiyorsa BACK ile pencere kapatılır). 0: kapalı |
 | `explore.stuck_after_actions` | `8` | tamsayı (≥ 2) | Ekran içeriği bu kadar ardışık aksiyonda hiç değişmezse "donuk": BACK, sonra RESTART |
 | `explore.crash_loop_threshold` | `3` | tamsayı (≥ 1) | Aynı parmak izli başlatma çökmesi art arda bu kadar olursa çökme döngüsü: CLEAR_DATA |
 | `explore.dangerous_probability` | `0.05` | sayı (≥ 0, ≤ 1) | tehlikeli öğeye dokunma olasılığı |
