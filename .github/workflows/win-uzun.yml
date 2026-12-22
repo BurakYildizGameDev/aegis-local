@@ -67,8 +67,8 @@ jobs:
       - name: Koşu
         shell: pwsh
         env:
-          # Sınırlar 2 saatte aşılacak kadar küçük; varsayılan halka (10 görüntü) kotayı hiç doldurmaz.
-          AEGIS_EVIDENCE__MAX_MB: "10"
+          # 200 görüntü ~2,3 MB tutuyor (ölçüldü): 1 MB kota birkaç dakikada dolar. Varsayılan halka doldurmaz.
+          AEGIS_EVIDENCE__MAX_MB: "1"
           AEGIS_EVIDENCE__RING_SIZE: "200"
           AEGIS_RUN__MAX_RECOVERIES: "50"
         run: |
