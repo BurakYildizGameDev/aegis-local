@@ -9,6 +9,7 @@ import json
 import shutil
 import zipfile
 from pathlib import Path
+from typing import Any
 
 import pytest
 from typer.testing import CliRunner
@@ -142,6 +143,33 @@ def test_msix_bundle_manifest_hints_and_nested_binary(tmp_path: Path) -> None:
     assert result.app.app_id == "Aegis.PaketTest"
 
 
+def test_binaries_in_signed_package_are_not_unsigned(tmp_path: Path) -> None:
+    """İmza paketin AppxSignature.p7x dosyasındadır; içindeki ikili tek başına imzasız sayılmaz (W9)."""
+    native = (PE / "native" / "x64-insecure.exe").read_bytes()
+    exe = "app/AegisTargetNative.exe"
+
+    unsigned = tmp_path / "imzasiz.msix"
+    unsigned.write_bytes(_zip({"AppxManifest.xml": MANIFEST, exe: native}))
+    assert "STATIC-WIN-006" in _rules_by_file(_analyze(unsigned))[f"imzasiz.msix!/{exe}"]
+
+    signed = tmp_path / "imzali.msix"
+    signed.write_bytes(_zip({"AppxManifest.xml": MANIFEST, exe: native, "AppxSignature.p7x": b"PKCX"}))
+    result = _analyze(signed)
+    rules = _rules_by_file(result)[f"imzali.msix!/{exe}"]
+    assert "STATIC-WIN-006" not in rules
+    assert "STATIC-WIN-001" in rules  # sertleştirme bulguları paket imzasından etkilenmez
+    assert result.stats["binaries_package_signed"] == 1
+
+    installed = tmp_path / "kurulu"
+    (installed / "app").mkdir(parents=True)
+    (installed / exe).write_bytes(native)
+    (installed / "AppxManifest.xml").write_bytes(MANIFEST)
+    (installed / "AppxSignature.p7x").write_bytes(b"PKCX")
+    folder = _analyze(installed)
+    assert not any(f.candidate.rule_id == "STATIC-WIN-006" for f in folder.findings)
+    assert folder.stats["binaries_package_signed"] == 1
+
+
 def test_unsafe_package_is_skipped_not_raised(tmp_path: Path) -> None:
     bad = tmp_path / "kotu.msix"
     bad.write_bytes(_zip({"../../disari.dll": b"MZ", "AppxManifest.xml": MANIFEST}))
@@ -215,3 +243,94 @@ def test_aegis_static_cli_windows_exe(tmp_path: Path) -> None:
     findings = json.loads((run_dir / "findings.json").read_text(encoding="utf-8"))
     rules = {f["rule_id"] for f in (findings["findings"] if isinstance(findings, dict) else findings)}
     assert {"STATIC-WIN-001", "STATIC-WIN-003", "STATIC-WIN-004"} <= rules
+
+
+def test_collects_electron_asar_path_for_framework_hint(tmp_path: Path) -> None:
+    app_dir = tmp_path / "app"
+    (app_dir / "resources").mkdir(parents=True)
+    (app_dir / "resources" / "app.asar").write_bytes(b"invalid but named archive")
+    (app_dir / "foo.exe").write_bytes((PE / "native" / "x64-insecure.exe").read_bytes())
+    assert _analyze(app_dir).hints.ui_frameworks == ("electron",)
+
+
+def test_dotnet_compared_constants_enter_the_fuzz_dictionary(tmp_path: Path) -> None:
+    """(W9, ADR 0047 §6) IL'de karşılaştırılan sabitler sözlüğe girer; ham #US dizgeleri girmez."""
+    app_dir = tmp_path / "app"
+    app_dir.mkdir()
+    (app_dir / "AegisTargetWin.dll").write_bytes((PE / "dotnet" / "AegisTargetWin-buggy.dll").read_bytes())
+    constants = {c.value: c for c in _analyze(app_dir).hints.input_constants}
+    assert {"boom", "--logout", "aegisnotes://"} <= set(constants)
+    assert constants["boom"].source == "dotnet"
+    assert "{{ email = {0}, password = {1} }}" not in constants
+
+
+def test_timeout_skips_remaining_files_and_reports_partial(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """(W9) Windows statik analizi de `static.timeout_s` sınırına uyar; kalan dosyalar sınırlamaya yazılır.
+
+    Saat sahte: her okumada 1 sn ilerler (Windows'ta `time.monotonic` ~15 ms adımlıdır)."""
+    import itertools
+
+    from aegis.static.windows import analyzer as analyzer_mod
+
+    tik = itertools.count()
+    monkeypatch.setattr(analyzer_mod.time, "monotonic", lambda: float(next(tik)))
+    shutil.copy(PE / "native" / "x64-insecure.exe", tmp_path / "app.exe")
+    (tmp_path / "ayar.json").write_text('{"a": 1}', encoding="utf-8")
+    cfg = StaticSection(timeout_s=0.5)
+    result = WindowsStaticAnalyzer(today=TODAY).analyze(tmp_path, StaticContext(cfg))
+    assert result.complete is False
+    assert result.findings == ()
+    assert any("zaman sınırını aştı; 2 dosya incelenmedi" in line for line in result.limitations)
+
+
+def test_hardening_findings_of_other_binaries_are_grouped(tmp_path: Path) -> None:
+    """(W9) Ana exe'nin bulguları ayrı; diğer ikililerinki kural başına tek bulgu (parmak izi sıradan
+    bağımsız)."""
+    insecure = PE / "native" / "x64-insecure.exe"
+    shutil.copy(insecure, tmp_path / "app.exe")
+    for ad in ("c.dll", "a.dll", "b.dll"):
+        shutil.copy(insecure, tmp_path / ad)
+    result = _analyze(tmp_path)
+    by_rule: dict[str, list[Any]] = {}
+    for f in result.findings:
+        by_rule.setdefault(f.candidate.rule_id, []).append(f)
+    cfg = by_rule["STATIC-WIN-004"]
+    assert sorted(f.location.file for f in cfg) == ["a.dll", "app.exe"]
+    grup = next(f for f in cfg if f.location.file == "a.dll")
+    assert grup.location.element == "+3"
+    assert grup.candidate.fingerprint_key == "group|STATIC-WIN-004"
+    assert "(3 ikili)" in grup.candidate.title
+    assert "a.dll, b.dll, c.dll" in grup.candidate.description
+    ana = next(f for f in cfg if f.location.file == "app.exe")
+    assert ana.candidate.fingerprint_key == "app.exe|DllCharacteristics.GUARD_CF"
+
+
+def test_java_runtime_and_qt_plugins_are_runtime_and_jimage_javafx(tmp_path: Path) -> None:
+    """(W9) jpackage düzeni: `runtime/` altındaki ikililer ve Qt eklentileri incelenmez; jlink imajındaki
+    JavaFX tanınır (JabRef 6.0 ilk turda `swing` sanıldı)."""
+    insecure = PE / "native" / "x64-insecure.exe"
+    shutil.copy(insecure, tmp_path / "JabRef.exe")
+    (tmp_path / "runtime" / "bin").mkdir(parents=True)
+    (tmp_path / "runtime" / "lib").mkdir(parents=True)
+    shutil.copy(insecure, tmp_path / "runtime" / "bin" / "jvm.dll")
+    shutil.copy(insecure, tmp_path / "runtime" / "bin" / "net.dll")
+    shutil.copy(insecure, tmp_path / "runtime" / "bin" / "awt.dll")
+    modules = tmp_path / "runtime" / "lib" / "modules"
+    modules.write_bytes(bytes.fromhex("dadafeca") + b"\x00" * 64 + b"/javafx.graphics/" + b"\x00" * 16)
+    (tmp_path / "platforms").mkdir()
+    shutil.copy(insecure, tmp_path / "Qt6Core.dll")
+    shutil.copy(insecure, tmp_path / "platforms" / "qwindows.dll")
+    shutil.copy(insecure, tmp_path / "platforms" / "qoffscreen.dll")
+
+    result = _analyze(tmp_path)
+    files = {f.location.file for f in result.findings}
+    assert files == {"JabRef.exe"}
+    assert result.stats["binaries_own"] == 1
+    assert result.stats["binaries_runtime"] == 6
+    assert "javafx" in result.hints.ui_frameworks
+    assert "swing" not in result.hints.ui_frameworks
+
+    modules.write_bytes(bytes.fromhex("dadafeca") + b"\x00" * 64)
+    assert _analyze(tmp_path).hints.ui_frameworks.count("swing") == 1

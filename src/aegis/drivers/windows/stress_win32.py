@@ -249,11 +249,12 @@ class WinStressApi:
 
     def show_window(self, hwnd: int, cmd: Literal["min", "max", "restore"]) -> None:
         win32.require_windows("Pencere gösterimi yalnızca Windows'ta kullanılabilir")
-        _user().ShowWindow(hwnd, SHOW_COMMANDS[cmd])
+        _user().ShowWindowAsync(hwnd, SHOW_COMMANDS[cmd])
 
     def set_window_rect(self, hwnd: int, x: int, y: int, w: int, h: int) -> bool:
         win32.require_windows("Pencere konumlandırma yalnızca Windows'ta kullanılabilir")
-        return bool(_user().SetWindowPos(hwnd, 0, x, y, w, h, SWP_NOZORDER | SWP_NOACTIVATE))
+        # Eşzamansız: hedef iş parçacığı yanıt vermiyorsa araç beklemez (win32.SWP_ASYNCWINDOWPOS).
+        return bool(_user().SetWindowPos(hwnd, 0, x, y, w, h, SWP_NOZORDER | SWP_NOACTIVATE | 0x4000))
 
     def window_rect(self, hwnd: int) -> tuple[int, int, int, int] | None:
         win32.require_windows("Pencere dikdörtgeni yalnızca Windows'ta kullanılabilir")

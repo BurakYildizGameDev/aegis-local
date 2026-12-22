@@ -32,6 +32,11 @@ class ProcInfo:
     exe: str
     name: str
     package_family: str | None = None
+    created: float | None = None  # oluşturulma zamanı (epoch sn); pid ile birlikte sürecin kimliği
+
+
+# Aynı kaynaktan (psutil) okunan oluşturulma zamanları aynıdır; pay yalnız kayan nokta yuvarlaması için.
+CREATED_SLACK_S = 0.01
 
 
 @dataclass(frozen=True)
@@ -51,7 +56,7 @@ def resolve_launch(artifact: Path, app_id: str | None, launch: str) -> LaunchPla
     if source.suffix.lower() in INSTALLER_SUFFIXES:
         raise ConfigError("Kurucular ana sistemde çalıştırılmaz (W-K1); izole kurulum W11")
     if launch == "shell":
-        raise ConfigError("launch: shell W9 kapsamında desteklenmez")
+        raise ConfigError("launch: shell henüz desteklenmiyor (W11, izole kurulumla)")
     if launch == "aumid" and (app_id is None or "!" not in app_id):
         raise ConfigError("launch: aumid için app_id içinde '!' bulunmalı")
     if app_id is not None and "!" in app_id:
@@ -88,39 +93,98 @@ def resolve_launch(artifact: Path, app_id: str | None, launch: str) -> LaunchPla
     raise ConfigError(f"Desteklenmeyen artifact: {artifact}")
 
 
+# Klasör dışındayken hiçbir zaman hedef sayılmayan süreçler: uygulamanın açtığı bağlantı, posta ya da klasör.
+FOREIGN_IMAGES = frozenset(
+    {
+        "msedge.exe",
+        "chrome.exe",
+        "firefox.exe",
+        "iexplore.exe",
+        "brave.exe",
+        "opera.exe",
+        "vivaldi.exe",
+        "outlook.exe",
+        "olk.exe",
+        "thunderbird.exe",
+        "explorer.exe",
+    }
+)
+
+
 def target_pids(
     procs: Sequence[ProcInfo],
     *,
     root_pids: set[int],
     app_dir: str | None,
     package_family: str | None,
+    root_created: Mapping[int, float] | None = None,
 ) -> set[int]:
     """Kökleri, alt süreçleri ve aynı uygulama klasörü/paketi kullananları bulur.
 
     Yalnızca `procs` içinde (yaşayan) süreçler döner: çıkmış bir kökün pid'i başka bir sürece verilebilir ve
-    araç o yabancı süreci hedef sanmamalı. Çıkmış kökün alt süreçleri yine bulunur (başlatıcı devri).
+    araç o yabancı süreci hedef sanmamalı.
+
+    (W9, ADR 0047 §2) Uygulama klasörü ya da paketi dışındaki bir alt süreç yalnız **başlatıcı devrinde**
+    hedeftir: kök çıkmış, işi alt sürece bırakmıştır. Kök yaşarken açılan klasör dışı süreç (bağlantıyla
+    açılan tarayıcı, `mailto:` ile açılan posta istemcisi, "klasörü aç" ile Explorer) başka bir
+    uygulamadır; araç ona dokunmaz. Tarayıcılar klasör dışındaysa hiçbir koşulda hedef değildir.
+
+    (W9) Windows çıkan sürecin pid'ini hızla yeniden verir. Kökün oluşturulma zamanı
+    (`root_created`) biliniyorsa o pid'i şimdi taşıyan başka bir süreç kök sayılmaz. Bir alt süreç de
+    ebeveyninden sonra oluşmuş olmalıdır; ebeveynin pid'ini şimdi başka bir süreç taşıyorsa, o süreçten
+    sonra oluşanlar onun çocuklarıdır. Yoksa yönetici koşucuda `kill()` pid'i devralan bir sistem
+    sürecini öldürebilirdi.
     """
-    alive = {proc.pid for proc in procs}
+    by_pid = {proc.pid: proc for proc in procs}
+    alive = set(by_pid)
+    recorded = dict(root_created or {})
+    base = PureWindowsPath(app_dir).as_posix().rstrip("/").casefold() if app_dir else None
+    family = package_family.casefold() if package_family else None
+
+    def own(proc: ProcInfo) -> bool:
+        exe = PureWindowsPath(proc.exe).as_posix().casefold() if proc.exe else ""
+        if base and exe.startswith(base + "/"):
+            return True
+        return bool(family and proc.package_family and proc.package_family.casefold() == family)
+
+    def impostor(pid: int) -> ProcInfo | None:
+        """Kökün pid'ini şimdi taşıyan başka süreç (oluşturulma zamanı kayıtlıdan farklı)."""
+        current = by_pid.get(pid)
+        expected = recorded.get(pid)
+        if current is None or expected is None or current.created is None:
+            return None
+        return None if abs(current.created - expected) <= CREATED_SLACK_S else current
+
+    impostors = {pid: proc for pid in root_pids if (proc := impostor(pid)) is not None}
+
+    def parent_created(pid: int) -> float | None:
+        if pid in recorded:
+            return recorded[pid]
+        parent = by_pid.get(pid)
+        return parent.created if parent is not None else None
+
+    def child_of(proc: ProcInfo, parent: int) -> bool:
+        if proc.created is None:
+            return True
+        born = parent_created(parent)
+        if born is not None and proc.created < born - CREATED_SLACK_S:
+            return False  # ebeveynden önce oluşmuş: pid'i önceki bir sahibinden kalmış
+        other = impostors.get(parent)
+        return not (other is not None and other.created is not None and proc.created >= other.created)
+
+    handoff = not ((set(root_pids) & alive) - set(impostors))
     found = set(root_pids)
     changed = True
     while changed:
         changed = False
         for proc in procs:
-            if proc.ppid in found and proc.pid not in found:
+            if proc.ppid not in found or proc.pid in found or not child_of(proc, proc.ppid):
+                continue
+            if own(proc) or (handoff and proc.name.casefold() not in FOREIGN_IMAGES):
                 found.add(proc.pid)
                 changed = True
-    base = PureWindowsPath(app_dir).as_posix().rstrip("/").casefold() if app_dir else None
-    for proc in procs:
-        if base and proc.exe:
-            exe = PureWindowsPath(proc.exe).as_posix().casefold()
-            if exe.startswith(base + "/"):
-                found.add(proc.pid)
-        if (
-            package_family
-            and proc.package_family
-            and proc.package_family.casefold() == package_family.casefold()
-        ):
-            found.add(proc.pid)
+    found -= {pid for pid, proc in impostors.items() if not own(proc)}
+    found.update(proc.pid for proc in procs if own(proc))
     return found & alive
 
 
@@ -190,6 +254,32 @@ def _within(path: PureWindowsPath, root: PureWindowsPath) -> bool:
     return left.startswith(right + "/")
 
 
+def build_launch_env(
+    extra_env: Mapping[str, str],
+    base_env: Mapping[str, str] | None = None,
+) -> dict[str, str]:
+    """Çocuk süreç ortamını `base_env` (varsayılan `os.environ`) kopyasıyla kurar; ana ortamı değiştirmez.
+
+    Var olan bir değişken boş değilse ek değer boşlukla birleştirilir (aynı değer zaten varsa yinelenmez).
+    """
+    merged = dict(os.environ if base_env is None else base_env)
+    by_fold = {key.casefold(): key for key in merged}
+    for key, value in extra_env.items():
+        if not value:
+            continue
+        existing_key = by_fold.get(key.casefold())
+        if existing_key is not None:
+            existing_val = merged[existing_key].strip()
+            if not existing_val:
+                merged[existing_key] = value
+            elif value not in existing_val.split():
+                merged[existing_key] = f"{existing_val} {value}"
+        else:
+            merged[key] = value
+            by_fold[key.casefold()] = key
+    return merged
+
+
 def is_junction(path: Path) -> bool:
     checker = getattr(os.path, "isjunction", None)
     return bool(checker(path)) if checker is not None else False
@@ -219,7 +309,10 @@ class AppProcess:
         self.plan = plan
         self.work_dir = work_dir.resolve()
         self._root_pids: set[int] = set()
+        self._root_created: dict[int, float] = {}
         self._popen: subprocess.Popen[bytes] | None = None
+        # Oluşturulma zamanı olmadan (eski kural) hedef sayılacak ama artık sayılmayan süreçler: pid → imaj.
+        self.identity_excluded: dict[int, str] = {}
 
     def prepare(self) -> None:
         if self.plan.kind == "portable":
@@ -248,7 +341,12 @@ class AppProcess:
             or (self.plan.package_family and p.package_family == self.plan.package_family)
         ]
 
-    def launch(self, args: Sequence[str] = ()) -> int:
+    def launch(
+        self,
+        args: Sequence[str] = (),
+        *,
+        env: Mapping[str, str] | None = None,
+    ) -> int:
         require_windows("Uygulama başlatma yalnızca Windows'ta")
         if self.plan.kind == "aumid":
             import ctypes
@@ -328,24 +426,55 @@ class AppProcess:
                 if co_initialized:
                     comtypes.CoUninitialize()
             pid_int = int(pid_value)
-            self._root_pids = {pid_int}
+            self._set_root(pid_int)
             return pid_int
         if self.plan.exe is None:
             raise DriverError("Başlatılacak exe yok")
         try:
-            self._popen = subprocess.Popen([str(self.plan.exe), *args], cwd=self.plan.exe.parent, shell=False)
+            if env:
+                self._popen = subprocess.Popen(
+                    [str(self.plan.exe), *args],
+                    cwd=self.plan.exe.parent,
+                    shell=False,
+                    env=build_launch_env(env),
+                )
+            else:
+                self._popen = subprocess.Popen(
+                    [str(self.plan.exe), *args],
+                    cwd=self.plan.exe.parent,
+                    shell=False,
+                )
         except OSError as exc:
             raise InstallFailed(f"Uygulama başlatılamadı: {exc}") from exc
-        self._root_pids = {self._popen.pid}
+        self._set_root(self._popen.pid)
         return self._popen.pid
 
+    def _set_root(self, pid: int) -> None:
+        self._root_pids = {pid}
+        self._root_created = {}
+        with suppress(psutil.Error, OSError):
+            self._root_created[pid] = float(psutil.Process(pid).create_time())
+
     def pids(self) -> set[int]:
-        return target_pids(
-            _processes(self.plan.package_family, self.plan.app_name),
+        procs = _processes(self.plan.package_family, self.plan.app_name)
+        app_dir = str(self.plan.exe.parent) if self.plan.exe else None
+        found = target_pids(
+            procs,
             root_pids=self._root_pids,
-            app_dir=str(self.plan.exe.parent) if self.plan.exe else None,
+            root_created=self._root_created,
+            app_dir=app_dir,
             package_family=self.plan.package_family,
         )
+        if self._root_created:
+            # Kanıt: oluşturulma zamanı olmadan hedef sayılacak süreçler (pid'i devralan, bayat ppid'li).
+            # Sürücü bunları `pid_identity_excluded` teknik olayıyla bir kez yazar.
+            legacy = target_pids(
+                procs, root_pids=self._root_pids, app_dir=app_dir, package_family=self.plan.package_family
+            )
+            names = {proc.pid: proc.name for proc in procs}
+            for pid in legacy - found:
+                self.identity_excluded.setdefault(pid, names.get(pid, ""))
+        return found
 
     def windows(self) -> list[WindowInfo]:
         require_windows("Pencere sorgusu yalnızca Windows'ta")
@@ -415,7 +544,7 @@ class AppProcess:
 def _processes(package_family: str | None = None, app_name: str | None = None) -> list[ProcInfo]:
     del app_name
     result = []
-    for proc in psutil.process_iter(["pid", "ppid", "exe", "name"]):
+    for proc in psutil.process_iter(["pid", "ppid", "exe", "name", "create_time"]):
         try:
             info = proc.info
             package = None
@@ -431,8 +560,13 @@ def _processes(package_family: str | None = None, app_name: str | None = None) -
                     str(info.get("exe") or ""),
                     str(info.get("name") or ""),
                     package,
+                    _created(info.get("create_time")),
                 )
             )
         except (psutil.AccessDenied, psutil.NoSuchProcess, psutil.ZombieProcess):
             continue
     return result
+
+
+def _created(value: object) -> float | None:
+    return float(value) if isinstance(value, int | float) else None

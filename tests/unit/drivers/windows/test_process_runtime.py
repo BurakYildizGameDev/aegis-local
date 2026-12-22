@@ -221,7 +221,8 @@ def test_pids_alive_and_exit_code(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
     ]
     monkeypatch.setattr(proc_mod.psutil, "process_iter", lambda attrs: entries)
 
-    assert proc.pids() == {100, 101, 102}
+    # (W9) Kök yaşarken klasör dışındaki alt süreç (101) başka bir uygulamadır (açılan tarayıcı gibi).
+    assert proc.pids() == {100, 102}
     assert proc.alive() is True
     assert proc.exit_code() == 7
 
@@ -302,7 +303,7 @@ def test_kill_terminates_only_cluster_and_kills_survivors(
     # Durum 1: grace süresi dolduğunda kalan küme süreçleri zorla öldürülür; küme dışı PID dokunulmaz.
     entries = [
         _fake_entry(101, 1, str(exe), "demo.exe"),
-        _fake_entry(103, 101, str(tmp_path / "child.exe"), "child.exe"),
+        _fake_entry(103, 101, str(exe.parent / "child.exe"), "child.exe"),
         _fake_entry(999, 1, str(tmp_path / "unrelated.exe"), "unrelated.exe"),
     ]
     monkeypatch.setattr(proc_mod.psutil, "process_iter", lambda attrs: entries)

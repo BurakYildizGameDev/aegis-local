@@ -5,13 +5,14 @@ from __future__ import annotations
 import ctypes
 import re
 import sys
+import threading
 import time
 from collections.abc import Sequence
 from ctypes import wintypes
 from pathlib import Path
 from typing import Any, Protocol
 
-from aegis.core.errors import DriverError
+from aegis.core.errors import DriverError, DriverTimeout
 from aegis.drivers.windows.types import WindowInfo
 
 # `sys.platform` doğrudan karşılaştırılırsa mypy (Linux'ta) sonrasını erişilemez sayar; bu yüzden değişkenle.
@@ -137,6 +138,8 @@ def _user() -> Any:
     user.GetAncestor.argtypes = [wintypes.HWND, wintypes.UINT]
     user.GetAncestor.restype = wintypes.HWND
     user.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
+    user.ShowWindowAsync.argtypes = [wintypes.HWND, ctypes.c_int]
+    user.ShowWindowAsync.restype = wintypes.BOOL
     user.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
     user.IsHungAppWindow.argtypes = [wintypes.HWND]
     user.IsHungAppWindow.restype = wintypes.BOOL
@@ -266,6 +269,22 @@ def window_rect(hwnd: int) -> tuple[int, int, int, int]:
     return rect.left, rect.top, rect.right, rect.bottom
 
 
+def client_rect_screen(hwnd: int) -> tuple[int, int, int, int] | None:
+    """(W9) Pencerenin istemci alanı (başlık çubuğu ve kenarlık hariç), ekran koordinatlarında; olmazsa
+    None."""
+    require_windows("İstemci alanı yalnızca Windows'ta")
+    rect = wintypes.RECT()
+    origin = wintypes.POINT(0, 0)
+    user = _user()
+    if not user.GetClientRect(hwnd, ctypes.byref(rect)) or not user.ClientToScreen(
+        hwnd, ctypes.byref(origin)
+    ):
+        return None
+    if rect.right <= 0 or rect.bottom <= 0:
+        return None
+    return origin.x, origin.y, origin.x + rect.right, origin.y + rect.bottom
+
+
 def window_info(hwnd: int) -> WindowInfo | None:
     require_windows("Pencere sorgusu yalnızca Windows'ta")
     user = _user()
@@ -348,12 +367,41 @@ def root_owner(hwnd: int) -> int:
     return int(_user().GetAncestor(hwnd, 3) or hwnd)
 
 
+def window_at(x: int, y: int) -> int:
+    """(W9) Ekran noktasındaki en üstteki pencere (`WindowFromPoint`); ekran dışında 0."""
+    require_windows("Pencere sorgusu yalnızca Windows'ta")
+    user = _user()
+    user.WindowFromPoint.argtypes = [wintypes.POINT]
+    user.WindowFromPoint.restype = wintypes.HWND
+    return int(user.WindowFromPoint(wintypes.POINT(x, y)) or 0)
+
+
+def top_level(hwnd: int) -> int:
+    """(W9) Ebeveyn zincirinin kökü (`GA_ROOT`): başka süreçteki çocuk pencere (WebView2, UWP CoreWindow)
+    barındıran üst düzey pencereye çıkılır."""
+    return int(_user().GetAncestor(hwnd, 2) or hwnd)
+
+
+def window_pid(hwnd: int) -> int:
+    return _pid(hwnd)
+
+
+# (W9) Başka iş parçacığının penceresine eşzamanlı ShowWindow/SetWindowPos/BringWindowToTop, o iş parçacığı
+# yanıt vermiyorsa sonsuza dek bekleyebilir (üçüncü turda bir koşu 20 dk asılı kaldı): hep eşzamansız sürüm.
+SWP_ASYNCWINDOWPOS = 0x4000
+
+
 def minimize(hwnd: int) -> None:
-    _user().ShowWindow(hwnd, 6)
+    _user().ShowWindowAsync(hwnd, 6)
 
 
 def restore(hwnd: int) -> None:
-    _user().ShowWindow(hwnd, 9)
+    _user().ShowWindowAsync(hwnd, 9)
+
+
+def _bring_to_top(hwnd: int) -> None:
+    flags = 0x0001 | 0x0002 | SWP_ASYNCWINDOWPOS  # SWP_NOSIZE | SWP_NOMOVE
+    _user().SetWindowPos(hwnd, ctypes.c_void_p(0), 0, 0, 0, 0, flags)
 
 
 def post_close(hwnd: int) -> None:
@@ -380,11 +428,76 @@ def send_message_timeout_null(hwnd: int, timeout_ms: int = 5000) -> bool:
     return bool(ok)
 
 
-def activate(hwnd: int) -> bool:
-    """Pencereyi ön plana alır ve kök sahipliğini sınırlı süre doğrular."""
+EM_GETLIMITTEXT = 0x00D5
+
+
+def edit_text_limit(x: int, y: int, hwnd: int = 0) -> int | None:
+    """(W9) Win32 Edit/RichEdit (WinForms `...EDIT...` dahil) denetiminin karakter sınırı (`EM_GETLIMITTEXT`).
+
+    UIA ValuePattern metni `WM_SETTEXT` ile yazar ve `EM_LIMITTEXT` sınırını aşar; kullanıcı klavyeyle ya da
+    yapıştırarak sınırdan uzun metin giremez. `hwnd` verilirse (UIA öğesinin NativeWindowHandle'ı) o
+    pencereye, yoksa noktadaki pencereye bakılır. Edit değilse ya da sorgu yanıtsızsa None."""
+    require_windows("Pencere sorgusu yalnızca Windows'ta")
+    hwnd = hwnd or window_at(x, y)
+    if not hwnd:
+        return None
+    cls = _class(hwnd).casefold()
+    if not (cls == "edit" or cls.startswith("richedit") or ".edit." in cls):
+        return None
+    result = ULONG_PTR()
+    ok = _user().SendMessageTimeoutW(
+        hwnd, EM_GETLIMITTEXT, 0, 0, SMTO_ABORTIFHUNG, 1000, ctypes.byref(result)
+    )
+    return int(result.value) if ok and result.value else None
+
+
+ACTIVATE_TIMEOUT_S = 5.0
+_activation_lock = threading.Lock()
+_stuck_activation: threading.Thread | None = None
+
+
+def activate(hwnd: int, timeout_s: float = ACTIVATE_TIMEOUT_S) -> bool:
+    """Pencereyi ön plana alır ve kök sahipliğini sınırlı süre doğrular.
+
+    (W9) Öne alma, girdi kuyruğu bağlanan (`AttachThreadInput`) ve ileti bekleyen çağrılar içerir; hedef
+    iş parçacığı o an meşgulse çağrı dönmeyebilir (gerçek turda iki kez arka plan → ön plan stresinde koşu
+    20 dk asılı kaldı). Bu yüzden ayrı bir iş parçacığında, `timeout_s` sınırıyla çalışır; aşılırsa
+    `DriverTimeout` yükselir (kurtarma merdiveni ele alır). Takılan iş parçacığı bitene dek (çoğunlukla
+    uygulama yeniden başlatılınca) yeni öne alma denemesi yapılmaz, aynı hata yükselir."""
     require_windows("Pencere etkinleştirme yalnızca Windows'ta")
+    global _stuck_activation
+    with _activation_lock:
+        if _stuck_activation is not None:
+            if _stuck_activation.is_alive():
+                raise DriverTimeout("Önceki pencere öne alma çağrısı hâlâ dönmedi")
+            _stuck_activation = None
+    result: list[bool] = []
+    error: list[BaseException] = []
+
+    def work() -> None:
+        try:
+            result.append(_activate_now(hwnd))
+        except BaseException as exc:  # çağıran iş parçacığında yeniden yükseltilir
+            error.append(exc)
+
+    worker = threading.Thread(target=work, name="aegis-activate", daemon=True)
+    worker.start()
+    worker.join(timeout_s)
+    if worker.is_alive():
+        with _activation_lock:
+            _stuck_activation = worker
+        raise DriverTimeout(f"Pencere öne alma {timeout_s:.0f} sn içinde dönmedi (hedef yanıt vermiyor)")
+    if error:
+        raise error[0]
+    return result[0]
+
+
+def _activate_now(hwnd: int) -> bool:
     user = _user()
     target = root_owner(hwnd)
+    if user.IsHungAppWindow(hwnd):
+        # Donmuş pencereye girdi kuyruğu bağlamak ve Z-sırası değiştirmek aracı da kilitleyebilir.
+        return root_owner(foreground_window()) == target
     if user.IsIconic(hwnd):
         restore(hwnd)
     elif root_owner(foreground_window()) == target:
@@ -418,7 +531,7 @@ def activate(hwnd: int) -> bool:
         else False
     )
     try:
-        user.BringWindowToTop(hwnd)
+        _bring_to_top(hwnd)
         user.SetForegroundWindow(hwnd)
     finally:
         if attached_target:
@@ -428,7 +541,7 @@ def activate(hwnd: int) -> bool:
     if root_owner(foreground_window()) == target:
         return True
     # Yedek 2: yalnızca hedef pencere için TOPMOST/NOTOPMOST Z-sırası sıçraması + SwitchToThisWindow.
-    swp_flags = 0x0001 | 0x0002 | 0x0040  # SWP_NOSIZE | SWP_NOMOVE | SWP_SHOWWINDOW
+    swp_flags = 0x0001 | 0x0002 | 0x0040 | SWP_ASYNCWINDOWPOS  # NOSIZE | NOMOVE | SHOWWINDOW
     user.SetWindowPos(hwnd, ctypes.c_void_p(-1), 0, 0, 0, 0, swp_flags)
     user.SetWindowPos(hwnd, ctypes.c_void_p(-2), 0, 0, 0, 0, swp_flags)
     user.SwitchToThisWindow(hwnd, True)
@@ -439,7 +552,7 @@ def activate(hwnd: int) -> bool:
     minimize(hwnd)
     time.sleep(0.05)
     restore(hwnd)
-    user.BringWindowToTop(hwnd)
+    _bring_to_top(hwnd)
     user.SwitchToThisWindow(hwnd, True)
     user.SetForegroundWindow(hwnd)
     return root_owner(foreground_window()) == target

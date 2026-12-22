@@ -11,6 +11,8 @@ Yanlış pozitif önlemleri:
 - UI ağacı olmayan ekranda (oyun, canvas; kimlik `img:` algısal hash) karar verilmez: ızgara dokunuşları
   küçük düğmeleri ıskalar, 8×8 hash oyun içi değişiklikleri görmez ve oyunlar BACK'i çoğunlukla kendisi
   işler. A17 geniş turunda üç oyunda (2048, Pixel Dungeon, Unciv) beş yanlış pozitif buradan geldi.
+  (W9) Ekran görüntüsünün özeti alınamadığında ağaçsız ekran sürücünün kimliğiyle (`s:`) kalır; bu yüzden
+  karar `screen_observed.tree_available` alanına da bakar (kör moddaki Swing uygulamasında yanlış pozitif).
 - Etkisiz seri yalnızca BACK'ten oluşuyorsa ve ekranda dokunulabilir öğe varsa karar verilmez: tanıtım
   sihirbazı BACK'i bilerek yok sayar, kullanıcı "İleri"yle ilerler (A17 3. tur, Markor). Eski kayıtlarda
   `other_actions` alanı yoksa kural eskisi gibi çalışır.
@@ -40,10 +42,14 @@ class UiStuckOracle(Oracle):
 
     def __init__(self) -> None:
         self._windows: dict[str, str] = {}  # screen_hash → pencere adı
+        self._treeless: set[str] = set()  # ağacı okunamayan ekranların kimlikleri
 
     def on_event(self, ctx: OracleContext, event: RunEvent) -> list[FindingCandidate]:
         if event.kind == "screen_observed":
-            self._windows[str(event.data.get("screen_hash"))] = str(event.data.get("window_name") or "")
+            observed = str(event.data.get("screen_hash"))
+            self._windows[observed] = str(event.data.get("window_name") or "")
+            if event.data.get("tree_available") is False:
+                self._treeless.add(observed)
             return []
         if event.kind != "recovery" or event.data.get("reason") != "ui_stuck":
             return []
@@ -53,7 +59,7 @@ class UiStuckOracle(Oracle):
         if any((e.data.get("event") or {}).get("type") in _CAUSES for e in recent):
             return []
         screen_hash = str(event.data.get("screen_hash") or "")
-        if screen_hash.startswith(TREELESS_PREFIX):
+        if screen_hash.startswith(TREELESS_PREFIX) or screen_hash in self._treeless:
             return []
         if event.data.get("responsive"):
             return []  # bu ekranda daha önce bir aksiyon etki etti: kullanıcı ilerleyebilir

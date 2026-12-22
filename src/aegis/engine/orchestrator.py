@@ -1167,6 +1167,13 @@ class Orchestrator:
             "tree_available": screen.tree_available,
             "visits": node.visits,
         }
+        if screen.is_target_app:
+            # (W9, ADR 0047) Ağaç kalitesi: etkileşimli öğeler ve adı (metin/açıklama/ipucu) olanlar
+            actionable = [e for e in screen.elements if e.clickable or e.editable or e.checkable]
+            data["actionable_count"] = len(actionable)
+            data["named_actionable_count"] = sum(
+                1 for e in actionable if (e.text or e.content_desc or e.hint)
+            )
         if texts:
             data["texts"] = list(texts)
         if self.action_log and _opens_screen(self.action_log[-1][1]):
@@ -1358,7 +1365,9 @@ class Orchestrator:
             self._stop_reason = "max_recoveries"
             return
         try:
-            outcome = self.ladder.recover(problem, **detail)
+            outcome = self.ladder.recover(
+                problem, **{**detail, "consecutive": self.budget.consecutive_recoveries}
+            )
         except DriverError as exc:
             self._emit(
                 "recovery",

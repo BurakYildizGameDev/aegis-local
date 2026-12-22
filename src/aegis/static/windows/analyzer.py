@@ -19,11 +19,13 @@ from typing import Any, ClassVar
 from urllib.parse import urlsplit
 
 from aegis.core.errors import ConfigError
-from aegis.core.hints import DynamicHints, StaticFinding, StaticResult
+from aegis.core.hints import DynamicHints, InputConstant, StaticFinding, StaticLocation, StaticResult
 from aegis.core.models import AppInfo, Platform
 from aegis.static.base import StaticAnalyzer, StaticContext, UnsafeArchive, check_zip_infos
+from aegis.static.dictionary import dictionary
 from aegis.static.secrets import SecretScanner, SecretSource, load_patterns
-from aegis.static.windows import dotnet, electron, msi, msix, pe
+from aegis.static.windows import dotnet, electron, il, msi, msix, pe
+from aegis.static.windows.frameworks import detect_frameworks
 from aegis.static.windows.model import (
     MAX_NESTED_DEPTH,
     MAX_OWN_BINARIES,
@@ -54,8 +56,60 @@ RUNTIME_NAMES = (
     "d3dcompiler_*.dll",
     "vk_swiftshader.dll",
     "vulkan-1.dll",
+    "qt5*.dll",
+    "qt6*.dll",
+    "qwindows*.dll",
+    "flutter_windows.dll",
+    "jvm.dll",
+    "java.dll",
+    "jli.dll",
+    "awt.dll",
+    "libcef.dll",
+    "chrome_elf.dll",
+    "icudtl.dll",
+    "icuuc*.dll",
+    "icuin*.dll",
+    "libcrypto*.dll",
+    "libssl*.dll",
+    "zlib*.dll",
+    "sqlite3.dll",
+    "skiasharp.dll",
+    "libskiasharp.dll",
+    "libharfbuzzsharp.dll",
+    "av_libglesv2.dll",
+    "e_sqlite3.dll",
+    "createdump.exe",  # .NET çalışma zamanının döküm aracı (kendi bayrakları uygulamanınki sanılıyordu)
 )
-RUNTIME_COMPANIES = frozenset({"microsoft corporation"})
+RUNTIME_COMPANIES = frozenset(
+    {
+        "microsoft corporation",
+        "oracle corporation",
+        "eclipse adoptium",
+        "azul systems, inc",
+        "bellsoft",
+        "amazon.com inc",
+        "eclipse foundation",
+        "the qt company ltd",
+        "the qt company oy",
+        "google llc",
+        "the chromium authors",
+    }
+)
+RUNTIME_DIRS = frozenset({"runtime", "jre"})
+QT_PLUGIN_DIRS = frozenset(
+    {
+        "platforms",
+        "imageformats",
+        "styles",
+        "iconengines",
+        "tls",
+        "sqldrivers",
+        "generic",
+        "networkinformation",
+    }
+)
+MAX_JIMAGE_SCAN_BYTES = 256 * 1024 * 1024
+JIMAGE_MAGIC = 0xCAFEDADA
 HARDENING_RULES = frozenset(
     {
         "STATIC-WIN-001",
@@ -66,6 +120,7 @@ HARDENING_RULES = frozenset(
         "STATIC-WIN-009",
     }
 )
+GROUPED_RULES = HARDENING_RULES | {"STATIC-WIN-006", "STATIC-WIN-009"}
 MAX_TEXT_FILE_BYTES = 4 * 1024 * 1024  # paket içi .json/.config/.ini gibi metinler (sır taraması)
 TEXT_SUFFIXES = frozenset(
     {".json", ".config", ".ini", ".xml", ".txt", ".yaml", ".yml", ".env", ".properties"}
@@ -94,6 +149,11 @@ _NOISE_HOSTS = (
 )
 
 
+# (W9) İmzalı MSIX/APPX paketinde imza ikililerde değil pakettedir: AppxSignature.p7x, AppxBlockMap.xml'deki
+# her dosyanın özetini imzalar. Paket içindeki imzasız ikili bu yüzden STATIC-WIN-006 değildir.
+PACKAGE_SIGNATURE = "appxsignature.p7x"
+
+
 @dataclass
 class _State:
     today: dt.date
@@ -110,6 +170,13 @@ class _State:
     identity: str | None = None
     version: str | None = None
     main_exe: str | None = None
+    file_names: list[str] = field(default_factory=list)
+    dotnet_refs: list[str] = field(default_factory=list)
+    constants: list[InputConstant] = field(default_factory=list)  # (W9) IL'de karşılaştırılan sabitler
+    deadline: float = float("inf")  # (W9) static.timeout_s; aşılınca kalan dosyalar incelenmez
+    timed_out: int = 0
+    signed_packages: list[str] = field(default_factory=list)  # imzalı paket kökleri (küçük harf önek)
+    package_signed: int = 0
 
 
 class WindowsStaticAnalyzer(StaticAnalyzer):
@@ -120,7 +187,8 @@ class WindowsStaticAnalyzer(StaticAnalyzer):
 
     def analyze(self, artifact: Path, ctx: StaticContext) -> StaticResult:
         started = time.monotonic()
-        st = _State(today=self.today)
+        timeout_s = ctx.config.timeout_s
+        st = _State(today=self.today, deadline=started + timeout_s)
         if artifact.is_dir():
             self._folder(artifact, st)
         elif artifact.is_file():
@@ -132,6 +200,10 @@ class WindowsStaticAnalyzer(StaticAnalyzer):
             self._file(ExtractedFile(artifact.name, _read(artifact, st)), st, depth=0, siblings=frozenset())
         else:
             raise ConfigError(f"uygulama bulunamadı: {artifact}")
+        if st.timed_out:
+            st.skipped.append(
+                f"statik analiz {timeout_s:g} sn zaman sınırını aştı; {st.timed_out} dosya incelenmedi"
+            )
 
         scanner = SecretScanner(load_patterns(ctx.secret_patterns))
         st.findings += scanner.scan(st.sources)
@@ -142,6 +214,8 @@ class WindowsStaticAnalyzer(StaticAnalyzer):
             candidate_hosts=tuple(_hosts(urls)),
             urls_in_code=tuple(sorted(urls))[:500],
             cli_flags=tuple(st.flags[:200]),
+            ui_frameworks=detect_frameworks(st.file_names, st.dotnet_refs),
+            input_constants=dictionary(st.constants, scanner),
         )
         limitations = _limitations(st)
         app = AppInfo(
@@ -151,7 +225,7 @@ class WindowsStaticAnalyzer(StaticAnalyzer):
         )
         return StaticResult(
             app=app,
-            findings=tuple(_dedup_sorted(st.findings)),
+            findings=tuple(_dedup_sorted(_group_hardening(st.findings, st.main_exe))),
             hints=hints,
             depth="full",
             complete=not st.skipped,
@@ -159,6 +233,7 @@ class WindowsStaticAnalyzer(StaticAnalyzer):
             stats={
                 "binaries_own": len(st.own),
                 "binaries_runtime": st.runtime,
+                "binaries_package_signed": st.package_signed,
                 "secret_sources": len(st.sources),
                 "secrets_skipped": dict(scanner.skipped),
                 "skipped": len(st.skipped),
@@ -170,16 +245,41 @@ class WindowsStaticAnalyzer(StaticAnalyzer):
     def _folder(self, root: Path, st: _State) -> None:
         files = sorted(_walk(root, st), key=lambda p: p.relative_to(root).as_posix().casefold())
         rels = {p.relative_to(root).as_posix().casefold() for p in files}
+        st.file_names.extend(rels)
+        has_jvm = any(PurePosixPath(n).name == "jvm.dll" for n in rels)
+        has_qt = any(PurePosixPath(n).name in {"qt5core.dll", "qt6core.dll"} for n in rels)
+        runtime_rels: set[str] = set()
+        for path in files:
+            rel = path.relative_to(root).as_posix()
+            parts = {part.casefold() for part in PurePosixPath(rel).parts[:-1]}
+            if (has_jvm and parts & RUNTIME_DIRS) or (has_qt and parts & QT_PLUGIN_DIRS):
+                # jpackage/jlink Java çalışma zamanı ya da Qt eklentisi: uygulamanın kendi ikilisi değil.
+                runtime_rels.add(rel)
+            if rel.casefold() == "lib/modules" or rel.casefold().endswith("/lib/modules"):
+                _scan_jimage(path, st)
+        if PACKAGE_SIGNATURE in rels:
+            st.signed_packages.append("")
         manifest = root / "AppxManifest.xml"
         if manifest.is_file():
             self._manifest(ExtractedFile("AppxManifest.xml", _read(manifest, st)), st)
         for path in files:
             rel = path.relative_to(root).as_posix()
             suffix = path.suffix.lower()
+            if rel in runtime_rels:
+                if suffix in PE_SUFFIXES:
+                    st.runtime += 1
+                continue
             if suffix in SUPPORTED_SUFFIXES or suffix == ".asar" or _is_text(rel):
+                if time.monotonic() > st.deadline:
+                    st.timed_out += 1
+                    continue
                 self._file(ExtractedFile(rel, _read(path, st)), st, depth=0, siblings=frozenset(rels))
 
     def _file(self, item: ExtractedFile, st: _State, *, depth: int, siblings: frozenset[str]) -> None:
+        st.file_names.append(item.rel_path)
+        if time.monotonic() > st.deadline:
+            st.timed_out += 1
+            return
         suffix = PurePosixPath(item.rel_path.rsplit("!/", 1)[-1]).suffix.lower()
         if not item.data:
             return
@@ -208,7 +308,7 @@ class WindowsStaticAnalyzer(StaticAnalyzer):
         if report.skipped and not report.machine:
             return  # PE değil ya da bozuk
         if any(fnmatch.fnmatch(name, pat) for pat in RUNTIME_NAMES) or (
-            (report.company or "").strip().casefold() in RUNTIME_COMPANIES
+            (report.company or "").strip().rstrip(".").casefold() in RUNTIME_COMPANIES
         ):
             st.runtime += 1
             return
@@ -217,6 +317,10 @@ class WindowsStaticAnalyzer(StaticAnalyzer):
             return
         st.own.append(item.rel_path)
         findings = report.findings
+        if any(item.rel_path.casefold().startswith(prefix) for prefix in st.signed_packages):
+            kept = [f for f in findings if f.candidate.rule_id != "STATIC-WIN-006"]
+            st.package_signed += int(len(kept) < len(findings))
+            findings = kept
         if (
             report.is_apphost
             and f"{PurePosixPath(item.rel_path).with_suffix('.dll').as_posix().casefold()}" in (siblings)
@@ -233,6 +337,8 @@ class WindowsStaticAnalyzer(StaticAnalyzer):
         if report.is_dotnet or report.has_bundle:
             net = dotnet.analyze_dotnet(item.data, item.rel_path)
             st.findings += net.findings
+            st.dotnet_refs.extend(dotnet.assembly_refs(item.data))
+            st.constants += il.extract(item.data, item.rel_path)
             st.skipped += net.skipped
             if net.user_strings:
                 st.flags.extend(f for f in find_cli_flags(net.user_strings) if f not in st.flags)
@@ -276,6 +382,8 @@ class WindowsStaticAnalyzer(StaticAnalyzer):
             return
         with archive:
             members = [i for i in infos if not i.is_dir()]
+            if any(i.filename.casefold() == PACKAGE_SIGNATURE for i in members):
+                st.signed_packages.append(f"{item.rel_path}!/".casefold())
             names = frozenset(f"{item.rel_path}!/{i.filename}".casefold() for i in members)
             for info in sorted(members, key=lambda i: i.filename.casefold()):
                 inner_name = info.filename
@@ -375,11 +483,55 @@ def _dedup_sorted(findings: list[StaticFinding]) -> list[StaticFinding]:
     return sorted(seen.values(), key=lambda f: (f.candidate.rule_id, f.location.file, f.location.element))
 
 
+def _scan_jimage(path: Path, st: _State) -> None:
+    """(W9) jlink imajı (`lib/modules`, sihirli sayı 0xCAFEDADA küçük sonlu) JavaFX modülü içeriyor mu?
+    JabRef gibi jpackage uygulamalarında JavaFX ayrı dosya olarak gelmez."""
+    try:
+        with path.open("rb") as stream:
+            data = stream.read(MAX_JIMAGE_SCAN_BYTES)
+    except OSError:
+        return
+    if len(data) >= 4 and int.from_bytes(data[:4], "little") == JIMAGE_MAGIC and b"javafx.graphics" in data:
+        st.file_names.append("<jimage>/javafx.graphics")
+
+
+def _group_hardening(findings: list[StaticFinding], main_exe: str | None) -> list[StaticFinding]:
+    """(W9) Ana exe dışındaki ikililerin sertleştirme/imza/içe aktarma bulguları kural başına tek bulgu olur
+    (ShareX'te 184 ayrı imzasız DLL bulgusu vardı). Parmak izi dosya sırasından bağımsızdır."""
+    grouped: dict[str, list[StaticFinding]] = {}
+    kept: list[StaticFinding] = []
+    for finding in findings:
+        rid = finding.candidate.rule_id
+        if rid not in GROUPED_RULES or finding.location.file == main_exe:
+            kept.append(finding)
+        else:
+            grouped.setdefault(rid, []).append(finding)
+    for rid, items in grouped.items():
+        first = items[0]
+        names = sorted({f.location.file for f in items})
+        count = len(names)
+        extra = f", … ve {count - 20} daha" if count > 20 else ""
+        candidate = first.candidate.model_copy(
+            update={
+                "title": f"{first.candidate.title} ({count} ikili)",
+                "description": (
+                    f"{first.candidate.description}\n\nEtkilenen ikililer: {', '.join(names[:20])}{extra}"
+                ),
+                "fingerprint_key": f"group|{rid}",
+            }
+        )
+        kept.append(
+            StaticFinding(candidate=candidate, location=StaticLocation(file=names[0], element=f"+{count}"))
+        )
+    return kept
+
+
 def _limitations(st: _State) -> list[str]:
     out = []
     if st.runtime:
         out.append(
-            f"{st.runtime} çalışma zamanı ikilisi (Microsoft, VC++/.NET/Chromium bileşenleri) incelenmedi."
+            f"{st.runtime} çalışma zamanı ikilisi "
+            "(Microsoft, VC++/.NET, Java, Qt, Flutter, Chromium bileşenleri) incelenmedi."
         )
     for line in st.skipped[:MAX_LIMITATION_LINES]:
         out.append(f"Atlandı: {line}")

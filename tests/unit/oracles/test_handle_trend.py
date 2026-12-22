@@ -298,3 +298,45 @@ def test_memory_trend_oracle_works_with_windows_private_bytes_snapshots() -> Non
     assert found[0].confidence is Confidence.POSSIBLE
     assert found[0].extra["slope_kb_per_min"] > ctx.config.telemetry.memory_trend.slope_kb_per_min
     assert found[0].extra["r2"] > ctx.config.telemetry.memory_trend.r2
+
+
+def _screen(seq: int, ts: float, screen_hash: str, target: bool = True) -> RunEvent:
+    return RunEvent(
+        seq=seq, ts=ts, kind="screen_observed", data={"screen_hash": screen_hash, "is_target_app": target}
+    )
+
+
+def test_growth_while_discovering_new_screens_is_not_a_leak() -> None:
+    """(W9) Yeni diyaloglar ilk açılışta nesne oluşturur (gerçek turda +531 USER); artış keşfe yazılır."""
+    oracle = HandleTrendOracle()
+    ctx = _Ctx()
+    out = []
+    seq = 0
+    value = 200
+    for i in range(12):
+        ts = WARMUP_S + 1 + i * 5
+        seq += 1
+        out += oracle.on_event(ctx, _screen(seq, ts, f"s:yeni{i}"))  # her aralıkta yeni ekran
+        value += 60
+        seq += 1
+        out += oracle.on_event(ctx, _telemetry(seq, ts + 1, metrics={"user_objects": value}))
+    out += oracle.finalize(ctx)
+    assert [c for c in out if c.extra.get("series") == "user_objects"] == []
+
+
+def test_growth_on_revisited_screens_is_still_a_leak() -> None:
+    oracle = HandleTrendOracle()
+    ctx = _Ctx()
+    out = []
+    seq = 0
+    value = 200
+    for i in range(12):
+        ts = WARMUP_S + 1 + i * 5
+        seq += 1
+        out += oracle.on_event(ctx, _screen(seq, ts, f"s:{i % 2}"))  # yalnız iki ekran arasında gidip gelme
+        value += 30
+        seq += 1
+        out += oracle.on_event(ctx, _telemetry(seq, ts + 1, metrics={"user_objects": value}))
+    out += oracle.finalize(ctx)
+    found = [c for c in out if c.extra.get("series") == "user_objects"]
+    assert len(found) == 1  # iki ekran ısınma süresinde keşfedildi; sonraki artışın tamamı sızıntı

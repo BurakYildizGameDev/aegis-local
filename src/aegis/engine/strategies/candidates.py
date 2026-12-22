@@ -45,7 +45,12 @@ class ActionPolicy:
 
     @staticmethod
     def _labels(element: UIElement) -> list[str]:
-        return [v for v in (element.text, element.content_desc, element.locator.resource_id or "") if v]
+        # (W9) `hint`: alanın amacı (Android EditText ipucu; Windows'ta adsız denetimin komşu etiketi).
+        return [
+            v
+            for v in (element.text, element.content_desc, element.hint, element.locator.resource_id or "")
+            if v
+        ]
 
     def classify(self, element: UIElement) -> str:
         """`avoid` | `dangerous` | `ok`."""

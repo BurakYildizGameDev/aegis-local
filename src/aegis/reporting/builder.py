@@ -9,6 +9,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 from collections import Counter
+from statistics import median
 from typing import Any
 
 from aegis.core.events import EventReader, RunEvent
@@ -22,6 +23,7 @@ from aegis.core.suppressions import SuppressionFile, load_suppressions, split
 RUN_DIR_PLACEHOLDER = "<run_dir>"
 SEVERITY_ORDER = (Severity.CRITICAL, Severity.HIGH, Severity.MEDIUM, Severity.LOW, Severity.INFO)
 _CRASH_TYPES = {"crash_managed", "crash_native"}
+NAMED_RATIO_NOTE = 0.5  # (W9) Windows'ta adı olan etkileşimli öğe oranı bunun altındaysa rapor not düşer
 
 # budget_exhausted: `aegis run`; static_*: `aegis static` (eksiği kendi sınırlamasında yazar);
 # duration_elapsed / stopped: `aegis net record`; authz_complete: `aegis authz`.
@@ -140,6 +142,7 @@ def build_report(run_dir: RunDir) -> Report:
     graph = finished.data.get("graph", {}) if finished else {}
     stress: dict[str, Any] = (finished.data.get("stress") or {}) if finished else {}
     static = _static(events)
+    ui_tree = _ui_tree(observed)
     network: dict[str, Any] = dict((finished.data.get("network") or {}) if finished else {})
     if network.get("authz"):
         network["authz"] = {**network["authz"], "checks": _authz_checks(events)}
@@ -172,6 +175,7 @@ def build_report(run_dir: RunDir) -> Report:
         findings=tuple(sorted(findings, key=_order)),
         suppressed=tuple(sorted(suppressed, key=lambda s: _order(s.finding))),
         coverage={
+            "ui_tree": ui_tree,
             "visited_windows": sorted(w for w in windows if w),
             "declared_screens": list(declared),
             "visited_declared": visited_declared,
@@ -348,6 +352,8 @@ def _limitations(events: list[RunEvent], started: RunEvent | None, finished: Run
             f"{len(treeless)} ekranda UI ağacı okunamadı; bu ekranlar görüntü hash'iyle ayırt edildi ve "
             "öğe düzeyinde keşfedilemedi; donuk ekran (UX-STUCK-001) bu ekranlarda aranmadı."
         )
+    if started and started.data.get("platform") == "windows":
+        notes += _windows_tree_notes(events, bool(treeless))
     counted = [
         (e.data.get("snapshot") or {}).get("metrics") or {}
         for e in events
@@ -369,6 +375,26 @@ def _limitations(events: list[RunEvent], started: RunEvent | None, finished: Run
     elif finished.data.get("reason") not in NORMAL_REASONS | {"not_launchable"}:  # o kendi notunu yazar
         notes.append(f"Koşu erken bitti: {finished.data.get('reason')}.")
     return list(dict.fromkeys(notes))  # aynı sınırlama (ör. tekrarlayan akış kopması) bir kez
+
+
+def _windows_tree_notes(events: list[RunEvent], blind: bool) -> list[str]:
+    """(W9, ADR 0047 §4–5) Windows'ta ağaç kalitesi ve Swing sınırlaması."""
+    notes: list[str] = []
+    frameworks = set((_static(events).get("hints") or {}).get("ui_frameworks") or ())
+    if blind and "swing" in frameworks:
+        notes.append(
+            "Java Swing arayüzü UI Automation ile okunamıyor (Java Access Bridge istemcisi yok); "
+            "ekranlar kör modda denendi."
+        )
+    ratio = _ui_tree([e for e in events if e.kind == "screen_observed" and e.data.get("is_target_app")])[
+        "named_ratio"
+    ]
+    if ratio is not None and ratio < NAMED_RATIO_NOTE:
+        notes.append(
+            f"Ekrandaki etkileşimli öğelerin yalnız %{round(ratio * 100)}'inin adı var; bulgu konumları ve "
+            "tekrar adımları koordinata ve yapısal yola dayanır."
+        )
+    return notes
 
 
 def _network_limitations(
@@ -565,6 +591,21 @@ def _app_device(events: list[RunEvent]) -> tuple[AppInfo | None, DeviceInfo | No
                 return AppInfo.model_validate(event.data["app"]), DeviceInfo.model_validate(device)
             fallback = fallback or AppInfo.model_validate(event.data["app"])
     return fallback, None
+
+
+def _ui_tree(observed: list[RunEvent]) -> dict[str, Any]:
+    """(W9, ADR 0047 §4) Ağaç kalitesi: hedef ekranlar (her ekranın son gözlemi), kör ekranlar, ekran başına
+    etkileşimli öğe medyanı ve adı olan etkileşimli öğelerin oranı."""
+    last = {e.data["screen_hash"]: e.data for e in observed}
+    counts = [int(d.get("actionable_count", 0)) for d in last.values()]
+    actionable = sum(counts)
+    named = sum(int(d.get("named_actionable_count", 0)) for d in last.values())
+    return {
+        "target_screens": len(last),
+        "blind_screens": sum(1 for d in last.values() if not d.get("tree_available", True)),
+        "median_actionable": median(counts) if counts else None,
+        "named_ratio": round(named / actionable, 4) if actionable else None,
+    }
 
 
 def _static(events: list[RunEvent]) -> dict[str, Any]:

@@ -26,6 +26,12 @@ from aegis.core.models import ContractModel
 from aegis.static.base import StaticFinding, StaticLocation, finding
 
 _TEST_DIRS = re.compile(r"(^|/)(test|tests|androidTest|testdata|__tests__)(/|$)", re.IGNORECASE)
+_CODE_FILES = re.compile(r"\.(?:m?js|cjs|jsx|ts|tsx)$", re.IGNORECASE)
+_QUOTES = frozenset("\"'`")
+
+
+def _is_code(source: SecretSource) -> bool:
+    return source.element == "script" or bool(_CODE_FILES.search(source.file))
 
 
 class SecretPattern(ContractModel):
@@ -35,6 +41,9 @@ class SecretPattern(ContractModel):
     group: int = 0
     confidence: Literal["possible", "likely", "confirmed"] = "possible"
     min_entropy: float | None = None
+    # (W9) Betik kodunda (JS) değer yalnız dizge sabitiyse sayılır: küçültülmüş pakette `accessToken=Cd.E…`
+    # bir ifadedir, gizli değer değil. Yapılandırma dosyalarında tırnaksız değer doğaldır.
+    quoted_in_code: bool = False
     note: str | None = None
 
 
@@ -116,8 +125,14 @@ class SecretScanner:
             if _TEST_DIRS.search(source.file):
                 continue
             for pattern, regex in self._compiled:
+                code = pattern.quoted_in_code and _is_code(source)
                 for match in regex.finditer(source.text):
                     value = match.group(pattern.group)
+                    if code:
+                        start = match.start(pattern.group)
+                        if start == 0 or source.text[start - 1] not in _QUOTES:
+                            self.skipped["code_expression"] += 1
+                            continue
                     if not self._plausible(pattern, value):
                         continue
                     hit = found.setdefault((pattern.id, value), SecretHit(pattern, value, []))

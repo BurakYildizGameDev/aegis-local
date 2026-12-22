@@ -723,6 +723,9 @@ class WindowsSection(ConfigModel):
     privacy_registry_keys: list[str] = Field(default_factory=lambda: [r"Software\{app}"])
     # Uygulamayı başlatma yöntemi
     launch: Literal["exe", "aumid", "shell"] = "exe"
+    # (W9, ADR 0047) Chromium tabanlı arayüzlerde (Electron, CEF, WebView2) web içeriği ağacını açma:
+    # auto → ağaç boşsa bir kez --force-renderer-accessibility ile yeniden başlatır; always → her başlatmada
+    chromium_accessibility: Literal["auto", "always", "never"] = "auto"
     # (W8) Saldırı yüzeyi fazı
     surface: WindowsSurfaceConfig = Field(default_factory=WindowsSurfaceConfig)
     # (W8) Windows stres komutları
