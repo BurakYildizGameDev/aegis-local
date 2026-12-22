@@ -340,3 +340,35 @@ def test_growth_on_revisited_screens_is_still_a_leak() -> None:
     out += oracle.finalize(ctx)
     found = [c for c in out if c.extra.get("series") == "user_objects"]
     assert len(found) == 1  # iki ekran ısınma süresinde keşfedildi; sonraki artışın tamamı sızıntı
+
+
+def _run_threads(samples: list[tuple[int, int]]) -> list[Any]:
+    """(tutamaç, iş parçacığı) serisi, 10 sn arayla; süreç sonu kararı dahil."""
+    oracle, ctx = HandleTrendOracle(), _Ctx()
+    out: list[Any] = []
+    for i, (handles, threads) in enumerate(samples):
+        event = _telemetry(i + 1, 10.0 * i, metrics={"handles": handles, "threads": threads})
+        out += oracle.on_event(ctx, event)  # type: ignore[arg-type]
+    return out + oracle.finalize(ctx)  # type: ignore[arg-type]
+
+
+def test_thread_burst_growth_is_not_a_handle_leak() -> None:
+    # Gerçek tur (muCommander): patlamadan sonra tutamaç yüksek ama sabit kalır.
+    samples = [(995, 88), (957, 57), (963, 58), (2152, 314), (1487, 76), (6509, 229), (6046, 75)]
+    assert _run_threads([*samples, (5971, 51), (5967, 50), (6275, 50), (6632, 65), (6689, 83)]) == []
+
+
+def test_leak_after_thread_burst_is_still_reported() -> None:
+    samples = [(900, 60), (900, 60), (6000, 300), (6000, 60), (6500, 60), (7000, 60), (7100, 60), (7200, 60)]
+    found = _run_threads(samples)
+    assert [c.extra["series"] for c in found] == ["handles"]
+    assert found[0].extra["base"] == 900
+
+
+def test_thread_leak_that_never_subsides_is_reported_at_the_end() -> None:
+    found = _run_threads([(900, 60), (900, 60), (1500, 200), (2500, 400), (3500, 600), (4500, 800)])
+    assert [c.extra["last"] for c in found] == [4500]
+
+
+def test_handle_leak_with_steady_threads_is_reported() -> None:
+    assert len(_run_threads([(900 + 400 * i, 60) for i in range(8)])) == 1

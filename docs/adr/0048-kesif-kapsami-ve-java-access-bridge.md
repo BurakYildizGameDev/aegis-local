@@ -153,6 +153,17 @@ gözlenen belirtiler bununla uyuşuyor:
 
 Doğrudan kanıt yok: o koşulardan günlük kalmadı. Ama nedenin en güçlü adayı budur ve düzeltme yerindedir.
 
+### 10. Tutamaç artışı ve iş parçacığı patlaması (PERF-HANDLE-001)
+
+Swing metin alanları doldurulabilir olunca muCommander yazılan metinde birden yüzlerce iş parçacığı açtı (60 →
+314) ve tutamaç sayısı 963'ten 6000'e çıkıp orada kaldı: JVM biten iş parçacıklarının tutamaçlarını saklar. Sayı
+yüzlerce ekran okuması boyunca sabit kaldı, yani artış köprüden gelmiyor. Kural bunu sızıntı saydı.
+
+- İş parçacığı sayısı sürecin en düşüğünün 100 üstündeyken artan çekirdek tutamacı seriden düşülür.
+- Patlama sürerken karar verilmez. Süreç sonunda en az üç örnektir sürüyorsa ham seriye bakılır; bitmeyen iş
+  parçacığı sızıntısı böylece raporlanır.
+- GDI ve USER serileri değişmedi.
+
 ## Sonuçlar
 
 Son tur ölçümü (kapsam, aksiyon hızı, triyaj), matris değişikliği ve Android etkisi fazın sonunda buraya yazılır.
