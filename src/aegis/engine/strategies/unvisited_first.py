@@ -24,10 +24,17 @@ harcanıyor, menülerin açtığı pencerelere hiç gidilmiyordu.
 ve başka bir pencerede denenmemiş aday kalmışsa oraya en kısa yoldan gidilir; yol bilinmiyorsa BACK (diyaloğu
 kapatır) denenir. Ekran sınırı (`max_actions_per_screen`) burada işe yaramaz: açılır menüler ve sekmeler aynı
 diyaloğu sürekli yeni ekran kimliklerine böler (W9b turunda bir ayarlar diyaloğu 170 aksiyon tuttu).
-Ana pencereden uzak kalma da sınırlıdır: ana pencere (ekranları en çok ziyaret edilen hedef pencere)
+Ana pencereden uzak kalma da sınırlıdır: ana pencere (en az iki farklı pencereden dönülen ilk hedef pencere)
 dışında art arda `2 × max_actions_per_window` karardan sonra, ana pencerede denenmemiş aday varsa oraya
 dönülür. Birbirini açan diyaloglar (ayar → her görev için ayrı başlıklı alt diyalog) pencere adını sürekli
 değiştirdiği için pencere başına sayaç dolmuyordu; ikinci W9b turunda keşif ana pencereye bir daha dönmedi.
+Ana pencere ziyaret sayısıyla seçilmez: takılınan diyalog bir süre sonra en çok ziyaret edilen olur ve sınır
+kendini kapatır (son W9b turunda iki pencere arasında 80 aksiyon).
+
+(W9b) Verimsiz gezinme: ana pencere dışında art arda `STALE_LIMIT` karar yeni bir aday denemediyse (hedefe
+varmayan ya da varınca yeni bir şey bulamayan planlar) ve ana pencerede denenmemiş aday varsa, oraya varana
+kadar BACK yapılır. Plan başarısızlığı hedef başına sayılır; çok hedefli bir diyalogda döngüyü tek başına
+kesmez.
 """
 
 from __future__ import annotations
@@ -45,6 +52,7 @@ SATURATION = 2
 FAULTY_PENALTY = 3
 MAX_GOAL_FAILURES = 3
 BACK_SIG = "back"
+STALE_LIMIT = 12
 
 
 class UnvisitedFirst(ExplorationStrategy):
@@ -60,6 +68,11 @@ class UnvisitedFirst(ExplorationStrategy):
         self._window: str | None = None
         self._window_streak = 0
         self._away_streak = 0  # ana pencere dışında art arda verilen karar
+        self._home: str | None = None
+        self._entered_from: dict[str, set[str]] = {}  # pencere → ona geçilen farklı pencereler
+        self._last_target_window = ""
+        self._stale = 0  # yeni aday denemeden art arda verilen karar
+        self._retreat_from: str | None = None  # verimsizlik BACK'inin yapıldığı pencere
         self.grid = CoordinateGrid(capabilities, explore)
         self.frontier: dict[
             str, int
@@ -105,11 +118,15 @@ class UnvisitedFirst(ExplorationStrategy):
         window = screen.window_name if screen.is_target_app else ""
         if window:
             self.window_of[h] = window
+            self._note_window(window)
         if window != self._window:
             self._window, self._window_streak = window, 0
         self._window_streak += 1
         home = self._home_window(graph)
         self._away_streak = 0 if not window or window == home else self._away_streak + 1
+        if (retreat := self._retreat(h, window, home, graph)) is not None:
+            return retreat
+        self._stale += 1  # yeni bir aday seçilirse aşağıda sıfırlanır
         if self._plan:
             return self._fresh(self._plan.pop(0))
 
@@ -143,6 +160,7 @@ class UnvisitedFirst(ExplorationStrategy):
             if self.navigation_first:
                 top = min(c.tier for c in untried)
                 untried = [c for c in untried if c.tier == top]
+            self._stale = 0
             return rng.choice(untried).action
 
         goal = self._goal_with_frontier(h, graph, self.frontier)
@@ -150,6 +168,7 @@ class UnvisitedFirst(ExplorationStrategy):
             return step
 
         if form_untried:
+            self._stale = 0
             return rng.choice(form_untried).action
         goal = self._goal_with_frontier(h, graph, self.form_frontier)
         if goal is not None and (step := self._start_plan(goal, h, graph)) is not None:
@@ -188,11 +207,45 @@ class UnvisitedFirst(ExplorationStrategy):
         return min(options)[2] if options else None
 
     def _home_window(self, graph: ScreenGraphView) -> str:
-        """Ekranları toplamda en çok ziyaret edilen hedef pencere (eşitlikte ilk görülen)."""
+        """En az iki farklı pencereden dönülen ilk hedef pencere; yoksa en çok ziyaret edilen."""
+        if self._home is not None:
+            return self._home
         visits: dict[str, int] = {}
         for screen_hash, name in self.window_of.items():
             visits[name] = visits.get(name, 0) + graph.visit_count(screen_hash)
         return max(visits, key=lambda name: visits[name]) if visits else ""
+
+    def _note_window(self, window: str) -> None:
+        previous, self._last_target_window = self._last_target_window, window
+        if not previous or previous == window:
+            return
+        sources = self._entered_from.setdefault(window, set())
+        sources.add(previous)
+        if self._home is None and len(sources) >= 2:
+            self._home = window
+
+    def _retreat(self, here: str, window: str, home: str, graph: ScreenGraphView) -> Action | None:
+        """Verimsiz gezinmede ana pencereye varana kadar BACK; pencereyi değiştirmeyen BACK yinelenmez."""
+        origin, self._retreat_from = self._retreat_from, None
+        if (
+            not self.window_share
+            or self._stale < STALE_LIMIT
+            or not window
+            or window == home
+            or Capability.BACK not in self.capabilities
+            or leaves_app(graph, here, BACK_SIG)
+            or not any(
+                w == home and (self.frontier.get(s, 0) > 0 or self.form_frontier.get(s, 0) > 0)
+                for s, w in self.window_of.items()
+            )
+        ):
+            return None
+        if origin == window:
+            self._stale = STALE_LIMIT // 2
+            return None
+        self.reset_plan()
+        self._retreat_from = window
+        return Action(action_id="", type=ActionType.BACK, origin="explorer")
 
     def _leave_window(
         self, here: str, window: str, graph: ScreenGraphView, only: str | None = None

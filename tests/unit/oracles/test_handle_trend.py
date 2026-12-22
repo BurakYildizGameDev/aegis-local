@@ -132,11 +132,14 @@ def test_user_objects_and_handles_thresholds_are_separate_per_series() -> None:
         )
     assert [f.fingerprint_key for f in emitted] == ["PERF-HANDLE-001|user_objects"]
 
-    # handles +1000 kalıcı olunca ayrı seri olarak kendi bulgusunu üretir.
+    # handles tekrar tekrar artıp kalıcı olunca (en büyük basamak dışında +1000, W9b) ayrı seri olarak kendi bulgusunu üretir.
     more = [
         (6, 30.0, 150, 1200),
         (7, 35.0, 160, 1250),
         (8, 40.0, 170, 1300),
+        (9, 45.0, 170, 1800),
+        (10, 50.0, 170, 1850),
+        (11, 55.0, 170, 1900),
     ]
     for seq, ts, usr, handles in more:
         emitted.extend(
@@ -359,16 +362,39 @@ def test_thread_burst_growth_is_not_a_handle_leak() -> None:
 
 
 def test_leak_after_thread_burst_is_still_reported() -> None:
-    samples = [(900, 60), (900, 60), (6000, 300), (6000, 60), (6500, 60), (7000, 60), (7100, 60), (7200, 60)]
+    samples = [(900, 60), (900, 60), (6000, 300), (6000, 60)]
+    samples += [(6000 + 500 * i, 60) for i in range(1, 7)]
     found = _run_threads(samples)
     assert [c.extra["series"] for c in found] == ["handles"]
     assert found[0].extra["base"] == 900
 
 
 def test_thread_leak_that_never_subsides_is_reported_at_the_end() -> None:
-    found = _run_threads([(900, 60), (900, 60), (1500, 200), (2500, 400), (3500, 600), (4500, 800)])
-    assert [c.extra["last"] for c in found] == [4500]
+    found = _run_threads(
+        [(900, 60), (900, 60), (1500, 200), (2500, 400), (3500, 600), (4500, 800), (5500, 999)]
+    )
+    assert [c.extra["last"] for c in found] == [5500]
 
 
 def test_handle_leak_with_steady_threads_is_reported() -> None:
     assert len(_run_threads([(900 + 400 * i, 60) for i in range(8)])) == 1
+
+
+def test_single_step_pool_growth_is_not_a_leak() -> None:
+    samples = [(2807, 60), (2139, 60), (9129, 60), (9150, 60), (9200, 60), (9180, 60), (9210, 60)]
+    assert _run_threads(samples) == []
+
+
+def test_new_child_processes_do_not_count_as_handle_growth() -> None:
+    oracle, ctx = HandleTrendOracle(), _Ctx()
+    out: list[Any] = []
+    # Electron: her yeni alt süreç ~440 tutamaç getirir; sonra süreç sayısı aynıyken sızıntı başlar.
+    counts = [6, 6, 8, 10, 13, 13, 13, 13]
+    for i, n in enumerate(counts):
+        metrics = {"handles": 440 * n, "processes": n, "threads": 60}
+        out += oracle.on_event(ctx, _telemetry(i + 1, 10.0 * i, metrics=metrics))  # type: ignore[arg-type]
+    assert out == []
+    for i in range(6):
+        metrics = {"handles": 440 * 13 + 500 * i, "processes": 13, "threads": 60}
+        out += oracle.on_event(ctx, _telemetry(i + 9, 80.0 + 10 * i, metrics=metrics))  # type: ignore[arg-type]
+    assert [c.extra["series"] for c in out] == ["handles"]

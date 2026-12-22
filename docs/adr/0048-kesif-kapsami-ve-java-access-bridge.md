@@ -54,10 +54,15 @@ Formları fuzz fazı ayrıca dener. `false` eski sırayı aynı rastgele sayı t
 
 - **Pencere başına sınır:** aynı adlı pencerede art arda 40 karardan sonra, başka bir pencerede denenmemiş aday
   varsa oraya en kısa bilinen yoldan gidilir. Yol bilinmiyorsa BACK (diyaloğu kapatır) denenir.
-- **Ana pencereden uzaklık sınırı:** ana pencere, ekranları toplamda en çok ziyaret edilen hedef penceredir. Onun
+- **Ana pencereden uzaklık sınırı:** ana pencere, en az iki farklı pencereden dönülen ilk hedef penceredir. Onun
   dışında art arda 80 karardan sonra ana pencereye dönülür. Bu sınır, birbirini açan ve başlığı değişen
   diyaloglar için gerekli: ShareX'in kısayol ayarları her görev için "Task settings for …" adlı ayrı bir alt
   diyalog açıyor ve pencere başına sayaç hiç dolmuyordu.
+- **Ana pencere neden ziyaret sayısıyla seçilmiyor:** ilk sürüm öyleydi. ShareX'te bir alt diyalog ile klasör
+  seçici arasında kalan keşif, alt diyaloğu en çok ziyaret edilen pencere yaptı; sınır kendini kapattı ve 80
+  aksiyon harcandı (kapsam %36).
+- **Verimsiz gezinme:** ana pencere dışında art arda 12 karar yeni bir aday denemediyse ve ana pencerede
+  denenmemiş aday varsa oraya varana kadar BACK yapılır. Pencereyi kapatmayan BACK hemen yinelenmez.
 - **Tek pencereli uygulama:** hiçbir şey değişmez.
 
 ### 3. Uygulamayı kapatan BACK
@@ -162,6 +167,11 @@ yüzlerce ekran okuması boyunca sabit kaldı, yani artış köprüden gelmiyor.
 - İş parçacığı sayısı sürecin en düşüğünün 100 üstündeyken artan çekirdek tutamacı seriden düşülür.
 - Patlama sürerken karar verilmez. Süreç sonunda en az üç örnektir sürüyorsa ham seriye bakılır; bitmeyen iş
   parçacığı sızıntısı böylece raporlanır.
+- Artışın tekrarlanması aranır: en büyük tek aralık artışı düşülür, kalan eşiği geçmelidir. Bir kez büyüyüp sabit
+  kalan havuz artık bulgu değildir; bir kerelik büyük bir sızıntı da raporlanmaz (bilinçli sınır).
+- Seri süreç ailesinin toplamıdır. Taban, son ölçümlerden az süreçli örneklerden alınmaz: Joplin'de 6 → 13 süreç
+  tutamaç sayısını 2818'den 5311'e çıkardı.
+- Kayıtlı 144 tur koşusunda eski kural 5 bulgu veriyordu, yenisi 0. Beşi de bu üç nedenle açıklanıyor.
 - GDI ve USER serileri değişmedi.
 
 ## Sonuçlar
