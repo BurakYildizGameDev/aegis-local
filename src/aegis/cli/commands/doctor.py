@@ -57,11 +57,7 @@ def doctor(
         _windows_section()
     if platform is Platform.WINDOWS:
         pending = (
-            [
-                path
-                for path in sorted(reports.iterdir())
-                if path.is_dir() and unrestored_windows_run(path)
-            ]
+            [path for path in sorted(reports.iterdir()) if path.is_dir() and unrestored_windows_run(path)]
             if reports.is_dir()
             else []
         )
