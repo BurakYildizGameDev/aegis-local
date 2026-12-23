@@ -68,8 +68,8 @@ aegis run --platform windows --artifact Kurulum.msi --allow-unisolated --allow-i
 **Bunu yalnız silebileceğiniz bir makinede yapın** (sanal makine, CI makinesi): kurucu istediği kodu çalıştırabilir.
 
 - Uygulama ya da başka bir sürümü zaten kuruluysa araç hiçbir şeye dokunmadan durur.
-- Koşu bitince ya da başlayamazsa uygulama kaldırılır. Araç zorla kapatılırsa uygulama kurulu kalır; Windows
-  ayarlarından kaldırın.
+- Koşu bitince ya da başlayamazsa uygulama kaldırılır. Araç zorla kapatılırsa uygulama kurulu kalır;
+  `aegis doctor --platform windows` bunu gösterir, `aegis doctor --restore reports/<koşu dizini>` kaldırır.
 - Birden çok program kuruluyorsa hangisinin açılacağını `--app-id Uygulama.exe` ile seçin.
 - Bütün kullanıcılara kurulan MSI için aracı yönetici olarak başlatın.
 - İmzasına güvenilmeyen MSIX kurulmaz ve araç sertifika eklemez. Kendi imzaladığınız test paketi için sertifikayı test
