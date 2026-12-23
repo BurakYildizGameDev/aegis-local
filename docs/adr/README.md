@@ -55,3 +55,4 @@ hiçbir ADR değişmezse CI başarısız olur (`scripts/check_schema_adr.py`).
 | [0046](0046-windows-saldiri-yuzeyi-stres.md) | Windows saldırı yüzeyi ve stres: argüman/URI/dosya fuzz'ı (`WinSurfaceFuzzer`, `EntryPoints`), deny listesi, kayıt guard'ı, `resize`/`dpi_change`/`theme_toggle`/`second_instance`/`paste`, iş nesnesi bellek sınırı | Kabul edildi | W8 |
 | [0047](0047-windows-uygulama-turleri-gercek-tur.md) | Windows uygulama türleri, kör mod ve gerçek uygulama turu: K-4 listesi (10 uygulama, SHA sabit), `ScreenState.viewport` ile pencere içi ızgara, anlamlı ağaç, `ui_frameworks`, `chromium_accessibility`, ağaç kalitesi ölçümü, .NET IL sözlüğü | Kabul edildi | W9 |
 | [0048](0048-kesif-kapsami-ve-java-access-bridge.md) | Keşif kapsamı, statik analiz hızı, belirsiz kurallar ve Java Access Bridge (W9b) | Kabul edildi | W9b |
+| [0049](0049-windows-kurucular.md) | Windows kurucuları: `--allow-install`, MSI/MSIX kurma ve kaldırma, ajan paketi | Taslak | W11 |

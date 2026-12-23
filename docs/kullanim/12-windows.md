@@ -54,7 +54,28 @@ x64 ve ARM64 makineler test edilir. Windows 11'in otomatik testi ARM64'tedir; x6
 | Kurulum biçimi | Durum |
 |---|---|
 | `.exe` ya da klasör (taşınabilir), kurulu `.exe`, kurulu paket uygulaması (AUMID) | Çalıştırılır |
-| `.msi`, `.msix`, `.appx`, kurucu `.exe` | Kurulmaz; `.msi`, `.msix` ve `.appx` yalnızca [statik analizden](#statik-analiz) geçer |
+| `.msi`, `.msix`, `.appx`, `.msixbundle`, `.appxbundle` | [`--allow-install`](#kurucular) ile kurulur, koşudan sonra kaldırılır; yoksa yalnızca [statik analizden](#statik-analiz) geçer |
+| Kurucu `.exe` (setup) | Kurulmaz |
+
+## Kurucular
+
+MSI ve MSIX dosyaları ek bir onayla kurulup test edilir:
+
+```powershell
+aegis run --platform windows --artifact Kurulum.msi --allow-unisolated --allow-install
+```
+
+**Bunu yalnız silebileceğiniz bir makinede yapın** (sanal makine, CI makinesi): kurucu istediği kodu çalıştırabilir.
+
+- Uygulama ya da başka bir sürümü zaten kuruluysa araç hiçbir şeye dokunmadan durur.
+- Koşu bitince ya da başlayamazsa uygulama kaldırılır. Araç zorla kapatılırsa uygulama kurulu kalır; Windows
+  ayarlarından kaldırın.
+- Birden çok program kuruluyorsa hangisinin açılacağını `--app-id Uygulama.exe` ile seçin.
+- Bütün kullanıcılara kurulan MSI için aracı yönetici olarak başlatın.
+- İmzasına güvenilmeyen MSIX kurulmaz ve araç sertifika eklemez. Kendi imzaladığınız test paketi için sertifikayı test
+  makinesinin "Güvenilen Kişiler" deposuna siz ekleyin.
+- Uzak ajanda izni ajanı başlatan verir: `aegis agent serve … --allow-install`.
+- `aegis replay` ve `aegis minimize` kurucu çalıştırmaz.
 
 ## Bilinen sınırlar
 
@@ -73,7 +94,7 @@ x64 ve ARM64 makineler test edilir. Windows 11'in otomatik testi ARM64'tedir; x6
 
 Taşınabilir uygulamalar için `.exe` içeren klasörü, kurulu uygulamalar için `.exe` yolunu verebilirsiniz.
 Paket uygulamalarında InstallLocation klasörüyle AUMID ve `platform.windows.launch: aumid` kullanılır.
-MSI/MSIX/AppX kurucuları çalıştırılmaz; `launch: shell` W11'e bırakılmıştır.
+MSI/MSIX/AppX kurucuları için [Kurucular](#kurucular) bölümüne bakın; `launch: shell` henüz desteklenmez.
 
 Taşınabilir uygulama klasörlerinde CLEAR_DATA ve REINSTALL kullanılabilir. Kurulu `.exe` verisini silmek
 için ayrıca `--allow-clear-data` gerekir; yalnızca `app_data_paths` altında izin verilen yollar silinir.

@@ -42,7 +42,17 @@ from aegis.core.models import (
     UIElement,
 )
 from aegis.drivers.base import BaseDriver
-from aegis.drivers.windows import dialogs, environment, jab, ntstatus, screenshot, surface, tree, win32
+from aegis.drivers.windows import (
+    dialogs,
+    environment,
+    installer,
+    jab,
+    ntstatus,
+    screenshot,
+    surface,
+    tree,
+    win32,
+)
 from aegis.drivers.windows.dbwin import DebugOutputCapture
 from aegis.drivers.windows.eventlog import EventLogReader, WinEvent, extract_dotnet_exception
 from aegis.drivers.windows.input import WinInputPerformer
@@ -177,6 +187,7 @@ class WindowsDriver(BaseDriver):
         *,
         allow_unisolated: bool,
         allow_clear_data: bool = False,
+        allow_install: bool = False,
         uia_factory: Callable[[int], UiaClient] = UiaClient,
         eventlog_factory: Callable[[], EventLogReader] | None = None,
         dbwin_factory: Callable[[], DebugOutputCapture] | None = None,
@@ -194,6 +205,8 @@ class WindowsDriver(BaseDriver):
         self.cfg = config.platform.windows
         self.allow_unisolated = allow_unisolated
         self.allow_clear_data = allow_clear_data
+        self.allow_install = allow_install
+        self._package: installer.InstalledPackage | None = None  # (W11) koşu için kurulan paket
         self.unrestored_runs = tuple(unrestored_runs)
         self.uia_factory = uia_factory
         self._eventlog_factory = eventlog_factory
@@ -267,7 +280,9 @@ class WindowsDriver(BaseDriver):
             )
         elif plan is not None and plan.kind == "installed" and self.allow_clear_data:
             caps.add(Capability.RESET_CLEAR_DATA)
-        if plan is not None and plan.kind == "aumid":
+        # Yetenekler kurulumdan önce okunur: MSIX kurucusu da AUMID ile başlatılacak.
+        msix = plan is not None and plan.kind == "installer" and plan.source.suffix.lower() != ".msi"
+        if plan is not None and (plan.kind == "aumid" or msix):
             caps.discard(Capability.SECOND_INSTANCE)
         # Orkestratör yetenekleri kurulumdan ÖNCE okur: guard'ın kurulacağı koşul (setup ile aynı) yeter.
         # Guard yine de kurulamazsa tema komutu NO_GUARD ile reddedilir.
@@ -405,7 +420,29 @@ class WindowsDriver(BaseDriver):
         self.target = target
         self._setup_time = self._wall()
         win32.set_dpi_awareness()
-        plan = resolve_launch(target.artifact_path, target.app_id, self.cfg.launch)
+        plan = resolve_launch(
+            target.artifact_path, target.app_id, self.cfg.launch, allow_install=self.allow_install
+        )
+        if plan.kind == "installer":
+            self._package = installer.install(plan.source, target.app_id, self.run_dir / "kurulum")
+            plan = self._package.plan
+        try:
+            return self._setup_plan(plan)
+        except BaseException:
+            self._uninstall_package()
+            raise
+
+    def _uninstall_package(self) -> None:
+        """(W11) Yalnız bu koşunun kurduğu paketi kaldırır."""
+        package, self._package = self._package, None
+        if package is None:
+            return
+        try:
+            package.uninstall()
+        except Exception as exc:
+            self._notices.append({"name": "uninstall_failed", "error": str(exc)[:300]})
+
+    def _setup_plan(self, plan: LaunchPlan) -> AppInfo:
         self.plan = plan
         self._entry_points = None
         proc = AppProcess(plan, self.run_dir / "work")
@@ -1487,6 +1524,7 @@ class WindowsDriver(BaseDriver):
             if self.proc and (self.proc.pids() or self.proc.windows()):
                 self._notices.append({"name": "teardown_incomplete"})
         finally:
+            self._uninstall_package()
             if self._wer_guard is not None:
                 errs = self._wer_guard.restore_all()
                 if errs:

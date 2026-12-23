@@ -62,7 +62,9 @@ Windows masaüstü uygulamalarını ayrı bir Windows makinesinde ya da sanal ma
 `--driver windows` ile başlatılabilir. Gerçek masaüstüne fare/klavye girdisi gideceği için `--allow-unisolated`
 onayı zorunludur:
 
-1. **Windows makinesinde** AegisLocal'ı kurun (`uv sync --extra windows`) ve `aegis doctor --platform windows` ile
+1. **Windows makinesinde** ajan paketini (`aegis-agent-win-x64.zip` ya da `-arm64.zip`) açıp `baslat.cmd` dosyasını
+   çalıştırın; Python gerekmez ve 2. adımı atlarsınız. Paket `scripts/build_agent_win.py` ile üretilir. Ya da AegisLocal'ı
+   kurun (`uv sync --extra windows`) ve `aegis doctor --platform windows` ile
    denetleyin. Ekranın kilitlenmesini ve uyku kipini kapatın.
 2. Ajanı o makinenin **masaüstünde açtığınız** bir PowerShell penceresinden başlatın. SSH oturumundan ya da hizmet
    olarak başlatılan ajan masaüstünü göremez, uygulamanın pencerelerini okuyamaz:
@@ -92,8 +94,8 @@ kopyalayıp komutu orada `--artifact <uygulama>` ve `--allow-unisolated` ile ça
   çalıştırmanız önerilir.
 - **Paylaşılan klasör:** Taşınabilir uygulama klasörünü kopyalamadan göstermek için ajan ve motorda aynı yol ya da
   ortak bağlama noktası altında `--share-dir` verilebilir.
-- **Güvenlik ve kapsam:** Uzak Windows ajanında kurucu dosyalar (`.msi`, `.msix`) ana sistemde çalıştırılmaz ve
-  reddedilir. Bağlantı TLS kullanmadığı için yerel ağ dışında her zaman `--host 127.0.0.1` + SSH tüneli
+- **Güvenlik ve kapsam:** Kurucu dosyalar (`.msi`, `.msix`) yalnız ajan `--allow-install` ile başlatıldıysa
+  kurulur ([Kurucular](12-windows.md#kurucular)). Bağlantı TLS kullanmadığı için yerel ağ dışında her zaman `--host 127.0.0.1` + SSH tüneli
   kullanın; yalnızca güvenilir ağda `--allow-remote` açın. Uzak makinede ekran kilitliyse preflight koşuyu
   durdurur; RDP oturumu simge durumuna küçültülürse UI Automation ve ekran görüntüsü durur.
 
