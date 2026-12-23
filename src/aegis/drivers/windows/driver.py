@@ -301,7 +301,7 @@ class WindowsDriver(BaseDriver):
                 name="guard",
                 ok=False,
                 severity="blocker",
-                detail=f"önceki koşunun Windows ayarları geri yüklenmemiş: {run}",
+                detail=f"önceki koşunun Windows ayarları ya da kurduğu paket geri alınmamış: {run}",
                 fix_hint=f"aegis doctor --restore {run}",
             )
             for run in self.unrestored_runs
@@ -1527,11 +1527,13 @@ class WindowsDriver(BaseDriver):
             if self.proc and (self.proc.pids() or self.proc.windows()):
                 self._notices.append({"name": "teardown_incomplete"})
         finally:
-            self._uninstall_package()
             if self._wer_guard is not None:
                 errs = self._wer_guard.restore_all()
                 if errs:
                     self._notices.append({"name": "wer_restore_failed", "errors": errs})
+            # Kayıt defteri kopyası kurulumdan sonra alındı: önce kaldırılsaydı uygulamanın anahtarları geri
+            # gelirdi.
+            self._uninstall_package()
             self._closing = False
             self._reset_hang()
             self._last_hang_probe = None

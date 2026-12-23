@@ -34,6 +34,7 @@ doğrudan çalıştırmanın sakıncası yok.
 - Files 4.4 (WinUI 3, MSIX) gerçek turda (`51215055223`): 680 aksiyon, 29 pencere, çökme ve yabancı hedef yok.
   `PERF-MEM-001` bulgusu (~73 MB/dk) uygulamada sızıntı kanıtı değil: keşif sürekli yeni sekme açtı ve kapatmadı.
 
-- Araç zorla öldürülürse uygulama kurulu kalır; `doctor` bunu henüz bulmaz.
+- Araç zorla öldürülürse uygulama kurulu kalır. Paket kaydı (`kurulum/paket.json`) kurulumdan önce yazılır; sonraki koşu
+  uyarıp durur, `aegis doctor --restore` paketi kaldırır.
 - Kurucu `.exe` (setup) dosyaları desteklenmez: ortak bir sessiz kurulum ve kaldırma arayüzleri yok.
 - `replay` ve `minimize` kurucu çalıştırmaz.
