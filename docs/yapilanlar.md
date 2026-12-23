@@ -641,7 +641,7 @@ Yanlış pozitif oranı = yanlış / (gerçek + yanlış), `info` hariç; "örne
 - `unvisited_first`'ün üstünlüğü tohuma bağlı: seed 13'te fark yalnızca +%10 (11'e 10). Ortalama eşiği geçiyor ama payı küçük.
 - Anahtarların açık/kapalı durumu L1 ekran kimliğine girmiyor (tasarım gereği L3'te). Bu yüzden anahtarın konumu yeni bir ekran sayılmıyor; X01 gibi sıra bağımlı hatalar rastlantıyla bulunuyor (240 sn'lik seed 7 koşusu kaçırdı).
 - Snapshot ile sıfırlama varsayılan olarak kapalı (WHPX'te yükleme emülatörü çökertti, ADR 0020).
-- `.apks`/`.aab` tanınıyor ama kurulmuyor.
+- `.xapk` içindeki OBB verisi kurulmuyor; `.aab` için bundletool'u kullanıcı kuruyor (ADR 0053).
 - 5 dakikalık standard koşuda fuzz fazı (~105 sn) form başına payload planının ancak bir kısmını bitiriyor (seed 11'de 38 vaka yapıldı, 22 kaldı); 10.000 karakterlik girdi her koşuda denenmiyor.
 - Fuzzer giriş ekranını setup flow yüzünden nadiren görüyor; T07/T08 standard koşuda setup flow sırrıyla bulunuyor (fuzz canary'siyle yolu cihaz testi doğruluyor).
 - Prompt injection şablonları yüklü, ama yanıtta canary arayan oracle ağ katmanıyla (A13+) gelecek.
