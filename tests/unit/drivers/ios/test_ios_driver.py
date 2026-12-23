@@ -92,6 +92,8 @@ class FakePhone:
         if path.endswith("/rect"):
             return self.boxes.get(path.split("/")[2])
         if path.endswith("/attribute/value"):
+            if isinstance(self.value, Exception):
+                raise self.value
             return self.value
         if path == "/alert/text":
             if not self.alert:
@@ -426,6 +428,15 @@ def test_text_is_never_typed_into_another_field(driver: IosDriver, phone: FakePh
     assert act(driver, ActionType.INPUT_TEXT, "parola", payload="gizli").ok
     assert "/element/PAROLA/value" in phone.paths()
     assert "/element/EPOSTA/value" not in phone.paths()
+
+
+def test_newline_that_closes_the_field_is_not_a_failure(driver: IosDriver, phone: FakePhone) -> None:
+    phone.value = WdaError("stale element reference", "alan yok")
+    result = act(driver, ActionType.INPUT_TEXT, "not", payload="bir\niki")
+    assert result.ok, result
+    assert result.text_after is None
+    assert result.achieved["field_closed"]
+    assert not act(driver, ActionType.INPUT_TEXT, "not", payload="tek satır").ok  # beklenmedik kapanma
 
 
 def test_blank_tap_avoids_the_navigation_bar(driver: IosDriver, phone: FakePhone) -> None:
