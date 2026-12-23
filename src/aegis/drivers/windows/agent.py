@@ -38,9 +38,7 @@ class WindowsDriverFactory:
         unrestored = [
             path
             for path in self.work_dir.iterdir()
-            if path.is_dir()
-            and path != run_dir
-            and unrestored_windows_run(path)
+            if path.is_dir() and path != run_dir and unrestored_windows_run(path)
         ]
         return WindowsDriver(
             config,

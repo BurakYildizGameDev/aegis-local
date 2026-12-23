@@ -93,6 +93,8 @@ def test_package_left_by_a_killed_run_is_found_and_removed(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     calls = _msi(monkeypatch, 0, "Demo.exe")
+    program = tmp_path / "log" / "Demo.exe"  # Linux yolu Windows'ta mutlak sayılmaz
+    monkeypatch.setattr(installer, "pick_exe", lambda _files, _app_id: program)
     installer.install(tmp_path / "a.msi", None, tmp_path / "log")
     record = tmp_path / "log" / "paket.json"
     assert pending_package(record)  # araç burada öldürüldü
