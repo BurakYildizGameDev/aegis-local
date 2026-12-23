@@ -245,7 +245,8 @@ def test_form_keeps_its_plan_when_content_changes() -> None:
         submit = fuzzer.next_action(results(n + 1000), ScreenGraph())
         assert submit is not None
         assert submit.params == {"submit": True}
-    assert len(sent) == len(set(sent)) == 3  # max_payloads_per_field; her payload bir kez
+    library = LIBRARY.ui_candidates("search", FuzzSection().categories)
+    assert len(sent) == len(set(sent)) == len(library)  # ilk tur ve kalanlar; her payload bir kez
     assert fuzzer.summary()["form_screens"] == 1
     assert fuzzer.summary()["pending"] == 0
     assert not fuzzer.has_work(results(5000))
@@ -528,3 +529,47 @@ def test_longest_text_is_among_the_first_two_cases_of_a_field() -> None:
         assert len(ids) == len(set(ids))
         first.add(ids[0])
     assert len(first) > 3  # ilk vaka tohuma göre değişir
+
+
+def _payloads(fuzzer: Fuzzer, screen: ScreenState) -> list[tuple[str | None, str | None]]:
+    """Fuzzer boşa düşene kadar gönderilen (alan, payload) çiftleri."""
+    out = []
+    while steps := _drain_case(fuzzer, screen):
+        assert steps[0].target is not None
+        out.append((steps[0].target.resource_id, steps[0].payload_id))
+        assert len(out) < 500
+    return out
+
+
+def test_rest_of_the_library_is_tried_when_every_form_is_done() -> None:
+    first_round = []
+    probe = _fuzzer()
+    while probe.has_work(LOGIN):
+        step = _drain_case(probe, LOGIN)[0]
+        first_round.append((step.target.resource_id, step.payload_id))  # type: ignore[union-attr]
+    sent = _payloads(_fuzzer(), LOGIN)
+    assert sent[: len(first_round)] == first_round  # ilk tur değişmez
+    assert len(sent) == len(set(sent))  # hiçbir değer iki kez denenmez
+    categories = FuzzSection().categories
+    for rid, kind in (("p:id/email", "email"), ("p:id/password", "password")):
+        assert {p for r, p in sent if r == rid} == {s.id for s in LIBRARY.ui_candidates(kind, categories)}
+
+
+def test_second_round_waits_for_forms_that_still_have_cases() -> None:
+    fuzzer = _fuzzer()
+    other = _screen("s:note", _el("note", editable=True, y=100), _el("save", text="Kaydet", y=200))
+    assert fuzzer.has_work(other)
+    while fuzzer.has_work(LOGIN):
+        _drain_case(fuzzer, LOGIN)
+    assert _drain_case(fuzzer, LOGIN) == []  # not formu bekliyor, yolu henüz bilinmiyor
+    fuzzer.goal_failures["s:note"] = 2  # ulaşılamıyor: beklenmez
+    assert _drain_case(fuzzer, LOGIN)
+
+
+def test_second_round_is_not_used_for_inline_cases_and_respects_a_closed_dictionary() -> None:
+    fuzzer = _fuzzer(max_dictionary_per_field=0)
+    fuzzer.dictionary = tuple(dictionary([InputConstant(value="gizli-kod", source="dex")]))
+    while fuzzer.has_work(LOGIN):
+        _drain_case(fuzzer, LOGIN)
+    assert fuzzer.next_action(LOGIN, ScreenGraph(), inline=True) is None
+    assert not [p for _, p in _payloads(fuzzer, LOGIN) if p and p.startswith("app.")]
