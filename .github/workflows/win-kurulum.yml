@@ -104,11 +104,15 @@ jobs:
           $exe = "$env:LOCALAPPDATA\AegisTargetWin\AegisTargetWin.exe"
           New-Item -ItemType Directory -Force reports | Out-Null
           $lnk = "$env:GITHUB_WORKSPACE\reports\Kısayol.lnk"
-          $s = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk)
+          # WScript.Shell adı ANSI'ye çevirir; önce ASCII adla yazılır, sonra Türkçe ada taşınır.
+          $ascii = "$env:RUNNER_TEMP\a.lnk"
+          $s = (New-Object -ComObject WScript.Shell).CreateShortcut($ascii)
           $s.TargetPath = $exe; $s.Arguments = '--deneme "iki kelime"'; $s.WorkingDirectory = $env:TEMP; $s.Save()
+          Copy-Item $ascii $lnk
           uv run python -c "import pathlib, sys; from aegis.drivers.windows.shortcut import read_shortcut; s = read_shortcut(pathlib.Path(sys.argv[1])); print(s); sys.exit(s.args != ('--deneme', 'iki kelime') or s.cwd is None)" $lnk
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $s.Arguments = ''; $s.Save()
+          Copy-Item -Force $ascii $lnk
           New-Item -Force "HKCU:\Software\Microsoft\Windows\CurrentVersion\App Paths\AegisTargetWin.exe" -Value $exe | Out-Null
           "platform: {windows: {launch: shell}}" | Set-Content shell.yaml
           foreach ($hedef in $lnk, 'AegisTargetWin') {

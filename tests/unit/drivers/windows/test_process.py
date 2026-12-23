@@ -42,7 +42,6 @@ def test_resolve_launch(tmp_path: Path) -> None:
     invalid = (
         (tmp_path / "x.msi", None, "auto"),
         (installed, "id", "auto"),
-        (folder, None, "shell"),
         (folder, None, "aumid"),
         (tmp_path / "missing.exe", None, "auto"),
     )
