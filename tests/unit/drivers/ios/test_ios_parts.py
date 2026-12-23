@@ -213,6 +213,8 @@ def test_sample_tells_a_busy_main_thread_from_an_idle_one() -> None:
     idle = SAMPLE.format(leaf="__CFRunLoopServiceMachPort", module="CoreFoundation")
     assert crash.main_thread_busy(idle) is None
     assert crash.main_thread_busy("sample cannot examine process 1") is None
+    reading = SAMPLE.format(leaf="_AXXMIGCopyMultipleAttributeValues", module="AXRuntime")
+    assert crash.main_thread_busy(reading) is None  # aracın kendi ağaç isteği
 
 
 def test_swift_fatal_message() -> None:
