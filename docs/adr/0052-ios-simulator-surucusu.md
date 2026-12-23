@@ -50,6 +50,8 @@ sürümü ve SHA-256'sı sabit indirme komutunu gösterir. İstemci yalnız 127.
 - Ağaç 4 sn içinde gelmezse ana iş parçacığı, okuma sürerken `sample` ile örneklenir (yanıt donma bitince de gelebilir;
   sonradan alınan örnek bir şey göstermez). Olay döngüsünde bekliyorsa ya da ekran ağacını hazırlıyorsa donma sayılmaz:
   yavaşlık Mac'in kendisinden olabilir.
+- `sample` ek seçeneksiz çağrılır: donmuş uygulamada ilk kullanım 7-17 sn, `-mayDie` ile 63-100+ sn, `lldb` 30-80 sn.
+- WebDriverAgent istekleri sırayla işler ve arada bir takılır (en uzun ölçülen 58 sn); istek sınırı 90 sn.
 - WebDriverAgent kapanan ya da yeniden başlayan uygulamanın eski sürecine bir süre daha bakar ("is not running"). Başlatma
   yeni süreç numarasını bekler; ekran okuma en çok 10 sn yeniden dener.
 

@@ -14,6 +14,10 @@ MAX_RESPONSE = 64 * 1024 * 1024
 SETTINGS = {"waitForIdleTimeout": 0, "animationCoolOffTimeout": 0}
 
 
+# WebDriverAgent istekleri sırayla işler ve arada bir takılır (ölçülen en uzun 58 sn): sınır bunun üstünde.
+REQUEST_TIMEOUT_S = 90.0
+
+
 class WdaError(DriverError):
     """WebDriverAgent isteği reddetti. `code`: WebDriver hata adı ("no such element" …)."""
 
@@ -29,7 +33,7 @@ def free_port() -> int:
 
 
 class WdaClient:
-    def __init__(self, port: int, timeout_s: float = 30.0) -> None:
+    def __init__(self, port: int, timeout_s: float = REQUEST_TIMEOUT_S) -> None:
         self.port = port
         self.timeout_s = timeout_s
         self.session = ""
