@@ -111,6 +111,7 @@ class CrashOracle(Oracle):
             title = f"Native çökme: {root}"
         if on_launch:
             title += " (başlatma sırasında)"
+        message = summary
         component: dict[str, Any] = event.data.get("component") or {}
         origin = "launch" if on_launch else "network" if event.data.get("chaos") else "ui"
         if event.data.get("context") == "component" and component:
@@ -134,6 +135,7 @@ class CrashOracle(Oracle):
                 confidence=Confidence.CONFIRMED,
                 fingerprint_key=key,
                 description=summary,
+                message=message,
                 related_seqs=(event.seq,),
                 evidence_requests=EVIDENCE,
                 cwe="CWE-248" if kind == DeviceEventType.CRASH_MANAGED else None,

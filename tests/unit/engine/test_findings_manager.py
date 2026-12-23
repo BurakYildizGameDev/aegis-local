@@ -74,3 +74,32 @@ def test_unknown_rule_is_an_error(tmp_path: Path) -> None:
         manager = FindingsManager(writer, RULES, master_seed=1, max_findings=5)
         with pytest.raises(KeyError, match="NOPE-1"):
             manager.submit(cand(rule="NOPE-1"), 1)
+
+
+def test_other_messages_of_the_same_crash_are_kept_once(tmp_path: Path) -> None:
+    """Ölçüldü (T03, tohum 84): aynı satırın iki farklı istisnası tek bulguda birleşti, ilki yazıyordu."""
+    path = tmp_path / "e.jsonl"
+
+    def crash(message: str) -> FindingCandidate:
+        return cand().model_copy(update={"message": message, "description": message})
+
+    with EventWriter(path, FakeClock()) as writer:
+        manager = FindingsManager(writer, RULES, master_seed=7, max_findings=10)
+        for text in (
+            "Can not perform this action after onSaveInstanceState",
+            "Fragment EditorFragment{c2aee64} (13ce3fce-cba2-47d7-bee7-c9220b64c0f9) not attached",
+            "Fragment EditorFragment{77ab012} (aa03fce1-1111-47d7-bee7-c9220b64c0f9) not attached",
+            "Can not perform this action after onSaveInstanceState",
+        ):
+            manager.submit(crash(text), seq=5)
+        (found,) = manager.findings
+        assert found.occurrences == 4
+        assert found.other_messages == (
+            "Fragment EditorFragment{c2aee64} (13ce3fce-cba2-47d7-bee7-c9220b64c0f9) not attached",
+        )
+        for word in ("a", "b", "c", "d", "e", "f", "g"):
+            manager.submit(crash(f"mesaj {word}" + "x" * 900), seq=6)
+        assert len(manager.findings[0].other_messages) == 5
+        assert max(map(len, manager.findings[0].other_messages)) == 300
+    written = [e.data for e in EventReader(path) if "other_messages" in e.data]
+    assert len(written) == 5  # yalnızca değişince yazılır

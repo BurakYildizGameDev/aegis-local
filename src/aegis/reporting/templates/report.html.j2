@@ -142,6 +142,7 @@ body{background:#fff;color:#000}.finding,.stat{break-inside:avoid}pre{max-height
   {% if f.origins %}<div class="meta">Görüldüğü yol: {% for o in f.origins %}{{ {"ui": "arayüz", "launch": "başlatma", "component": "dışa açık bileşen", "deep_link": "deep link", "network": "bozuk sunucu yanıtı"}.get(o, o) }}{% if not loop.last %}, {% endif %}{% endfor %}</div>{% endif %}
   {% if f.linked %}<div class="meta">Aynı bileşen: {% for other in f.linked %}<a href="#{{ other }}">{{ other }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</div>{% endif %}
   <p>{{ f.description }}</p>
+  {% if f.other_messages %}<p>Aynı kod noktasında görülen diğer çökme mesajları:</p><ul>{% for m in f.other_messages %}<li class="mono">{{ m }}</li>{% endfor %}</ul>{% endif %}
   {% set shots = card.evidence | selectattr("kind", "equalto", "screenshot") | list %}
   {% if shots %}<div class="gallery">{% for ev in shots %}<figure>
     {% if ev.thumb %}<a href="{{ ev.path }}"><img src="{{ ev.thumb }}" alt="{{ ev.caption }}" loading="lazy"></a>{% else %}<a href="{{ ev.path }}">{{ ev.path }}</a>{% endif %}

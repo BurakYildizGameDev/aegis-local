@@ -23,6 +23,9 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 - Uygulama açılırken ekranını çizmeden eylem yapılmaz (en çok 3 sn beklenir). Süreç ölümünden sonra erken basılan "geri",
   geri yükleme çökmesini gizleyebiliyordu.
 - Form alanına en uzun metin en geç ikinci denemede yazılır; kısa koşularda sırası gelmeden süre bitebiliyordu.
+- Bellek sızıntısı bulgusu sızıntılı ekranı gösterir; ölçülen raporların yarısından çoğunda ana ekran yazıyordu ve ad
+  koşudan koşuya değişebiliyordu. Sürecin ilk ölçümünden önce başlayan sızıntı da sayılır.
+- Aynı kod noktasından farklı mesajla gelen çökmeler raporda birlikte listelenir; önceden yalnız ilki görünüyordu.
 - Koşu sonunda uygulama, kayıt defteri geri yüklendikten sonra kaldırılır; ters sıra uygulamanın dosya türü ve bağlantı
   kayıtlarını geri getirebiliyordu.
 - Form denemeleri erken bırakılmıyor: ana ekranın içeriği değişse de formu açan düğme tanınır, ekran kapandığı için
