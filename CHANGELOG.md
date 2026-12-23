@@ -6,6 +6,8 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 ## [Unreleased]
 
 ### Eklendi
+- Birden çok APK taşıyan paketler (`.apks`, `.xapk`, `.apkm`) ve bundletool ile `.aab` doğrudan test edilebilir; cihaza uyan
+  parçalar seçilir (ADR 0053).
 - Araç zorla kapatılınca makinede kalan MSI/MSIX uygulamasını `aegis doctor` bulur, `aegis doctor --restore` kaldırır.
 - **W-Faz 13**: Windows'ta ağ yakalama ve ağ kaosu (`aegis run --platform windows … --enable-proxy`). Proxy yalnız test
   edilen uygulamaya verilir; sistem proxy'si, kayıt defteri ve sertifika deposu değişmez, yönetici hakkı gerekmez
