@@ -275,11 +275,23 @@ def parse_current_focus(dumpsys_window: str) -> tuple[str, str] | None:
 
 
 # ---------------------------------------------------------------- cihazdan okuma
+U2_CALL_TIMEOUT_S = 30.0
+
+
 def connect_u2(serial: str) -> Any:
     """uiautomator2 bağlantısı (K9: uiautomator2 yalnızca ui.py / input.py'de içe aktarılır)."""
     import uiautomator2  # ağır içe aktarma: yalnızca gerektiğinde
 
-    return uiautomator2.connect(serial)
+    device = uiautomator2.connect(serial)
+    call = device.jsonrpc_call
+
+    def bounded(method: str, params: Any = None, timeout: float = U2_CALL_TIMEOUT_S) -> Any:
+        """Kütüphane yanıtı 300 sn bekler; cihazdaki sunucuyu ancak ondan sonra yeniden başlatıp yineler.
+        Görüldü (API 34): bir dokunuş yanıtsız kaldı, cihaz testi kendi 60 sn sınırına takıldı."""
+        return call(method, params, min(timeout, U2_CALL_TIMEOUT_S))
+
+    device.jsonrpc_call = bounded
+    return device
 
 
 class U2Device(Protocol):

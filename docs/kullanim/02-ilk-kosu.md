@@ -18,6 +18,16 @@ AegisLocal şunları yapar:
    görevlerden geri dönme.
 5. Bulguları kanıtlarıyla birlikte raporlar.
 
+### Birden çok APK'lı uygulamalar
+
+`--artifact` şunları da kabul eder; `aegis static` için de geçerlidir:
+
+| Dosya | Ne olur |
+|---|---|
+| `.apks`, `.xapk`, `.apkm` | Açılır, cihazın işlemcisine ve Android sürümüne uyan parçalar kurulur. `.xapk` içindeki OBB verisi kurulmaz |
+| APK klasörü (`adb pull` ile alınan `base.apk` + `split_*.apk`) | Aynı seçim yapılır |
+| `.aab` | bundletool ile tek APK'ya çevrilir. Java 17 ve [bundletool](https://github.com/google/bundletool/releases) gerekir: `.jar` yolunu `AEGIS_BUNDLETOOL` ortam değişkenine yazın |
+
 Koşu bittiğinde terminalde bulgular listelenir ve rapor yolu yazılır:
 
 ```text

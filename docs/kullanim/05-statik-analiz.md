@@ -13,6 +13,9 @@ aegis static --artifact app-release.apk --suggest-scope       # koddaki hostlard
 Çıktı sıradan bir koşu dizinidir (`reports/<paket>_<zaman>/`). `report.html` ve `report.json`
 yazılır; istenirse `report.sarif` da eklenir. `aegis diff` iki statik koşuyu da karşılaştırır.
 
+`.apks`, `.xapk`, `.apkm` ve `.aab` da verilebilir ([ayrıntı](02-ilk-kosu.md#birden-çok-apklı-uygulamalar)). Parçalı
+uygulamada yalnızca temel APK incelenir. `.aab` mağaza imzası taşımadığı için imza kuralları çalışmaz.
+
 ## Derinlik
 
 - **`manifest`** (varsayılan): manifest, NSC, imza, native kütüphaneler ve kaynak dizelerinde
