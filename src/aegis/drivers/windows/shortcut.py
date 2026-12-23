@@ -19,9 +19,11 @@ from aegis.drivers.windows import win32
 from aegis.drivers.windows.powershell import run_powershell
 
 _APP_PATHS = r"Software\Microsoft\Windows\CurrentVersion\App Paths"
+# WScript.Shell kullanılmaz: dosya adını ANSI'ye çevirir, "Kısayol.lnk" yerine "Kisayol.lnk" arar.
 _READ = """
-$s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:AEGIS_LNK)
-ConvertTo-Json -Compress @{ target = $s.TargetPath; args = $s.Arguments; cwd = $s.WorkingDirectory }
+$folder = (New-Object -ComObject Shell.Application).NameSpace([IO.Path]::GetDirectoryName($env:AEGIS_LNK))
+$s = $folder.ParseName([IO.Path]::GetFileName($env:AEGIS_LNK)).GetLink
+ConvertTo-Json -Compress @{ target = $s.Path; args = $s.Arguments; cwd = $s.WorkingDirectory }
 """
 
 
