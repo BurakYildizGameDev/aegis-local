@@ -8,7 +8,6 @@ Sertifika deposuna dokunulmaz; imzasına güvenilmeyen MSIX hatayla biter.
 from __future__ import annotations
 
 import json
-import os
 import re
 import subprocess
 import zipfile
@@ -19,6 +18,7 @@ from xml.etree import ElementTree
 
 from aegis.core.errors import ConfigError, InstallFailed
 from aegis.drivers.windows import win32
+from aegis.drivers.windows.powershell import run_powershell
 from aegis.drivers.windows.process import RUNTIME_HELPER_EXES, LaunchPlan
 from aegis.drivers.windows.win32 import require_windows
 
@@ -243,15 +243,4 @@ def _query(name: str) -> list[dict[str, object]]:
 
 
 def _powershell(script: str, **values: str) -> tuple[int, str]:
-    """Windows PowerShell 5.1 (Appx modülü orada). Değerler betiğe değil ortam değişkenine yazılır: yol ya da
-    ad komut olarak yorumlanamaz."""
-    prefix = "$ProgressPreference='SilentlyContinue'; [Console]::OutputEncoding=[Text.Encoding]::UTF8; "
-    env = {k: v for k, v in os.environ.items() if k.upper() != "PSMODULEPATH"} | values
-    command = ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", prefix + script]
-    try:
-        done = subprocess.run(command, capture_output=True, env=env, timeout=INSTALL_TIMEOUT_S, check=False)
-    except subprocess.TimeoutExpired as exc:
-        raise InstallFailed(f"PowerShell {INSTALL_TIMEOUT_S:.0f} saniyede bitmedi") from exc
-    return done.returncode, (done.stdout + (done.stderr if done.returncode else b"")).decode(
-        "utf-8", errors="replace"
-    )
+    return run_powershell(script, INSTALL_TIMEOUT_S, **values)

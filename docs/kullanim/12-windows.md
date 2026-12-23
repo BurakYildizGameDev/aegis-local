@@ -94,7 +94,11 @@ aegis run --platform windows --artifact Kurulum.msi --allow-unisolated --allow-i
 
 Taşınabilir uygulamalar için `.exe` içeren klasörü, kurulu uygulamalar için `.exe` yolunu verebilirsiniz.
 Paket uygulamalarında InstallLocation klasörüyle AUMID ve `platform.windows.launch: aumid` kullanılır.
-MSI/MSIX/AppX kurucuları için [Kurucular](#kurucular) bölümüne bakın; `launch: shell` henüz desteklenmez.
+MSI/MSIX/AppX kurucuları için [Kurucular](#kurucular) bölümüne bakın.
+
+Masaüstü ya da Başlat menüsü kısayolu (`.lnk`) da verilebilir; kısayoldaki argümanlar ve çalışma klasörü kullanılır.
+`platform.windows.launch: shell` ayarıyla yalnız programın adı yeter (Windows'un App Paths kaydındaki programlar):
+`--artifact notepad++.exe`. Doğrudan bir `.exe` göstermeyen kısayollarda ve uzak ajanda `.exe` yolunu verin.
 
 Taşınabilir uygulama klasörlerinde CLEAR_DATA ve REINSTALL kullanılabilir. Kurulu `.exe` verisini silmek
 için ayrıca `--allow-clear-data` gerekir; yalnızca `app_data_paths` altında izin verilen yollar silinir.

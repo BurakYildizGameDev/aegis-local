@@ -61,6 +61,7 @@ from aegis.drivers.fake.driver import FakeDriver
 from aegis.drivers.rpc.client import RpcDriverClient
 from aegis.drivers.windows.driver import WindowsDriver
 from aegis.drivers.windows.process import LaunchPlan, resolve_launch
+from aegis.drivers.windows.shortcut import find_app_path
 from aegis.drivers.windows.wer import unrestored_windows_guard
 from aegis.engine.budget import build_phase_plan
 from aegis.engine.component_fuzzer import ComponentSetup, load_extra_dictionary
@@ -303,10 +304,6 @@ def _run(
             "--allow-unisolated, --allow-clear-data ve --allow-install yalnızca --platform windows ile "
             "kullanılabilir"
         )
-    if platform is Platform.WINDOWS:
-        allowed = {".exe", ".msi", ".msix", ".msixbundle", ".appx", ".appxbundle"}
-        if not artifact.exists() or (not artifact.is_dir() and artifact.suffix.lower() not in allowed):
-            raise ConfigError("--artifact: Windows için .exe, kurucu dosyası ya da uygulama klasörü verin")
     if platform not in {Platform.FAKE, Platform.ANDROID, Platform.WINDOWS}:
         raise ConfigError(f"--platform {platform.value} desteklenmiyor (yalnızca android, windows ve fake)")
     config = load_config(
@@ -328,6 +325,8 @@ def _run(
         config_file,
         mode,
     )
+    if platform is Platform.WINDOWS:
+        artifact = _windows_artifact(artifact, config.platform.windows.launch, driver_endpoint is not None)
     rules = read_suppressions(suppressions, config.report.suppressions_file)
     if platform is Platform.WINDOWS and config.network.enabled:
         raise ConfigError("Windows ağ yakalama W13 kapsamında desteklenmiyor")
@@ -495,8 +494,11 @@ def _orchestrate(
         if windows_analyzer is None:
             typer.echo(f"uyarı: statik analiz atlandı; {WINDOWS_STATIC_DEPS}", err=True)
         else:
+            program = artifact
+            if artifact.suffix.lower() == ".lnk" and isinstance(driver, WindowsDriver) and driver.target_exe:
+                program = driver.target_exe
             windows_target = (
-                artifact.parent if artifact.is_file() and artifact.suffix.lower() == ".exe" else artifact
+                program.parent if program.is_file() and program.suffix.lower() == ".exe" else program
             )
 
             def static_runner() -> StaticResult:
@@ -603,6 +605,18 @@ def _android_device(config: RunConfig, run_dir: RunDir) -> tuple[AdbClient, Emul
         wait_boot_fn=wait_boot,
         kill_fn=kill,
     )
+
+
+def _windows_artifact(artifact: Path, launch: str, remote: bool) -> Path:
+    """(W11) `launch: shell` ile App Paths'teki program adı da verilebilir; ad tam yola çevrilir."""
+    if launch == "shell" and not remote and not artifact.exists():
+        return find_app_path(str(artifact))
+    allowed = {".exe", ".lnk", ".msi", ".msix", ".msixbundle", ".appx", ".appxbundle"}
+    if not artifact.exists() or (not artifact.is_dir() and artifact.suffix.lower() not in allowed):
+        raise ConfigError("--artifact: Windows için .exe, .lnk, kurucu dosyası ya da uygulama klasörü verin")
+    if remote and artifact.suffix.lower() == ".lnk":
+        raise ConfigError("Kısayol uzak ajanda kullanılamaz; .exe ya da uygulama klasörü verin")
+    return artifact
 
 
 def _windows_driver(

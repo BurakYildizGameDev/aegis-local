@@ -774,8 +774,9 @@ otomatik test edilmez (K-2). Aşağıda "Sandbox" yazan kurulum görevleri bu ma
 - [ ] Sandbox içinde Smart App Control ve Defender davranışının ölçülmesi.
 - [ ] Belgeler: Sandbox gereksinimleri ve özelliğin açılması.
 - [x] (W7/W9'dan) MSI içindeki LZX CAB açıcı (`static/windows/lzx.py`); Windows'un `makecab` çıktısıyla sınanır.
+      54 MB gerçek DLL 9 saniyede açıldı, hepsi aslıyla aynı (`51208077571`).
       Quantum yapılmadı: güncel paketleme araçları üretmiyor, "eksik analiz" olarak bildirilir.
-- [ ] (W4/W9'dan) `launch: shell`: kurulu uygulamanın kısayol ya da App Paths üzerinden başlatılması. W9 turundaki
+- [x] (W4/W9'dan) `launch: shell`: kurulu uygulamanın kısayol ya da App Paths üzerinden başlatılması. W9 turundaki
       bütün uygulamalar `exe` ya da `aumid` ile açıldı.
 - [ ] (W9'dan) Yalnız MSIX olarak dağıtılan Files (WinUI 3) Sandbox'ta kurulup gerçek tura girer.
 
