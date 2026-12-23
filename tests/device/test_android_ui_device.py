@@ -91,8 +91,8 @@ def test_rotate_changes_dimensions(driver: AndroidDriver) -> None:
 
 
 def test_performance_budgets(driver: AndroidDriver) -> None:
-    """Ağaç okuma p95 < 1,2 sn; TAP + settle (300 ms) < 500 ms. Ölçüt birincil imaj (API 34) içindir; dokunuşun
-    kendisi ~200 ms sürer, API 36'da iki turda 502 ms ölçüldü: öteki sürümlerde sınır 550 ms."""
+    """Ağaç okuma p95 < 1,2 sn; TAP + settle (300 ms) < 500 ms. Ölçüt birincil imaj (API 34) içindir.
+    Dokunuşun kendisi ~200 ms sürer; API 36'da iki turda 502 ms ölçüldü: öteki sürümlerde sınır 550 ms."""
     wait_for(driver, ".LoginActivity")
     reads = []
     for _ in range(20):
