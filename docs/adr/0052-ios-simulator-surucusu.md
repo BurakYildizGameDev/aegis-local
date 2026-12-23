@@ -65,6 +65,12 @@ satırlar uygulamanın sızıntısı değildir ve sayıca kat kat fazladır.
 Veri klasörü Mac'in diskinden okunur: `UserDefaults` anahtarıyla, SQLite tablo ve sütunuyla. Veri silme, uygulamayı kaldırıp
 yeniden kurmaktır; anahtarlık ayrıca sıfırlanır, çünkü kaldırınca silinmez.
 
+### 8. Hız
+Durulmuş bir simülatörde (GitHub'ın 3 çekirdekli Mac'i, iOS 26.5) ölçülen istek süreleri: ekran ağacı 0,11–0,16 sn, klavye
+açıkken 0,6 sn; dokunma 0,4 sn; 17 harf yazma 0,4 sn, temizleyip yazma 0,8 sn. Ağaçtan `accessible` ve `customActions`
+alanlarını çıkarmak ölçülebilir kazanç sağlamadı; süreyi `visible` belirler ve o gereklidir. En uzun duraklamalar simülatör açıldıktan sonraki
+ilk dakikalarda görülür: sistemin arka plan işleri makineyi doldurur, tek bir istek 80 sn'yi bulabilir.
+
 ## Sonuçlar
 
 - Motor kodu değişmedi. Yapılandırma şemasına `platform.ios` eklendi (eklemeli).
