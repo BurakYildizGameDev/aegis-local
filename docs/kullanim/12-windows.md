@@ -74,6 +74,8 @@ aegis run --platform windows --artifact Kurulum.msi --allow-unisolated --allow-i
 - Bütün kullanıcılara kurulan MSI için aracı yönetici olarak başlatın.
 - İmzasına güvenilmeyen MSIX kurulmaz ve araç sertifika eklemez. Kendi imzaladığınız test paketi için sertifikayı test
   makinesinin "Güvenilen Kişiler" deposuna siz ekleyin.
+- MSIX'in ayrı bağımlılık paketleri (VCLibs, Windows App Runtime) varsa onları önceden siz kurun; araç yalnız verdiğiniz
+  dosyayı kurar.
 - Uzak ajanda izni ajanı başlatan verir: `aegis agent serve … --allow-install`.
 - `aegis replay` ve `aegis minimize` kurucu çalıştırmaz.
 
