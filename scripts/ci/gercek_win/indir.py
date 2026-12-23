@@ -70,9 +70,14 @@ def aumid_klasor_bul(aumid: str) -> Path:
 
 def msix_kur(paket: Path, bagimliliklar: list[Path]) -> None:
     """(W11) Paketi bağımlılıklarıyla kurar; yalnız tek kullanımlık CI koşucusunda çağrılır."""
+    # `-DependencyPath` paketin doğrudan kullanmadığı bir bağımlılık verilince bütün kurulumu reddeder; bu yüzden
+    # tek tek kurulur. 0x80073D06: makinede daha yenisi var.
     komut = (
-        "$b = @($env:AEGIS_BAGIMLILIK -split '\\|' | Where-Object { $_ }); "
-        "Add-AppxPackage -Path $env:AEGIS_PAKET -DependencyPath $b -ErrorAction Stop"
+        "$ErrorActionPreference = 'Stop'; "
+        "foreach ($b in ($env:AEGIS_BAGIMLILIK -split '\\|' | Where-Object { $_ })) { "
+        "try { Add-AppxPackage -Path $b } "
+        "catch { if ($_.Exception.Message -notmatch '0x80073D06') { throw } } }; "
+        "Add-AppxPackage -Path $env:AEGIS_PAKET"
     )
     ortam = {k: v for k, v in os.environ.items() if k.upper() != "PSMODULEPATH"}
     ortam |= {"AEGIS_PAKET": str(paket), "AEGIS_BAGIMLILIK": "|".join(str(b) for b in bagimliliklar)}
