@@ -27,10 +27,10 @@ from aegis.core.models import (
 )
 from aegis.drivers.base import UNSUPPORTED
 from aegis.drivers.ios import driver as module
-from aegis.drivers.ios.driver import SPRINGBOARD, IosDriver
+from aegis.drivers.ios.driver import IosDriver
 from aegis.drivers.ios.logs import LogLine, LogStream
 from aegis.drivers.ios.simctl import Output, Simctl
-from aegis.drivers.ios.wda import WdaClient, WdaError
+from aegis.drivers.ios.wda import SPRINGBOARD, WdaClient, WdaError
 
 from .test_ios_parts import RUNTIMES, SAMPLE, STDERR, make_app, node, screen
 
@@ -56,6 +56,7 @@ class FakePhone:
         self.focus: list[str] = ["E1"]  # sırayla bildirilen odaklar; sonuncusu kalır
         self.boxes: dict[str, Any] = {}
         self.sample = ""
+        self.slow_home = self.leaving = 0  # ana ekran bu kadar sorgudan sonra öne gelir
 
     def run(self, argv: Sequence[str], timeout_s: float, env: Mapping[str, str] | None) -> Output:
         text = " ".join(argv).removeprefix("xcrun simctl ")
@@ -81,7 +82,13 @@ class FakePhone:
             client.session = "S"
         path = path.removeprefix("/session/S")
         self.requests.append((path, body))
+        if path == "/wda/homescreen":
+            self.leaving = self.slow_home
+            self.front = APP if self.leaving else SPRINGBOARD
         if path == "/wda/activeAppInfo":
+            if self.leaving:
+                self.leaving -= 1
+                self.front = APP if self.leaving else SPRINGBOARD
             return {"bundleId": self.front, "pid": self.pid if self.front == APP else 1}
         if path.startswith("/source"):
             return self.source
@@ -461,6 +468,14 @@ def test_back_uses_the_button_the_keyboard_then_the_edge(driver: IosDriver, phon
     phone.source = screen(bar, node("Keyboard", (0, 583, 402, 233)))
     assert act(driver, ActionType.BACK).achieved["method"] == "return_key"
     assert act(driver, ActionType.BACK).achieved["method"] == "back_button"
+
+
+def test_background_waits_until_the_app_has_left(driver: IosDriver, phone: FakePhone) -> None:
+    phone.slow_home = 5
+    assert act(driver, ActionType.BACKGROUND).ok
+    assert phone.front == SPRINGBOARD
+    phone.front, phone.slow_home = APP, 10_000  # hiç gelmezse sonsuza kadar beklenmez
+    assert act(driver, ActionType.BACKGROUND).ok
 
 
 def test_foreground_needs_a_running_app(driver: IosDriver, phone: FakePhone) -> None:
