@@ -11,6 +11,7 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
     açılır. `scripts/build_agent_win.py` üretir.
   - `--allow-install`: MSI ve MSIX kurucuları sessizce kurulur, test edilir ve koşudan sonra kaldırılır (ADR 0049).
     Yalnız tek kullanımlık makineler içindir; uygulama zaten kuruluysa araç ona dokunmaz.
+  - Statik analiz LZX ile sıkıştırılmış MSI'ların içindeki dosyaları da inceler; önceden atlanıyordu.
 
 ### Düzeltildi
 - Uzak ajan: uygulama klasörü artık bağlantı üzerinden gönderilir ve `--share-dir` içinden de kullanılabilir. Önceden

@@ -1,4 +1,4 @@
-"""MSI kurucu analizi — tablolar, yükseltilmiş özel eylemler ve gömülü MSZIP CAB (ADR 0045).
+"""MSI kurucu analizi — tablolar, yükseltilmiş özel eylemler ve gömülü CAB (MSZIP, LZX; ADR 0045).
 
 Saf Python (`olefile`, `zlib`, `struct`): Windows API'si kullanmaz, Linux'ta da aynı sonucu verir.
 Hatalı veya bozuk MSI/CAB girdisi hiçbir zaman istisna fırlatmaz; neden `report.skipped` listesine
@@ -19,6 +19,8 @@ import olefile
 
 from aegis.core.hints import StaticFinding, StaticLocation
 from aegis.static.base import finding
+from aegis.static.windows.lzx import LzxError
+from aegis.static.windows.lzx import decompress as lzx_decompress
 from aegis.static.windows.model import (
     MAX_CAB_MEMBERS,
     MAX_CAB_TOTAL_BYTES,
@@ -75,6 +77,7 @@ class _CabFolder:
     data_offset: int
     block_count: int
     comp_type: int
+    window_bits: int  # yalnız LZX
 
 
 @dataclass(frozen=True)
@@ -391,10 +394,11 @@ def extract_cab(
     file_name_map: Mapping[str, str] | None = None,
     max_members: int | None = None,
     max_total_bytes: int | None = None,
+    deadline: float = float("inf"),
 ) -> tuple[list[ExtractedFile], list[str]]:
-    """Microsoft CAB (`MSCF`) akışını bellekte açar (sıkıştırmasız 0 ve MSZIP 1).
+    """Microsoft CAB (`MSCF`) akışını bellekte açar (sıkıştırmasız 0, MSZIP 1 ve LZX 3).
 
-    Boyut ve üye sınırları ayırmadan önce denetlenir; LZX/Quantum veya bozuk başlıklar
+    Boyut ve üye sınırları ayırmadan önce denetlenir; Quantum veya bozuk başlıklar
     istisna yerine `skipped` mesajı üretir.
     """
     member_limit = MAX_CAB_MEMBERS if max_members is None else max_members
@@ -476,7 +480,10 @@ def extract_cab(
     for _ in range(folder_count):
         coff_start_raw, c_data_raw, type_comp_raw = struct.unpack_from("<IHH", data, pos)
         pos += folder_entry_size
-        folders.append(_CabFolder(int(coff_start_raw), int(c_data_raw), int(type_comp_raw) & 0x000F))
+        type_comp = int(type_comp_raw)
+        folders.append(
+            _CabFolder(int(coff_start_raw), int(c_data_raw), type_comp & 0x000F, type_comp >> 8 & 0x1F)
+        )
 
     if file_count == 0:
         return [], skipped
@@ -546,13 +553,10 @@ def extract_cab(
         folder = folders[folder_idx]
         folder_files = files_by_folder[folder_idx]
 
-        if folder.comp_type == _CAB_COMP_LZX:
-            skipped.append(f"{prefix}: LZX sıkıştırma desteklenmiyor (W11)")
-            continue
         if folder.comp_type == _CAB_COMP_QUANTUM:
-            skipped.append(f"{prefix}: Quantum sıkıştırma desteklenmiyor (W11)")
+            skipped.append(f"{prefix}: Quantum sıkıştırma desteklenmiyor")
             continue
-        if folder.comp_type not in (_CAB_COMP_NONE, _CAB_COMP_MSZIP):
+        if folder.comp_type not in (_CAB_COMP_NONE, _CAB_COMP_MSZIP, _CAB_COMP_LZX):
             skipped.append(f"{prefix}: desteklenmeyen CAB sıkıştırma türü ({folder.comp_type})")
             continue
 
@@ -562,6 +566,7 @@ def extract_cab(
 
         blocks: list[bytes] = []
         history = b""
+        lzx_size = 0
         bpos = folder.data_offset
         folder_ok = True
 
@@ -587,6 +592,11 @@ def extract_cab(
             payload = data[bpos : bpos + cb_data]
             bpos += cb_data
 
+            if folder.comp_type == _CAB_COMP_LZX:  # tek akış: bloklar birleştirilip sonda açılır
+                blocks.append(payload)
+                lzx_size += cb_uncomp
+                extracted_bytes += cb_uncomp
+                continue
             if folder.comp_type == _CAB_COMP_NONE:
                 if cb_data != cb_uncomp:
                     skipped.append(
@@ -629,6 +639,12 @@ def extract_cab(
             continue
 
         folder_buf = b"".join(blocks)
+        if folder.comp_type == _CAB_COMP_LZX:
+            try:
+                folder_buf = lzx_decompress(folder_buf, lzx_size, folder.window_bits, deadline)
+            except LzxError as exc:
+                skipped.append(f"{prefix}: LZX açma hatası: {exc}")
+                continue
         folder_len = len(folder_buf)
 
         for cf in folder_files:
@@ -647,7 +663,7 @@ def extract_cab(
     return extracted, skipped
 
 
-def _analyze_ole(ole: Any, rel_path: str, report: MsiReport) -> None:
+def _analyze_ole(ole: Any, rel_path: str, report: MsiReport, deadline: float) -> None:
     raw_entries: list[list[str]] = ole.listdir(streams=True, storages=False)
     stream_entries: dict[str, list[str]] = {}
     for entry in raw_entries:
@@ -726,6 +742,8 @@ def _analyze_ole(ole: Any, rel_path: str, report: MsiReport) -> None:
         cab = row.get("Cabinet")
         if isinstance(cab, str) and cab.startswith("#") and len(cab) > 1:
             media_cabs.add(cab[1:].lower())
+        elif isinstance(cab, str) and cab:
+            report.skipped.append(f"{rel_path}: MSI dışındaki CAB incelenmedi ({cab})")
 
     remaining_members = MAX_CAB_MEMBERS
     remaining_bytes = MAX_CAB_TOTAL_BYTES
@@ -751,6 +769,7 @@ def _analyze_ole(ole: Any, rel_path: str, report: MsiReport) -> None:
             file_name_map=file_name_map,
             max_members=remaining_members,
             max_total_bytes=remaining_bytes,
+            deadline=deadline,
         )
         report.files.extend(extracted)
         report.skipped.extend(cab_skipped)
@@ -761,7 +780,7 @@ def _analyze_ole(ole: Any, rel_path: str, report: MsiReport) -> None:
         report.skipped.append(f"{rel_path}: gömülü CAB akışı bulunamadı ({missing})")
 
 
-def analyze_msi(data: bytes, rel_path: str) -> MsiReport:
+def analyze_msi(data: bytes, rel_path: str, deadline: float = float("inf")) -> MsiReport:
     """MSI kurucusunu bellekten ayrıştırır; tabloları, bulguları ve gömülü CAB dosyalarını döndürür."""
     report = MsiReport(rel_path=rel_path)
     if not data:
@@ -770,7 +789,7 @@ def analyze_msi(data: bytes, rel_path: str) -> MsiReport:
 
     try:
         with olefile.OleFileIO(io.BytesIO(data)) as ole:
-            _analyze_ole(ole, rel_path, report)
+            _analyze_ole(ole, rel_path, report, deadline)
     except Exception as exc:
         report.skipped.append(f"{rel_path}: MSI/OLE ayrıştırılamadı: {exc}")
     return report
