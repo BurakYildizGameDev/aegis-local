@@ -5,6 +5,8 @@ from __future__ import annotations
 import base64
 import json
 import plistlib
+import threading
+import time
 from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import Any
@@ -340,6 +342,41 @@ def test_hang_that_ends_before_the_answer_is_still_reported(
     assert driver.get_screen().tree_available
     assert [e.type for e in driver.drain_events()] == [DeviceEventType.ANR]
     assert driver.drain_notices()[-1]["main_thread"] == "busy"
+
+
+@pytest.mark.parametrize(("second", "hang"), [("layout", True), ("animasyon", False), (None, False)])
+def test_system_code_alone_is_a_hang_only_if_it_stays_there(
+    driver: IosDriver, phone: FakePhone, monkeypatch: pytest.MonkeyPatch, second: str | None, hang: bool
+) -> None:
+    """Yavaş Mac'te döndürme animasyonu tek örnekte donma sanılmıştı. `None`: okuma önce biter."""
+    leaves = ["layout", *([second] if second else [])]
+    taken, both = [], threading.Event()
+    run = phone.run
+
+    def sampled(argv: Sequence[str], timeout_s: float, env: Mapping[str, str] | None) -> Output:
+        if "sample" not in argv[0]:
+            return run(argv, timeout_s, env)
+        if second is None:
+            both.set()
+            time.sleep(0.2)
+        leaf = leaves[len(taken)]
+        taken.append(leaf)
+        if len(taken) == 2:
+            both.set()
+        return Output(0, SAMPLE.format(leaf=leaf, module="UIKitCore"))
+
+    def slow(self: WdaClient, timeout_s: float | None = None) -> dict[str, Any]:
+        assert both.wait(10)
+        return HOME
+
+    driver.get_screen()
+    driver.drain_events()
+    monkeypatch.setattr(driver.simctl, "run", sampled)
+    monkeypatch.setattr(WdaClient, "source", slow)
+    monkeypatch.setattr(module, "SLOW_TREE_S", 0.0)
+    driver.get_screen()
+    assert [e.type for e in driver.drain_events()] == ([DeviceEventType.ANR] if hang else [])
+    assert driver.drain_notices()[-1]["main_thread"] == ("busy" if hang else "system code, once")
 
 
 def test_stale_view_of_the_old_process_is_waited_out(
