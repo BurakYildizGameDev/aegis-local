@@ -6,9 +6,14 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 ## [Unreleased]
 
 ### Eklendi
+- Araç zorla kapatılınca makinede kalan MSI/MSIX uygulamasını `aegis doctor` bulur, `aegis doctor --restore` kaldırır.
 - **iOS statik analizi** (Faz 19a, ADR 0051): `aegis static --artifact uygulama.ipa` ya da `.app` klasörü. Ağ güvenliği
   istisnaları, hata ayıklama izni, derleme korumaları, izin açıklamaları, veri koruması ve gömülü sırlar denetlenir.
   Mac gerekmez.
+
+### Düzeltildi
+- Koşu sonunda uygulama, kayıt defteri geri yüklendikten sonra kaldırılır; ters sıra uygulamanın dosya türü ve bağlantı
+  kayıtlarını geri getirebiliyordu.
 
 ## [1.2.0] - 2026-12-23
 
