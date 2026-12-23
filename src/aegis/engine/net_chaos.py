@@ -30,6 +30,7 @@ MAX_FLOWS = 50  # çökmeyle eşleştirmek için hatırlanan bozuk akış
 MAX_CULPRITS = 3
 MAX_STEPS = 6  # bir kaynağa gitmek için en fazla aksiyon
 MAX_FAILURES = 2  # bu kadar kez ulaşılamayan kaynak bırakılır
+MAX_IDLE_REOPENS = 3  # art arda bu kadar açılışta istek gitmediyse yeniden açmak bırakılır
 WAIT_MS = 1000
 
 
@@ -57,6 +58,8 @@ class ChaosDriver:
         self._last_goal: str | None = None
         self._steps = 0
         self._explore = False  # sıradaki aksiyon keşfin
+        self._idle_reopens = 0  # son istekli açılıştan beri kaosun yaptığı açılışlar
+        self._returned = False  # bu hedef için uygulama başa döndürüldü
         self._last_spinner: str | None = None  # önceki gözlemde göstergesi olan pencere
         self._usual: set[str] = set()  # kaos yokken de göstergesi duran pencereler
         self._loading_since: float | None = None
@@ -78,6 +81,7 @@ class ChaosDriver:
             trigger.origin == "setup_flow" or trigger.type in {ActionType.RESET, ActionType.LAUNCH}
         )
         if launched or opening:
+            self._idle_reopens = 0
             self._sources.setdefault(REOPEN, _Source(None)).endpoints.add(endpoint)
             return
         if trigger is None or trigger.type is not ActionType.TAP or trigger.target is None:
@@ -96,7 +100,9 @@ class ChaosDriver:
             return None
         if self._goal is None:
             live = [(k, s) for k, s in self._sources.items() if s.failures < MAX_FAILURES]
-            if not self.config.reopen_app:
+            # Ölçüldü (WT14): giriş isteği açılış sayıldı ama oturum hatırlanınca açılışta istek gitmiyordu;
+            # faz uygulamayı 14 kez boşuna açtı.
+            if not self.config.reopen_app or self._idle_reopens >= MAX_IDLE_REOPENS:
                 live = [(k, s) for k, s in live if k != REOPEN]
             if not live:
                 return None
@@ -106,16 +112,13 @@ class ChaosDriver:
             least = min(others, key=lambda item: item[1].used / len(item[1].endpoints))[0] if others else ""
             self._goal = self._last_goal = REOPEN if reopen else least
             self._steps = 0
+            self._returned = False
         source = self._sources[self._goal]
         template = source.action
         if template is None:
             self._done(source)
-            return Action(
-                action_id="",
-                type=ActionType.RESET,
-                params={"level": "restart", "chaos": REOPEN},
-                origin="chaos",
-            )
+            self._idle_reopens += 1
+            return self._restart(REOPEN)
         target = str(template.screen_hash_before)
         # Aynı pencerenin başka bir hâli de olur: liste dolunca ekran kimliği değişir, düğme yerinde durur.
         variant = target in graph.siblings(screen.screen_hash)
@@ -123,12 +126,27 @@ class ChaosDriver:
             self._done(source)
             return _fresh(template)
         path = find_path(graph, screen, target) if self._steps < MAX_STEPS else None
+        if not path and source.used and not self._returned:
+            # Daha önce ulaşılmıştı; keşif geri dönüşü bilinmeyen bir pencereye girdi. Baştan gidilir.
+            self._returned = True
+            self._steps = 0
+            return self._restart("return")
         if not path:
             source.failures += 1
             self._goal = None
             return None
         self._steps += 1
         return _fresh(path[0])
+
+    def _restart(self, reason: str) -> Action:
+        for source in self._sources.values():
+            source.failures = 0  # baş ekrandan yol olabilir
+        return Action(
+            action_id="",
+            type=ActionType.RESET,
+            params={"level": "restart", "chaos": reason},
+            origin="chaos",
+        )
 
     def _done(self, source: _Source) -> None:
         source.used += 1
