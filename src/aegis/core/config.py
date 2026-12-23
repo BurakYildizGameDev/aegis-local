@@ -6,8 +6,7 @@ değişkenleri < CLI bayrakları. Birleşmiş yapılandırmadaki `${env:VAR}` ba
 çözülür; çözülen değerler sır kabul edilir (`RunConfig.secret_values()`), rapora/loglara
 maskelenerek yazılır.
 
-Not: Bu sürüm yalnızca Android'i kapsar; `platform.windows` / `platform.ios` bölümleri ilgili
-sürücülerle birlikte eklenecek (eklemeli değişiklik).
+Platforma özgü ayarlar `platform.android`, `platform.windows` ve `platform.ios` bölümlerindedir.
 """
 
 from __future__ import annotations
@@ -744,9 +743,39 @@ class WindowsSection(ConfigModel):
     stress: WindowsStressConfig = Field(default_factory=WindowsStressConfig)
 
 
+class IosSection(ConfigModel):
+    """(19b, ADR 0052) iOS simülatörü; yalnızca macOS + Xcode."""
+
+    # Kullanılacak simülatörün UDID'si. Boşsa koşu için yeni bir simülatör oluşturulur ve sonunda silinir
+    simulator: str = ""
+    # Oluşturulacak simülatörün cihaz türü ("iPhone 17"); boşsa en yeni iOS'un ilk iPhone'u
+    device_type: str = ""
+    # Simülatörün açılması için en uzun bekleme
+    boot_timeout_s: float = Field(default=420.0, gt=0)
+    # Hazır WebDriverAgent klasörü; boşsa ~/.aegis/wda içinde aranır
+    wda_path: str = ""
+    # WebDriverAgent'ın yanıt vermeye başlaması için en uzun bekleme
+    wda_timeout_s: float = Field(default=420.0, gt=0)
+    # Ekran ağacı okumasının üst süresi
+    tree_timeout_s: float = Field(default=30.0, gt=0)
+    # Konum, fotoğraf, rehber gibi izinler uygulama açılmadan verilir
+    grant_permissions: bool = True
+    # Bir alana yazılacak en uzun metin; daha uzunu denenmez (harfler tek tek yazılır)
+    max_text_chars: int = Field(default=2000, ge=1)
+    # Çökme raporunun yazılması için en uzun bekleme (sistem raporu 8–90 sn sonra yazar)
+    crash_report_wait_s: float = Field(default=90.0, ge=0)
+    # Uygulamanın veri klasörü gizlilik için taranır
+    storage_scan: bool = True
+    # Taranan bir dosyanın en büyük boyutu
+    max_file_kb: int = Field(default=1024, ge=1)
+    # Taranan bir veritabanının en büyük boyutu
+    max_db_kb: int = Field(default=51200, ge=1)
+
+
 class PlatformSection(ConfigModel):
     android: AndroidSection = Field(default_factory=AndroidSection)
     windows: WindowsSection = Field(default_factory=WindowsSection)
+    ios: IosSection = Field(default_factory=IosSection)
 
 
 # ---------------------------------------------------------------- kök

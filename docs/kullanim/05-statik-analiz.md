@@ -82,7 +82,7 @@ aegis static --artifact Uygulama.ipa
 aegis static --artifact Uygulama.app      # simülatör derlemesi (klasör)
 ```
 
-Mac ya da ek paket gerekmez. Yalnız dosya incelenir; `aegis run` iOS'u henüz desteklemez.
+Mac ya da ek paket gerekmez. Yalnız dosya incelenir; çalıştırmak için: [iOS](13-ios.md).
 
 | Kural | Ne arar? |
 |---|---|

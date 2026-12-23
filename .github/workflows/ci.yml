@@ -61,7 +61,7 @@ jobs:
           enable-cache: true
       - run: uv sync --locked --extra dev --extra android --extra network --extra windows
       # Cihaz (-m device) ve uçtan uca (-m e2e) testler bu aşamada CI'da çalışmaz.
-      - run: uv run pytest -m "not device and not e2e and not windows" --cov=aegis --cov-report=term
+      - run: uv run pytest -m "not device and not e2e and not windows and not ios" --cov=aegis --cov-report=term
       - name: RPC arkasındaki fake sürücü
         if: runner.os == 'Linux'
         run: AEGIS_TEST_RPC=1 uv run pytest -q tests/unit/engine

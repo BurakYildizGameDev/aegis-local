@@ -116,6 +116,7 @@ markers = [
   "device: gerçek cihaz/emülatör gerektirir (-m device ile çalıştırılır)",
   "e2e: uçtan uca tespit matrisi (-m e2e, sürüm öncesi)",
   "windows: Windows masaüstünde UI otomasyonu (-m windows; yalnızca GitHub Windows makinelerinde, ADR 0042)",
+  "ios: iOS simülatörü (-m ios; yalnızca GitHub macOS makinelerinde, ADR 0052)",
 ]
 
 [tool.coverage.run]

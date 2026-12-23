@@ -107,7 +107,7 @@ araçları ve MSI paketi için WiX 5.
 ```bash
 uv sync --extra dev --extra android --extra network   # geliştirme ortamı (Windows'ta ayrıca --extra windows)
 uv run aegis --version
-uv run pytest -m "not device and not e2e and not windows"   # birim + entegrasyon testleri
+uv run pytest -m "not device and not e2e and not windows and not ios"   # birim + entegrasyon testleri
 uv run pytest -m device                 # gerçek emülatör testleri (AegisTarget derlenmiş olmalı)
 uv run pytest -m windows                # Windows UI otomasyonu: fareyi/klavyeyi kullanır, yalnızca GitHub
                                         # Windows makinelerinde çalıştırılır (win-driver.yml)
