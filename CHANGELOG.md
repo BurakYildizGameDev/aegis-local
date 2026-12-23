@@ -10,6 +10,9 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 - **W-Faz 13**: Windows'ta ağ yakalama ve ağ kaosu (`aegis run --platform windows … --enable-proxy`). Proxy yalnız test
   edilen uygulamaya verilir; sistem proxy'si, kayıt defteri ve sertifika deposu değişmez, yönetici hakkı gerekmez
   (ADR 0050).
+- **iOS statik analizi** (Faz 19a, ADR 0051): `aegis static --artifact uygulama.ipa` ya da `.app` klasörü. Ağ güvenliği
+  istisnaları, hata ayıklama izni, derleme korumaları, izin açıklamaları, veri koruması ve gömülü sırlar denetlenir.
+  Mac gerekmez.
 
 ### Düzeltildi
 - Koşu sonunda uygulama, kayıt defteri geri yüklendikten sonra kaldırılır; ters sıra uygulamanın dosya türü ve bağlantı

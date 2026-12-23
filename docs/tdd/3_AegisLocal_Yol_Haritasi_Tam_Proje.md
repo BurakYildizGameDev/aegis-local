@@ -613,10 +613,10 @@ Büyük fazlarda (F3, F5, F10, F11, F16) fazı Doküman 4'teki alt fazlara böle
 **Ön koşul:** Statik kısım için Faz 10; dinamik kısım için Faz 15.
 
 **Görevler — Statik (19a):**
-- [ ] `static/ios_ipa.py`: güvenli açma, `Info.plist` (`plistlib`), `embedded.mobileprovision` (CMS içinden plist çıkarma), entitlements, URL şemaları (deep link ipucu), ATS kuralları.
-- [ ] Mach-O analizi (`LIEF`): PIE, stack canary, ARC, şifreleme bilgisi, zayıf API import'ları; universal (fat) ikili desteği.
-- [ ] Sır tarayıcı: ikili string'leri + `.plist`/`.json`/`.strings` kaynakları.
-- [ ] TDD-1 §13.4 kuralları; `aegis static --artifact x.ipa`.
+- [x] `static/ios/`: güvenli açma, `Info.plist` (`plistlib`), `embedded.mobileprovision` (CMS içinden plist çıkarma), entitlements, URL şemaları (deep link ipucu), ATS kuralları.
+- [x] Mach-O analizi (kendi okuyucumuz, ADR 0051; `LIEF` yerine): PIE, stack canary, ARC, şifreleme bilgisi, zayıf API import'ları; universal (fat) ikili desteği.
+- [x] Sır tarayıcı: ikili string'leri + `.plist`/`.json`/`.strings` kaynakları.
+- [x] TDD-1 §13.4 kuralları; `aegis static --artifact x.ipa`.
 
 **Görevler — Dinamik (19b, yalnızca macOS):**
 - [ ] `drivers/ios/simctl.py`: cihaz listesi, boot, install (`.app`), launch/terminate, ekran görüntüsü, `openurl` (deep link), `privacy grant`, uygulama veri dizini (`get_app_container`).

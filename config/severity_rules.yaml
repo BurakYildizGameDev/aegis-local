@@ -102,6 +102,21 @@ rules:
   STATIC-WIN-014: medium        # Electron web güvenliği kapalı
   STATIC-WIN-015: low           # MSI yükseltilmiş özel eylem
   STATIC-WIN-016: low           # süresi geçmiş imza
+  # ---- iOS statik (ADR 0051)
+  STATIC-IOS-001: medium        # ATS kapalı
+  STATIC-IOS-002: low           # alan adı bazlı ATS istisnası
+  STATIC-IOS-003: low           # web görünümü/medya ATS istisnası
+  STATIC-IOS-004: info          # özel URL şeması
+  STATIC-IOS-005: high          # get-task-allow
+  STATIC-IOS-006: medium        # PIE yok
+  STATIC-IOS-007: low           # yığın kanaryası yok
+  STATIC-IOS-008: medium        # NSFileProtectionNone
+  STATIC-IOS-009: info          # izin açıklamaları
+  STATIC-IOS-010: low           # izin açıklaması eksik ya da boş
+  STATIC-IOS-011: low           # ARC yok
+  STATIC-IOS-012: info          # riskli C işlevleri
+  STATIC-IOS-013: info          # Documents klasörü paylaşılıyor
+  STATIC-IOS-014: medium        # kSecAttrAccessibleAlways
   # ---- ortak sır tarayıcı (desene göre özelleştirilebilir, ör. STATIC-SECRET-AWS: critical)
   STATIC-SECRET-*: high
   STATIC-SECRET-GOOGLE-API: low     # istemcide olağan; kısıtlamaları kontrol edin (TDD-1 §13.5)

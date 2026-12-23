@@ -75,6 +75,33 @@ rapora girer.
   - Faz toplam sürenin en çok %10'unu kullanır (`platform.android.components.budget_ratio`).
   - `static.depth: full` ile koddaki gerçek extra anahtarları kullanılır; denemeler daha isabetli olur.
 
+## iOS (`.ipa`, `.app`)
+
+```bash
+aegis static --artifact Uygulama.ipa
+aegis static --artifact Uygulama.app      # simülatör derlemesi (klasör)
+```
+
+Mac ya da ek paket gerekmez. Yalnız dosya incelenir; `aegis run` iOS'u henüz desteklemez.
+
+| Kural | Ne arar? |
+|---|---|
+| `STATIC-IOS-001` | Şifresiz bağlantı her adres için serbest (`NSAllowsArbitraryLoads`) |
+| `STATIC-IOS-002` | Tek alan adı için gevşetilmiş ağ güvenliği |
+| `STATIC-IOS-003` | Web görünümü ya da medya için şifresiz bağlantı |
+| `STATIC-IOS-004` | Özel URL şeması (deep link ipucu) |
+| `STATIC-IOS-005` | Hata ayıklayıcı bağlanabilir (`get-task-allow`) |
+| `STATIC-IOS-006`, `-007`, `-011` | PIE, yığın koruması ya da ARC yok |
+| `STATIC-IOS-008`, `-014` | Dosya ya da anahtar zinciri kaydı kilitliyken de okunabilir |
+| `STATIC-IOS-009`, `-010` | İstenen izinler; eksik ya da boş izin açıklaması |
+| `STATIC-IOS-012` | Riskli C işlevleri (`strcpy`, `MD5` …) |
+| `STATIC-IOS-013` | Belgeler klasörü dışarıya açık |
+
+- App Store'dan indirilen paketin kodu şifrelidir: ayarlar ve izinler denetlenir, koddaki sırlar aranamaz. Rapor bunu
+  yazar. En iyi sonuç kendi derlediğiniz IPA ile alınır.
+- Geliştirme imzalı pakette `STATIC-IOS-005` olağandır; kullanıcılara dağıttığınız paketi inceleyin.
+- İmzanın geçerliliği doğrulanmaz.
+
 ## Kapsam taslağı
 
 `--suggest-scope`, uygulamanın kodunda ve kaynaklarında görülen hostlardan `scope.suggested.yaml`
