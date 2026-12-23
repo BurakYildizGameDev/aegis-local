@@ -1,0 +1,21 @@
+name: Deney Android dokunma
+on:
+  push:
+    branches: ['deney/android-dokunma']
+permissions:
+  contents: read
+jobs:
+  olc:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - run: uv sync --locked --extra dev --extra android --extra network
+      - run: |
+          bash scripts/ci/emulator.sh
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+      - run: uv run python -X utf8 deney/dokunma.py
