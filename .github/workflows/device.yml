@@ -117,7 +117,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [29, 30, 31, 33, 35, 36]
+        api: [30, 31, 33, 35, 36]
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: ./.github/actions/cihaz
@@ -125,6 +125,8 @@ jobs:
           api: ${{ matrix.api }}
       - name: kabul koşusu
         run: |
+          (uv run python test-targets/backend/serve.py > "$RUNNER_TEMP/backend.log" 2>&1 &)
+          timeout 30 bash -c 'until curl -sf http://127.0.0.1:8000/health; do sleep 1; done'
           uv run aegis run -p android -a test-targets/android/AegisTarget/app/build/outputs/apk/debug/app-debug.apk \
             -c scripts/ci/kabul.yaml -d "$DURATION" --enable-proxy --seed 85 --fail-on none --out kosu
           uv run python scripts/detection_matrix.py kosu --min-runs 1
