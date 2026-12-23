@@ -1,0 +1,41 @@
+# Faz 19a (ADR 0051): iOS statik analizi, gerçek derleyici ve imza aracının ürettiği dosyalarla.
+name: iOS statik
+
+on:
+  pull_request:
+    paths:
+      - 'src/aegis/static/**'
+      - 'test-targets/ios/**'
+      - 'scripts/ci/ios_statik_denetle.py'
+      - '.github/workflows/ios-statik.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  statik:
+    name: gerçek IPA
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.12"
+      - run: uv sync --locked --extra android
+      - run: bash test-targets/ios/statik/derle.sh hedef
+      - name: İncele ve denetle
+        run: |
+          uv run aegis static -a hedef/hatali.ipa --out rapor/hatali --fail-on none
+          uv run aegis static -a hedef/duzgun.ipa --out rapor/duzgun --fail-on none
+          uv run aegis static -a hedef/simulator/Payload/Ornek.app --out rapor/simulator --fail-on none
+          uv run python scripts/ci/ios_statik_denetle.py rapor
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: ios-statik
+          path: |
+            hedef/*.ipa
+            rapor
+          if-no-files-found: warn

@@ -1,6 +1,6 @@
 """`aegis static --artifact X [--depth full] [--format json,html,sarif,junit] [--suggest-scope]` — yalnızca
-statik analiz (TDD-2 §8, §14; Windows: ADR 0045). Cihaz gerekmez. Çıktı sıradan bir koşu dizinidir
-(`mode: static`): rapor, HTML, SARIF ve `aegis diff` aynen çalışır; ipuçları `static/hints.json`'a yazılır."""
+statik analiz (TDD-2 §8, §14; Windows: ADR 0045; iOS: ADR 0051). Cihaz gerekmez. Çıktı sıradan bir koşu
+dizinidir (`mode: static`): rapor, HTML, SARIF ve `aegis diff` aynen çalışır; ipuçları `static/hints.json`'a yazılır."""
 
 from __future__ import annotations
 
@@ -39,6 +39,7 @@ from aegis.engine.static_phase import run_static_only, static_summary
 from aegis.reporting.builder import build_report
 from aegis.static.android_apk import AndroidApkAnalyzer
 from aegis.static.base import StaticAnalyzer, StaticContext, UnsafeArchive
+from aegis.static.ios.analyzer import IosStaticAnalyzer
 from aegis.static.scope import suggest_scope
 from aegis.static.windows.model import SUPPORTED_SUFFIXES as WINDOWS_SUFFIXES
 
@@ -49,11 +50,12 @@ def static(
         typer.Option(
             "--artifact",
             "-a",
-            help="APK (ya da split APK klasörü); Windows: .exe, .dll, .msi, .msix/.appx, klasör.",
+            help="APK (ya da split APK klasörü); Windows: .exe, .dll, .msi, .msix/.appx, klasör; "
+            "iOS: .ipa, .app klasörü.",
         ),
     ],
     platform: Annotated[
-        str, typer.Option("--platform", help="auto (uzantıdan), android ya da windows.")
+        str, typer.Option("--platform", help="auto (uzantıdan), android, windows ya da ios.")
     ] = "auto",
     depth: Annotated[
         str | None, typer.Option("--depth", help="manifest (saniyeler) | full (DEX kod kuralları).")
@@ -76,7 +78,7 @@ def static(
         FailOn, typer.Option("--fail-on", help="Bu şiddet ve üstü bulguda çıkış 1.")
     ] = FailOn.HIGH,
 ) -> None:
-    """Uygulamayı çalıştırmadan APK'yı ya da Windows uygulamasını analiz eder."""
+    """Uygulamayı çalıştırmadan APK'yı, Windows uygulamasını ya da IPA'yı analiz eder."""
     try:
         wanted = parse_formats(fmt)
         code = _static(
@@ -93,16 +95,18 @@ def static(
 
 def static_platform(artifact: Path, requested: str = "auto") -> Platform:
     """`--platform auto`: `.apk` ya da APK klasörü Android; Windows uzantıları ya da PE içeren klasör
-    Windows."""
-    if requested in ("android", "windows"):
+    Windows; `.ipa` ya da `.app` klasörü iOS."""
+    if requested in ("android", "windows", "ios"):
         return Platform(requested)
     if requested != "auto":
-        raise ConfigError(f"--platform {requested}: auto, android ya da windows olmalı")
+        raise ConfigError(f"--platform {requested}: auto, android, windows ya da ios olmalı")
     suffix = artifact.suffix.lower()
     if suffix == ".apk":
         return Platform.ANDROID
     if suffix in WINDOWS_SUFFIXES:
         return Platform.WINDOWS
+    if suffix == ".ipa" or (suffix == ".app" and (artifact / "Info.plist").is_file()):
+        return Platform.IOS
     if artifact.is_dir():
         if any(artifact.glob("*.apk")):
             return Platform.ANDROID
@@ -110,7 +114,7 @@ def static_platform(artifact: Path, requested: str = "auto") -> Platform:
             p.suffix.lower() in WINDOWS_SUFFIXES for p in artifact.rglob("*") if p.is_file()
         ):
             return Platform.WINDOWS
-    raise ConfigError(f"{artifact}: platform anlaşılamadı; --platform android|windows verin")
+    raise ConfigError(f"{artifact}: platform anlaşılamadı; --platform android|windows|ios verin")
 
 
 def _static(
@@ -135,9 +139,13 @@ def _static(
     if not artifact.exists():
         raise ConfigError(f"uygulama dosyası bulunamadı: {artifact}")
     platform = static_platform(artifact, platform_opt)
-    analyzer: StaticAnalyzer | None = (
-        AndroidApkAnalyzer() if platform is Platform.ANDROID else load_windows_analyzer()
-    )
+    analyzer: StaticAnalyzer | None
+    if platform is Platform.ANDROID:
+        analyzer = AndroidApkAnalyzer()
+    elif platform is Platform.IOS:
+        analyzer = IosStaticAnalyzer()
+    else:
+        analyzer = load_windows_analyzer()
     if analyzer is None:
         raise ConfigError(WINDOWS_STATIC_DEPS)
     ctx = StaticContext(config.static)
