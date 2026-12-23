@@ -16,12 +16,15 @@ from aegis.drivers.locator import LocatorResolver, Resolution
 ELEMENT_NOT_FOUND = "ELEMENT_NOT_FOUND"
 ACTION_FAILED = "ACTION_FAILED"
 TEXT_TOO_LONG = "TEXT_TOO_LONG"
+STALE_ELEMENT = "stale element reference"
 KEYS_PER_SECOND = 1000  # WebDriverAgent'ın üst sınırı; ölçülen hız saniyede ~500 harf, silme ~100
 TEXT_AFTER_LIMIT = 4096
 ROTATION_SETTLE_S = 1.0
 FOCUS_SETTLE_S = 0.3  # bu süreden sonra yeri doğrulanamayan odak da kabul edilir
 FOCUS_POLL_S = 0.05
 HOME_SETTLE_S = 1.0  # ana ekrana dönüş animasyonu
+HOME_WAIT_S = 10.0  # yavaş Mac'te uygulama 1 sn sonra hâlâ önde görünebiliyor
+HOME_POLL_S = 0.25
 MAX_RAPID_TAPS = 100
 
 
@@ -186,7 +189,15 @@ class InputPerformer:
         extra["achieved"] = {"method": "keys", "length": len(payload)}
         field = found.element
         if field is None or not field.password:  # parola alanı yalnızca nokta gösterir
-            value = self.host.wda.get(f"/element/{element}/attribute/value")
+            try:
+                value = self.host.wda.get(f"/element/{element}/attribute/value")
+            except w.WdaError as exc:
+                if "\n" not in payload or exc.code != STALE_ELEMENT:
+                    raise
+                # Tek satırlık alanda satır sonu "Return"dür: metin yazıldı, alan odağı bırakıp kapandı.
+                extra["achieved"]["field_closed"] = True
+                self._tap_blank(screen)
+                return extra
             text = "" if value is None else str(value)
             if not payload and field is not None and text == field.hint:
                 text = ""  # boş alan ipucunu değer olarak bildirir
@@ -279,9 +290,13 @@ class InputPerformer:
         return name.lower()
 
     def _background(self, action: Action, screen: ScreenState) -> dict[str, Any]:
+        before, _ = self.host.wda.active_app()
         self.host.wda.request("POST", "/wda/homescreen", {})
         duration = int(action.params.get("duration_ms", 0))
         self.host.sleep(max(HOME_SETTLE_S, duration / 1000))
+        deadline = self.host.now() + HOME_WAIT_S
+        while self.host.wda.active_app()[0] == before != w.SPRINGBOARD and self.host.now() < deadline:
+            self.host.sleep(HOME_POLL_S)
         return {"achieved": {"duration_ms": duration}}
 
     def _launch(self, action: Action, screen: ScreenState) -> dict[str, Any]:
