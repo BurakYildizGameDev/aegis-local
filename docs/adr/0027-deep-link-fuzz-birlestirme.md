@@ -73,3 +73,10 @@ A12.2 COMPONENTS fazına deep link'leri ekliyor. Cevaplanması gereken sorular:
   bunları eşleştiremez.
 - Şema: `report.schema.json` — `Finding.origins`, `Finding.merged` (varsayılanı boş, geriye uyumlu).
   Parmak izi hesabı değişmedi (`FINGERPRINT_VERSION` 2).
+
+## Ek (2026-12-24): birleşen çökmenin diğer mesajları
+
+Aynı kod noktası farklı istisna mesajlarıyla çökebilir (T03: "not attached to a context" ve "after
+onSaveInstanceState"). Parmak izi aynı olduğu için tek bulgudur ve öyle kalır; ama rapor yalnızca ilk mesajı
+gösteriyordu. `Finding.other_messages` (varsayılanı boş, geriye uyumlu) açıklamadakinden farklı en çok 5 mesajı tutar.
+Sayı ve nesne kimlikleri dışında aynı olan mesajlar bir kez yazılır. Parmak izi hesabı değişmedi.

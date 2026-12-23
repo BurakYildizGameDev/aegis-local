@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import zipfile
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
 from aegis.core.errors import ConfigError, InstallFailed
 from aegis.core.models import DeviceInfo, Platform
+from aegis.drivers.android import install as install_module
 from aegis.drivers.android.app_state import parse_app_uid
 from aegis.drivers.android.install import (
     ApkMeta,
@@ -51,7 +53,7 @@ def test_detect_kinds(tmp_path: Path) -> None:
     (tmp_path / "x.aab").write_bytes(b"")
     (tmp_path / "x.apks").write_bytes(b"")
     assert detect_artifact_kind(tmp_path / "x.aab") is ArtifactKind.AAB
-    assert detect_artifact_kind(tmp_path / "x.apks") is ArtifactKind.APKS
+    assert detect_artifact_kind(tmp_path / "x.apks") is ArtifactKind.ARCHIVE
     split = tmp_path / "split"
     split.mkdir()
     make_apk(split / "base.apk")
@@ -59,8 +61,8 @@ def test_detect_kinds(tmp_path: Path) -> None:
     assert detect_artifact_kind(split) is ArtifactKind.SPLIT_DIR
     assert [p.name for p in apk_paths(split)] == ["base.apk", "split_config.x86_64.apk"]
     assert apk_paths(tmp_path / "a.apk") == [tmp_path / "a.apk"]
-    with pytest.raises(ConfigError, match="henüz desteklenmiyor"):
-        apk_paths(tmp_path / "x.aab")
+    with pytest.raises(ConfigError, match="paket açılamadı"):
+        apk_paths(tmp_path / "x.apks")
 
 
 @pytest.mark.parametrize(
@@ -97,6 +99,72 @@ def test_read_meta_from_aegis_target() -> None:
     assert "x86_64" in meta.abis  # AegisTarget native kütüphane içerir
 
 
+def _splits(monkeypatch: pytest.MonkeyPatch, parts: dict[str, tuple[str, int]]) -> list[Path]:
+    """Dosya adı → (manifest'teki parça adı, minSdk)."""
+    monkeypatch.setattr(
+        install_module, "_read_split", lambda p: install_module._Split(p, parts[p.name][0], parts[p.name][1])
+    )
+    return [Path(name) for name in parts]
+
+
+def test_only_the_devices_splits_are_installed(monkeypatch: pytest.MonkeyPatch) -> None:
+    apks = _splits(
+        monkeypatch,
+        {
+            "base-master.apk": ("", 21),
+            "base-master_2.apk": ("", 30),
+            "base-master_3.apk": ("", 35),
+            "base-x86_64.apk": ("config.x86_64", 21),
+            "base-x86.apk": ("config.x86", 21),
+            "base-arm64_v8a.apk": ("config.arm64_v8a", 21),
+            "base-tr.apk": ("config.tr", 21),
+            "base-xxhdpi.apk": ("config.xxhdpi", 21),
+            "kamera-master.apk": ("kamera", 21),
+            "kamera-x86.apk": ("kamera.config.x86", 21),
+            "kamera-arm64_v8a.apk": ("kamera.config.arm64_v8a", 21),
+        },
+    )
+    names = [p.name for p in install_module.select_splits(apks, DEVICE)]
+    assert names[0] == "base-master_2.apk"  # API 34'ün çalıştırdığı en yeni temel APK, başta
+    assert set(names[1:]) == {
+        "base-x86_64.apk",
+        "base-tr.apk",
+        "base-xxhdpi.apk",
+        "kamera-master.apk",
+        "kamera-x86.apk",  # x86_64 yok: aynı cihazda çalışan x86
+    }
+    phone = DEVICE.model_copy(update={"abi": "arm64-v8a", "api_level": 26})
+    names = [p.name for p in install_module.select_splits(apks, phone)]
+    assert names[0] == "base-master.apk"
+    assert {"base-arm64_v8a.apk", "kamera-arm64_v8a.apk"} <= set(names)
+    assert not {n for n in names if "x86" in n}
+
+
+def test_arm_only_splits_are_still_installed_on_an_x86_device(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Android 11+ emülatörleri ARM'ı çevirerek çalıştırabilir; uyarıyı `check_compat` verir."""
+    apks = _splits(
+        monkeypatch,
+        {
+            "base.apk": ("", 21),
+            "split_config.armeabi_v7a.apk": ("config.armeabi_v7a", 21),
+            "split_config.arm64_v8a.apk": ("config.arm64_v8a", 21),
+        },
+    )
+    names = [p.name for p in install_module.select_splits(apks, DEVICE)]
+    assert names == ["base.apk", "split_config.arm64_v8a.apk"]
+
+
+def test_splits_without_a_base_are_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    apks = _splits(monkeypatch, {"split_config.tr.apk": ("config.tr", 21), "x.apk": ("config.en", 21)})
+    with pytest.raises(ConfigError, match="temel APK yok"):
+        install_module.select_splits(apks, DEVICE)
+
+
+def test_too_new_app_keeps_a_base_so_the_api_check_can_report_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    apks = _splits(monkeypatch, {"base-master_2.apk": ("", 36), "base-master.apk": ("", 35)})
+    assert install_module.select_splits(apks, DEVICE) == [Path("base-master.apk")]
+
+
 def test_check_compat() -> None:
     checks = {c.name: c for c in check_compat(META, DEVICE)}
     assert checks["apk_min_sdk"].ok
@@ -111,6 +179,8 @@ def test_check_compat() -> None:
     release = ApkMeta("com.t", None, None, None, None, (), False, None, ())
     names = [c.name for c in check_compat(release, DEVICE)]
     assert names == ["apk_debuggable"]
+    with_obb = replace(META, obb=True)
+    assert "apk_obb" in [c.name for c in check_compat(with_obb, DEVICE)]
 
 
 def test_install_success_and_grant() -> None:
