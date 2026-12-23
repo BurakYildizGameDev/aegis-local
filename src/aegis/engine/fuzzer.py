@@ -242,7 +242,6 @@ class Fuzzer:
         if not self.enabled or not screen.is_target_app or not screen.tree_available:
             self.reset_plan()
             return None
-        here = screen.screen_hash
         if self._queue:
             if self._queue_form == form_identity(screen):
                 return self._queue.pop(0)
