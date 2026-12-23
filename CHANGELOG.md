@@ -25,6 +25,7 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 - Form alanına en uzun metin en geç ikinci denemede yazılır; kısa koşularda sırası gelmeden süre bitebiliyordu.
 - Bellek sızıntısı bulgusu sızıntılı ekranı gösterir; ölçülen raporların yarısından çoğunda ana ekran yazıyordu ve ad
   koşudan koşuya değişebiliyordu. Sürecin ilk ölçümünden önce başlayan sızıntı da sayılır.
+- Sık yeniden başlayan uygulamada, aynı ekranın iki ayrı süreçte gösterdiği bellek sızıntısı da bulunur.
 - Aynı kod noktasından farklı mesajla gelen çökmeler raporda birlikte listelenir; önceden yalnız ilki görünüyordu.
 - Koşu sonunda uygulama, kayıt defteri geri yüklendikten sonra kaldırılır; ters sıra uygulamanın dosya türü ve bağlantı
   kayıtlarını geri getirebiliyordu.
