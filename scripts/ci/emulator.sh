@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# GitHub Actions'ta (Linux + KVM) aegis34 emülatörünü kurar ve açar. Yerelde: docs/dev-setup-android.md
+# GitHub Actions'ta (Linux + KVM) aegis<API> emülatörünü kurar ve açar; API verilmezse 34. Yerelde: docs/dev-setup-android.md
 set -euo pipefail
 API="${1:-34}"
 AVD="aegis${API}"
