@@ -318,7 +318,7 @@ def test_chaos_effects_reach_the_client(start: Callable[..., ProxyManager], back
     assert all(r.chaos is not None and r.chaos.original_status == 200 for r in records.values())
     slow = records["delay"]
     assert slow.ts_response is not None
-    assert slow.ts_response - slow.ts_request >= 0.7
+    assert slow.ts_response - slow.ts_request >= 0.65  # istenen 0,7; Windows saati ~16 ms adımla ilerler
     # Uç nokta haritası sunucunun gerçek durum kodlarını gösterir.
     endpoints = write_network_outputs(manager.network_dir, "x")
     assert [e.statuses for e in endpoints.endpoints] == [{"200": 4}]
