@@ -98,6 +98,24 @@ jobs:
           if ($LASTEXITCODE -in 0, 1) { throw "Zaten kurulu uygulamayla koşu başlamamalıydı" }
           if (-not (Test-Path "$env:LOCALAPPDATA\AegisTargetWin\AegisTargetWin.exe")) { throw "Kullanıcının kurulumu silindi" }
           exit 0
+      - name: Kısayoldan ve App Paths adından başlatma
+        shell: pwsh
+        run: |
+          $exe = "$env:LOCALAPPDATA\AegisTargetWin\AegisTargetWin.exe"
+          New-Item -ItemType Directory -Force reports | Out-Null
+          $lnk = "$env:GITHUB_WORKSPACE\reports\Kısayol.lnk"
+          $s = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk)
+          $s.TargetPath = $exe; $s.Arguments = '--deneme "iki kelime"'; $s.WorkingDirectory = $env:TEMP; $s.Save()
+          uv run python -c "import pathlib, sys; from aegis.drivers.windows.shortcut import read_shortcut; s = read_shortcut(pathlib.Path(sys.argv[1])); print(s); sys.exit(s.args != ('--deneme', 'iki kelime') or s.cwd is None)" $lnk
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $s.Arguments = ''; $s.Save()
+          New-Item -Force "HKCU:\Software\Microsoft\Windows\CurrentVersion\App Paths\AegisTargetWin.exe" -Value $exe | Out-Null
+          "platform: {windows: {launch: shell}}" | Set-Content shell.yaml
+          foreach ($hedef in $lnk, 'AegisTargetWin') {
+            uv run aegis run --platform windows --config shell.yaml --artifact $hedef --allow-unisolated --duration 30 --seed 7 --out reports/kabuk
+            if ($LASTEXITCODE -notin 0, 1) { exit $LASTEXITCODE }
+          }
+          exit 0
       - uses: actions/upload-artifact@v7.0.2
         if: always()
         with:

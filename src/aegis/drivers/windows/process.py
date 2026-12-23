@@ -15,6 +15,7 @@ from typing import Literal, Protocol, cast
 import psutil
 
 from aegis.core.errors import ConfigError, DriverError, InstallFailed
+from aegis.drivers.windows.shortcut import read_shortcut
 from aegis.drivers.windows.types import WindowInfo
 from aegis.drivers.windows.win32 import IS_WINDOWS, require_windows
 
@@ -48,6 +49,8 @@ class LaunchPlan:
     aumid: str | None
     app_name: str
     package_family: str | None
+    args: tuple[str, ...] = ()  # (W11) kısayoldaki argümanlar
+    cwd: Path | None = None  # (W11) kısayoldaki çalışma klasörü; yoksa programın klasörü
 
 
 def resolve_launch(
@@ -64,8 +67,11 @@ def resolve_launch(
             raise ConfigError(f"Kurucu bulunamadı: {artifact}")
         name = PureWindowsPath(app_id.split("!", 1)[0]).stem if app_id else source.stem
         return LaunchPlan("installer", source, None, None, None, name, None)
-    if launch == "shell":
-        raise ConfigError("launch: shell henüz desteklenmiyor (W11, izole kurulumla)")
+    if source.suffix.lower() == ".lnk":
+        if app_id:
+            raise ConfigError("Kısayol için app_id verilemez")
+        link = read_shortcut(source)
+        return LaunchPlan("installed", source, None, link.exe, None, link.exe.stem, None, link.args, link.cwd)
     if launch == "aumid" and (app_id is None or "!" not in app_id):
         raise ConfigError("launch: aumid için app_id içinde '!' bulunmalı")
     if app_id is not None and "!" in app_id:
@@ -487,15 +493,15 @@ class AppProcess:
         try:
             if env:
                 self._popen = subprocess.Popen(
-                    [str(self.plan.exe), *args],
-                    cwd=self.plan.exe.parent,
+                    [str(self.plan.exe), *self.plan.args, *args],
+                    cwd=self.plan.cwd or self.plan.exe.parent,
                     shell=False,
                     env=build_launch_env(env),
                 )
             else:
                 self._popen = subprocess.Popen(
-                    [str(self.plan.exe), *args],
-                    cwd=self.plan.exe.parent,
+                    [str(self.plan.exe), *self.plan.args, *args],
+                    cwd=self.plan.cwd or self.plan.exe.parent,
                     shell=False,
                 )
         except OSError as exc:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import random
 import shutil
 import subprocess
@@ -65,7 +66,5 @@ def test_uncompressed_block_and_bad_streams() -> None:
             decompress(data, size, window)
     rng = random.Random(1)
     for _ in range(300):  # rastgele bayt: ya hata ya da istenen boyut
-        try:
+        with contextlib.suppress(LzxError):
             assert len(decompress(rng.randbytes(400), 3000, 16)) == 3000
-        except LzxError:
-            pass
