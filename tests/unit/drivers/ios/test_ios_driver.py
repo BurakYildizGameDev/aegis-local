@@ -410,6 +410,32 @@ def test_focus_elsewhere_is_accepted_after_the_wait(driver: IosDriver, phone: Fa
     assert phone.paths().count("/element/active") > 1
 
 
+def test_text_is_never_typed_into_another_field(driver: IosDriver, phone: FakePhone) -> None:
+    phone.source = screen(
+        node("NavigationBar", (0, 62, 402, 54)),
+        node("TextField", (20, 130, 340, 40), rawIdentifier="eposta"),
+        node("SecureTextField", (20, 180, 340, 40), rawIdentifier="parola"),
+    )
+    phone.boxes = {"EPOSTA": {"x": 20, "y": 130, "width": 340, "height": 40}}
+    phone.focus = ["EPOSTA"]  # klavye parolayı örtüyor: dokunuş alana ulaşmıyor
+    assert act(driver, ActionType.INPUT_TEXT, "parola", payload="gizli").error_code == "ACTION_FAILED"
+    assert not [path for path in phone.paths() if path.endswith(("/value", "/clear"))]
+    phone.boxes["PAROLA"] = {"x": 20, "y": 180, "width": 340, "height": 40}
+    phone.requests.clear()
+    phone.focus = ["EPOSTA"] * 7 + ["PAROLA"]  # ikinci dokunuşta, klavye kapanınca
+    assert act(driver, ActionType.INPUT_TEXT, "parola", payload="gizli").ok
+    assert "/element/PAROLA/value" in phone.paths()
+    assert "/element/EPOSTA/value" not in phone.paths()
+
+
+def test_blank_tap_avoids_the_navigation_bar(driver: IosDriver, phone: FakePhone) -> None:
+    bar, field = (0, 62, 402, 54), (20, 200, 340, 40)
+    phone.source = screen(node("NavigationBar", bar), node("TextField", field, rawIdentifier="not"))
+    assert act(driver, ActionType.INPUT_TEXT, "not", payload="Merhaba").ok
+    last = [body for path, body in phone.requests if path == "/wda/tap"][-1]
+    assert 116 < last["y"] < 194
+
+
 def test_long_text_and_missing_target_are_refused(driver: IosDriver) -> None:
     assert act(driver, ActionType.INPUT_TEXT, "not", payload="a" * 5000).error_code == "TEXT_TOO_LONG"
     assert act(driver, ActionType.TAP).error_code == "ELEMENT_NOT_FOUND"
