@@ -499,6 +499,22 @@ def test_case_interrupted_by_another_window_is_retried_once() -> None:
     assert (following.target, following.payload_id) != (first.target, first.payload_id)
 
 
+def test_form_that_closes_late_gets_a_longer_wait() -> None:
+    """Kaydettikten 1,5 sn sonra kapanan form (T01): bir kez görülünce sonraki gönderimlerde beklenir."""
+    fuzzer = _fuzzer()
+    assert _drain_case(fuzzer, LOGIN)[-1].params == {"submit": True}
+    assert fuzzer.next_action(LOGIN, ScreenGraph()) is not None  # form hâlâ açık: sıradaki metin yazıldı
+    assert fuzzer.next_action(HOME, ScreenGraph()) is None  # ama form kapandı
+    assert _drain_case(fuzzer, LOGIN)[-1].params == {"submit": True, "settle_ms": 2000}
+
+
+def test_other_interruptions_do_not_slow_the_form() -> None:
+    fuzzer = _fuzzer()
+    assert fuzzer.next_action(LOGIN, ScreenGraph()) is not None
+    assert fuzzer.next_action(HOME, ScreenGraph()) is None  # gönderimden sonra değil
+    assert _drain_case(fuzzer, LOGIN)[-1].params == {"submit": True}
+
+
 def test_submitted_case_is_not_retried() -> None:
     fuzzer = _fuzzer()
     assert _drain_case(fuzzer, LOGIN)[-1].params == {"submit": True}
