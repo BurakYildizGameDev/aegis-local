@@ -196,6 +196,37 @@ def test_navigates_back_to_unfinished_form() -> None:
     assert step.action_id == ""
 
 
+def test_known_button_is_used_when_the_home_screen_changed() -> None:
+    """(T01, tohum 91) Liste dolunca ana ekranın kimliği değişir; formu açan düğme hâlâ oradadır."""
+    fuzzer = _fuzzer()
+    full = _screen("s:home2", _el("open", text="Formu aç", y=100), _el("other", text="Başka", y=200))
+    graph = ScreenGraph()
+    for h in ("s:home", "s:home2", "s:other", "s:login"):
+        graph.observe(h)
+
+    def tap(source: str, element: UIElement, target: str) -> None:
+        action = Action(
+            action_id="A",
+            type=ActionType.TAP,
+            target=element.locator,
+            origin="explorer",
+            screen_hash_before=source,
+        )
+        graph.record(source, action, target)
+
+    tap("s:home2", full.elements[1], "s:other")
+    tap("s:other", _el("home", text="Ana ekran"), "s:home")
+    tap("s:home", HOME.elements[0], "s:login")
+    _drain_case(fuzzer, LOGIN)
+    step = fuzzer.next_action(full, graph)
+    assert step is not None
+    assert step.target == HOME.elements[0].locator
+    # Kısa yol forma çıkmadıysa bilinen uzun yol izlenir.
+    step = fuzzer.next_action(full, graph)
+    assert step is not None
+    assert step.target == full.elements[1].locator
+
+
 def test_form_keeps_its_plan_when_content_changes() -> None:
     """Arama sonucu ekranın kimliğini her gönderimde değiştirir; form aynıdır ve plan baştan başlamaz."""
     query, button = _el("search_query", editable=True), _el("search_button", text="Ara")
@@ -249,6 +280,14 @@ def test_queue_dropped_when_screen_changes() -> None:
     assert fuzzer._queue
     assert fuzzer.next_action(HOME, ScreenGraph()) is None  # yol yok, iş yok
     assert fuzzer._queue == []
+    # Gönderilemeyen vaka forma dönünce bir kez daha denenir (kaydedince gecikmeli kapanan form).
+    again = fuzzer.next_action(LOGIN, ScreenGraph())
+    assert again is not None
+    assert (again.target, again.payload_id) == (first.target, first.payload_id)
+    assert fuzzer.next_action(HOME, ScreenGraph()) is None
+    following = fuzzer.next_action(LOGIN, ScreenGraph())
+    assert following is not None
+    assert (following.target, following.payload_id) != (first.target, first.payload_id)
 
 
 def test_disabled_without_input_capability() -> None:

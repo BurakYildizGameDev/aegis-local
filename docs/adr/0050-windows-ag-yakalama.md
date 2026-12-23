@@ -1,6 +1,6 @@
 # ADR 0050 — Windows ağ yakalama: proxy yalnız test edilen uygulamaya
 
-- **Durum:** Önerildi
+- **Durum:** Kabul edildi
 - **Tarih:** 2026-12-23
 - **Faz:** W13 (Doküman 5)
 
