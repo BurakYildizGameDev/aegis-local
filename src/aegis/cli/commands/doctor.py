@@ -10,7 +10,7 @@ from typing import Annotated
 import typer
 
 from aegis.core.config import RunConfig, load_config
-from aegis.core.errors import ConfigError, ExitCode
+from aegis.core.errors import ConfigError, ExitCode, InstallFailed
 from aegis.core.models import NetworkMode, Platform, PreflightCheck
 from aegis.core.rundir import RunDir, find_unfinished_runs
 from aegis.drivers.android.adb import AdbClient
@@ -21,7 +21,9 @@ from aegis.drivers.windows import win32
 from aegis.drivers.windows.environment import detect as detect_windows_environment
 from aegis.drivers.windows.environment import support_level
 from aegis.drivers.windows.environment import warnings as windows_warnings
-from aegis.drivers.windows.wer import WindowsRegistryGuard, unrestored_windows_guard
+from aegis.drivers.windows.installer import uninstall_recorded
+from aegis.drivers.windows.package_record import pending_package
+from aegis.drivers.windows.wer import WindowsRegistryGuard, unrestored_windows_run
 from aegis.network.proxy_manager import network_available, port_is_free, udp_port_is_free
 
 MIN_FREE_GB = 5
@@ -58,13 +60,13 @@ def doctor(
             [
                 path
                 for path in sorted(reports.iterdir())
-                if path.is_dir() and unrestored_windows_guard(path / "windows_state_guard.json")
+                if path.is_dir() and unrestored_windows_run(path)
             ]
             if reports.is_dir()
             else []
         )
         for path in pending:
-            typer.echo(f"[HATA ] guard            önceki koşunun Windows ayarları geri yüklenmemiş: {path}")
+            typer.echo(f"[HATA ] guard            önceki koşudan kalan Windows ayarı ya da paket var: {path}")
             typer.echo(f"        → aegis doctor --restore {path}")
         return_code = int(ExitCode.PREFLIGHT_BLOCKED) if pending else int(ExitCode.OK)
         if not pending:
@@ -182,7 +184,8 @@ def _guard(run_dir: Path) -> DeviceStateGuard | None:
 def _restore(run_dir: Path) -> int:
     windows_path = RunDir(run_dir).windows_guard_path
     android_path = RunDir(run_dir).guard_path
-    if windows_path.is_file() and not win32.IS_WINDOWS:
+    package_path = RunDir(run_dir).package_record_path
+    if (windows_path.is_file() or package_path.is_file()) and not win32.IS_WINDOWS:
         typer.echo("Windows ayarları yalnızca Windows'ta geri yüklenebilir", err=True)
         return int(ExitCode.CONFIG_ERROR)
     result = int(ExitCode.OK)
@@ -197,8 +200,16 @@ def _restore(run_dir: Path) -> int:
         )
         if not clean or windows_errors:
             result = int(ExitCode.TOOL_ERROR)
+    if pending_package(package_path):  # kayıt defterinden sonra: sürücünün kapanış sırası
+        try:
+            removed = uninstall_recorded(package_path)
+        except InstallFailed as exc:
+            typer.echo(f"  başarısız: {exc}", err=True)
+            result = int(ExitCode.TOOL_ERROR)
+        else:
+            typer.echo("koşunun kurduğu paket kaldırıldı" if removed else "koşunun paketi makinede yok")
     if not android_path.is_file():
-        if not windows_path.is_file():
+        if not windows_path.is_file() and not package_path.is_file():
             typer.echo(f"guard dosyası yok: {android_path} (bu koşu cihaz ayarı değiştirmemiş)")
         return result
     android_guard = _guard(run_dir)
@@ -235,6 +246,9 @@ def _check_clean(run_dir: Path) -> int:
         )
         if not clean:
             result = int(ExitCode.FINDINGS)
+    if pending_package(RunDir(run_dir).package_record_path):
+        typer.echo(f"koşunun kurduğu paket kaldırılmamış: `aegis doctor --restore {run_dir}`")
+        result = int(ExitCode.FINDINGS)
     if not RunDir(run_dir).guard_path.is_file():
         return result
     android_guard = _guard(run_dir)

@@ -16,6 +16,7 @@ from aegis.core.models import AppInfo, Platform, TargetSpec
 from aegis.drivers.windows import driver as driver_mod
 from aegis.drivers.windows import installer
 from aegis.drivers.windows.driver import WindowsDriver
+from aegis.drivers.windows.package_record import PackageRecord, pending_package
 from aegis.drivers.windows.process import LaunchPlan
 
 PRODUCT = "{9D7F5D6F-A48A-4350-A070-A2FB9301A852}"
@@ -48,6 +49,7 @@ def test_program_is_chosen_with_app_id() -> None:
 
 def _msi(monkeypatch: pytest.MonkeyPatch, code: int, *names: str, present: bool = False) -> list[str]:
     calls: list[str] = []
+    state = {"present": present}
 
     def msiexec(verb: str, target: str, log: Path) -> int:
         calls.append(f"{verb} {target if verb == '/x' else Path(target).name}")
@@ -55,11 +57,13 @@ def _msi(monkeypatch: pytest.MonkeyPatch, code: int, *names: str, present: bool 
             log.write_text(_log(f"{log.parent}\\", *names), encoding="utf-16")
             for name in names:
                 (log.parent / name).touch()
+        if code in installer.MSI_OK:
+            state["present"] = verb == "/i"
         return code
 
     monkeypatch.setattr(installer, "require_windows", lambda _what: None)
     monkeypatch.setattr(installer, "_msi_codes", lambda _path: (PRODUCT, ""))
-    monkeypatch.setattr(installer, "_msi_present", lambda _product, _upgrade: present)
+    monkeypatch.setattr(installer, "_msi_present", lambda _product, _upgrade: state["present"])
     monkeypatch.setattr(installer, "_msiexec", msiexec)
     return calls
 
@@ -69,6 +73,7 @@ def test_failed_or_existing_msi_is_not_removed(monkeypatch: pytest.MonkeyPatch, 
     with pytest.raises(InstallFailed, match="yönetici hakkı"):
         installer.install(tmp_path / "a.msi", None, tmp_path / "log")
     assert calls == ["/i a.msi"]
+    assert not pending_package(tmp_path / "log" / "paket.json")
     calls = _msi(monkeypatch, 0, "Demo.exe", present=True)
     with pytest.raises(InstallFailed, match="zaten kurulu"):
         installer.install(tmp_path / "a.msi", None, tmp_path / "log")
@@ -82,6 +87,62 @@ def test_msi_without_a_single_program_is_removed_again(
     with pytest.raises(ConfigError, match="yok"):
         installer.install(tmp_path / "a.msi", None, tmp_path / "log")
     assert calls == ["/i a.msi", f"/x {PRODUCT}"]
+
+
+def test_package_left_by_a_killed_run_is_found_and_removed(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    calls = _msi(monkeypatch, 0, "Demo.exe")
+    installer.install(tmp_path / "a.msi", None, tmp_path / "log")
+    record = tmp_path / "log" / "paket.json"
+    assert pending_package(record)  # araç burada öldürüldü
+    assert installer.uninstall_recorded(record)
+    assert calls == ["/i a.msi", f"/x {PRODUCT}"]
+    assert not pending_package(record)
+    assert not installer.uninstall_recorded(record)
+    assert len(calls) == 2
+
+
+def test_record_is_written_before_the_installer_starts(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _msi(monkeypatch, 0)
+
+    def killed(_verb: str, _target: str, _log: Path) -> int:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(installer, "_msiexec", killed)
+    with pytest.raises(KeyboardInterrupt):
+        installer.install(tmp_path / "a.msi", None, tmp_path / "log")
+    record = tmp_path / "log" / "paket.json"
+    assert pending_package(record)
+    assert not installer.uninstall_recorded(record)  # makinede yok: yalnız kayıt kapanır
+    assert not pending_package(record)
+
+
+def test_tampered_record_never_reaches_msiexec(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    calls = _msi(monkeypatch, 0, present=True)
+    record = tmp_path / "paket.json"
+    record.write_text('{"kind": "msi", "id": "x\\" /i kotu.msi", "artifact": "a"}', encoding="utf-8")
+    assert pending_package(record)
+    with pytest.raises(InstallFailed, match="okunamadı"):
+        installer.uninstall_recorded(record)
+    assert calls == []
+
+
+def test_other_version_installed_later_is_kept(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    scripts: list[str] = []
+
+    def powershell(script: str, **_values: str) -> tuple[int, str]:
+        scripts.append(script)
+        return 0, json.dumps([{"full": "Aegis.Demo_2_x", "family": "f", "folder": "C:\\W", "apps": ["App"]}])
+
+    monkeypatch.setattr(installer, "require_windows", lambda _what: None)
+    monkeypatch.setattr(installer, "_powershell", powershell)
+    record = tmp_path / "paket.json"
+    PackageRecord(kind="msix", id="Aegis.Demo", full_name="Aegis.Demo_1_x", artifact="a").save(record)
+    assert not installer.uninstall_recorded(record)
+    assert not any(s.startswith("Remove") for s in scripts)
 
 
 def _package(path: Path, body: str) -> Path:

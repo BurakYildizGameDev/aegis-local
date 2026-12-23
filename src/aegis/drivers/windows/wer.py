@@ -11,7 +11,9 @@ from typing import Any, Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from aegis.core.rundir import RunDir
 from aegis.drivers.windows import win32
+from aegis.drivers.windows.package_record import pending_package
 
 REG_NONE = 0
 REG_SZ = 1
@@ -405,7 +407,8 @@ class WindowsRegistryGuard:
                 if current != original:
                     return False
             elif entry.kind == "reg_tree":
-                if not self._tree_matches(entry):
+                removed = entry.restored and self.backend.export_tree(entry.hive, entry.path) is None
+                if not removed and not self._tree_matches(entry):  # removed: uygulama sonradan kaldırıldı
                     return False
             elif not entry.existed and self.backend.key_exists(entry.hive, entry.path):
                 return False
@@ -501,3 +504,9 @@ def unrestored_windows_guard(path: Path) -> bool:
     except (OSError, json.JSONDecodeError):
         return True
     return isinstance(data, dict) and bool(data.get("entries")) and not data.get("restored", False)
+
+
+def unrestored_windows_run(run_dir: Path) -> bool:
+    """Koşudan kalan kayıt defteri değişikliği ya da kaldırılmamış paket (W11) var mı?"""
+    run = RunDir(run_dir)
+    return unrestored_windows_guard(run.windows_guard_path) or pending_package(run.package_record_path)
