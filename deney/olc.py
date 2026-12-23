@@ -54,7 +54,7 @@ sdk = sh("xcrun", "--sdk", "iphonesimulator", "--show-sdk-path").strip()
 timed("uygulama derleme", lambda: sh("xcrun", "clang", "-target", "arm64-apple-ios15.0-simulator", "-isysroot", sdk, "-fobjc-arc",
       "-framework", "UIKit", "-framework", "Foundation", "deney/main.m", "-o", str(app / "Deney")))
 (app / "Info.plist").write_bytes(plistlib.dumps({"CFBundleExecutable": "Deney", "CFBundleIdentifier": APP, "CFBundleName": "Deney",
-    "CFBundlePackageType": "APPL", "CFBundleVersion": "1", "CFBundleShortVersionString": "1", "MinimumOSVersion": "15.0", "UILaunchScreen": {}}))
+    "CFBundlePackageType": "APPL", "CFBundleVersion": "1", "CFBundleShortVersionString": "1", "MinimumOSVersion": "15.0", "UILaunchScreen": {}, "CFBundleURLTypes": [{"CFBundleURLSchemes": ["aegisdeney"]}]}))
 sh("codesign", "-s", "-", str(app))
 timed("uygulama kurma", lambda: sh("xcrun", "simctl", "install", udid, str(app)))
 runner = next(Path("wda").rglob("*Runner.app"))
@@ -72,78 +72,95 @@ def start_wda():
     raise RuntimeError("WDA açılmadı")
 
 
-say("WDA durumu", json.dumps(timed("WDA hazır", start_wda))[:300])
-logf = open("cikti/log.txt", "w")
-log = subprocess.Popen(["xcrun", "simctl", "spawn", udid, "log", "stream", "--style", "ndjson", "--predicate", 'process == "Deney"'], stdout=logf)
+timed("WDA hazır", start_wda)
+S = wda("POST", "/session", {"capabilities": {"alwaysMatch": {}}})
+s = S["sessionId"]
+say("oturum (uygulamasız)", str(S)[:300])
+say("ayar", str(wda("POST", f"/session/{s}/appium/settings", {"settings": {"waitForIdleTimeout": 0, "animationCoolOffTimeout": 0}}))[:200])
+Path("cikti").mkdir(exist_ok=True)
+import signal
 
 
-def session():
-    return wda("POST", "/session", {"capabilities": {"alwaysMatch": {"bundleId": APP}}})["sessionId"]
+def launch():
+    out = sh("xcrun", "simctl", "launch", "--terminate-running-process", f"--stdout={os.getcwd()}/cikti/out.txt", f"--stderr={os.getcwd()}/cikti/err.txt", udid, APP)
+    return int(out.rsplit(":", 1)[1])
 
 
-s = timed("oturum + uygulama açılışı", session)
-tree = wda("GET", f"/session/{s}/source?format=json")
-Path("cikti/agac.json").write_text(json.dumps(tree, ensure_ascii=False, indent=1))
-many("ekran ağacı (json)", lambda: wda("GET", f"/session/{s}/source?format=json"))
-many("ekran ağacı (xml)", lambda: wda("GET", f"/session/{s}/source"))
-many("ekran görüntüsü (WDA)", lambda: wda("GET", "/screenshot"))
-many("ekran görüntüsü (simctl)", lambda: sh("xcrun", "simctl", "io", udid, "screenshot", "cikti/ekran.png"), 5)
+def alive(pid):
+    try:
+        os.kill(pid, 0); return True
+    except ProcessLookupError:
+        return False
+
+
+pid = timed("simctl launch", launch)
+say("pid canlı", alive(pid))
+time.sleep(2)
+say("ps", sh("ps", "-o", "pid,rss,time,%cpu,comm", "-p", str(pid)))
+say("etkin uygulama", wda("GET", "/wda/activeAppInfo").get("value"))
+many("etkin uygulama", lambda: wda("GET", "/wda/activeAppInfo"))
+many("ağaç", lambda: wda("GET", "/source?format=json"))
+many("dokunma (beklemesiz)", lambda: wda("POST", f"/session/{s}/wda/tap", {"x": 200, "y": 700}))
+W3C = {"actions": [{"type": "pointer", "id": "f", "parameters": {"pointerType": "touch"}, "actions": [
+    {"type": "pointerMove", "duration": 0, "x": 200, "y": 700}] + [a for _ in range(10) for a in (
+    {"type": "pointerDown", "button": 0}, {"type": "pause", "duration": 10}, {"type": "pointerUp", "button": 0}, {"type": "pause", "duration": 40})]}]}
+timed("W3C 10 dokunuş", lambda: say("  yanıt", str(wda("POST", f"/session/{s}/actions", W3C))[:200]))
 
 
 def el(ident):
-    return list(wda("POST", f"/session/{s}/element", {"using": "accessibility id", "value": ident})["value"].values())[0]
-
-
-def rect(ident):
-    r = wda("GET", f"/session/{s}/element/{el(ident)}/rect")["value"]
-    return r["x"] + r["width"] / 2, r["y"] + r["height"] / 2
+    v = wda("POST", f"/session/{s}/element", {"using": "accessibility id", "value": ident})["value"]
+    return list(v.values())[0]
 
 
 def tap(ident):
-    x, y = rect(ident)
-    return wda("POST", f"/session/{s}/wda/tap", {"x": x, "y": y})
+    r = wda("GET", f"/session/{s}/element/{el(ident)}/rect")["value"]
+    wda("POST", f"/session/{s}/wda/tap", {"x": r["x"] + r["width"] / 2, "y": r["y"] + r["height"] / 2})
 
 
-x, y = rect("satir 3")
-many("koordinata dokunma", lambda: wda("POST", f"/session/{s}/wda/tap", {"x": x, "y": y}), 10)
-box = el("not")
-timed("yazma (20 harf)", lambda: wda("POST", f"/session/{s}/element/{box}/value", {"value": list("Merhaba dünya ĞÜŞİ!!")}))
-timed("temizleme", lambda: wda("POST", f"/session/{s}/element/{box}/clear"))
-timed("yazma (1000 harf)", lambda: wda("POST", f"/session/{s}/element/{box}/value", {"value": list("a" * 1000), "frequency": 1000}, timeout=120))
-timed("temizleme 1000", lambda: wda("POST", f"/session/{s}/element/{box}/clear"))
-wda("POST", f"/session/{s}/element/{box}/value", {"value": list("Selam ĞÜŞİ")})
-tap("kaydet")
-say("kaydetme sonucu", wda("GET", f"/session/{s}/element/{el('etiket')}/text").get("value"))
-timed("döndürme", lambda: say("  yanıt", wda("POST", f"/session/{s}/orientation", {"orientation": "LANDSCAPE"})))
-wda("POST", f"/session/{s}/orientation", {"orientation": "PORTRAIT"})
+def screen_texts():
+    return [l for l in json.dumps(wda("GET", "/source?format=json"), ensure_ascii=False).split('"label": ')[1:]][:12]
+
+
+b = el("not")
+timed("yazma 20", lambda: wda("POST", f"/session/{s}/element/{b}/value", {"value": list("Merhaba"), "frequency": 1000}))
+Path("cikti/klavye.json").write_text(json.dumps(wda("GET", "/source?format=json"), ensure_ascii=False, indent=1))
+say("klavye kapat", str(wda("POST", f"/session/{s}/wda/keyboard/dismiss", {}))[:200])
+say("geri okuma", wda("GET", f"/session/{s}/element/{b}/attribute/value").get("value"))
+timed("openurl", lambda: say("  kod", sh("xcrun", "simctl", "openurl", udid, "aegisdeney://a", check=False)))
+time.sleep(2)
+Path("cikti/openurl.json").write_text(json.dumps(wda("GET", "/source?format=json"), ensure_ascii=False, indent=1))
+say("openurl sonrası", wda("GET", "/wda/activeAppInfo").get("value"))
+say("uyarı metni", str(wda("GET", f"/session/{s}/alert/text"))[:200])
+say("uyarı kabul", str(wda("POST", f"/session/{s}/alert/accept", {}))[:200])
+timed("arka plan", lambda: wda("POST", "/wda/homescreen", {}))
+say("arka planda", wda("GET", "/wda/activeAppInfo").get("value"))
+timed("öne", lambda: say("  ", str(wda("POST", f"/session/{s}/wda/apps/activate", {"bundleId": APP}))[:200]))
+say("aynı pid", alive(pid))
+base = Path.home() / "Library/Logs/CoreSimulator" / udid
+say("coresim log", [p.name for p in base.glob("*")] if base.exists() else None)
 reports = Path.home() / "Library/Logs/DiagnosticReports"
 for kind in ("cokme", "native"):
     before = set(reports.glob("*.ips"))
+    stream = subprocess.Popen(["xcrun", "simctl", "spawn", udid, "log", "stream", "--style", "ndjson", "--predicate", f'eventMessage CONTAINS "{APP}" AND (process == "launchd_sim" OR process == "SpringBoard" OR process == "runningboardd")'], stdout=open(f"cikti/olum-{kind}.txt", "w"))
+    time.sleep(3)
     t = time.monotonic()
     tap(kind)
-    new = set()
-    while not new and time.monotonic() - t < 60:
-        new = {p for p in reports.glob("*.ips") if p not in before and p.name.startswith("Deney")}
+    say(f"{kind} dokunma döndü", f"{time.monotonic() - t:.2f}")
+    while alive(pid) and time.monotonic() - t < 30:
+        time.sleep(.02)
+    say(f"{kind} süreç öldü", f"{time.monotonic() - t:.2f} sn")
+    time.sleep(1)
+    say("  stderr", Path("cikti/err.txt").read_text(errors="replace")[-1500:])
+    while time.monotonic() - t < 90 and not (new := [p.name for p in set(reports.glob("*.ips")) - before if p.name.startswith("Deney")]):
         time.sleep(.2)
-    say(f"{kind}: çökme raporu", f"{time.monotonic() - t:.1f} sn, {[p.name for p in new]}")
-    for p in new:
-        time.sleep(1)
-        head, _, body = p.read_text().partition("\n")
-        d = json.loads(body)
-        Path(f"cikti/{kind}.ips").write_text(p.read_text())
-        say("  içerik", {k: d.get(k) for k in ("exception", "termination", "asi", "lastExceptionBacktrace")}.__repr__()[:900])
-    say("  durum", wda("GET", f"/session/{s}/wda/apps/state") if False else wda("POST", f"/session/{s}/wda/apps/state", {"bundleId": APP}).get("value"))
-    timed("  yeniden açılış", lambda: sh("xcrun", "simctl", "launch", udid, APP))
-    s = session()
-tap("donma")
-t = time.monotonic()
-try:
-    r = wda("GET", f"/session/{s}/source?format=json", timeout=30)
-    say("donarken ağaç", f"{time.monotonic() - t:.1f} sn {str(r)[:200]}")
-except Exception as e:
-    say("donarken ağaç", f"{time.monotonic() - t:.1f} sn hata {e!r}")
-log.terminate()
-say("log satırı", sum(1 for _ in open("cikti/log.txt")))
-say("log'da kayıt", "kaydedildi" in open("cikti/log.txt").read())
-say("veri klasörü", bool(sh("xcrun", "simctl", "get_app_container", udid, APP, "data")))
-print(sh("bash", "-c", "ps axo rss,comm | sort -rn | head -5; sysctl -n hw.memsize hw.ncpu; vm_stat | head -4"))
+    say("  rapor", f"{time.monotonic() - t:.1f} sn {new}")
+    stream.terminate()
+    say("  olum log", [json.loads(l).get("eventMessage", "")[:260] for l in Path(f"cikti/olum-{kind}.txt").read_text().splitlines() if l.startswith("{") and ("exit" in l.lower() or "signal" in l.lower() or "SIG" in l)][:6])
+    pid = launch(); time.sleep(2)
+print(sh("bash", "-c", "log show --last 5m --predicate 'process == \"launchd_sim\"' --style compact | grep -i 'exited' | tail -5 || true"))
+say("izin", sh("xcrun", "simctl", "privacy", udid, "grant", "all", APP, check=False))
+say("veri", sorted(p.name for p in Path(sh("xcrun", "simctl", "get_app_container", udid, APP, "data").strip()).iterdir()))
+timed("sonlandır", lambda: sh("xcrun", "simctl", "terminate", udid, APP))
+timed("kaldır", lambda: sh("xcrun", "simctl", "uninstall", udid, APP))
+timed("kur", lambda: sh("xcrun", "simctl", "install", udid, str(app)))
+timed("cihaz sil", lambda: (sh("xcrun", "simctl", "shutdown", udid), sh("xcrun", "simctl", "delete", udid)))
