@@ -1,0 +1,27 @@
+name: Deney iOS simülatör
+on:
+  push:
+    branches: ['deney/ios-simulator']
+permissions:
+  contents: read
+jobs:
+  olc:
+    runs-on: ${{ matrix.makine }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        makine: [macos-26, macos-15]
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: WebDriverAgent
+        run: |
+          curl -fsSL -o wda.zip https://github.com/appium/WebDriverAgent/releases/download/v16.15.3/WebDriverAgentRunner-Build-Sim-arm64.zip
+          echo "02f22b68338bd9c63b30626bb0c639f9e7d6fb260d3b9e30e72c3eb2dd710e1e  wda.zip" | shasum -a 256 -c
+          mkdir wda && unzip -q wda.zip -d wda && find wda -maxdepth 2 && xcodebuild -version
+      - run: python3 -X utf8 deney/olc.py
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: ios-${{ matrix.makine }}
+          path: cikti
