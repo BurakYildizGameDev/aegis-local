@@ -16,6 +16,7 @@ from aegis.drivers.locator import LocatorResolver, Resolution
 ELEMENT_NOT_FOUND = "ELEMENT_NOT_FOUND"
 ACTION_FAILED = "ACTION_FAILED"
 TEXT_TOO_LONG = "TEXT_TOO_LONG"
+STALE_ELEMENT = "stale element reference"
 KEYS_PER_SECOND = 1000  # WebDriverAgent'ın üst sınırı; ölçülen hız saniyede ~500 harf, silme ~100
 TEXT_AFTER_LIMIT = 4096
 ROTATION_SETTLE_S = 1.0
@@ -186,7 +187,15 @@ class InputPerformer:
         extra["achieved"] = {"method": "keys", "length": len(payload)}
         field = found.element
         if field is None or not field.password:  # parola alanı yalnızca nokta gösterir
-            value = self.host.wda.get(f"/element/{element}/attribute/value")
+            try:
+                value = self.host.wda.get(f"/element/{element}/attribute/value")
+            except w.WdaError as exc:
+                if "\n" not in payload or exc.code != STALE_ELEMENT:
+                    raise
+                # Tek satırlık alanda satır sonu "Return"dür: metin yazıldı, alan odağı bırakıp kapandı.
+                extra["achieved"]["field_closed"] = True
+                self._tap_blank(screen)
+                return extra
             text = "" if value is None else str(value)
             if not payload and field is not None and text == field.hint:
                 text = ""  # boş alan ipucunu değer olarak bildirir

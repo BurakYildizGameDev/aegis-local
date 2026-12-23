@@ -112,6 +112,7 @@ def test_text_goes_in_and_comes_back(phone: Phone) -> None:
     assert phone.find("durum").text == "14 harf kaydedildi"
     phone.act(ActionType.CLEAR_TEXT, "notBasligi")
     assert phone.find("notBasligi").text == ""
+    phone.act(ActionType.INPUT_TEXT, "notBasligi", payload="satır 1\nsatır 2")  # "Return" alanı kapatır
 
 
 def test_landscape_password_does_not_go_into_the_email(phone: Phone) -> None:
