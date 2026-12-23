@@ -17,6 +17,7 @@ SETTINGS = {"waitForIdleTimeout": 0, "animationCoolOffTimeout": 0}
 
 # WebDriverAgent istekleri sırayla işler ve arada bir takılır (ölçülen en uzun 58 sn): sınır bunun üstünde.
 REQUEST_TIMEOUT_S = 90.0
+SPRINGBOARD = "com.apple.springboard"  # ana ekran
 
 
 class WdaError(DriverError):
