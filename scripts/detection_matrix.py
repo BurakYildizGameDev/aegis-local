@@ -33,7 +33,8 @@ def _hit(item: dict[str, Any], findings: list[dict[str, Any]]) -> bool:
         rules = {finding["rule_id"], *(m["rule_id"] for m in finding.get("merged") or [])}
         if item["rule_id"] not in rules:
             continue
-        text = f"{finding.get('title', '')} {finding.get('description', '')}".lower()
+        parts = [finding.get("title", ""), finding.get("description", ""), *finding.get("other_messages", [])]
+        text = " ".join(parts).lower()
         if not needle or needle in text:
             return True
     return False
