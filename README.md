@@ -4,7 +4,7 @@ Android ve Windows uygulamalarını kendi bilgisayarınızda otomatik deneyen te
 gezer, alanlara beklenmedik girdiler yazar ve stres uygular. Bulduğu her hatayı kanıtı ve tekrar üretme komutuyla
 raporlar. Hiçbir veriyi dışarı göndermez.
 
-**Sürüm:** v1.1.0 (Android ve Windows masaüstü). iOS henüz yok.
+**Sürüm:** v1.2.0 (Android ve Windows masaüstü). iOS henüz yok.
 
 [5 dakikada demo](docs/kullanim/demo.md) · [Kullanım belgeleri](docs/kullanim/README.md) ·
 [Windows](docs/kullanim/12-windows.md) · [Bilinen sınırlamalar](docs/yapilanlar.md#bilinen-sınırlamalar) ·
@@ -61,6 +61,9 @@ uv sync --extra windows
 uv run aegis doctor --platform windows
 uv run aegis run --platform windows --artifact .\uygulama_klasoru --app-id Uygulama.exe --allow-unisolated --duration 300
 ```
+
+MSI ya da MSIX dosyası da verilebilir; `--allow-install` ile kurulur, test edilir ve kaldırılır. Yalnız tek kullanımlık
+makinede kullanın ([Kurucular](docs/kullanim/12-windows.md#kurucular)).
 
 ### Sonuç
 
@@ -121,7 +124,7 @@ uv run pre-commit install               # commit öncesi kontroller
 | [docs/kullanim/](docs/kullanim/README.md) | Kullanım: kurulum, ilk koşu, raporu okumak, sık sorunlar |
 | [docs/tdd/2_AegisLocal_TDD_Android.md](docs/tdd/2_AegisLocal_TDD_Android.md) | Android teknik tasarımı (bu sürümün dayanağı) |
 | [docs/tdd/4_AegisLocal_Yol_Haritasi_Android.md](docs/tdd/4_AegisLocal_Yol_Haritasi_Android.md) | Android yol haritası: A-Faz 0–17 (tamamlandı) |
-| [docs/tdd/5_AegisLocal_Yol_Haritasi_Windows.md](docs/tdd/5_AegisLocal_Yol_Haritasi_Windows.md) | Windows yol haritası ve destek matrisi: W-Faz 0–10 tamamlandı, 11–14 sırada |
+| [docs/tdd/5_AegisLocal_Yol_Haritasi_Windows.md](docs/tdd/5_AegisLocal_Yol_Haritasi_Windows.md) | Windows yol haritası ve destek matrisi: W-Faz 0–11 tamamlandı (Sandbox ertelendi), 12–14 sırada |
 | [docs/tdd/1_AegisLocal_TDD_Tam_Proje.md](docs/tdd/1_AegisLocal_TDD_Tam_Proje.md) | Tam proje (Android + Windows + iOS) tasarımı |
 | [docs/tdd/3_AegisLocal_Yol_Haritasi_Tam_Proje.md](docs/tdd/3_AegisLocal_Yol_Haritasi_Tam_Proje.md) | Tam proje yol haritası |
 | [docs/yapilanlar.md](docs/yapilanlar.md) | Tamamlanan fazların özeti, cihazda öğrenilenler, sınırlamalar |

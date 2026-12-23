@@ -732,7 +732,7 @@ sayılıyordu. Referans pencere listeleri ikinci turdan sonra yazıldı, kapsam 
 
 ## M2 — İZOLASYON, KURULUM VE AĞ → v2.0
 
-### W-Faz 11 — Ajan Paketi, Windows Sandbox ve İzole Kurulum
+### W-Faz 11 — Ajan Paketi, Windows Sandbox ve İzole Kurulum → **v1.2.0**
 
 **K-1 kararı (2026-12-23):** Kurucular ve izole koşular GitHub'ın Windows makinelerinde denenir: her koşudan sonra
 silindikleri için kendileri yalıtılmış ortamdır. Windows Sandbox desteği ertelendi. Ölçüm:
