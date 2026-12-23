@@ -137,7 +137,8 @@ def _native(signal: str, detail: str, frames: list[Frame], at: float, pid: Any, 
 
 def main_thread_busy(sample: str) -> list[str] | None:
     """`sample <pid>` çıktısı → ana iş parçacığı olay beklemiyorsa yığını (en alttan en üste), bekliyorsa
-    None. Yavaş yanıt tek başına donma sayılmaz: Mac'in kendisi de takılabilir."""
+    None. Yavaş yanıt tek başına donma sayılmaz: Mac'in kendisi de takılabilir. Ekran ağacını da ana iş
+    parçacığı hazırlar (`AXRuntime`); o sıradaki meşguliyet aracın kendi isteğidir."""
     lines = sample.splitlines()
     start = next((i for i, line in enumerate(lines) if "com.apple.main-thread" in line), None)
     if start is None:
@@ -154,6 +155,6 @@ def main_thread_busy(sample: str) -> list[str] | None:
             break  # ilk (en ağır) dal yeter
         depth = len(match["lead"])
         stack.append(f"{match['module']}!{match['symbol']}")
-    if not stack or any("__CFRunLoopServiceMachPort" in frame for frame in stack):
+    if not stack or any("__CFRunLoopServiceMachPort" in f or f.startswith("AXRuntime!") for f in stack):
         return None
     return stack[::-1]

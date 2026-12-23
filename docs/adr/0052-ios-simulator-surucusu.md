@@ -47,8 +47,11 @@ sürümü ve SHA-256'sı sabit indirme komutunu gösterir. İstemci yalnız 127.
   `normalize_apple_stack` üretir: istisna adı + uygulamanın kendi ilk 5 işlevi.
 - Sinyalle kapanmada `.ips` raporu `crash_report_wait_s` (90 sn) kadar beklenir. Gelmezse SpringBoard'un bildirdiği sinyal
   yazılır; o durumda yığın yoktur. `SIGKILL`/`SIGTERM` beklenmez, süreç ölümü sayılır.
-- Ağaç geç ve boş gelirse ana iş parçacığı `sample` ile örneklenir. Olay döngüsünde bekliyorsa donma sayılmaz: yavaşlık
-  Mac'in kendisinden olabilir.
+- Ağaç 4 sn içinde gelmezse ana iş parçacığı, okuma sürerken `sample` ile örneklenir (yanıt donma bitince de gelebilir;
+  sonradan alınan örnek bir şey göstermez). Olay döngüsünde bekliyorsa ya da ekran ağacını hazırlıyorsa donma sayılmaz:
+  yavaşlık Mac'in kendisinden olabilir.
+- WebDriverAgent kapanan ya da yeniden başlayan uygulamanın eski sürecine bir süre daha bakar ("is not running"). Başlatma
+  yeni süreç numarasını bekler; ekran okuma en çok 10 sn yeniden dener.
 
 ### 6. Günlük
 `log stream` yalnızca uygulama paketinin içindeki kodun satırlarını alır. Sistem kitaplıklarının aynı süreçten yazdığı

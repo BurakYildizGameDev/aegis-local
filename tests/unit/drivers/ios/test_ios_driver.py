@@ -310,6 +310,53 @@ def test_empty_screen_with_an_idle_main_thread_is_not_a_hang(
     assert driver.drain_events() == []
 
 
+def test_hang_that_ends_before_the_answer_is_still_reported(
+    driver: IosDriver, phone: FakePhone, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    phone.sample = SAMPLE.format(leaf="-[Ekran donma]", module="Deney")
+    monkeypatch.setattr(module, "SLOW_TREE_S", 0.0)
+    assert driver.get_screen().tree_available
+    assert [e.type for e in driver.drain_events()] == [DeviceEventType.ANR]
+    assert driver.drain_notices()[-1]["main_thread"] == "busy"
+
+
+def test_stale_view_of_the_old_process_is_waited_out(
+    driver: IosDriver, phone: FakePhone, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    answers = 2
+
+    def source(self: WdaClient, timeout_s: float | None = None) -> dict[str, Any]:
+        nonlocal answers
+        answers -= 1
+        if answers >= 0:
+            raise WdaError("stale element reference", "Application test.app is not running")
+        return HOME
+
+    monkeypatch.setattr(WdaClient, "source", source)
+    assert driver.get_screen().is_target_app
+    answers = 1000
+    with pytest.raises(WdaError):  # süreç yaşıyor ama ekran hiç okunamıyor: gizlenmez
+        driver.get_screen()
+
+
+def test_dead_app_is_not_shown_as_the_foreground(driver: IosDriver, phone: FakePhone) -> None:
+    phone.alive = set()  # WebDriverAgent hâlâ kapanan uygulamayı önde sanıyor
+    reads = phone.paths().count("/source?format=json")
+    state = driver.get_screen()
+    assert (state.is_target_app, state.foreground_app, state.tree_available) == (False, "", False)
+    assert phone.paths().count("/source?format=json") == reads
+
+
+def test_launch_waits_for_the_new_process(
+    driver: IosDriver, phone: FakePhone, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    old = phone.pid
+    seen = [(APP, old), (SPRINGBOARD, 1), (APP, old + 1), (APP, old + 1)]
+    monkeypatch.setattr(WdaClient, "active_app", lambda self: seen.pop(0))
+    driver.launch()
+    assert len(seen) == 1
+
+
 def test_watched_value_in_the_log(driver: IosDriver) -> None:
     driver.watch_strings(("AGC-1",))
     log(driver).lines = [LogLine(0.0, 101, "agd", "giriş AGC-1"), LogLine(0.0, 101, "", "başka")]

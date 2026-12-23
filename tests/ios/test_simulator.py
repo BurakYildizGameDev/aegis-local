@@ -141,7 +141,7 @@ def test_frozen_app(phone: Phone) -> None:
     phone.tap("rapor")
     phone.driver.get_screen()
     frozen = phone.events(DeviceEventType.ANR, 1)
-    assert len(frozen) == 1
+    assert len(frozen) == 1, phone.driver.drain_notices()
     assert "AegisNotlar!-[AyarEkrani rapor]" in frozen[0].raw
     time.sleep(10)
     assert phone.screen("Ayarlar").tree_available

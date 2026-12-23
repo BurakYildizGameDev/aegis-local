@@ -12,7 +12,7 @@ from typing import Any
 HATALAR = {
     "I01 istisna": ("STAB-CRASH-001", "NotEkrani kaydet"),
     "I02 bellek hatası": ("STAB-CRASH-002", ""),
-    "I03 donma": ("STAB-ANR-001", ""),
+    "I03 donma": ("STAB-ANR-001", "AyarEkrani rapor"),
     "I04 parola günlükte": ("PRIV-LOG-001", ""),
     "I05 parola depoda": ("PRIV-STORE-001", ""),
 }
@@ -20,8 +20,15 @@ EN_AZ = 4  # keşif rastgeledir: kısa koşuda bir hataya hiç uğramayabilir
 
 
 def bulgular(kok: Path) -> list[dict[str, Any]]:
-    rapor = json.loads(next(kok.glob("*/report.json")).read_text(encoding="utf-8"))
-    return list(rapor["findings"])
+    yol = next(kok.glob("*/report.json"))
+    found = list(json.loads(yol.read_text(encoding="utf-8"))["findings"])
+    for f in found:  # yığın bulgunun içinde değil, kanıt dosyasındadır
+        f["yigin"] = [
+            (yol.parent / e["path"]).read_text(encoding="utf-8")
+            for e in f["evidence"]
+            if e["kind"] == "stacktrace"
+        ]
+    return found
 
 
 def main(hatali: Path, duzgun: Path) -> int:

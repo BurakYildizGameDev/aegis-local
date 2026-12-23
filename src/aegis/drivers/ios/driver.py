@@ -8,12 +8,14 @@ Koşu için ayrı bir simülatör oluşturulur, sonunda silinir; kullanıcının
 from __future__ import annotations
 
 import base64
+import contextlib
 import json
 import os
 import platform as host_platform
 import plistlib
 import re
 import shutil
+import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -48,13 +50,14 @@ from aegis.drivers.ios.app import SimulatorApp, find_wda, read_app, wda_hint
 from aegis.drivers.ios.input import InputPerformer
 from aegis.drivers.ios.logs import LogLine, LogStream, ProcessExit, parse_exit
 from aegis.drivers.ios.simctl import DEVICE_PREFIX, Simctl, is_macos, process_alive
-from aegis.drivers.ios.wda import WdaClient, free_port
+from aegis.drivers.ios.wda import WdaClient, WdaError, free_port
 
 SPRINGBOARD = "com.apple.springboard"
 REPORTS = Path.home() / "Library" / "Logs" / "DiagnosticReports"
 SIMULATOR_RECORD = "ios_simulator.json"  # koşu dizininde: yarıda kalan koşunun simülatörü bununla bulunur
 POLL_S = 0.5
-SLOW_TREE_S = 4.0  # bundan uzun süren ve boş dönen okuma donma şüphesidir
+SLOW_TREE_S = 4.0  # bundan uzun süren okuma donma şüphesidir
+STALE_WAIT_S = 10.0  # WebDriverAgent kapanan sürece bir süre daha bakabilir
 SAMPLE_TIMEOUT_S = 40.0
 MAX_ALERT_ROUNDS = 3
 ALERT_SETTLE_S = 0.7
@@ -243,7 +246,7 @@ class IosDriver(BaseDriver):
         self._screen = None
         deadline = self.clock.now() + LAUNCH_WAIT_S
         while self._alive(self._pid) and self.clock.now() < deadline:
-            if self.wda.active_app()[0] == app.bundle_id:
+            if self.wda.active_app() == (app.bundle_id, self._pid):  # aynı adla eski süreç de görünebilir
                 return
             self.clock.sleep(POLL_S)
 
@@ -318,26 +321,7 @@ class IosDriver(BaseDriver):
 
     def _read_screen(self) -> ScreenState:
         app = self._target()
-        active, active_pid = self.wda.active_app()
-        if (
-            active == app.bundle_id
-            and self._pid is None
-            and active_pid is not None
-            and self._alive(active_pid)
-        ):
-            self._starts += 1  # uygulamayı sistem başlattı (bağlantı açma): çıktısı yakalanmaz
-            self._launched_wall = time.time()
-            self._pid = active_pid
-        started = time.monotonic()
-        try:
-            parsed = tree.parse(self.wda.source(self.cfg.tree_timeout_s), active)
-        except DriverTimeout:
-            parsed = tree.ParsedTree((), (0, 0))
-        took = time.monotonic() - started
-        if active == app.bundle_id and not parsed.elements and took >= SLOW_TREE_S:
-            self._check_hang(took)
-        elif parsed.elements:
-            self._hung = False
+        active, parsed = self._read_tree()
         if all(parsed.size):
             self._size = parsed.size
         self.back_button = parsed.back
@@ -352,6 +336,43 @@ class IosDriver(BaseDriver):
             tree_available=bool(parsed.elements),
             captured_at=self.clock.now(),
         )
+
+    def _read_tree(self) -> tuple[str, tree.ParsedTree]:
+        """Öndeki uygulama ve ağacı. Uygulama kapanınca ya da yeniden başlayınca WebDriverAgent bir süre eski
+        sürece bakar: yeni duruma geçmesi beklenir."""
+        app = self._target()
+        empty = tree.ParsedTree((), (0, 0))
+        deadline = self.clock.now() + STALE_WAIT_S
+        while True:
+            stale: WdaError | None = None
+            active, gone, parsed = "", False, empty
+            watch = self._watch_hang()
+            try:
+                active, active_pid = self.wda.active_app()
+                gone = active == app.bundle_id and active_pid is not None and not self._alive(active_pid)
+                if not gone:
+                    if active == app.bundle_id and self._pid is None and active_pid is not None:
+                        self._starts += 1  # uygulamayı sistem başlattı (bağlantı açma): çıktısı yakalanmaz
+                        self._launched_wall = time.time()
+                        self._pid = active_pid
+                    with contextlib.suppress(DriverTimeout):  # ağaç okunamadı: boş ekran
+                        parsed = tree.parse(self.wda.source(self.cfg.tree_timeout_s), active)
+            except WdaError as exc:
+                if "is not running" not in str(exc):
+                    raise
+                stale = exc
+            finally:
+                hang = watch()
+            if not gone and stale is None:
+                if active == app.bundle_id and hang is not None:
+                    self._report_hang(*hang)
+                self._hung = not parsed.elements and (self._hung or hang is not None)
+                return active, parsed
+            if self.clock.now() >= deadline:
+                if stale is not None and self._pid is not None and self._alive(self._pid):
+                    raise stale
+                return "", empty  # süreç kapandı, öne henüz başka uygulama gelmedi
+            self.clock.sleep(POLL_S)
 
     def _accept_alert(self, screen: ScreenState) -> bool:
         """Yalnızca sistemin pencereleri (izin, "… içinde aç"); uygulamanın uyarıları keşfe bırakılır."""
@@ -372,25 +393,50 @@ class IosDriver(BaseDriver):
         )
         return True
 
-    def _check_hang(self, took: float) -> None:
-        """Ekran okunamıyor: ana iş parçacığı olay beklemiyorsa uygulama donmuştur. Her donma bir kez."""
-        if self._hung or self._pid is None or not self._alive(self._pid):
-            return
-        try:
-            out = self.simctl.run(["sample", str(self._pid), "1", "-mayDie"], SAMPLE_TIMEOUT_S, None)
-        except DriverError as exc:
-            self._notices.append({"name": "sample_failed", "error": str(exc)[:300]})
-            return
-        stack = crash.main_thread_busy(out.stdout)
-        if stack is None:
-            return
-        self._hung = True
+    def _watch_hang(self) -> Callable[[], tuple[int, float, list[str]] | None]:
+        """Okuma `SLOW_TREE_S`'yi aşarsa ana iş parçacığını okuma sürerken örnekler: donma bitince yanıt da
+        gelebilir, sonradan alınan örnek bir şey göstermez. Dönen işlev okumayı bitirir; ana iş parçacığı
+        meşgulse (süreç, süre, yığın) verir. Her donma bir kez."""
+        pid = self._pid
+        if self._hung or pid is None:
+            return lambda: None
+        samples: list[str | DriverError] = []
+
+        def sample() -> None:
+            try:
+                argv = ["sample", str(pid), "1", "-mayDie"]
+                samples.append(self.simctl.run(argv, SAMPLE_TIMEOUT_S, None).stdout)
+            except DriverError as exc:
+                samples.append(exc)
+
+        limit = SLOW_TREE_S
+        timer = threading.Timer(limit, sample)
+        timer.daemon = True
+        started = time.monotonic()
+        timer.start()
+
+        def finish() -> tuple[int, float, list[str]] | None:
+            took = time.monotonic() - started
+            if took < limit:
+                timer.cancel()
+            timer.join()
+            if not samples:
+                return None
+            out = samples[0]
+            stack = None if isinstance(out, DriverError) else crash.main_thread_busy(out)
+            state = f"sample: {out}"[:300] if isinstance(out, DriverError) else ("busy" if stack else "idle")
+            self._notices.append({"name": "slow_screen", "seconds": round(took, 1), "main_thread": state})
+            return None if stack is None else (pid, took, stack)
+
+        return finish
+
+    def _report_hang(self, pid: int, took: float, stack: list[str]) -> None:
         window = self._screen.window_name if self._screen is not None else ""
         self._events.append(
             DeviceEvent(
                 type=DeviceEventType.ANR,
                 timestamp=self.clock.now() - took,
-                pid=self._pid,
+                pid=pid,
                 summary=f"ana iş parçacığı {took:.0f} sn yanıt vermedi",
                 raw="\n".join(f"  in {frame}" for frame in stack)[: crash.MAX_RAW],
                 metadata={"reason": "main thread busy", "activity": window or None},
