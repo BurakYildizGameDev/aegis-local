@@ -498,7 +498,8 @@ class Orchestrator:
             self._emit("technical", {"name": "proxy_start_failed", "error": str(exc)[:500]})
             return
         mode = self.network.mode
-        self.net_monitor = NetworkMonitor(hosts, exclusive=mode is NetworkMode.WIREGUARD)
+        only_app = mode is NetworkMode.WIREGUARD or self.network.app_only
+        self.net_monitor = NetworkMonitor(hosts, exclusive=only_app)
         address = {"host": self.network.proxy_host, "port": self.network.proxy_port}
         self._emit("technical", {"name": "proxy_started", "mode": mode.value, **address})
 
