@@ -5,6 +5,11 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 
 ## [Unreleased]
 
+### Eklendi
+- **W-Faz 13**: Windows'ta ağ yakalama ve ağ kaosu (`aegis run --platform windows … --enable-proxy`). Proxy yalnız test
+  edilen uygulamaya verilir; sistem proxy'si, kayıt defteri ve sertifika deposu değişmez, yönetici hakkı gerekmez
+  (ADR 0050).
+
 ## [1.2.0] - 2026-12-23
 
 Windows kurucuları ve ajan paketi (Doküman 5, W-Faz 11). MSI ve MSIX dosyaları tek kullanımlık makinede kurulup test
