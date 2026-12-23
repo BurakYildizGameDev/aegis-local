@@ -1,6 +1,6 @@
 # ADR 0051 — iOS statik analizi: IPA ve .app
 
-- **Durum:** Önerildi
+- **Durum:** Kabul edildi
 - **Tarih:** 2026-12-23
 - **Faz:** 19a (Doküman 3; TDD-1 §12.4, §13.4)
 

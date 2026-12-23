@@ -79,6 +79,22 @@ aegis run --platform windows --artifact Kurulum.msi --allow-unisolated --allow-i
 - Uzak ajanda izni ajanı başlatan verir: `aegis agent serve … --allow-install`.
 - `aegis replay` ve `aegis minimize` kurucu çalıştırmaz.
 
+## Ağ trafiği
+
+```powershell
+uv sync --extra windows --extra network        # mitmproxy'yi kurar (bir kez)
+aegis run --platform windows --artifact .\Uygulama --allow-unisolated --enable-proxy
+```
+
+Proxy yalnız test edilen uygulamaya verilir. Windows'un proxy ayarı ve sertifika deposu değişmez, yönetici hakkı gerekmez.
+`--enable-proxy-chaos` sunucu yanıtlarını bozarak da dener. Raporun nasıl okunacağı: [ağ kaydı](06-ag-kaydi.md).
+
+- .NET (5 ve sonrası), Java, Electron ve WebView2 uygulamaları proxy'yi kullanır. .NET Framework ve WinINET/WinHTTP
+  kullanan uygulamalarda rapor "akış yok" yazar.
+- HTTPS çoğu uygulamada çözülmez, çünkü araç Windows'a sertifika eklemez. Bağlantı bozulmaz, içerik görünmeden geçer.
+- Uzak ajanla çalışmaz; aracı test makinesinde çalıştırın.
+- ARM64'te x64 Python gerekir (`uv python install cpython-3.12-windows-x86_64-none`).
+
 ## Bilinen sınırlar
 
 - Sekmeli uygulamalarda keşif çok sayıda sekme açabilir; bellek artışı bulgusunu (`PERF-MEM-001`) sızıntı saymadan önce
@@ -88,7 +104,7 @@ aegis run --platform windows --artifact Kurulum.msi --allow-unisolated --allow-i
   kapsam bölümü hangi pencerelerin görüldüğünü yazar.
 - Uygulamanın eski bir koşudan (ya da sizden) kalan kayıt defteri değerleri silinmez. Düzelttiğiniz bir parola sızıntısı
   yine görünüyorsa `HKCU\Software\<uygulama>` altındaki eski değeri silip yeniden deneyin.
-- Ağ trafiği yakalanmaz; ağ ve yetkilendirme denetimleri Windows'ta yoktur.
+- [Ağ yakalama](#ağ-trafiği) proxy ayarını ortamdan okuyan uygulamalarda çalışır; paketli uygulamalarda (MSIX) çalışmaz.
 - Uygulama Windows Sandbox'ta ya da sanal makinede otomatik açılmaz; yalıtımı siz sağlarsınız.
 - Yönetici olarak çalışan uygulama için aracı da yönetici olarak başlatmanız gerekir. UAC onayı otomatikleştirilmez.
 - Ekran kilitlenir ya da uzak masaüstü penceresi küçültülürse koşu sürmez.
@@ -109,7 +125,7 @@ için ayrıca `--allow-clear-data` gerekir; yalnızca `app_data_paths` altında 
 BACK önce iptal düğmesini, sonra Esc'i, gerekirse pencere kapatmayı dener. Yabancı pencere ön plandaysa
 yalnızca hedefi öne getirir.
 
-Windows'ta proxy/ağ yakalama W13 kapsamındadır. Çökme, donma ve çıkış nedeni W5 ile, telemetri ve gizlilik W6 ile,
+Çökme, donma ve çıkış nedeni W5 ile, telemetri ve gizlilik W6 ile,
 statik analiz W7 ile, saldırı yüzeyi ve Windows stresi W8 ile etkindir.
 UIPI nedeniyle yönetici olarak çalışan uygulama, araç da yönetici değilse başlatılamaz.
 

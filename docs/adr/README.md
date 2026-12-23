@@ -56,4 +56,5 @@ hiçbir ADR değişmezse CI başarısız olur (`scripts/check_schema_adr.py`).
 | [0047](0047-windows-uygulama-turleri-gercek-tur.md) | Windows uygulama türleri, kör mod ve gerçek uygulama turu: K-4 listesi (10 uygulama, SHA sabit), `ScreenState.viewport` ile pencere içi ızgara, anlamlı ağaç, `ui_frameworks`, `chromium_accessibility`, ağaç kalitesi ölçümü, .NET IL sözlüğü | Kabul edildi | W9 |
 | [0048](0048-kesif-kapsami-ve-java-access-bridge.md) | Keşif kapsamı, statik analiz hızı, belirsiz kurallar ve Java Access Bridge (W9b) | Kabul edildi | W9b |
 | [0049](0049-windows-kurucular.md) | Windows kurucuları: `--allow-install`, MSI/MSIX kurma ve kaldırma, ajan paketi | Kabul edildi | W11 |
-| [0051](0051-ios-statik-analiz.md) | iOS statik analizi: `.ipa`/`.app`, bağımlılıksız Mach-O okuyucu, `STATIC-IOS-001…014`, macOS gerekmez | Önerildi | 19a |
+| [0050](0050-windows-ag-yakalama.md) | Windows ağ yakalama: proxy yalnız başlatılan uygulamanın ortamına verilir, makine ayarı değişmez | Kabul edildi | W13 |
+| [0051](0051-ios-statik-analiz.md) | iOS statik analizi: `.ipa`/`.app`, bağımlılıksız Mach-O okuyucu, `STATIC-IOS-001…014`, macOS gerekmez | Kabul edildi | 19a |

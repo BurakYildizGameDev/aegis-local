@@ -32,6 +32,7 @@ def cfg(**values: object) -> RunConfig:
 def test_wanted_only_when_enabled(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(network, "network_available", lambda: True)
     assert network.capture_wanted(cfg(), Platform.ANDROID)
+    assert network.capture_wanted(cfg(), Platform.WINDOWS)
     assert not network.capture_wanted(cfg(mode="none"), Platform.ANDROID)
     assert not network.capture_wanted(RunConfig(), Platform.FAKE)
 
@@ -41,6 +42,8 @@ def test_wanted_only_when_enabled(monkeypatch: pytest.MonkeyPatch) -> None:
     [
         ({}, Platform.FAKE, "--platform android"),
         ({"mode": "local_capture"}, Platform.ANDROID, "local_capture"),
+        ({"mode": "local_capture"}, Platform.WINDOWS, "system_proxy"),
+        ({"mode": "wireguard"}, Platform.WINDOWS, "system_proxy"),
     ],
 )
 def test_unsupported_choices_fail_early(values: dict[str, object], platform: Platform, text: str) -> None:
@@ -135,7 +138,9 @@ def test_device_is_queried_before_the_event_log_opens(
 
     class Stop(Exception): ...
 
-    def capture(_config: RunConfig, _run_dir: RunDir, _title: str, emulator: bool, seed: int) -> None:
+    def capture(
+        _config: RunConfig, _run_dir: RunDir, _title: str, emulator: bool, seed: int, **_kwargs: object
+    ) -> None:
         assert (emulator, seed) == (True, 1)
         raise Stop
 

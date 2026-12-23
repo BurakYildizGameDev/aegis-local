@@ -284,6 +284,7 @@ class NetworkSpec(ContractModel):
     proxy_host: str
     proxy_port: int
     ca_cert_path: Path | None = None
+    app_only: bool = False  # (W13) proxy yalnız test edilen uygulamaya verildi: gelen trafik onundur
 
 
 class AppInfo(ContractModel):

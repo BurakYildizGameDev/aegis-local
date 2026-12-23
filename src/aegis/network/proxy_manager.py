@@ -63,6 +63,7 @@ class ProxyManager:
         raw_max_bytes: int = RAW_MAX_BYTES,
         upstream_insecure: bool = False,
         emulator: bool = False,
+        app_only: bool = False,
         wireguard_port: int | None = None,
         chaos_rules: ChaosRules | None = None,
         chaos_seed: int = 0,
@@ -83,6 +84,7 @@ class ProxyManager:
         self._raw_max_bytes = raw_max_bytes
         self._upstream_insecure = upstream_insecure
         self._emulator = emulator
+        self._app_only = app_only
         self._wireguard_port = wireguard_port
         self._chaos_rules = chaos_rules
         self._chaos_seed = chaos_seed
@@ -147,6 +149,7 @@ class ProxyManager:
                     proxy_host=LOOPBACK,
                     proxy_port=listening,
                     ca_cert_path=ca if ca.is_file() else None,
+                    app_only=self._app_only,
                 )
                 return self.spec
             if port_is_free(port):  # sorun port değil; başka port denemek sonucu değiştirmez
