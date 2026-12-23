@@ -810,12 +810,13 @@ yetmezse v2.x'e kalabilir.
 ### W-Faz 13 — Windows Ağı
 
 **Görevler:**
-- [ ] mitmproxy `local` modu (WinDivert) ile yalnızca hedef sürecin (ve alt süreçlerinin) trafiği; yönetici yoksa devre
-      dışı (W-K4). ARM64'te x64 Python ile denenir, sonuç destek matrisine yazılır.
+- [x] Yalnızca hedef sürecin (ve alt süreçlerinin) trafiği. mitmproxy `local` modu denendi ve elendi: yerel adresleri ve
+      alt süreçleri görmüyor, ARM64'te çalışmıyor. Yerine proxy uygulamanın ortamına verilir, yönetici gerekmez (ADR 0050).
 - [ ] Sandbox/VM içinde WinINET ve WinHTTP proxy + mitmproxy CA'sı yalnızca **Sandbox/VM'nin** kök deposuna.
 - [ ] Kendi sertifika deposunu kullanan uygulamalar (Java, Firefox tabanlı) ve sertifika sabitleme: tespit ve sınırlama.
-- [ ] Host'un sertifika deposu ve kayıt defteri koşudan önce/sonra aynı (otomatik karşılaştırma betiği).
-- [ ] Ağ oracle'ları, ağ kaosu, çevrimdışı oynatma ve yetkilendirme testinin Windows akışlarıyla çalışması.
+- [x] Host'un sertifika deposu ve kayıt defteri koşudan önce/sonra aynı (otomatik karşılaştırma betiği).
+- [x] Ağ oracle'ları ve ağ kaosunun Windows akışlarıyla çalışması.
+- [ ] Çevrimdışı oynatma ve yetkilendirme testinin Windows akışlarıyla çalışması.
 
 **Kabul kriterleri:**
 - WT13 (düz HTTP ile parola) ve WT14 (bozuk yanıtta çökme) bulunuyor.

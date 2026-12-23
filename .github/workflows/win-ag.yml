@@ -1,0 +1,79 @@
+# W13 (ADR 0050): ağ yakalama ve ağ kaosu, yerel test sunucusuyla. PR'a `windows-ag` etiketi eklenince ya da elle.
+name: Windows ağı
+
+on:
+  pull_request:
+    types: [labeled]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  PYTHONUTF8: "1"
+  # Test hedefinin demo hesabı; gerçek bir hesap değil.
+  TEST_EMAIL: demo@aegis.test
+  TEST_PASSWORD: Aegis-2026
+
+jobs:
+  ag:
+    name: ${{ matrix.makine }} · tohum ${{ matrix.tohum }}
+    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'windows-ag'
+    runs-on: ${{ matrix.makine }}
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        makine: [windows-2025, windows-11-arm]
+        tohum: [41, 42]
+        include:
+          - {makine: windows-2025, rid: win-x64, python: "3.12"}
+          - {makine: windows-11-arm, rid: win-arm64, python: cpython-3.12-windows-x86_64-none}  # mitmproxy: ARM64 paketi yok
+    env:
+      UV_PYTHON: ${{ matrix.python }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-dotnet@v6.1.0
+        with:
+          dotnet-version: "10.0.x"
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+          cache-suffix: ${{ matrix.makine }}-x64
+      - run: uv sync --locked --extra windows --extra network
+      - name: Hedefi derle
+        shell: pwsh
+        run: |
+          ./test-targets/windows/AegisTargetWin/build.ps1 -Rid ${{ matrix.rid }} -Variant buggy
+          exit $LASTEXITCODE
+      - name: Masaüstünü hazırla
+        shell: pwsh
+        run: |
+          Get-Process -Name WWAHost -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+          Start-Sleep -Seconds 2
+          uv run python scripts/ci/win_onplan.py
+          exit $LASTEXITCODE
+      - name: Koşu
+        shell: pwsh
+        run: |
+          function Durum {
+            $k = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings'
+            $p = Get-ItemProperty $k
+            $s = Get-ChildItem Cert:\CurrentUser\Root, Cert:\LocalMachine\Root, Cert:\LocalMachine\TrustedPeople | Where-Object Subject -match 'mitmproxy'
+            "$($p.ProxyEnable)|$($p.ProxyServer)|$($p.AutoConfigURL)|$(netsh winhttp show proxy | Out-String)|$(@($s).Count)"
+          }
+          $once = Durum
+          Start-Process uv -ArgumentList 'run', '--project', 'test-targets/backend', 'python', 'test-targets/backend/serve.py' -NoNewWindow
+          foreach ($i in 1..60) { try { Invoke-RestMethod http://127.0.0.1:8000/health | Out-Null; break } catch { Start-Sleep 1 } }
+          Invoke-RestMethod http://127.0.0.1:8000/health
+          uv run aegis run --platform windows --artifact test-targets/windows/AegisTargetWin/out/${{ matrix.rid }}/buggy --config test-targets/windows/AegisTargetWin/aegis_setup_flows.yaml --duration 600 --seed ${{ matrix.tohum }} --allow-unisolated --enable-proxy-chaos --out ag
+          if ($LASTEXITCODE -notin 0, 1) { exit $LASTEXITCODE }
+          if ((Durum) -ne $once) { throw "Proxy ayarı ya da sertifika deposu değişti" }
+          uv run python scripts/detection_matrix.py ag --expected test-targets/windows/AegisTargetWin/expected_findings_win.yaml --ids WT13,WT14 --min-ratio 1 --min-runs 1
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: ag-${{ matrix.makine }}-${{ matrix.tohum }}
+          path: ag
+          if-no-files-found: warn

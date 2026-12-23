@@ -184,7 +184,7 @@ def run(
         bool | None,
         typer.Option(
             "--enable-proxy/--no-proxy",
-            help="Android: uygulamanın HTTP(S) trafiğini yakala.",
+            help="Uygulamanın HTTP(S) trafiğini yakala (Android, Windows).",
         ),
     ] = None,
     enable_proxy_chaos: Annotated[
@@ -328,8 +328,8 @@ def _run(
     if platform is Platform.WINDOWS:
         artifact = _windows_artifact(artifact, config.platform.windows.launch, driver_endpoint is not None)
     rules = read_suppressions(suppressions, config.report.suppressions_file)
-    if platform is Platform.WINDOWS and config.network.enabled:
-        raise ConfigError("Windows ağ yakalama W13 kapsamında desteklenmiyor")
+    if platform is Platform.WINDOWS and config.network.enabled and driver_endpoint:
+        raise ConfigError("Windows ağ yakalaması uzak ajanla çalışmaz; aracı test makinesinde çalıştırın")
     wants_capture = capture_wanted(config, platform)
     scope = authz_scope(config)
     if scope is not None and not has_user_b(config, scope):
@@ -514,7 +514,13 @@ def _orchestrate(
     metrics.instrument(driver)
     began = ctx.clock.now()
     with EventWriter(run_dir.events_path, ctx.clock) as writer:
-        capture = build_capture(config, run_dir, app_id, emulator, ctx.master_seed) if wants_capture else None
+        capture = (
+            build_capture(
+                config, run_dir, app_id, emulator, ctx.master_seed, app_only=platform is Platform.WINDOWS
+            )
+            if wants_capture
+            else None
+        )
         if capture is not None:
             metrics.proxy_pid = lambda: capture.pid
         tester = (

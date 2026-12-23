@@ -311,6 +311,10 @@ def _within(path: PureWindowsPath, root: PureWindowsPath) -> bool:
     return left.startswith(right + "/")
 
 
+# Birleştirilmez, değiştirilir: iki proxy adresi tek değişkende geçersizdir.
+REPLACED_ENV = frozenset({"http_proxy", "https_proxy", "all_proxy", "no_proxy"})
+
+
 def build_launch_env(
     extra_env: Mapping[str, str],
     base_env: Mapping[str, str] | None = None,
@@ -318,10 +322,13 @@ def build_launch_env(
     """Çocuk süreç ortamını `base_env` (varsayılan `os.environ`) kopyasıyla kurar; ana ortamı değiştirmez.
 
     Var olan bir değişken boş değilse ek değer boşlukla birleştirilir (aynı değer zaten varsa yinelenmez).
+    Proxy değişkenleri değiştirilir; boş değer değişkeni kaldırır.
     """
     merged = dict(os.environ if base_env is None else base_env)
     by_fold = {key.casefold(): key for key in merged}
     for key, value in extra_env.items():
+        if key.casefold() in REPLACED_ENV:
+            merged.pop(by_fold.pop(key.casefold(), key), None)
         if not value:
             continue
         existing_key = by_fold.get(key.casefold())
