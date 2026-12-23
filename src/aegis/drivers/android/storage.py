@@ -73,7 +73,8 @@ def excerpt(text: str, start: int, end: int) -> str:
     line_end = len(text) if line_end == -1 else line_end
     left = max(line_start, start - EXCERPT // 2)
     right = min(line_end, end + EXCERPT // 2)
-    return (text[left:start] + MASK + text[end:right]).strip()
+    shown = text[left:start] + MASK + text[end:right]
+    return shown.replace(text[start:end], MASK).strip()  # değer aynı satırda yinelenebilir
 
 
 def text_hits(text: str, automaton: AhoCorasick, file: StoredFile) -> list[StorageHit]:

@@ -1,0 +1,78 @@
+# Faz 19b (ADR 0052): iOS sürücüsü gerçek simülatörde. Üç iş aynı anda: sürücü testleri, sözleşme testleri, tam koşu.
+name: iOS sürücü
+
+on:
+  pull_request:
+    paths:
+      - 'src/aegis/drivers/ios/**'
+      - 'src/aegis/drivers/base.py'
+      - 'src/aegis/drivers/locator.py'
+      - 'test-targets/ios/surucu/**'
+      - 'tests/ios/**'
+      - 'tests/contract/**'
+      - 'scripts/ci/ios_surucu_denetle.py'
+      - '.github/workflows/ios-surucu.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: ios-surucu-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  surucu:
+    name: ${{ matrix.is }}
+    runs-on: macos-26
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        is: [sürücü testleri, sözleşme testleri, tam koşu]
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.12"
+      - run: uv sync --locked --extra dev --extra android
+      - run: bash test-targets/ios/surucu/derle.sh hedef
+      - name: WebDriverAgent
+        run: |
+          curl -fsSL -o wda.zip "$(uv run python -c 'from aegis.drivers.ios.app import WDA_URL; print(WDA_URL)')"
+          echo "$(uv run python -c 'from aegis.drivers.ios.app import WDA_SHA256; print(WDA_SHA256)')  wda.zip" | shasum -a 256 -c
+          mkdir -p ~/.aegis/wda && unzip -q wda.zip -d ~/.aegis/wda
+          uv run aegis doctor --platform ios
+      - name: Simülatör
+        run: |
+          udid="$(uv run python - <<'E'
+          from aegis.drivers.ios.simctl import Simctl
+          s = Simctl()
+          k = s.pick_iphone()
+          print(s.create("ci", k.identifier, k.runtime))
+          E
+          )"
+          echo "AEGIS_IOS_SIMULATOR=$udid" >> "$GITHUB_ENV"
+          echo "AEGIS_PLATFORM__IOS__SIMULATOR=$udid" >> "$GITHUB_ENV"
+          echo "AEGIS_IOS_WDA_LOG=$PWD/rapor/wda" >> "$GITHUB_ENV"
+          echo "AEGIS_IOS_APP=$PWD/hedef/hatali/AegisNotlar.app" >> "$GITHUB_ENV"
+          echo "AEGIS_IOS_CLEAN_APP=$PWD/hedef/duzgun/AegisNotlar.app" >> "$GITHUB_ENV"
+          xcrun simctl bootstatus "$udid" -b
+      - if: matrix.is == 'sürücü testleri'
+        run: uv run pytest -m ios tests/ios -v -o faulthandler_timeout=1100 --durations=0
+      - if: matrix.is == 'sözleşme testleri'
+        run: uv run pytest -m ios tests/contract -v -o faulthandler_timeout=850 --durations=0
+      - if: matrix.is == 'tam koşu'
+        run: |
+          ayar=(--platform ios --config test-targets/ios/surucu/aegis.yaml --seed 7 --fail-on none)
+          uv run aegis run "${ayar[@]}" -a "$AEGIS_IOS_APP" --duration 600 --out rapor/hatali
+          uv run aegis run "${ayar[@]}" -a "$AEGIS_IOS_CLEAN_APP" --duration 240 --out rapor/duzgun
+          uv run python scripts/ci/ios_surucu_denetle.py rapor/hatali rapor/duzgun
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: ios-surucu-${{ strategy.job-index }}
+          path: |
+            rapor
+            ~/Library/Logs/DiagnosticReports/AegisNotlar*
+          if-no-files-found: ignore

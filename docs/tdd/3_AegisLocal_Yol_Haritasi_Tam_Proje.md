@@ -621,12 +621,12 @@ Büyük fazlarda (F3, F5, F10, F11, F16) fazı Doküman 4'teki alt fazlara böle
 - [x] TDD-1 §13.4 kuralları; `aegis static --artifact x.ipa`.
 
 **Görevler — Dinamik (19b, yalnızca macOS):**
-- [ ] `drivers/ios/simctl.py`: cihaz listesi, boot, install (`.app`), launch/terminate, ekran görüntüsü, `openurl` (deep link), `privacy grant`, uygulama veri dizini (`get_app_container`).
-- [ ] `drivers/ios/wda.py`: WebDriverAgent başlatma (xcodebuild) ve `facebook-wda` istemcisi; kaynak ağacı → `ScreenState` (XCUIElementType eşlemesi).
-- [ ] Olaylar: `log stream` (predicate), `DiagnosticReports/*.ips` izleme (çökme), süreç canlılığı.
+- [x] `drivers/ios/simctl.py`: cihaz listesi, boot, install (`.app`), launch/terminate, ekran görüntüsü, `openurl` (deep link), `privacy grant`, uygulama veri dizini (`get_app_container`).
+- [x] `drivers/ios/wda.py`: WebDriverAgent (hazır derleme, kendi istemcimiz; ADR 0052); kaynak ağacı → `ScreenState` (XCUIElementType eşlemesi).
+- [x] Olaylar: `log stream` (predicate), `DiagnosticReports/*.ips` izleme (çökme), süreç canlılığı.
 - [ ] Ağ: macOS sistem proxy'si (guard'lı, `networksetup`) + simülatör CA (`simctl keychain add-root-cert`).
-- [ ] Yetenekler: ROTATE ✓, BACK ~ (gezinme çubuğu geri butonu sezgisi), RESET_SNAPSHOT ✗, CLEAR_DATA ✓ (uninstall/install).
-- [ ] iOS hedef uygulaması (küçük SwiftUI, bilinen hatalarla) — opsiyonel; yoksa açık kaynak örnek uygulama.
+- [x] Yetenekler: ROTATE ✓, BACK ~ (gezinme çubuğu geri butonu sezgisi), RESET_SNAPSHOT ✗, CLEAR_DATA ✓ (uninstall/install).
+- [x] iOS hedef uygulaması (küçük UIKit, bilinen beş hatayla): `test-targets/ios/surucu`.
 
 **Kabul kriterleri:**
 - 19a: bilinen bayraklı test IPA'larında kurallar doğru; Linux/Windows'ta çalışıyor.

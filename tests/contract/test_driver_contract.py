@@ -39,6 +39,7 @@ from aegis.drivers.android.sdk import find_sdk_tools
 from aegis.drivers.base import UNSUPPORTED, BaseDriver
 from aegis.drivers.fake.app_model import load_app_model
 from aegis.drivers.fake.driver import FakeDriver
+from aegis.drivers.ios.driver import IosDriver
 from aegis.drivers.windows.driver import WindowsDriver
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -86,7 +87,24 @@ def _windows() -> Subject:
     )
 
 
-FACTORIES: dict[str, Callable[[], Subject]] = {"fake": _fake, "android": _android, "windows": _windows}
+def _ios() -> Subject:
+    """Açık bir simülatör (`-m ios`): AEGIS_IOS_SIMULATOR ve düzgün AegisNotlar.app."""
+    app, udid = os.environ.get("AEGIS_IOS_CLEAN_APP"), os.environ.get("AEGIS_IOS_SIMULATOR")
+    if not app or not udid:
+        pytest.skip("AEGIS_IOS_CLEAN_APP ve AEGIS_IOS_SIMULATOR gerekli")
+    config = RunConfig.model_validate({"platform": {"ios": {"simulator": udid}}})
+    root = Path(tempfile.mkdtemp(prefix="aegis-ios-contract-"))
+    return IosDriver(config, SystemClock(), root, "contract"), TargetSpec(
+        artifact_path=Path(app), platform=Platform.IOS
+    )
+
+
+FACTORIES: dict[str, Callable[[], Subject]] = {
+    "fake": _fake,
+    "android": _android,
+    "windows": _windows,
+    "ios": _ios,
+}
 
 
 @pytest.fixture(
@@ -94,6 +112,7 @@ FACTORIES: dict[str, Callable[[], Subject]] = {"fake": _fake, "android": _androi
         pytest.param("fake"),
         pytest.param("android", marks=pytest.mark.device),
         pytest.param("windows", marks=pytest.mark.windows),
+        pytest.param("ios", marks=[pytest.mark.ios, pytest.mark.timeout(900)]),
     ]
 )
 def subject(request: pytest.FixtureRequest) -> Iterator[Subject]:
@@ -180,5 +199,8 @@ def test_unsupported_or_failed_actions_do_not_raise(subject: Subject) -> None:
             assert result.error_code
         if result.error_code == UNSUPPORTED:
             assert not result.ok
+        print(
+            f"{kind}: {result.error_code or 'ok'}, {result.ended_at - result.started_at:.1f} sn", flush=True
+        )
         if not driver.get_screen().is_target_app:
             driver.launch()

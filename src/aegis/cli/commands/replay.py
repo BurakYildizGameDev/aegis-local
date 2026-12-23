@@ -43,6 +43,8 @@ from aegis.drivers.android.install import ApkMeta, read_apk_meta
 from aegis.drivers.base import BaseDriver
 from aegis.drivers.fake.app_model import load_app_model
 from aegis.drivers.fake.driver import FakeDriver
+from aegis.drivers.ios.app import read_app
+from aegis.drivers.ios.driver import IosDriver
 from aegis.drivers.windows.process import LaunchPlan, resolve_launch
 from aegis.engine.minimizer import Minimizer, MinimizeResult
 from aegis.engine.orchestrator import Orchestrator, RunResult
@@ -157,7 +159,7 @@ class _Session:
             raise ConfigError(
                 "--allow-unisolated ve --allow-clear-data yalnızca Windows koşularında kullanılabilir"
             )
-        if src.platform is Platform.WINDOWS and device:
+        if src.platform in (Platform.WINDOWS, Platform.IOS) and device:
             raise ConfigError("--device yalnızca Android koşularında kullanılabilir")
         self.config = src.config
         if device:
@@ -189,6 +191,8 @@ class _Session:
                 src.artifact, self.target_app_id, self.config.platform.windows.launch
             )
             self.app_id = self.launch_plan.app_name
+        elif src.platform is Platform.IOS:
+            self.app_id = read_app(src.artifact).bundle_id
         else:
             self.meta = read_apk_meta(src.artifact)
             self.app_id = self.meta.package
@@ -264,6 +268,8 @@ class _Session:
     def _driver(self, ctx: RunContext, run_dir: RunDir) -> BaseDriver:
         if self.src.platform is Platform.FAKE:
             return FakeDriver(load_app_model(self.src.artifact), ctx.clock)
+        if self.src.platform is Platform.IOS:
+            return IosDriver(self.config, ctx.clock, run_dir.root, run_dir.run_id)
         if self.launch_plan is not None:
             return _windows_driver(
                 self.config,

@@ -13,6 +13,9 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 - **iOS statik analizi** (Faz 19a, ADR 0051): `aegis static --artifact uygulama.ipa` ya da `.app` klasörü. Ağ güvenliği
   istisnaları, hata ayıklama izni, derleme korumaları, izin açıklamaları, veri koruması ve gömülü sırlar denetlenir.
   Mac gerekmez.
+- **iOS simülatör sürücüsü** (Faz 19b, ADR 0052): `aegis run --platform ios --artifact Uygulama.app`. Çökme, bellek hatası,
+  donma ve parola sızıntısı aranır. macOS ve Xcode gerekir; gerçek iPhone ve ağ yakalama desteklenmez. Keşif yavaştır:
+  GitHub'ın Mac'inde saniyede 0,1–0,5 eylem (hedef 1).
 
 ### Düzeltildi
 - Koşu sonunda uygulama, kayıt defteri geri yüklendikten sonra kaldırılır; ters sıra uygulamanın dosya türü ve bağlantı
