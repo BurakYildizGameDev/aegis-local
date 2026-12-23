@@ -11,6 +11,8 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 ### Düzeltildi
 - Koşu sonunda uygulama, kayıt defteri geri yüklendikten sonra kaldırılır; ters sıra uygulamanın dosya türü ve bağlantı
   kayıtlarını geri getirebiliyordu.
+- Form denemeleri erken bırakılmıyor: ana ekranın içeriği değişse de formu açan düğme tanınır, ekran kapandığı için
+  gönderilemeyen metin bir kez daha denenir. Android kabul koşularında not formuna gönderilen farklı deneme 30'dan 55'e çıktı.
 
 ## [1.2.0] - 2026-12-23
 
