@@ -19,7 +19,7 @@ raporlar. Hiçbir veriyi dışarı göndermez.
 | **Gizlilik** | Log'a ya da diske düz yazılan parola ve girdi | Dosyaya, kayıt defterine, hata ayıklama çıktısına ya da Event Log'a düz yazılan parola |
 | **Statik analiz** | APK: manifest ve ağ güvenliği, gömülü sırlar, riskli kod | PE, .NET, MSIX, MSI, Electron: eksik korumalar, gömülü sırlar |
 | **Dışarıdan gelen girdi** | Bozuk intent, deep link, provider sorgusu | Bozuk komut satırı, bağlantı (URI), dosya |
-| **Ağ** | Şifresiz parola, çift istek, sunucu hatası, bozuk yanıta dayanıklılık | Henüz yok |
+| **Ağ** | Şifresiz parola, çift istek, sunucu hatası, bozuk yanıta dayanıklılık | Aynısı, proxy ayarını ortamdan okuyan uygulamalarda; HTTPS çoğu zaman okunamaz |
 | **Yetkilendirme** | Başkasının kaydını okuyabilme, kimliksiz erişim | Henüz yok |
 
 Rapor neyin **denenemediğini** de yazar. Her hata her koşuda bulunmaz; temiz bir rapor "hata yok" demek değildir.

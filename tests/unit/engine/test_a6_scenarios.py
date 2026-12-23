@@ -12,6 +12,7 @@ from typing import Any
 import pytest
 
 from aegis.core.config import RunConfig
+from aegis.core.errors import DriverTimeout
 from aegis.core.events import RunEvent
 from aegis.core.findings import Severity
 from aegis.core.models import Action, ActionResult, ActionType, Capability, ScreenState
@@ -130,6 +131,28 @@ def test_login_is_not_skipped_while_the_screen_is_still_blank(
         tmp_path, GATE, driver=driver, strategy=UnvisitedFirst(CAPS), cfg=cfg(10, LOGIN_FLOW)
     )
     assert tech(events, outcome)  # hiç çizilmeyen ekran koşuyu durdurmaz
+
+
+@pytest.mark.parametrize(("slow_reads", "finished"), [(2, True), (1000, False)])
+def test_setup_flow_survives_slow_first_reads(tmp_path: Path, slow_reads: int, finished: bool) -> None:
+    """Yeni açılan uygulamanın ilk okumaları geç kalırsa giriş yine yapılır; hiç gelmezse koşu biter."""
+
+    class SlowStart(FakeDriver):
+        reads = 0
+
+        def get_screen(self) -> ScreenState:
+            self.reads += 1
+            if self.reads <= slow_reads:
+                raise DriverTimeout("UIA çağrısı zaman aşımına uğradı")
+            return super().get_screen()
+
+    driver = SlowStart(GATE, helpers.FakeClock())
+    result, events, _ = run_fake(
+        tmp_path, GATE, driver=driver, strategy=UnvisitedFirst(CAPS), cfg=cfg(10, LOGIN_FLOW)
+    )
+    assert bool(tech(events, "setup_flow_done")) is finished
+    assert tech(events, "flow_screen_retry")
+    assert (result.reason == "error") is not finished
 
 
 def test_dangerous_logout_reruns_login_flow(tmp_path: Path) -> None:

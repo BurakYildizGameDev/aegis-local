@@ -13,6 +13,7 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 ### Düzeltildi
 - Ağ kaosu aşaması, açılışta istek göndermeyen uygulamayı yeniden açıp durmaz; istek gönderen düğmeye bir pencereden
   dönemezse uygulamayı baştan açıp yine dener. Önceden süre boş açılışlarla geçebiliyordu.
+- Yeni açılan uygulamanın ekranı ilk anda geç okunursa giriş adımı 20 saniyeye kadar yeniden dener; önceden koşu biterdi.
 
 ## [1.2.0] - 2026-12-23
 
