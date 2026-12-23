@@ -773,8 +773,8 @@ otomatik test edilmez (K-2). Aşağıda "Sandbox" yazan kurulum görevleri bu ma
 - [ ] RESET_REINSTALL = Sandbox'ı kapatıp yeniden açmak (yavaş; stres fazında sınırlı).
 - [ ] Sandbox içinde Smart App Control ve Defender davranışının ölçülmesi.
 - [ ] Belgeler: Sandbox gereksinimleri ve özelliğin açılması.
-- [ ] (W7/W9'dan) MSI içindeki LZX (WiX varsayılanı) ve Quantum CAB açıcı. W9 turu yalnız taşınabilir paket
-      kullandığı için gerçek kurucu analizi bu fazda, MSI'lar Sandbox'ta kurulurken anlam kazanır.
+- [x] (W7/W9'dan) MSI içindeki LZX CAB açıcı (`static/windows/lzx.py`); Windows'un `makecab` çıktısıyla sınanır.
+      Quantum yapılmadı: güncel paketleme araçları üretmiyor, "eksik analiz" olarak bildirilir.
 - [ ] (W4/W9'dan) `launch: shell`: kurulu uygulamanın kısayol ya da App Paths üzerinden başlatılması. W9 turundaki
       bütün uygulamalar `exe` ya da `aumid` ile açıldı.
 - [ ] (W9'dan) Yalnız MSIX olarak dağıtılan Files (WinUI 3) Sandbox'ta kurulup gerçek tura girer.

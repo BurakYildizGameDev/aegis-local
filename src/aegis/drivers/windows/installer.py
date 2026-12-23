@@ -214,7 +214,8 @@ def _install_msix(artifact: Path, app_id: str | None) -> InstalledPackage:
             raise InstallFailed(f"MSIX kaldırılamadı ({package['full']}): {text.strip()[:300]}")
 
     try:
-        apps = [str(a) for a in package["apps"] if a]
+        listed = package["apps"]
+        apps = [str(a) for a in listed if a] if isinstance(listed, list) else []
         wanted = app_id.rsplit("!", 1)[-1] if app_id else None
         chosen = [a for a in apps if wanted is None or a.casefold() == wanted.casefold()]
         if len(chosen) != 1:

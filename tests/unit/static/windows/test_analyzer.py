@@ -119,11 +119,12 @@ def test_msi_artifact_tables_custom_action_and_cab_secret() -> None:
     assert result.complete
 
 
-def test_msi_with_lzx_cab_is_partial() -> None:
+def test_msi_with_lzx_cab_is_complete() -> None:
     result = _analyze(MSI / "aegis-test-high.msi")
     assert any(f.candidate.rule_id == "STATIC-WIN-015" for f in result.findings)
-    assert not result.complete
-    assert any("LZX" in line for line in result.limitations)
+    rules = {(f.candidate.rule_id, f.location.file) for f in result.findings}
+    assert ("STATIC-SECRET-AWS", "aegis-test-high.msi!/config.ini") in rules
+    assert result.complete
 
 
 def test_msix_bundle_manifest_hints_and_nested_binary(tmp_path: Path) -> None:

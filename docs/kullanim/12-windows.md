@@ -156,8 +156,8 @@ dizgeler sır tarayıcıdan geçer (`STATIC-SECRET-*`). URL'ler, MSIX protokolle
 Uygulamanın kendi ikilileri çalışma zamanından ayrılır: şirket adı "Microsoft Corporation" olanlar, `System.*.dll`,
 `Microsoft.*.dll`, VC++ ve .NET çalışma zamanı ile Chromium/Electron dosyaları kurallara girmez. Kardeş `.dll`'si olan
 .NET başlatıcısına (apphost) sertleştirme kuralları uygulanmaz. Paketler diske açılmaz; boyut, üye sayısı ve iç içe
-derinlik sınırlıdır, yol geçişi içeren paket atlanır. MSI içindeki CAB'ler yalnızca MSZIP ise açılır; LZX (WiX'in
-varsayılanı) W11'e kadar "eksik analiz" olarak bildirilir. İmzalı MSIX paketinde (kurulu paket klasöründe ya da
+derinlik sınırlıdır, yol geçişi içeren paket atlanır. MSI içindeki MSZIP ve LZX CAB'ler açılır; Quantum ve MSI'ın
+dışındaki CAB'ler "eksik analiz" olarak bildirilir. İmzalı MSIX paketinde (kurulu paket klasöründe ya da
 `.msix` içinde `AppxSignature.p7x` varsa) imza paket düzeyindedir; içindeki ikililere `STATIC-WIN-006` yazılmaz.
 
 ## Çökme, donma ve WER

@@ -358,7 +358,7 @@ class WindowsStaticAnalyzer(StaticAnalyzer):
                         self._file(entry, st, depth=depth + 1, siblings=inner)
 
     def _msi(self, item: ExtractedFile, st: _State, *, depth: int) -> None:
-        report = msi.analyze_msi(item.data, item.rel_path)
+        report = msi.analyze_msi(item.data, item.rel_path, st.deadline)
         st.findings += report.findings
         st.skipped += report.skipped
         if report.strings:
