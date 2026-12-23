@@ -229,7 +229,13 @@ class _Session:
             capture = None
             if self.wants_capture:
                 capture = build_capture(
-                    self.config, run_dir, self.app_id, emulator, self.src.master_seed, plan.script.chaos
+                    self.config,
+                    run_dir,
+                    self.app_id,
+                    emulator,
+                    self.src.master_seed,
+                    plan.script.chaos,
+                    app_only=self.src.platform is Platform.WINDOWS,
                 )
             orchestrator = Orchestrator(
                 driver=driver,

@@ -432,6 +432,33 @@ def test_requests_of_the_login_flow_count_as_launch() -> None:
     assert (reopen.type, reopen.params["level"]) == (ActionType.RESET, "restart")
 
 
+def test_reopening_stops_when_the_app_sends_nothing_at_launch() -> None:
+    """Oturum hatırlanınca giriş isteği açılışta yinelenmez; faz boş açılışlarla geçiyordu (WT14)."""
+    driver = ChaosDriver(ChaosConfig())
+    driver.on_flow(flow(path="/login"), 1.0, 1, None, launched=True)
+    driver.on_flow(flow(path="/notes"), 1.0, 1, tap("home"), launched=False)
+    turns = [driver.next_action(screen("home"), ScreenGraph()) for _ in range(20)]
+    kinds = [action.type for action in turns if action is not None]
+    assert kinds == [ActionType.RESET, ActionType.TAP] * 3 + [ActionType.TAP] * 4
+    driver.on_flow(flow(path="/login"), 9.0, 1, None, launched=True)  # açılışta yine istek gitti
+    later = [driver.next_action(screen("home"), ScreenGraph()) for _ in range(2)]
+    assert ActionType.RESET in [action.type for action in later if action is not None]
+
+
+def test_source_used_before_is_reached_again_by_restarting() -> None:
+    driver = ChaosDriver(ChaosConfig())
+    driver.on_flow(flow(), 1.0, 1, tap("home"), launched=False)
+    graph = ScreenGraph()
+    assert driver.next_action(screen("home"), graph) is not None
+    assert driver.next_action(screen("home"), graph) is None  # keşif sırası
+    back = driver.next_action(screen("dialog"), graph)  # dialog'dan home'a bilinen yol yok
+    assert back is not None
+    assert (back.type, back.params["chaos"]) == (ActionType.RESET, "return")
+    again = driver.next_action(screen("home"), graph)
+    assert again is not None
+    assert again.type is ActionType.TAP
+
+
 def test_app_is_reopened_every_other_turn() -> None:
     """Cihazda görüldü: çok uç noktalı arama düğmesi sırayı tutunca uygulama fazda bir kez açıldı (T12)."""
     driver = ChaosDriver(ChaosConfig())
