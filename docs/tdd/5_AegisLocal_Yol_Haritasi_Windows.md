@@ -769,18 +769,18 @@ otomatik test edilmez (K-2). Aşağıda "Sandbox" yazan kurulum görevleri bu ma
       kullanıcı oturumunda başlatma, `wsb ip`, hazır bekleme, `wsb stop`; `wsb` yoksa `.wsb` + `LogonCommand`.
 - [x] Tek kullanımlık makinede kurulum: MSIX, MSI (`msiexec /qn`), `--allow-install` ile (ADR 0049).
       `win-kurulum.yml` (`51204064493`): iki mimaride kuruldu, koşuldu, iz bırakmadan kaldırıldı.
-- [ ] Bilinen EXE kurucular (sessiz parametreler, en iyi çabayla).
-- [ ] RESET_REINSTALL = Sandbox'ı kapatıp yeniden açmak (yavaş; stres fazında sınırlı).
-- [ ] Sandbox içinde Smart App Control ve Defender davranışının ölçülmesi.
-- [ ] Belgeler: Sandbox gereksinimleri ve özelliğin açılması.
+- [ ] (Ertelendi) Bilinen EXE kurucular (sessiz parametreler, en iyi çabayla).
+- [ ] (Ertelendi, K-1) RESET_REINSTALL = Sandbox'ı kapatıp yeniden açmak (yavaş; stres fazında sınırlı).
+- [ ] (Ertelendi, K-1) Sandbox içinde Smart App Control ve Defender davranışının ölçülmesi.
+- [ ] (Ertelendi, K-1) Belgeler: Sandbox gereksinimleri ve özelliğin açılması.
 - [x] (W7/W9'dan) MSI içindeki LZX CAB açıcı (`static/windows/lzx.py`); Windows'un `makecab` çıktısıyla sınanır.
       54 MB gerçek DLL 9 saniyede açıldı, hepsi aslıyla aynı (`51208077571`).
       Quantum yapılmadı: güncel paketleme araçları üretmiyor, "eksik analiz" olarak bildirilir.
 - [x] (W4/W9'dan) `launch: shell`: kurulu uygulamanın kısayol ya da App Paths üzerinden başlatılması. W9 turundaki
       bütün uygulamalar `exe` ya da `aumid` ile açıldı.
-- [ ] (W9'dan) Yalnız MSIX olarak dağıtılan Files (WinUI 3) Sandbox'ta kurulup gerçek tura girer.
+- [x] (W9'dan) Yalnız MSIX olarak dağıtılan Files (WinUI 3) koşucuya kurulup gerçek tura girdi (`51215055223`).
 
-**Kabul kriterleri:**
+**Kabul kriterleri** (Sandbox maddeleri K-1 ile ertelendi; MSI/MSIX kurulumu GitHub koşucusunda sağlandı):
 - Sandbox açılış + ajan hazır < 60 sn.
 - Sandbox modunda koşu raporla bitiyor; host'ta hedef uygulamanın ya da kurucunun hiçbir süreci çalışmadı.
 - MSI ve MSIX test paketleri Sandbox içinde kurulup test ediliyor.

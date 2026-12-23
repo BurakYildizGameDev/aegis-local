@@ -81,6 +81,8 @@ aegis run --platform windows --artifact Kurulum.msi --allow-unisolated --allow-i
 
 ## Bilinen sınırlar
 
+- Sekmeli uygulamalarda keşif çok sayıda sekme açabilir; bellek artışı bulgusunu (`PERF-MEM-001`) sızıntı saymadan önce
+  sekmeleri kapatınca belleğin düşüp düşmediğine bakın.
 - Her hata her koşuda bulunmaz. Önemli bir sürümden önce farklı `--seed` değerleriyle birkaç koşu yapın.
 - Çok sekmeli ayar pencereleri keşif süresinin büyük bölümünü alabilir; bazı pencereler hiç açılmayabilir. Raporun
   kapsam bölümü hangi pencerelerin görüldüğünü yazar.
