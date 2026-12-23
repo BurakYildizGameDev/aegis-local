@@ -78,6 +78,7 @@ from aegis.drivers.android.install import (
     check_compat,
     install,
     read_apk_meta,
+    select_splits,
     uninstall,
     verify_installed,
 )
@@ -288,6 +289,10 @@ class AndroidDriver(BaseDriver):
         return self.clock.now() - max(0.0, self._device_now() - device_ts)
 
     # ------------------------------------------------------------ kurulum
+    def _apks(self, artifact: Path) -> list[Path]:
+        apks = apk_paths(artifact)
+        return apks if len(apks) == 1 else select_splits(apks, self.device_info())
+
     def setup(self, target: TargetSpec, network: NetworkSpec | None) -> AppInfo:
         self._target = target
         if network is not None and self._system_ca_wanted():
@@ -297,7 +302,7 @@ class AndroidDriver(BaseDriver):
             WireGuardTunnel.check(self.adb, self.device_info().is_emulator)
         meta = self.apk_meta or read_apk_meta(target.artifact_path)
         self.apk_meta = meta
-        paths = [*apk_paths(target.artifact_path), *target.extra_artifacts]
+        paths = [*self._apks(target.artifact_path), *target.extra_artifacts]
         install(
             self.adb,
             paths,
@@ -498,7 +503,7 @@ class AndroidDriver(BaseDriver):
             uninstall(self.adb, package)
             install(
                 self.adb,
-                apk_paths(self._target.artifact_path),
+                self._apks(self._target.artifact_path),
                 grant=self.cfg.grant_runtime_permissions,
                 package=package,
             )
