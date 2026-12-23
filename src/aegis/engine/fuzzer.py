@@ -25,6 +25,7 @@ import random
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from itertools import zip_longest
 from typing import cast
 
 from aegis.core.canary import CanaryKind
@@ -66,6 +67,9 @@ class _Field:
 @dataclass
 class _ScreenPlan:
     pending: list[tuple[str, PayloadSpec]]  # (alan imzası, payload) — sıralı
+    rest: list[tuple[str, PayloadSpec]] = field(
+        default_factory=list
+    )  # alan başına sınırı aşanlar: ikinci tur
     done: int = 0
     inline_done: int = 0
     field_types: dict[str, FieldType] = field(default_factory=dict)
@@ -163,6 +167,11 @@ def _long_text_early(chosen: list[PayloadSpec]) -> None:
     index = sizes.index(longest) if longest >= LONG_TEXT else 0
     if index > 1:
         chosen.insert(1, chosen.pop(index))
+
+
+def _round_robin(per_field: list[list[tuple[str, PayloadSpec]]]) -> list[tuple[str, PayloadSpec]]:
+    """Alanlar arasında sırayla: her alan erkenden en az bir payload alır."""
+    return [case for row in zip_longest(*per_field) for case in row if case is not None]
 
 
 class Fuzzer:
@@ -272,7 +281,26 @@ class Fuzzer:
             return self._start_case(screen, plan)
         if inline:
             return None
+        action = self._navigate(screen, graph)
+        if action is not None or not self._second_round():
+            return action
+        plan = self._plan_for(screen)
+        if plan is not None and plan.pending:
+            return self._start_case(screen, plan)
         return self._navigate(screen, graph)
+
+    def _second_round(self) -> bool:
+        """Ulaşılabilen formların denemeleri bitince alan başına sınırı aşan payload'lar da sıraya girer.
+        Ölçüldü (2 saatlik koşu): denemeler fuzz aşamasının 6. dakikasında bitti, kalan 34 dakikada kitaplığın
+        yarısı hiç denenmeden yalnız gezildi."""
+        if any(p.pending and self.goal_failures.get(h, 0) < MAX_GOAL_FAILURES for h, p in self.plans.items()):
+            return False
+        added = False
+        for plan in self._forms.values():
+            added = added or bool(plan.rest)
+            plan.pending.extend(plan.rest)
+            plan.rest = []
+        return added
 
     def on_result(self, action: Action, result: ActionResult) -> None:
         if action.payload_id and action.origin == "fuzzer":
@@ -319,6 +347,7 @@ class Fuzzer:
             return self.plans[here]
         rng = random.Random(derive_seed(self.master_seed, "fuzzer", here))
         per_field: list[list[tuple[str, PayloadSpec]]] = []
+        rest: list[list[tuple[str, PayloadSpec]]] = []
         for f in fields:
             chosen = self.library.select(
                 f.field_type, self.config.categories, rng, self.config.max_payloads_per_field
@@ -327,16 +356,25 @@ class Fuzzer:
             for n, spec in enumerate(self._dictionary_for(f.field_type), 1):
                 chosen.insert(min(n * DICTIONARY_STEP - 1, len(chosen)), spec)
             per_field.append([(f.signature, spec) for spec in chosen])
-        # Alanlar arasında sırayla (round-robin): her alan erkenden en az bir payload alır.
-        pending: list[tuple[str, PayloadSpec]] = []
-        for index in range(max((len(items) for items in per_field), default=0)):
-            pending.extend(items[index] for items in per_field if index < len(items))
-        plan = _ScreenPlan(pending=pending, field_types={f.signature: f.field_type for f in fields})
+            rest.append([(f.signature, spec) for spec in self._left_out(f.field_type, chosen)])
+        plan = _ScreenPlan(
+            pending=_round_robin(per_field),
+            rest=_round_robin(rest),
+            field_types={f.signature: f.field_type for f in fields},
+        )
         self.plans[here] = self._forms[form] = plan
         return plan
 
     def _dictionary_for(self, field_type: FieldType) -> list[PayloadSpec]:
         return [s for s in self.dictionary if s.accepts(field_type)][: self.config.max_dictionary_per_field]
+
+    def _left_out(self, field_type: FieldType, chosen: list[PayloadSpec]) -> list[PayloadSpec]:
+        """İlk tura girmeyenler; bu alan tipini açıkça hedefleyenler önce."""
+        used = {spec.id for spec in chosen}
+        pool = self.library.ui_candidates(field_type, self.config.categories)
+        if self.config.max_dictionary_per_field:
+            pool += [s for s in self.dictionary if s.accepts(field_type)]
+        return sorted((s for s in pool if s.id not in used), key=lambda s: "*" in s.targets)
 
     # ------------------------------------------------------------ vaka
     def _start_case(self, screen: ScreenState, plan: _ScreenPlan) -> Action | None:
