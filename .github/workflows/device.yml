@@ -12,7 +12,7 @@ on:
         description: "Yalnızca bu iş (docker, uzun, surum, apk, gercek, ajan, api); boş: cihaz testleri, kabul, docker"
         default: ""
       liste:
-        description: "gercek için uygulama listesi: uygulamalar (10), genis (50) ya da kor (50, körlemesine)"
+        description: "gercek için uygulama listesi: uygulamalar (10), genis (50) ya da kor (50, körlemesine); api için sürümler, ör. [30, 36]"
         default: "uygulamalar"
   pull_request:
     types: [labeled, synchronize, reopened]
@@ -117,7 +117,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [30, 31, 33, 35, 36]
+        api: ${{ fromJSON(startsWith(inputs.liste, '[') && inputs.liste || '[30, 31, 33, 35, 36]') }}
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: ./.github/actions/cihaz
