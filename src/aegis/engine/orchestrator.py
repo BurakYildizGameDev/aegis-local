@@ -42,7 +42,7 @@ from aegis import __version__
 from aegis.core.authz import USER_B_TRIGGER, AuthzRunner
 from aegis.core.clock import Clock
 from aegis.core.config import RunConfig, config_sha256
-from aegis.core.errors import AegisError, DriverError, NotLaunchable, ScopeViolation
+from aegis.core.errors import AegisError, DriverError, DriverTimeout, NotLaunchable, ScopeViolation
 from aegis.core.events import EventWriter, RunEvent
 from aegis.core.findings import Finding, FindingCandidate
 from aegis.core.fingerprint import FINGERPRINT_VERSION
@@ -498,7 +498,8 @@ class Orchestrator:
             self._emit("technical", {"name": "proxy_start_failed", "error": str(exc)[:500]})
             return
         mode = self.network.mode
-        self.net_monitor = NetworkMonitor(hosts, exclusive=mode is NetworkMode.WIREGUARD)
+        only_app = mode is NetworkMode.WIREGUARD or self.network.app_only
+        self.net_monitor = NetworkMonitor(hosts, exclusive=only_app)
         address = {"host": self.network.proxy_host, "port": self.network.proxy_port}
         self._emit("technical", {"name": "proxy_started", "mode": mode.value, **address})
 
@@ -1654,6 +1655,9 @@ def _compact_result(result: ActionResult) -> ActionResult:
     return result.model_copy(update={"text_after": f"{text[:LOG_TEXT_HEAD]}…", "achieved": achieved})
 
 
+FLOW_SCREEN_RETRY_S = 20.0
+
+
 class _FlowHost:
     """`SetupFlowRunner`'ın orkestratöre dar bakışı."""
 
@@ -1665,7 +1669,17 @@ class _FlowHost:
         return self._o.ctx.clock
 
     def flow_screen(self) -> ScreenState:
-        return self._o._screen()
+        """Yeni açılan uygulamanın ilk okuması yavaş olabilir (ARM64'te x64 Python: 4 sn'yi aştı); tek zaman
+        aşımı koşuyu bitirmez. Kurtarma merdiveni kurulum akışında çalışmaz."""
+        deadline = self.clock.now() + FLOW_SCREEN_RETRY_S
+        while True:
+            try:
+                return self._o._screen()
+            except DriverTimeout:
+                if self.clock.now() >= deadline:
+                    raise
+                self.flow_event("flow_screen_retry")
+                self.clock.sleep(1.0)
 
     def flow_perform(self, action: Action, secret: bool) -> ActionResult:
         o = self._o
