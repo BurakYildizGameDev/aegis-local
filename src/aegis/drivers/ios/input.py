@@ -19,7 +19,8 @@ TEXT_TOO_LONG = "TEXT_TOO_LONG"
 KEYS_PER_SECOND = 1000  # WebDriverAgent'ın üst sınırı; ölçülen hız saniyede ~500 harf, silme ~100
 TEXT_AFTER_LIMIT = 4096
 ROTATION_SETTLE_S = 1.0
-FOCUS_SETTLE_S = 0.3
+FOCUS_SETTLE_S = 0.3  # bu süreden sonra yeri doğrulanamayan odak da kabul edilir
+FOCUS_POLL_S = 0.05
 HOME_SETTLE_S = 1.0  # ana ekrana dönüş animasyonu
 MAX_RAPID_TAPS = 100
 
@@ -144,11 +145,28 @@ class InputPerformer:
         found, extra = self._resolve(action, screen)
         for _ in range(2):
             self.host.wda.tap(*found.bounds.center)
-            self.host.sleep(FOCUS_SETTLE_S)
-            element = self.host.wda.focused()
+            element = self._focused_in(found.bounds)
             if element is not None:
                 return element, found, extra
         raise DriverError("dokunulan alan odaklanmadı")
+
+    def _focused_in(self, target: Bounds) -> str | None:
+        """Odak hedefin üstündeyse hemen döner: metin, odağını henüz bırakmamış önceki alana yazılmaz.
+        Yeri uymayan odak (ör. metin alanını içeren satıra dokunuldu) ancak bekleme dolunca kabul edilir."""
+        deadline = self.host.now() + FOCUS_SETTLE_S
+        while True:
+            settled = self.host.now() >= deadline
+            element = self.host.wda.focused()
+            if element is not None and (settled or self._covers(element, target)):
+                return element
+            if settled:
+                return None
+            self.host.sleep(FOCUS_POLL_S)
+
+    def _covers(self, element: str, target: Bounds) -> bool:
+        box = self.host.wda.element_bounds(element)
+        x, y = target.center
+        return box is not None and box.x1 <= x <= box.x2 and box.y1 <= y <= box.y2
 
     def _input_text(self, action: Action, screen: ScreenState) -> dict[str, Any]:
         payload = action.payload or ""

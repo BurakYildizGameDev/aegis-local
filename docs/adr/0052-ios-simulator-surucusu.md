@@ -71,6 +71,10 @@ açıkken 0,6 sn; dokunma 0,4 sn; 17 harf yazma 0,4 sn, temizleyip yazma 0,8 sn.
 alanlarını çıkarmak ölçülebilir kazanç sağlamadı; süreyi `visible` belirler ve o gereklidir. En uzun duraklamalar simülatör açıldıktan sonraki
 ilk dakikalarda görülür: sistemin arka plan işleri makineyi doldurur, tek bir istek 80 sn'yi bulabilir.
 
+Metin girişi (dokun, odağı bekle, temizle, yaz, geri oku, klavyeyi kapat) 2,65 sn sürüyordu. Dokunuştan sonraki sabit 0,3 sn
+bekleme kaldırıldı: odaklanan öğenin yeri dokunulan alanla karşılaştırılır, uyuyorsa hemen yazılır (2,24 sn; 15 girişin
+15'i doğru). Uymuyorsa 0,3 sn dolana kadar yeniden sorulur, sonra eskisi gibi odaktaki alan kabul edilir.
+
 ## Sonuçlar
 
 - Motor kodu değişmedi. Yapılandırma şemasına `platform.ios` eklendi (eklemeli).
