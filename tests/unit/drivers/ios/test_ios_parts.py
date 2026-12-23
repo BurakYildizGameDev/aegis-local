@@ -217,6 +217,13 @@ def test_sample_tells_a_busy_main_thread_from_an_idle_one() -> None:
     assert crash.main_thread_busy(reading) is None  # aracın kendi ağaç isteği
 
 
+def test_app_code_on_the_stack_does_not_count_the_entry_point() -> None:
+    entry = ["UIKitCore!UIApplicationMain", "Deney!main", "dyld!start"]
+    assert crash.runs_app_code(["Foundation!sleep", "Deney!-[Ekran donma]", *entry], "Deney")
+    assert crash.runs_app_code(["Deney.debug.dylib!Ekran.donma()", *entry], "Deney")
+    assert not crash.runs_app_code(["UIKitCore!layout", *entry], "Deney")
+
+
 def test_swift_fatal_message() -> None:
     text = "Notlar/Depo.swift:12: Fatal error: Unexpectedly found nil while unwrapping an Optional value\n"
     assert crash.swift_fatal(text) == "Unexpectedly found nil while unwrapping an Optional value"
