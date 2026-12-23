@@ -155,6 +155,16 @@ def _signature(element: UIElement) -> str:
     )
 
 
+def _long_text_early(chosen: list[PayloadSpec]) -> None:
+    """Bu alan tipini hedefleyen en uzun metin en geç ikinci vakadır; ilk vaka tohuma kalır. Ölçüldü (T01, 22
+    kısa koşu): 5001 karakter tohum 91'de sona kaldı, dört koşunun ikisinde hata bulunamadan süre bitti."""
+    sizes = [0 if "*" in s.targets else int(s.params.get("count", 0)) for s in chosen]
+    longest = max(sizes, default=0)
+    index = sizes.index(longest) if longest >= LONG_TEXT else 0
+    if index > 1:
+        chosen.insert(1, chosen.pop(index))
+
+
 class Fuzzer:
     def __init__(
         self,
@@ -313,6 +323,7 @@ class Fuzzer:
             chosen = self.library.select(
                 f.field_type, self.config.categories, rng, self.config.max_payloads_per_field
             )
+            _long_text_early(chosen)
             for n, spec in enumerate(self._dictionary_for(f.field_type), 1):
                 chosen.insert(min(n * DICTIONARY_STEP - 1, len(chosen)), spec)
             per_field.append([(f.signature, spec) for spec in chosen])
