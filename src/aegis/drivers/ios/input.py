@@ -205,7 +205,8 @@ class InputPerformer:
         return {"achieved": self._drag(points, float(params.get("duration_s", 0.3)))}
 
     def _scroll(self, action: Action, screen: ScreenState) -> dict[str, Any]:
-        region, extra = self._whole(), {}
+        region = self._whole()
+        extra: dict[str, Any] = {}
         if action.target is not None:
             found, extra = self._resolve(action, screen)
             region = found.bounds
