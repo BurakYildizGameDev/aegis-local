@@ -49,7 +49,6 @@ SUBMIT_WORDS = frozenset(
 # Alanı olmayan ekranda bu sözcükler gönderim değil gezinmedir (ör. arama ekranını açan "Ara" düğmesi).
 _NEEDS_FIELD = frozenset({"search", "ara"})
 _WORD = re.compile(r"[a-z0-9]+")
-LATE_CLOSE_SETTLE_MS = 2000  # gönderince gecikmeli kapanan formda bekleme
 MAX_GOAL_FAILURES = 2
 DICTIONARY_STEP = 3  # her üçüncü vaka uygulamanın kendi sabitlerinden: ilk vakalar genel payload'lara kalır
 _CANARY_KINDS: frozenset[str] = frozenset(
@@ -180,9 +179,6 @@ class Fuzzer:
         self._case: tuple[str, PayloadSpec] | None = None  # süren vaka (alan imzası, payload)
         self._case_window: str | None = None  # satır içi vakanın pencere anahtarı
         self._retried: set[tuple[str, str, str]] = set()  # (form, alan, payload): vaka başına tek yineleme
-        self._submitted: str | None = None  # son gönderilen form; sonraki vakada tüketilir
-        self._after_submit = False  # süren vaka aynı formun gönderiminden hemen sonra mı başladı?
-        self._late_forms: set[str] = set()  # gönderdikten sonra gecikmeli kapandığı görülen formlar
         self._nav: list[Action] = []
         self._goal: str | None = None
         self.goal_failures: dict[str, int] = {}
@@ -220,8 +216,7 @@ class Fuzzer:
         """Başlatma/kurtarma sonrası yarım vaka ve gezinme planı geçersizdir."""
         self._case = self._case_window = None
         self._queue = []
-        self._queue_form = self._submitted = None
-        self._after_submit = False
+        self._queue_form = None
         self._nav = []
         self._goal = None
 
@@ -249,16 +244,9 @@ class Fuzzer:
             return None
         if self._queue:
             if self._queue_form == form_identity(screen):
-                step = self._queue.pop(0)
-                if step.params.get("submit"):
-                    self._submitted = self._queue_form
-                    if self._queue_form in self._late_forms:
-                        step.params["settle_ms"] = LATE_CLOSE_SETTLE_MS
-                return step
+                return self._queue.pop(0)
             # Vaka ortasında ekran değişti: kalan adımlar geçersiz. Ölçüldü (T01, tohum 91): not kaydedilince
             # form 1,5 sn sonra kapanıyor, sıradaki metin kapanan forma yazılıp kayboluyordu.
-            if self._after_submit and self._queue_form is not None:
-                self._late_forms.add(self._queue_form)  # bundan sonra kapanması beklenir
             self.requeue_interrupted()
             self._queue = []
             self._queue_form = None
@@ -363,8 +351,6 @@ class Fuzzer:
                     steps.append(submit)
             self._queue = steps[1:]
             self._queue_form = form_identity(screen)
-            self._after_submit = self._submitted == self._queue_form
-            self._submitted = None
             return steps[0]
         return None
 
