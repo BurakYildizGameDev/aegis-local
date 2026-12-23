@@ -306,6 +306,14 @@
           "title": "Origins",
           "type": "array"
         },
+        "other_messages": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Other Messages",
+          "type": "array"
+        },
         "related_action_ids": {
           "default": [],
           "items": {

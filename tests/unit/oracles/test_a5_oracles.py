@@ -260,6 +260,38 @@ def test_activity_leak_reported_when_the_process_changes() -> None:
     assert held(oracle, ctx, [0, 3, 3], pid=3) == []  # koşu başına bir kez
 
 
+def test_leak_baseline_comes_from_the_whole_run() -> None:
+    """Ölçüldü (T05, tohum 92): yeni sürecin ilk ölçümü sızıntılı ekrandan sonraya düştü."""
+    oracle = MemoryTrendOracle()
+    ctx = Ctx()
+    held(oracle, ctx, [0, 0, 0])
+    held(oracle, ctx, [1, 1, 2, 2], pid=2)
+    [c] = oracle.finalize(ctx)
+    assert (c.extra["held"], c.extra["base"]) == (2, 0)
+    steady = MemoryTrendOracle()  # uygulama hep iki tane tutuyorsa başlangıç değeri de ikidir
+    held(steady, ctx, [2, 2, 2])
+    held(steady, ctx, [2, 2, 3, 3], pid=2)
+    assert steady.finalize(ctx) == []
+
+
+def test_leak_is_credited_to_the_leaking_screen_not_the_home_screen() -> None:
+    """Ölçüldü: ana ekran her örnekte görülür; 36 raporun 21'inde o yazıyordu."""
+    oracle = MemoryTrendOracle()
+    ctx = Ctx()
+    for windows, count in (
+        ((".AnaEkran",), 0),
+        ((".Sizinti", ".AnaEkran"), 1),
+        ((".Ayarlar", ".AnaEkran"), 1),
+        ((".Sizinti", ".AnaEkran"), 2),
+        ((".AnaEkran",), 2),
+    ):
+        for window in windows:
+            oracle.on_event(ctx, screen(window))
+        held(oracle, ctx, [count])
+    [c] = oracle.finalize(ctx)
+    assert c.fingerprint_key == "activity_leak|.Sizinti"
+
+
 def test_transient_retention_is_not_a_leak() -> None:
     """A17 geniş tur: gecikmeli mesajın bir süre tuttuğu Activity'ler sonunda toplanıyor."""
     ctx = Ctx()
