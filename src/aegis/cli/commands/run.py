@@ -62,7 +62,7 @@ from aegis.drivers.rpc.client import RpcDriverClient
 from aegis.drivers.windows.driver import WindowsDriver
 from aegis.drivers.windows.process import LaunchPlan, resolve_launch
 from aegis.drivers.windows.shortcut import find_app_path
-from aegis.drivers.windows.wer import unrestored_windows_guard
+from aegis.drivers.windows.wer import unrestored_windows_run
 from aegis.engine.budget import build_phase_plan
 from aegis.engine.component_fuzzer import ComponentSetup, load_extra_dictionary
 from aegis.engine.orchestrator import Orchestrator, RunResult
@@ -409,7 +409,7 @@ def _run(
                 launch_plan,
                 allow_unisolated,
                 allow_clear_data,
-                [r.root for r in unfinished if unrestored_windows_guard(r.windows_guard_path)],
+                [r.root for r in unfinished if unrestored_windows_run(r.root)],
                 allow_install=allow_install,
             )
         manifest_extra = {

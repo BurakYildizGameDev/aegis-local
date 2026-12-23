@@ -11,7 +11,7 @@ from aegis.core.errors import ConfigError
 from aegis.core.models import Platform
 from aegis.drivers.windows.driver import WindowsDriver
 from aegis.drivers.windows.process import LaunchPlan, resolve_launch
-from aegis.drivers.windows.wer import unrestored_windows_guard
+from aegis.drivers.windows.wer import unrestored_windows_run
 
 
 class WindowsDriverFactory:
@@ -40,7 +40,7 @@ class WindowsDriverFactory:
             for path in self.work_dir.iterdir()
             if path.is_dir()
             and path != run_dir
-            and unrestored_windows_guard(path / "windows_state_guard.json")
+            and unrestored_windows_run(path)
         ]
         return WindowsDriver(
             config,
