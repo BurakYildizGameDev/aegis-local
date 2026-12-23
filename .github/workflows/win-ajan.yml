@@ -1,0 +1,109 @@
+# W11: Python gerektirmeyen Windows ajan paketi üretilir ve iki mimaride gerçek koşuyla denenir.
+name: Windows ajan paketi
+
+on:
+  pull_request:
+    paths:
+      - "src/aegis/drivers/rpc/**"
+      - "src/aegis/drivers/windows/**"
+      - "src/aegis/cli/commands/agent.py"
+      - "scripts/build_agent_win.py"
+      - "uv.lock"
+      - ".github/workflows/win-ajan.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: win-ajan-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  paket:
+    name: paket (${{ matrix.arch }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        arch: [x64, arm64]
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - run: uv run --no-project python scripts/build_agent_win.py --arch ${{ matrix.arch }} --out dist
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: aegis-agent-win-${{ matrix.arch }}
+          path: dist/aegis-agent-win-${{ matrix.arch }}.zip
+          if-no-files-found: error
+
+  dene:
+    name: dene (${{ matrix.runner }})
+    needs: paket
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    env:
+      PYTHONUTF8: "1"
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: windows-2025, arch: x64}
+          - {runner: windows-11-arm, arch: arm64}
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-dotnet@v6.1.0
+        with:
+          dotnet-version: "10.0.x"
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - run: uv sync --locked --extra dev --extra windows
+      - name: Hedef uygulamayı derle
+        shell: pwsh
+        run: |
+          ./test-targets/windows/AegisTargetWin/build.ps1 -Rid win-${{ matrix.arch }} -Variant buggy
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: aegis-agent-win-${{ matrix.arch }}
+          path: paket
+      - name: Masaüstünü hazırla
+        shell: pwsh
+        run: |
+          Get-Process -Name WWAHost -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+          Start-Sleep -Seconds 2
+          uv run python scripts/ci/win_onplan.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Paketteki ajanla koşu
+        shell: pwsh
+        run: |
+          # Boşluklu ve Türkçe karakterli klasör: baslat.cmd kendi yolundan çalışmalı.
+          $kok = Join-Path $env:RUNNER_TEMP "ajan klasörü"
+          Expand-Archive paket/aegis-agent-win-${{ matrix.arch }}.zip $kok
+          $ajanKok = Join-Path $kok "aegis-agent-win-${{ matrix.arch }}"
+          $port = Join-Path $env:RUNNER_TEMP "ajan.port"
+          $ajan = Start-Process -FilePath (Join-Path $ajanKok "baslat.cmd") -ArgumentList "--port-file", $port -PassThru -NoNewWindow
+          try {
+            $son = (Get-Date).AddSeconds(60)
+            while ((Get-Date) -lt $son -and -not (Test-Path $port)) { Start-Sleep -Milliseconds 250 }
+            if (-not (Test-Path $port)) { throw "Ajan 60 sn içinde açılmadı" }
+            $hedef = "test-targets/windows/AegisTargetWin/out/win-${{ matrix.arch }}/buggy"
+            uv run aegis run --platform windows --artifact $hedef --app-id AegisTargetWin.exe --driver-endpoint "127.0.0.1:7700" --token-file (Join-Path $ajanKok "ajan.token") --duration 60 --seed 7 --out reports/ajan
+            if ($LASTEXITCODE -notin 0, 1) { exit $LASTEXITCODE }
+            uv run python -c "import json, pathlib, sys; root = pathlib.Path('reports/ajan'); reports = list(root.rglob('report.json')); events = [json.loads(line) for p in root.rglob('events.jsonl') for line in p.read_text(encoding='utf-8').splitlines() if line.strip()]; seen = [e for e in events if e.get('kind') == 'screen_observed' and e.get('data', {}).get('is_target_app')]; print(f'Paket ajanı: {len(reports)} rapor, {len(seen)} hedef ekran'); sys.exit(0 if reports and seen else 1)"
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          } finally {
+            taskkill /T /F /PID $ajan.Id | Out-Null
+          }
+          exit 0
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: ajan-kosusu-${{ matrix.runner }}
+          path: reports
+          if-no-files-found: warn

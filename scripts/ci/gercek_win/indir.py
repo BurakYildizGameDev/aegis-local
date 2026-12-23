@@ -68,6 +68,32 @@ def aumid_klasor_bul(aumid: str) -> Path:
     return Path(yol_metni)
 
 
+def msix_kur(paket: Path, bagimliliklar: list[Path]) -> None:
+    """(W11) Paketi bağımlılıklarıyla kurar; yalnız tek kullanımlık CI koşucusunda çağrılır."""
+    # `-DependencyPath`, paketin doğrudan kullanmadığı bir bağımlılık verilince bütün kurulumu reddeder; bu
+    # yüzden tek tek kurulur. 0x80073D06: makinede daha yenisi var.
+    komut = (
+        "$ErrorActionPreference = 'Stop'; "
+        "foreach ($b in ($env:AEGIS_BAGIMLILIK -split '\\|' | Where-Object { $_ })) { "
+        "try { Add-AppxPackage -Path $b } "
+        "catch { if ($_.Exception.Message -notmatch '0x80073D06') { throw } } }; "
+        "Add-AppxPackage -Path $env:AEGIS_PAKET"
+    )
+    ortam = {k: v for k, v in os.environ.items() if k.upper() != "PSMODULEPATH"}
+    ortam |= {"AEGIS_PAKET": str(paket), "AEGIS_BAGIMLILIK": "|".join(str(b) for b in bagimliliklar)}
+    sonuc = subprocess.run(
+        ["powershell", "-NoProfile", "-NonInteractive", "-Command", komut],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        env=ortam,
+        check=False,
+    )
+    if sonuc.returncode != 0:
+        raise SystemExit(f"MSIX kurulamadı ({paket.name}): {sonuc.stderr.strip() or sonuc.stdout.strip()}")
+
+
 def sha256_dosya(yol: Path) -> str:
     """Dosyanın SHA-256 özetini akışla hesaplar (tümünü belleğe almaz)."""
     ozet = hashlib.sha256()
@@ -80,9 +106,11 @@ def sha256_dosya(yol: Path) -> str:
 def dosya_indir(adres: str, hedef: Path) -> None:
     """URL'den 3 denemeyle akış halinde indirir."""
     hedef.parent.mkdir(parents=True, exist_ok=True)
+    # Files'ın sunucusu kütüphanenin varsayılan adını reddediyor; araç kendi adını söyler.
+    istek = urllib.request.Request(adres, headers={"User-Agent": "aegis-gercek-tur/1.0"})
     for deneme in range(1, 4):
         try:
-            with urllib.request.urlopen(adres, timeout=120) as yanit, hedef.open("wb") as f:
+            with urllib.request.urlopen(istek, timeout=120) as yanit, hedef.open("wb") as f:
                 while parca := yanit.read(PARCA_BOYUTU):
                     f.write(parca)
             return
@@ -231,6 +259,20 @@ def _liste_oku(liste_yolu: Path) -> dict[str, dict[str, Any]]:
     return {str(k): v for k, v in veri["uygulamalar"].items()}
 
 
+def _dogrulanmis_indir(
+    kayit: dict[str, Any], dizin: Path, uygulama: str, al: Callable[[str, Path], None]
+) -> Path:
+    adres = str(kayit["adres"])
+    beklenen_sha = str(kayit["sha256"]).lower()
+    hedef = dizin / (urllib.parse.urlsplit(adres).path.rsplit("/", 1)[-1] or f"{uygulama}.bin")
+    al(adres, hedef)
+    gelen_sha = sha256_dosya(hedef)
+    if gelen_sha != beklenen_sha:
+        hedef.unlink(missing_ok=True)
+        raise SystemExit(f"SHA-256 tutmuyor: {uygulama}: beklenen {beklenen_sha}, gelen {gelen_sha}")
+    return hedef
+
+
 def indir(
     uygulama: str,
     dizin: Path,
@@ -239,6 +281,7 @@ def indir(
     indirici: Callable[[str, Path], None] | None = None,
     appx_bul: Callable[[str], Path] | None = None,
     seven_zip_ac: Callable[[Path, Path], Path] | None = None,
+    appx_kur: Callable[[Path, list[Path]], None] | None = None,
 ) -> HazirUygulama:
     """Listeden uygulamayı hazırlar (indirme/doğrulama/açma ya da Appx konumu)."""
     kayit = _liste_oku(liste_yolu).get(uygulama)
@@ -246,23 +289,18 @@ def indir(
         raise SystemExit(f"listede yok: {uygulama}")
 
     aumid = str(kayit.get("aumid") or "").strip()
+    al = indirici or dosya_indir
     if aumid:
+        if kayit.get("adres"):
+            ekler = kayit.get("bagimliliklar") or []
+            bagimliliklar = [_dogrulanmis_indir(ek, dizin, uygulama, al) for ek in ekler]
+            (appx_kur or msix_kur)(_dogrulanmis_indir(kayit, dizin, uygulama, al), bagimliliklar)
         bul = appx_bul or aumid_klasor_bul
         return HazirUygulama(klasor=bul(aumid), exe="", aumid=aumid)
 
-    adres = str(kayit["adres"])
-    beklenen_sha = str(kayit["sha256"]).lower()
     bicim = str(kayit["bicim"])
     exe_adi = str(kayit["exe"])
-
-    dosya_adi = urllib.parse.urlsplit(adres).path.rsplit("/", 1)[-1] or f"{uygulama}.bin"
-    hedef_dosya = dizin / dosya_adi
-    (indirici or dosya_indir)(adres, hedef_dosya)
-
-    gelen_sha = sha256_dosya(hedef_dosya)
-    if gelen_sha != beklenen_sha:
-        hedef_dosya.unlink(missing_ok=True)
-        raise SystemExit(f"SHA-256 tutmuyor: {uygulama}: beklenen {beklenen_sha}, gelen {gelen_sha}")
+    hedef_dosya = _dogrulanmis_indir(kayit, dizin, uygulama, al)
 
     acilan = dizin / f"{uygulama}-acilan"
     if acilan.exists():

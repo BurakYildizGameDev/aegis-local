@@ -5,6 +5,34 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-23
+
+Windows kurucuları ve ajan paketi (Doküman 5, W-Faz 11). MSI ve MSIX dosyaları tek kullanımlık makinede kurulup test
+edilir, sonra kaldırılır; test makinesine Python kurmadan açılan ajan paketi gelir. Kabul: 15 hatanın tespiti üç
+makinede ve üç tohumla %100; Android'de altı tohumla %88–100. Sınırlar: Windows Sandbox ve `setup.exe` kurucuları
+desteklenmez; araç zorla kapatılırsa kurduğu uygulama makinede kalır.
+
+### Eklendi
+- **W-Faz 11**:
+  - Windows ajan paketi (`aegis-agent-win-x64.zip`, `-arm64.zip`): test makinesine Python kurmadan `baslat.cmd` ile
+    açılır. `scripts/build_agent_win.py` üretir.
+  - `--allow-install`: MSI ve MSIX kurucuları sessizce kurulur, test edilir ve koşudan sonra kaldırılır (ADR 0049).
+    Yalnız tek kullanımlık makineler içindir; uygulama zaten kuruluysa araç ona dokunmaz.
+  - Statik analiz LZX ile sıkıştırılmış MSI'ların içindeki dosyaları da inceler; önceden atlanıyordu.
+  - Uygulama kısayoldan (`.lnk`) ya da `launch: shell` ile App Paths'teki adından başlatılabilir.
+
+### Düzeltildi
+- Uzak ajan: uygulama klasörü artık bağlantı üzerinden gönderilir ve `--share-dir` içinden de kullanılabilir. Önceden
+  belgede yazdığı hâlde ikisi de hata veriyordu. Adında boşluk ya da Türkçe harf olan dosyalar da artık gönderilir.
+
+### Değişti
+- **W-Faz 11**:
+  - Metin yazıldıktan sonra başka bir pencere öne geçerse form denemesi bir kez yinelenir; önceden metin hiç
+    gönderilmeden atlanıyordu.
+  - Gönder düğmesi tahminse uzun metinler düğmeler arasında paylaştırılır; önceden hepsi aynı düğmeye gidebiliyordu.
+  - `PERF-HANDLE-001`: yeni ekranla aynı aralığa denk gelen GDI/USER artışı, aynı büyüklükte yinelendiyse sızıntıya
+    sayılır.
+
 ## [1.1.0] - 2026-12-23
 
 Windows masaüstü uygulamaları desteği (Doküman 5, W-Faz 0–10). `aegis run --platform windows` uygulamayı UI Automation
@@ -159,7 +187,7 @@ desteği yoktur, x64 Windows 11 istemcisi otomatik test edilmez. Başlangıç: `
     preflight RDP oturumunda uyarı ve kilitli ekranda engelleyici üretir.
   - `aegis agent serve --driver windows --allow-unisolated` ile uzak ajan olarak
     ([uzak ajan belgesi](docs/kullanim/11-uzak-ajan.md)).
-  - Telemetri ve gizlilik (W6), ağ (W13) henüz yok:
+  - Ağ yakalama henüz yok:
     [Windows belgesi](docs/kullanim/12-windows.md).
 - **W-Faz 1 — uzak ajan** (ADR 0040): sürücü ayrı bir süreçte ya da makinede çalışabilir.
   - `aegis agent serve --driver android|fake --token-file …`: cihazın bağlı olduğu makinede sürücüyü TCP üzerinden

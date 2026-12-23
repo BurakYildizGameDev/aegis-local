@@ -413,3 +413,44 @@ def test_new_child_processes_do_not_count_as_user_object_growth() -> None:
         metrics = {"user_objects": 186 + 40 * i, "processes": 14}
         out += oracle.on_event(ctx, _telemetry(i + 8, 70.0 + 10 * i, metrics=metrics))  # type: ignore[arg-type]
     assert [c.extra["series"] for c in out] == ["user_objects"]
+
+
+def _run_gdi(samples: list[tuple[int, bool]]) -> list[Any]:
+    """(GDI sayısı, bu aralıkta yeni ekran açıldı mı) örnekleri; ilk örnek ısınmadan sonraki taban."""
+    oracle = HandleTrendOracle()
+    ctx = _Ctx()
+    out = list(oracle.on_event(ctx, _telemetry(1, 0.0, metrics={"gdi_objects": 31})))
+    seq = 1
+    for i, (gdi, fresh) in enumerate(samples):
+        ts = WARMUP_S + 1 + i * 3
+        if fresh:
+            seq += 1
+            out += oracle.on_event(ctx, _screen(seq, ts, f"s:yeni{i}"))
+        seq += 1
+        out += oracle.on_event(ctx, _telemetry(seq, ts + 1, metrics={"gdi_objects": gdi}))
+    return out + oracle.finalize(ctx)
+
+
+def test_leak_step_that_meets_a_new_screen_still_counts() -> None:
+    """(W11) WT04, tohum 41: süreç yeniden başlayınca ekranlar yine yeni sayılıyor, üç eşit adımın ikisi
+    keşfe yazılıyordu. Kalan +50 eşiğin altındaydı ve sızıntı bildirilmiyordu."""
+    grown = [(131, True), (178, True), (178, False), (228, True), (228, False), (278, False)]
+    out = _run_gdi([*grown, *[(278, False)] * 3])
+    assert len(out) == 1
+    assert out[0].extra["persisted_growth"] == 147  # son üç ölçüm 278
+    assert "keşfe" not in out[0].description
+
+
+def test_new_screen_growth_that_is_not_repeated_stays_excused() -> None:
+    different_size = [(31, False), (131, True), (171, False), *[(211, False)] * 4]
+    assert _run_gdi(different_size) == []
+    only_new_screens = [(31, False), (81, True), (131, True), *[(181, True)] * 4]
+    assert _run_gdi(only_new_screens) == []
+
+
+def test_reported_counts_are_real_measurements() -> None:
+    """(W11) Gerçek turda "-114 → 33" yazıyordu: keşif payı düşülmüş seri olduğu gibi gösteriliyordu."""
+    [found] = _run_gdi([(40, False), (240, True), (265, False), (310, False), *[(350, False)] * 3])
+    assert found.extra["last"] == 350
+    assert found.extra["base"] == 240
+    assert found.extra["persisted_growth"] == 110

@@ -125,7 +125,7 @@ def test_mszip_msi_tables_finding_and_files() -> None:
     assert "AegisMsiTest" in report.strings
 
 
-def test_high_msi_lzx_skipped_and_same_tables() -> None:
+def test_high_msi_lzx_files_and_same_tables() -> None:
     raw = (FIXTURES / "aegis-test-high.msi").read_bytes()
     report = analyze_msi(raw, "aegis-test-high.msi")
 
@@ -140,8 +140,14 @@ def test_high_msi_lzx_skipped_and_same_tables() -> None:
     assert report.findings[0].candidate.rule_id == "STATIC-WIN-015"
     assert report.findings[0].location.element == "CustomAction ElevatedCmd"
 
-    assert report.files == []
-    assert any("LZX" in note for note in report.skipped)
+    assert report.skipped == []
+    by_path = {f.rel_path: f.data for f in report.files}
+    assert by_path == {
+        f"aegis-test-high.msi!/{n}": (FIXTURES / n).read_bytes() for n in ("config.ini", "readme.txt")
+    }
+    late = analyze_msi(raw, "aegis-test-high.msi", deadline=0.0)
+    assert late.files == []
+    assert any("zaman sınırı" in note for note in late.skipped)
 
 
 def test_cab_decompressor_none_and_mszip_multiblock() -> None:

@@ -180,7 +180,7 @@ jobs:
           AUMID: ${{ steps.indir.outputs.aumid }}
         run: |
           Set-NetFirewallProfile -All -Enabled True -DefaultOutboundAction Allow
-          if ($env:AUMID) {
+          if ($env:AUMID -like 'Microsoft.WindowsCalculator*') {
             Write-Host "AUMID uygulaması ($env:UYGULAMA): paket klasörü korumalı ve ağ kullanmıyor, uygulama engeli atlanıyor."
           } else {
             $exeler = Get-ChildItem -Path $env:KLASOR -Recurse -Filter '*.exe' -File

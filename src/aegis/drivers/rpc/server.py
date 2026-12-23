@@ -13,9 +13,11 @@ import hashlib
 import hmac
 import platform as host_platform
 import secrets
+import shutil
 import socket
 import threading
 import time
+import zipfile
 from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
@@ -62,6 +64,7 @@ from aegis.drivers.rpc.protocol import (
 )
 
 MAX_PENDING_UPLOADS = 8
+MAX_FOLDER_BYTES = 2 * 1024**3  # açılmış klasör; yerel taşınabilir kopyanın sınırıyla aynı
 # Yeni bağlantı geldiğinde önceki hâlâ açıksa bu kadar beklenir: az önce kapanan istemcinin yeri boşalsın.
 TAKEOVER_WAIT_S = 2.0
 
@@ -292,7 +295,7 @@ class RpcDriverServer:
             # Uzantı korunur: adb yalnızca .apk/.apex uzantılı dosyayı kurar (GitHub ajan turu). Ad desenle
             # doğrulandı (klasör ayırıcı yok); yine de yalnızca son uzantı alınır.
             path = self.work_dir / f"{file_id}{Path(params.name).suffix[:16]}"
-            self._uploads[file_id] = _Upload(path, path.open("wb"), params.size, params.sha256)
+            self._uploads[file_id] = _Upload(path, path.open("wb"), params.size, params.sha256, params.folder)
             return FileRef(file_id=file_id, size=params.size, sha256=params.sha256)
         if method == "file_write_chunk":
             params = cast(FileWriteChunkParams, params)
@@ -316,12 +319,12 @@ class RpcDriverServer:
             if len(content) != upload.size or hashlib.sha256(content).hexdigest() != upload.sha256:
                 upload.path.unlink(missing_ok=True)
                 raise RpcError(ErrorCode.INVALID_PARAMS, "dosya boyutu veya SHA-256 uyuşmuyor")
-            self._files[params.file_id] = upload.path
+            self._files[params.file_id] = _extract(upload.path) if upload.folder else upload.path
             return FileRef(file_id=params.file_id, size=upload.size, sha256=upload.sha256)
         if method == "file_read":
             params = cast(FileReadParams, params)
             stored_path = self._files.get(params.file_id)
-            if stored_path is None:
+            if stored_path is None or stored_path.is_dir():
                 raise RpcError(ErrorCode.FILE_NOT_FOUND, "dosya bulunamadı")
             with stored_path.open("rb") as stream:
                 stream.seek(params.offset)
@@ -335,7 +338,10 @@ class RpcDriverServer:
             released_path = self._files.pop(params.file_id, None)
             if released_path is None:
                 raise RpcError(ErrorCode.FILE_NOT_FOUND, "dosya bulunamadı")
-            released_path.unlink(missing_ok=True)
+            if released_path.is_dir():
+                shutil.rmtree(released_path, ignore_errors=True)
+            else:
+                released_path.unlink(missing_ok=True)
             return None
         if method == "setup":
             params = cast(SetupParams, params)
@@ -397,7 +403,7 @@ class RpcDriverServer:
         if (
             not candidate.is_relative_to(self.share_dir)
             or ".." in Path(artifact).parts
-            or not candidate.is_file()
+            or not candidate.exists()
         ):
             raise RpcError(ErrorCode.INVALID_PARAMS, "yapı dosyası yolu paylaşım klasörü dışında")
         return candidate
@@ -458,10 +464,27 @@ class RpcDriverServer:
         conn.sendall(encode_frame(message, self.max_message_bytes))
 
 
+def _extract(archive: Path) -> Path:
+    """(W11) Yüklenen klasör zip'ini kendi adıyla bir klasöre açar ve zip'i siler."""
+    target = archive.with_suffix("")
+    try:
+        with zipfile.ZipFile(archive) as bundle:
+            if sum(item.file_size for item in bundle.infolist()) > MAX_FOLDER_BYTES:
+                raise RpcError(ErrorCode.INVALID_PARAMS, "yüklenen klasör 2 GB sınırını aşıyor")
+            target.mkdir()
+            bundle.extractall(target)  # mutlak yolları ve '..' parçalarını zipfile ayıklar
+    except zipfile.BadZipFile as exc:
+        raise RpcError(ErrorCode.INVALID_PARAMS, "yüklenen klasör açılamadı") from exc
+    finally:
+        archive.unlink(missing_ok=True)
+    return target
+
+
 @dataclass
 class _Upload:
     path: Path
     handle: BinaryIO
     size: int
     sha256: str
+    folder: bool = False
     written: int = 0

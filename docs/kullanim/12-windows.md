@@ -54,10 +54,35 @@ x64 ve ARM64 makineler test edilir. Windows 11'in otomatik testi ARM64'tedir; x6
 | Kurulum biçimi | Durum |
 |---|---|
 | `.exe` ya da klasör (taşınabilir), kurulu `.exe`, kurulu paket uygulaması (AUMID) | Çalıştırılır |
-| `.msi`, `.msix`, `.appx`, kurucu `.exe` | Kurulmaz; `.msi`, `.msix` ve `.appx` yalnızca [statik analizden](#statik-analiz) geçer |
+| `.msi`, `.msix`, `.appx`, `.msixbundle`, `.appxbundle` | [`--allow-install`](#kurucular) ile kurulur, koşudan sonra kaldırılır; yoksa yalnızca [statik analizden](#statik-analiz) geçer |
+| Kurucu `.exe` (setup) | Kurulmaz |
+
+## Kurucular
+
+MSI ve MSIX dosyaları ek bir onayla kurulup test edilir:
+
+```powershell
+aegis run --platform windows --artifact Kurulum.msi --allow-unisolated --allow-install
+```
+
+**Bunu yalnız silebileceğiniz bir makinede yapın** (sanal makine, CI makinesi): kurucu istediği kodu çalıştırabilir.
+
+- Uygulama ya da başka bir sürümü zaten kuruluysa araç hiçbir şeye dokunmadan durur.
+- Koşu bitince ya da başlayamazsa uygulama kaldırılır. Araç zorla kapatılırsa uygulama kurulu kalır; Windows
+  ayarlarından kaldırın.
+- Birden çok program kuruluyorsa hangisinin açılacağını `--app-id Uygulama.exe` ile seçin.
+- Bütün kullanıcılara kurulan MSI için aracı yönetici olarak başlatın.
+- İmzasına güvenilmeyen MSIX kurulmaz ve araç sertifika eklemez. Kendi imzaladığınız test paketi için sertifikayı test
+  makinesinin "Güvenilen Kişiler" deposuna siz ekleyin.
+- MSIX'in ayrı bağımlılık paketleri (VCLibs, Windows App Runtime) varsa onları önceden siz kurun; araç yalnız verdiğiniz
+  dosyayı kurar.
+- Uzak ajanda izni ajanı başlatan verir: `aegis agent serve … --allow-install`.
+- `aegis replay` ve `aegis minimize` kurucu çalıştırmaz.
 
 ## Bilinen sınırlar
 
+- Sekmeli uygulamalarda keşif çok sayıda sekme açabilir; bellek artışı bulgusunu (`PERF-MEM-001`) sızıntı saymadan önce
+  sekmeleri kapatınca belleğin düşüp düşmediğine bakın.
 - Her hata her koşuda bulunmaz. Önemli bir sürümden önce farklı `--seed` değerleriyle birkaç koşu yapın.
 - Çok sekmeli ayar pencereleri keşif süresinin büyük bölümünü alabilir; bazı pencereler hiç açılmayabilir. Raporun
   kapsam bölümü hangi pencerelerin görüldüğünü yazar.
@@ -73,7 +98,11 @@ x64 ve ARM64 makineler test edilir. Windows 11'in otomatik testi ARM64'tedir; x6
 
 Taşınabilir uygulamalar için `.exe` içeren klasörü, kurulu uygulamalar için `.exe` yolunu verebilirsiniz.
 Paket uygulamalarında InstallLocation klasörüyle AUMID ve `platform.windows.launch: aumid` kullanılır.
-MSI/MSIX/AppX kurucuları çalıştırılmaz; `launch: shell` W11'e bırakılmıştır.
+MSI/MSIX/AppX kurucuları için [Kurucular](#kurucular) bölümüne bakın.
+
+Masaüstü ya da Başlat menüsü kısayolu (`.lnk`) da verilebilir; kısayoldaki argümanlar ve çalışma klasörü kullanılır.
+`platform.windows.launch: shell` ayarıyla yalnız programın adı yeter (Windows'un App Paths kaydındaki programlar):
+`--artifact notepad++.exe`. Doğrudan bir `.exe` göstermeyen kısayollarda ve uzak ajanda `.exe` yolunu verin.
 
 Taşınabilir uygulama klasörlerinde CLEAR_DATA ve REINSTALL kullanılabilir. Kurulu `.exe` verisini silmek
 için ayrıca `--allow-clear-data` gerekir; yalnızca `app_data_paths` altında izin verilen yollar silinir.
@@ -135,8 +164,8 @@ dizgeler sır tarayıcıdan geçer (`STATIC-SECRET-*`). URL'ler, MSIX protokolle
 Uygulamanın kendi ikilileri çalışma zamanından ayrılır: şirket adı "Microsoft Corporation" olanlar, `System.*.dll`,
 `Microsoft.*.dll`, VC++ ve .NET çalışma zamanı ile Chromium/Electron dosyaları kurallara girmez. Kardeş `.dll`'si olan
 .NET başlatıcısına (apphost) sertleştirme kuralları uygulanmaz. Paketler diske açılmaz; boyut, üye sayısı ve iç içe
-derinlik sınırlıdır, yol geçişi içeren paket atlanır. MSI içindeki CAB'ler yalnızca MSZIP ise açılır; LZX (WiX'in
-varsayılanı) W11'e kadar "eksik analiz" olarak bildirilir. İmzalı MSIX paketinde (kurulu paket klasöründe ya da
+derinlik sınırlıdır, yol geçişi içeren paket atlanır. MSI içindeki MSZIP ve LZX CAB'ler açılır; Quantum ve MSI'ın
+dışındaki CAB'ler "eksik analiz" olarak bildirilir. İmzalı MSIX paketinde (kurulu paket klasöründe ya da
 `.msix` içinde `AppxSignature.p7x` varsa) imza paket düzeyindedir; içindeki ikililere `STATIC-WIN-006` yazılmaz.
 
 ## Çökme, donma ve WER

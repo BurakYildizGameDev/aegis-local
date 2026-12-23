@@ -42,13 +42,15 @@ def test_resolve_launch(tmp_path: Path) -> None:
     invalid = (
         (tmp_path / "x.msi", None, "auto"),
         (installed, "id", "auto"),
-        (folder, None, "shell"),
         (folder, None, "aumid"),
         (tmp_path / "missing.exe", None, "auto"),
     )
     for artifact, app_id, launch in invalid:
         with pytest.raises(ConfigError):
             resolve_launch(artifact, app_id, launch)
+
+    plan = resolve_launch(tmp_path / "x.msi", None, "exe", allow_install=True)
+    assert (plan.kind, plan.app_name) == ("installer", "x")
 
     with pytest.raises(ConfigError):
         resolve_launch(folder, "../outside.exe", "auto")

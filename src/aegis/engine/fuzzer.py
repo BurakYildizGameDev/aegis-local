@@ -69,6 +69,7 @@ class _ScreenPlan:
     done: int = 0
     inline_done: int = 0
     field_types: dict[str, FieldType] = field(default_factory=dict)
+    long_sent: dict[str, int] = field(default_factory=dict)  # düğme → aldığı uzun metin sayısı
 
 
 def is_submit(element: UIElement, has_fields: bool = True) -> bool:
@@ -86,6 +87,9 @@ def is_submit(element: UIElement, has_fields: bool = True) -> bool:
     return False
 
 
+LONG_TEXT = 64  # sabit boyutlu arabellekleri taşıran uzunluk
+
+
 def _buttons_below(screen: ScreenState, buttons: list[UIElement]) -> list[UIElement]:
     """Adı gönderime benzeyen düğme yoksa son alanın altındaki düğmeler, yakından uzağa. Ölçüldü:
     "Çalıştır" düğmeli formda altı koşunun altısında da payload'lar yazıldı ama hiç gönderilmedi (ADR
@@ -97,15 +101,20 @@ def _buttons_below(screen: ScreenState, buttons: list[UIElement]) -> list[UIElem
     return sorted(below, key=lambda e: (e.bounds.y1, e.bounds.x1))
 
 
-def _guess(candidates: list[UIElement], case: int) -> UIElement | None:
+def _guess(candidates: list[UIElement], case: int, long_sent: dict[str, int] | None) -> UIElement | None:
     """(W10) Gönder düğmesi tahminse tek düğmeye bağlanılmaz: tek sayılı vakalar en yakın düğmeyi, çift
-    sayılılar sıradaki iki düğmeyi dener. İki eylemli formda ikinci düğme hiçbir metni almıyordu (WN01b)."""
+    sayılılar sıradaki iki düğmeyi dener. İki eylemli formda ikinci düğme hiçbir metni almıyordu (WN01b).
+    (W11) Uzun metin (`long_sent` verilir) en az uzun metin almış düğmeye gider. Ölçüldü: vaka sırası uzun
+    metinlerin ikisini de aynı düğmeye düşürüyor, taşan arabelleğe en çok 18 karakter ulaşıyordu."""
     if not candidates:
         return None
     others = candidates[1:3]
-    if case % 2 or not others:
-        return candidates[0]
-    return others[(case // 2 - 1) % len(others)]
+    turn = candidates[0] if case % 2 or not others else others[(case // 2 - 1) % len(others)]
+    if long_sent is None:
+        return turn
+    chosen = min([turn, *candidates[:3]], key=lambda e: long_sent.get(_signature(e), 0))
+    long_sent[_signature(chosen)] = long_sent.get(_signature(chosen), 0) + 1
+    return chosen
 
 
 def _buttons_beside(screen: ScreenState, buttons: list[UIElement]) -> list[UIElement]:
@@ -167,6 +176,9 @@ class Fuzzer:
         self._forms: dict[str, _ScreenPlan] = {}  # form kimliği → plan
         self._queue: list[Action] = []
         self._queue_form: str | None = None
+        self._case: tuple[str, PayloadSpec] | None = None  # süren vaka (alan imzası, payload)
+        self._case_window: str | None = None  # satır içi vakanın pencere anahtarı
+        self._retried: set[tuple[str, str, str]] = set()  # (form, alan, payload): vaka başına tek yineleme
         self._nav: list[Action] = []
         self._goal: str | None = None
         self.goal_failures: dict[str, int] = {}
@@ -180,8 +192,27 @@ class Fuzzer:
     def enabled(self) -> bool:
         return Capability.INPUT_TEXT in self.capabilities and len(self.library) > 0
 
+    def requeue_interrupted(self) -> bool:
+        """(W11) Araya giren başka bir pencere yüzünden gönderilemeyen vaka bir kez daha denenir.
+        Ölçüldü: WT01'i üreten metin ARM64'te iki koşuda yazıldı, "Kaydet"ten önce Terminal öne geçti ve metin
+        kayboldu."""
+        form, case = self._queue_form, self._case
+        plan = self._forms.get(form) if form is not None else None
+        if form is None or case is None or plan is None or not self._queue:
+            return False
+        key = (form, case[0], case[1].id)
+        if key in self._retried:
+            return False
+        self._retried.add(key)
+        plan.pending.insert(0, case)
+        if self._case_window is not None:  # yarım kalan vaka satır içi paydan düşmez
+            plan.inline_done -= 1
+            self._inline_windows[self._case_window] -= 1
+        return True
+
     def reset_plan(self) -> None:
         """Başlatma/kurtarma sonrası yarım vaka ve gezinme planı geçersizdir."""
+        self._case = self._case_window = None
         self._queue = []
         self._queue_form = None
         self._nav = []
@@ -219,9 +250,10 @@ class Fuzzer:
         if plan is not None and plan.pending:
             self._nav = []
             self._goal = None
+            self._case_window = None
             if inline:
                 plan.inline_done += 1
-                key = _window_key(screen)
+                key = self._case_window = _window_key(screen)
                 self._inline_windows[key] = self._inline_windows.get(key, 0) + 1
             return self._start_case(screen, plan)
         if inline:
@@ -299,6 +331,7 @@ class Fuzzer:
             target = fields.get(signature)
             if target is None:
                 continue  # alan bu gözlemde yok (ör. klavye örttü); vaka atlanır
+            self._case = (signature, spec)
             plan.done += 1
             self.cases += 1
             steps = [self._input(target, spec, screen)]
@@ -308,7 +341,8 @@ class Fuzzer:
                         steps.append(self._fill(other, screen))
                 if self.config.toggle_options:
                     steps.extend(self._toggles(screen, first_case=plan.done == 1))
-                submit = self._submit(screen, plan.done)
+                long = len(steps[0].payload or "") >= LONG_TEXT
+                submit = self._submit(screen, plan.done, plan.long_sent if long else None)
                 if submit is not None:
                     steps.append(submit)
             self._queue = steps[1:]
@@ -389,14 +423,16 @@ class Fuzzer:
             )
         return out
 
-    def _submit(self, screen: ScreenState, case: int = 1) -> Action | None:
+    def _submit(
+        self, screen: ScreenState, case: int = 1, long_sent: dict[str, int] | None = None
+    ) -> Action | None:
         buttons = [
             e
             for e in screen.elements
             if e.enabled and e.clickable and not e.editable and self.policy.classify(e) == "ok"
         ]
         chosen = next((e for e in buttons if is_submit(e)), None) or _guess(
-            _buttons_below(screen, buttons) or _buttons_beside(screen, buttons), case
+            _buttons_below(screen, buttons) or _buttons_beside(screen, buttons), case, long_sent
         )
         if chosen is None:
             return None
