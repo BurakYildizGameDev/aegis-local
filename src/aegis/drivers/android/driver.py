@@ -644,7 +644,10 @@ class AndroidDriver(BaseDriver):
         performer, _, _ = self._require()
         if decision.button is not None:
             x, y = decision.button.bounds.center
-            self._connect().click(x, y)
+            try:
+                self._connect().click(x, y)
+            except Exception:  # pencere açık kalırsa keşif onun arkasında kilitlenir
+                self.adb.shell("input", "tap", str(x), str(y))
         else:
             performer.perform(Action(action_id="", type=ActionType.BACK, origin="recovery"), screen)
         self._events.append(
