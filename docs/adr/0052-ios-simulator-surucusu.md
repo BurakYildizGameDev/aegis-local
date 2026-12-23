@@ -45,6 +45,8 @@ sürümü ve SHA-256'sı sabit indirme komutunu gösterir. İstemci yalnız 127.
 - Simülatördeki uygulama Mac'te sıradan bir süreçtir; kapandığı süreç numarasından anında görülür.
 - Objective-C istisnasının adı ve yığını uygulamanın hata çıktısında hazırdır, rapor beklenmez. Anahtarı yeni
   `normalize_apple_stack` üretir: istisna adı + uygulamanın kendi ilk 5 işlevi.
+- Simülatör `/tmp` ve `/var` altına çıktı yazamaz, `simctl` de hata vermez (ölçüldü: 6'da 0; proje ve ev klasöründe 4'te 4).
+  Koşu dizini oradaysa çıktı `~/.aegis/ios-cikti` altında tutulur, koşu sonunda silinir.
 - Sinyalle kapanmada `.ips` raporu `crash_report_wait_s` (90 sn) kadar beklenir. Gelmezse SpringBoard'un bildirdiği sinyal
   yazılır; o durumda yığın yoktur. `SIGKILL`/`SIGTERM` beklenmez, süreç ölümü sayılır.
 - Ağaç 4 sn içinde gelmezse ana iş parçacığı, okuma sürerken `sample` ile örneklenir (yanıt donma bitince de gelebilir;

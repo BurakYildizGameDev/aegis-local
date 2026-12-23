@@ -54,6 +54,9 @@ from aegis.drivers.ios.wda import WdaClient, WdaError, free_port
 
 SPRINGBOARD = "com.apple.springboard"
 REPORTS = Path.home() / "Library" / "Logs" / "DiagnosticReports"
+# Simülatördeki süreç bu klasörlere yazamaz; simctl hata da vermez, çıktı sessizce kaybolur (ölçüldü).
+UNWRITABLE = ("/private/tmp/", "/private/var/", "/tmp/", "/var/")
+OUTPUT_FALLBACK = Path.home() / ".aegis" / "ios-cikti"  # koşu sonunda silinir
 SIMULATOR_RECORD = "ios_simulator.json"  # koşu dizininde: yarıda kalan koşunun simülatörü bununla bulunur
 WDA_LOG_ENV = "AEGIS_IOS_WDA_LOG"  # tanı için klasör; günlük yazılan metni içerebilir, varsayılan kapalı
 POLL_S = 0.5
@@ -182,7 +185,7 @@ class IosDriver(BaseDriver):
             raise DriverError(f"WebDriverAgent bulunamadı: {wda_hint()}")
         self._start_simulator()
         if self._output is None:
-            self._output = self.run_root / "tmp" / "ios"
+            self._output = output_folder(self.run_root, self.run_id)
             self._output.mkdir(parents=True, exist_ok=True)
         self._app = app
         self._install()
@@ -251,6 +254,8 @@ class IosDriver(BaseDriver):
         )
         self._hung = False
         self._screen = None
+        if not self._stream_path("err").exists():  # istisnanın adı ve yığını bu dosyadan okunur
+            self._notices.append({"name": "app_output_missing", "folder": str(self._output)})
         deadline = self.clock.now() + LAUNCH_WAIT_S
         while self._alive(self._pid) and self.clock.now() < deadline:
             if self.wda.active_app() == (app.bundle_id, self._pid):  # aynı adla eski süreç de görünebilir
@@ -297,6 +302,9 @@ class IosDriver(BaseDriver):
         app, self._app = self._app, None
         self._pid = None
         self._device = None
+        output, self._output = self._output, None
+        if output is not None and output.is_relative_to(OUTPUT_FALLBACK):
+            shutil.rmtree(output, ignore_errors=True)
         if not udid:
             return
         if self._owned:
@@ -619,6 +627,12 @@ class IosDriver(BaseDriver):
         if out.rc != 0:
             raise DriverError(f"adres açılamadı: {(out.stderr or out.stdout).strip()[-300:]}")
         return {"method": "openurl"}
+
+
+def output_folder(run_root: Path, run_id: str) -> Path:
+    """Uygulamanın standart çıktısının klasörü: koşu dizini, simülatör oraya yazamıyorsa ev klasörü."""
+    folder = (run_root / "tmp" / "ios").resolve()
+    return OUTPUT_FALLBACK / run_id if folder.as_posix().startswith(UNWRITABLE) else folder
 
 
 def profile_size(bundle: str) -> tuple[int, int]:

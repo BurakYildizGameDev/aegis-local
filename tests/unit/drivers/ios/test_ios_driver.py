@@ -409,6 +409,27 @@ def test_foreground_needs_a_running_app(driver: IosDriver, phone: FakePhone) -> 
     assert not act(driver, ActionType.FOREGROUND).ok
 
 
+def test_output_avoids_folders_the_simulator_cannot_write(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(module, "UNWRITABLE", (tmp_path.resolve().as_posix() + "/gecici/",))
+    monkeypatch.setattr(module, "OUTPUT_FALLBACK", tmp_path / "ev")
+    assert module.output_folder(tmp_path / "rapor", "K") == (tmp_path / "rapor" / "tmp" / "ios").resolve()
+    assert module.output_folder(tmp_path / "gecici" / "rapor", "K") == tmp_path / "ev" / "K"
+
+
+def test_fallback_output_is_deleted_at_the_end(
+    driver: IosDriver, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert "app_output_missing" in [n["name"] for n in driver.drain_notices()]  # sahte simctl dosya açmaz
+    monkeypatch.setattr(module, "OUTPUT_FALLBACK", tmp_path / "ev")
+    driver._output = tmp_path / "ev" / "K1"
+    driver._output.mkdir(parents=True)
+    driver.teardown()
+    assert not (tmp_path / "ev" / "K1").exists()
+    assert (tmp_path / "ev").exists()
+
+
 def test_profile_gives_the_size_in_points(tmp_path: Path) -> None:
     folder = tmp_path / "Contents" / "Resources"
     folder.mkdir(parents=True)
