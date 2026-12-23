@@ -101,9 +101,11 @@ def sha256_dosya(yol: Path) -> str:
 def dosya_indir(adres: str, hedef: Path) -> None:
     """URL'den 3 denemeyle akış halinde indirir."""
     hedef.parent.mkdir(parents=True, exist_ok=True)
+    # Files'ın sunucusu kütüphanenin varsayılan adını reddediyor; araç kendi adını söyler.
+    istek = urllib.request.Request(adres, headers={"User-Agent": "aegis-gercek-tur/1.0"})
     for deneme in range(1, 4):
         try:
-            with urllib.request.urlopen(adres, timeout=120) as yanit, hedef.open("wb") as f:
+            with urllib.request.urlopen(istek, timeout=120) as yanit, hedef.open("wb") as f:
                 while parca := yanit.read(PARCA_BOYUTU):
                     f.write(parca)
             return
