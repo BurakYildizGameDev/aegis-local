@@ -123,7 +123,7 @@ def ats_rules(info: Mapping[str, Any], path: str, min_os: tuple[int, ...]) -> li
                 "STATIC-IOS-001",
                 "Şifresiz bağlantıya her adres için izin verilmiş (ATS kapalı)",
                 "NSAllowsArbitraryLoads=true: uygulama her sunucuya şifresiz HTTP ile bağlanabilir ve zayıf "
-                "TLS ayarları kabul edilir. İstisnayı kaldırın ya da yalnız gereken alan adlarıyla sınırlayın.",
+                "TLS ayarları kabul edilir. İstisnayı kaldırın ya da gereken alan adlarıyla sınırlayın.",
                 StaticLocation(file=path, element="NSAllowsArbitraryLoads"),
                 cwe="CWE-319",
                 masvs="MASVS-NETWORK-1",
