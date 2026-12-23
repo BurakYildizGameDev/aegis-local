@@ -135,6 +135,10 @@ WEB_LOAD_WAIT_S = 3.0
 RESTART_MIN_S = 2.8
 RESTART_MARGIN_S = 1.2
 LOG_TEXT_HEAD = 200
+# Açılan uygulama öğelerini çizmeden eylem yapılmaz. Ölçüldü (T16, tohum 82): süreç ölümünden sonra BACK boş
+# ekrana gitti, uygulama geri yüklerken çökemeden kapandı. Çizim açılıştan 1-2 sn sonra geliyor.
+BLANK_WAIT_S = 3.0
+BLANK_POLL_S = 0.3
 _RESET_TRIGGERS: dict[ResetLevel, tuple[str, ...]] = {
     ResetLevel.RESTART: ("after_launch",),
     ResetLevel.CLEAR_DATA: ("after_launch", "after_clear_data"),
@@ -270,6 +274,7 @@ class Orchestrator:
         self._stop_requests = 0
         self._last_screen: str | None = None
         self._last_texts: tuple[str, ...] = ()
+        self._blank_windows: set[str | None] = set()  # beklenip boş kaldığı görülen pencereler
         self._current: ScreenState | None = None
         self._was_target = True
         self._stop_reason: str | None = None
@@ -1141,7 +1146,7 @@ class Orchestrator:
     # ------------------------------------------------------------ gözlem
     def _screen(self) -> ScreenState:
         """Sürücü ekranı → motor kimliği (soyutlama / algısal hash) → gözlem + önceki aksiyonun sonucu."""
-        raw = self.driver.get_screen()
+        raw = self._drawn(self.driver.get_screen())
         if not raw.tree_available and self.scratch_dir is not None and Capability.SCREENSHOT in self.caps:
             digest = average_hash(self.driver.capture_screenshot(self.scratch_dir / "screen_hash.png"))
             if digest is not None:
@@ -1154,6 +1159,21 @@ class Orchestrator:
         if self.evidence is not None:
             self.evidence.on_screen(screen, new_screen)
         self._settle(screen)
+        return screen
+
+    def _drawn(self, screen: ScreenState) -> ScreenState:
+        """Hedef uygulamanın öğesiz ekranı: çizilmesi beklenir. Süre dolduysa pencere gerçekten boştur; bir
+        öğesi görülene kadar aynı pencere için yeniden beklenmez."""
+        deadline = self.ctx.clock.now() + BLANK_WAIT_S
+        while screen.is_target_app and screen.tree_available and not screen.elements:
+            if screen.window_name in self._blank_windows:
+                return screen
+            if self.ctx.clock.now() >= deadline:
+                self._blank_windows.add(screen.window_name)
+                return screen
+            self.ctx.clock.sleep(BLANK_POLL_S)
+            screen = self.driver.get_screen()
+        self._blank_windows.discard(screen.window_name)
         return screen
 
     def _observe(self, screen: ScreenState) -> None:
