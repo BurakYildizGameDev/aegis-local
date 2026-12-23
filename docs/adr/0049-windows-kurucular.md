@@ -1,6 +1,6 @@
 # ADR 0049 — Windows kurucuları ve ajan paketi (W11)
 
-- **Durum:** Taslak
+- **Durum:** Kabul edildi
 - **Tarih:** 2026-12-23
 - **Faz:** W11 (Doküman 5)
 

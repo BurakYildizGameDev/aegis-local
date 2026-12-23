@@ -13,6 +13,7 @@ from aegis.core.clock import FakeClock
 from aegis.core.config import RunConfig
 from aegis.core.errors import ConfigError, InstallFailed
 from aegis.core.models import AppInfo, Platform, TargetSpec
+from aegis.drivers.windows import driver as driver_mod
 from aegis.drivers.windows import installer
 from aegis.drivers.windows.driver import WindowsDriver
 from aegis.drivers.windows.process import LaunchPlan
@@ -142,6 +143,7 @@ def test_driver_removes_only_its_own_package(monkeypatch: pytest.MonkeyPatch, tm
     plan = LaunchPlan("installed", exe, None, exe, None, "demo", None)
     package = installer.InstalledPackage(plan, lambda: removed.append(True))
     monkeypatch.setattr(installer, "install", lambda *_args: package)
+    monkeypatch.setattr(driver_mod.win32, "set_dpi_awareness", lambda: None)
     artifact = tmp_path / "a.msi"
     artifact.touch()
     target = TargetSpec(artifact_path=artifact, platform=Platform.WINDOWS)
