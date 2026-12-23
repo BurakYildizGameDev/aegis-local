@@ -6,6 +6,7 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 ## [Unreleased]
 
 ### Eklendi
+- Android 11, 12, 13, 15 ve 16 (API 30, 31, 33, 35, 36) da GitHub'daki emülatörlerde deneniyor.
 - Araç zorla kapatılınca makinede kalan MSI/MSIX uygulamasını `aegis doctor` bulur, `aegis doctor --restore` kaldırır.
 - **W-Faz 13**: Windows'ta ağ yakalama ve ağ kaosu (`aegis run --platform windows … --enable-proxy`). Proxy yalnız test
   edilen uygulamaya verilir; sistem proxy'si, kayıt defteri ve sertifika deposu değişmez, yönetici hakkı gerekmez
@@ -18,6 +19,7 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
   GitHub'ın Mac'inde saniyede 0,1–0,5 eylem (hedef 1).
 
 ### Düzeltildi
+- Android'de son görevlerden dönen uygulamanın yeniden başladığı nadiren fark edilmiyordu.
 - Keşif iki ekran arasında kilitlenmiyor: denenmemiş öğesi olan ekran, orada bir şey denenmeden kapatılmaz. 2 saatlik bir
   Android koşusunun 44 dakikası, 5 dakikalık Windows koşularının çoğunda keşfin son 15–30 saniyesi böyle geçiyordu.
 - Koşu sonunda uygulama, kayıt defteri geri yüklendikten sonra kaldırılır; ters sıra uygulamanın dosya türü ve bağlantı
