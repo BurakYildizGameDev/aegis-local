@@ -168,6 +168,22 @@ def normalize_dotnet_stack(text: str, app_namespaces: Sequence[str] = ()) -> str
     return "|".join([root_type, *_select_frames(frames, app_namespaces)])
 
 
+# ---------------------------------------------------------------- Apple (ADR 0052)
+_APPLE_FRAME = re.compile(r"^\s+(?P<where>at|in) (?P<frame>\S.*?)\s*$")
+
+
+def normalize_apple_stack(text: str) -> str:
+    """Objective-C istisnası anahtarı: istisna adı + uygulamanın kendi ilk 5 frame'i (`at modül!işlev`);
+    kendi frame'i yoksa sistemin ilk 5 frame'i (`in modül!işlev`)."""
+    lines = text.splitlines()
+    name = lines[0].split(":", 1)[0].strip() if lines else ""
+    if not name:
+        return "unknown"
+    found = [(m["where"], m["frame"]) for line in lines[1:] if (m := _APPLE_FRAME.match(line))]
+    own = [frame for where, frame in found if where == "at"]
+    return "|".join([name, *(own or [frame for _, frame in found])[:MAX_FRAMES]])
+
+
 # ---------------------------------------------------------------- Native
 _SIGNAL = re.compile(r"signal\s+\d+\s+\((?P<sig>SIG\w+)\)")
 _NATIVE_FRAME = re.compile(

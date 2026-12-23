@@ -1,0 +1,65 @@
+# ADR 0052 — iOS simülatör sürücüsü
+
+- **Durum:** Önerildi
+- **Tarih:** 2026-12-23
+- **Faz:** 19b (Doküman 3)
+
+## Bağlam
+
+iOS uygulaması yalnızca macOS'ta, Xcode'un simülatöründe çalıştırılabilir. Kararlar GitHub'ın macOS makinelerinde
+yapılan iki ölçüme dayanır (iOS 26.2 ve 26.5, `deney/ios-simulator`):
+
+| Ölçülen | Sonuç |
+|---|---|
+| Simülatörün açılması | 75–112 sn |
+| WebDriverAgent'ın hazır olması | 37–245 sn |
+| Ekran ağacı (JSON) / ekran görüntüsü | ~0,2 sn / ~0,15 sn |
+| Dokunma; tek istekte 10 dokunuş | 0,4 sn; 0,7 sn |
+| 1000 harf yazma / silme | 1,5–2,5 sn / ~9 sn |
+| Çökmeden sonra `.ips` raporunun yazılması | 8–90 sn, bazen daha uzun |
+| Donmuş uygulamada ağaç okuma | 5–8 sn sonra yalnız kök düğüm |
+
+## Karar
+
+### 1. Kapsam
+Yalnızca simülatör derlemesi (`.app`). Gerçek aygıt ve IPA desteklenmez. `--platform ios` macOS dışında başlamadan
+engellenir. Ağ yakalama ve uzak ajan yoktur.
+
+### 2. Simülatör
+Her koşu kendi simülatörünü oluşturur ("aegis-…") ve siler; kullanıcının simülatörlerine dokunulmaz.
+`platform.ios.simulator` verilirse o kullanılır, silinmez; sonunda uygulama ondan kaldırılır. Yarıda kalan koşunun
+simülatörünü `aegis doctor --platform ios` bildirir.
+
+### 3. WebDriverAgent
+Appium'un hazır derlemesi kullanılır; `xcodebuild` ve ek Python paketi gerekmez. Araç dosyayı kendisi indirmez: `doctor`,
+sürümü ve SHA-256'sı sabit indirme komutunu gösterir. İstemci yalnız 127.0.0.1'e bağlanır (`http.client`).
+
+### 4. Ekran ve girdi
+- Uygulama öğeleri ağaçtan alınır; klavye tuşları, durum çubuğu ve kaydırma çubukları alınmaz. Düğmenin içindeki yazı ayrı
+  öğe değildir. Klavyenin altında kalan öğeleri WebDriverAgent görünmez bildirir.
+- iOS'ta geri tuşu yoktur: açık klavyede "Return", sonra gezinme çubuğundaki geri düğmesi, o da yoksa sol kenardan çekme.
+- Hızlı dokunma tek istekte gönderilir. Aralıklar tek tek ölçülemez; sonuçta yalnızca hedef aralık ve toplam süre yazar.
+- Sistem pencereleri (izin, "… içinde aç") kabul edilir ve olay olarak yazılır. Uygulamanın kendi uyarılarına dokunulmaz.
+
+### 5. Çökme, kapanma, donma
+- Simülatördeki uygulama Mac'te sıradan bir süreçtir; kapandığı süreç numarasından anında görülür.
+- Objective-C istisnasının adı ve yığını uygulamanın hata çıktısında hazırdır, rapor beklenmez. Anahtarı yeni
+  `normalize_apple_stack` üretir: istisna adı + uygulamanın kendi ilk 5 işlevi.
+- Sinyalle kapanmada `.ips` raporu `crash_report_wait_s` (90 sn) kadar beklenir. Gelmezse SpringBoard'un bildirdiği sinyal
+  yazılır; o durumda yığın yoktur. `SIGKILL`/`SIGTERM` beklenmez, süreç ölümü sayılır.
+- Ağaç geç ve boş gelirse ana iş parçacığı `sample` ile örneklenir. Olay döngüsünde bekliyorsa donma sayılmaz: yavaşlık
+  Mac'in kendisinden olabilir.
+
+### 6. Günlük
+`log stream` yalnızca uygulama paketinin içindeki kodun satırlarını alır. Sistem kitaplıklarının aynı süreçten yazdığı
+satırlar uygulamanın sızıntısı değildir ve sayıca kat kat fazladır.
+
+### 7. Veri
+Veri klasörü Mac'in diskinden okunur: `UserDefaults` anahtarıyla, SQLite tablo ve sütunuyla. Veri silme, uygulamayı kaldırıp
+yeniden kurmaktır; anahtarlık ayrıca sıfırlanır, çünkü kaldırınca silinmez.
+
+## Sonuçlar
+
+- Motor kodu değişmedi. Yapılandırma şemasına `platform.ios` eklendi (eklemeli).
+- Rapor geç gelen bir çökme yığınsız, zamanında gelen aynı çökme yığınlı yazılır; ikisi ayrı bulgu görünür.
+- Denetim `ios-surucu.yml`: gerçek simülatörde sürücü testleri, sözleşme testleri ve bilinen hatalı uygulamada tam koşu.

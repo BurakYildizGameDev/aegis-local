@@ -17,6 +17,8 @@ from aegis.drivers.android.adb import AdbClient
 from aegis.drivers.android.device_state import DeviceStateGuard, unrestored_guard
 from aegis.drivers.android.diagnostics import collect, diagnose
 from aegis.drivers.android.sdk import find_sdk_tools
+from aegis.drivers.ios.driver import environment_checks, leftover_simulators
+from aegis.drivers.ios.simctl import Simctl, is_macos
 from aegis.drivers.windows import win32
 from aegis.drivers.windows.environment import detect as detect_windows_environment
 from aegis.drivers.windows.environment import support_level
@@ -68,6 +70,8 @@ def doctor(
         if not pending:
             typer.echo("Windows ayarları temiz")
         raise typer.Exit(return_code)
+    if platform is Platform.IOS:
+        raise typer.Exit(_ios(config_file))
     if platform is not Platform.ANDROID:
         typer.echo(f"{platform.value} platformu için ortam kontrolü yok.")
         raise typer.Exit(0)
@@ -148,6 +152,23 @@ def llm_check(config: RunConfig) -> list[PreflightCheck]:
             fix_hint="llm.enabled: false yapın; Ollama kurmanız gerekmez",
         )
     ]
+
+
+def _ios(config_file: Path | None) -> int:
+    simctl = Simctl()
+    checks = environment_checks(simctl, load_config(config_file=config_file).platform.ios.wda_path)
+    left = leftover_simulators(simctl) if checks[0].ok and is_macos() else []
+    if left:
+        checks.append(
+            PreflightCheck(
+                name="kalan simülatör",
+                ok=False,
+                severity="warning",
+                detail=f"yarıda kalan koşulardan: {', '.join(left)}",
+                fix_hint="çalışan koşu yoksa silin: xcrun simctl delete <UDID>",
+            )
+        )
+    return print_checks(checks)
 
 
 def print_checks(checks: list[PreflightCheck]) -> int:
