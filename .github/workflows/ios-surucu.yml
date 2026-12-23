@@ -35,7 +35,7 @@ jobs:
       - uses: astral-sh/setup-uv@v10.4.2
         with:
           python-version: "3.12"
-      - run: uv sync --locked --extra android
+      - run: uv sync --locked --extra dev --extra android
       - run: bash test-targets/ios/surucu/derle.sh hedef
       - name: WebDriverAgent
         run: |

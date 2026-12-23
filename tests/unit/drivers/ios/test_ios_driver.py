@@ -253,7 +253,7 @@ def test_app_started_by_the_system_is_adopted(driver: IosDriver, phone: FakePhon
 
 # ------------------------------------------------------------------ çökme ve donma
 def test_exception_is_one_managed_crash(driver: IosDriver, phone: FakePhone) -> None:
-    driver._stream_path("err").write_text(STDERR, encoding="utf-8")
+    driver._stream_path("err").write_text(STDERR, encoding="utf-8", newline="\n")
     phone.alive = set()
     events = driver.drain_events()
     assert [e.type for e in events] == [DeviceEventType.CRASH_MANAGED]
