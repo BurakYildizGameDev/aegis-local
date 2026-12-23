@@ -844,10 +844,23 @@ class Orchestrator:
                 return self._stop_reason
             phase = self.budget.advance_phase()
             if phase is None:
+                self._observe_last_action()
                 return "budget_exhausted"
             if self.sm.state is not phase:
                 self._go(phase)
             self._tick()
+
+    def _observe_last_action(self) -> None:
+        """Süre son eylemin sonucu görülmeden dolabilir. Ölçüldü (T16, 6 koşuda 2): son görevlerden dönüşün
+        çökmesi, uygulamayı baştan açan yetkilendirme aşamasında okundu ve "başlatma sırasında" sayıldı."""
+        if self._pending is None:
+            return
+        try:
+            self._screen()
+            self._drain(context=None)
+        except DriverError as exc:
+            self._abandon_pending()
+            self._emit("technical", {"name": "last_action_unobserved", "error": str(exc)[:300]})
 
     # ------------------------------------------------------------ yetkilendirme (A15)
     def _authz_phase(self) -> None:
