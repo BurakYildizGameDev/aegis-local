@@ -43,6 +43,7 @@ from aegis.core.models import (
 )
 from aegis.drivers.base import BaseDriver
 from aegis.drivers.windows import (
+    app_proxy,
     dialogs,
     environment,
     installer,
@@ -53,6 +54,7 @@ from aegis.drivers.windows import (
     tree,
     win32,
 )
+from aegis.drivers.windows.app_proxy import WEBVIEW2_ARGS_ENV
 from aegis.drivers.windows.dbwin import DebugOutputCapture
 from aegis.drivers.windows.eventlog import EventLogReader, WinEvent, extract_dotnet_exception
 from aegis.drivers.windows.input import WinInputPerformer
@@ -130,7 +132,6 @@ RECENT_ACTIONS = 8
 # barındırıcı hataları 0x8000… aralığındadır.
 APP_CHOSEN_EXIT_MAX = 0xFFFF
 CHROMIUM_A11Y_FLAG = "--force-renderer-accessibility"
-WEBVIEW2_ARGS_ENV = "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"
 JAB_CONNECT_TIMEOUT_S = 5.0  # (W9b) yeniden başlatılan JVM'in Java Access Bridge'e bağlanması
 CHROMIUM_AUTO_MIN_ACTIONABLE = 3
 
@@ -264,6 +265,7 @@ class WindowsDriver(BaseDriver):
         self._extra_env: dict[str, str] = {}
         self._chromium_a11y_decided = self.cfg.chromium_accessibility == "never"
         self._java_env: dict[str, str] = {}
+        self._network: NetworkSpec | None = None  # (W13) proxy çalıştığı sürece dolu
         self._java_a11y_decided = self.cfg.java_access_bridge == "never"
         self._jab_client: jab.JabClient | None = None
         self._jab_tree_reported = False
@@ -284,6 +286,8 @@ class WindowsDriver(BaseDriver):
         msix = plan is not None and plan.kind == "installer" and plan.source.suffix.lower() != ".msi"
         if plan is not None and (plan.kind == "aumid" or msix):
             caps.discard(Capability.SECOND_INSTANCE)
+        else:  # paketli uygulama kabukla başlatılır: ortamı değiştirilemez
+            caps.add(Capability.NETWORK_PROXY)
         # Orkestratör yetenekleri kurulumdan ÖNCE okur: guard'ın kurulacağı koşul (setup ile aynı) yeter.
         # Guard yine de kurulamazsa tema komutu NO_GUARD ile reddedilir.
         if self._wer_guard is not None or win32.IS_WINDOWS or self._wer_guard_factory is not None:
@@ -415,8 +419,7 @@ class WindowsDriver(BaseDriver):
         )
 
     def setup(self, target: TargetSpec, network: NetworkSpec | None) -> AppInfo:
-        if network is not None:
-            raise DriverError("Windows ağ yakalama W13 kapsamında desteklenmiyor")
+        self._network = network
         self.target = target
         self._setup_time = self._wall()
         win32.set_dpi_awareness()
@@ -1536,6 +1539,10 @@ class WindowsDriver(BaseDriver):
             self._last_hang_probe = None
             self._torn_down = True
 
+    def release_network(self) -> None:
+        """Çalışan sürecin ortamı değiştirilemez; doğrudan bağlantı sonraki başlatmada geçerli olur."""
+        self._network = None
+
     def _require_proc(self) -> AppProcess:
         if self.proc is None:
             raise DriverError("Windows sürücüsü kurulmamış")
@@ -1591,8 +1598,16 @@ class WindowsDriver(BaseDriver):
         if self.cfg.chromium_accessibility == "always" and not self._chromium_a11y_decided:
             self._configure_chromium_accessibility(plan)
         launch_args = self._effective_launch_args(args, plan)
-        launch_env = {**self._extra_env, **self._java_env}
-        if launch_env and (plan is None or plan.kind != "aumid"):
+        packaged = plan is not None and plan.kind == "aumid"
+        proxy_env: dict[str, str] = {}
+        if self._network is not None and packaged:
+            self._notices.append({"name": "network_not_applied", "reason": "aumid"})
+            self._network = None
+        elif self._network is not None:
+            proxy_args, proxy_env = app_proxy.proxy_launch(self._network, plan.exe if plan else None)
+            launch_args = (*proxy_args, *launch_args)
+        launch_env = app_proxy.merge_env(proxy_env, self._extra_env, self._java_env)
+        if launch_env and not packaged:
             return proc.launch(launch_args, env=launch_env)
         return proc.launch(launch_args)
 
