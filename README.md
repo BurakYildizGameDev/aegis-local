@@ -79,7 +79,7 @@ Windows koşularında `replay` ve `minimize` de `--allow-unisolated` ister.
 | `aegis replay <koşu> --until F-0003 --attempts 3` | Bulguyu yeniden üretir, kaç denemede çıktığını yazar |
 | `aegis minimize <koşu> --finding F-0003` | Hatayı üreten adımları kısaltır |
 | `aegis diff <eski koşu> <yeni koşu>` | Yeni, kapanan ve süren bulgular |
-| `aegis static --artifact <dosya>` | Uygulamayı çalıştırmadan inceler |
+| `aegis static --artifact <dosya>` | Uygulamayı çalıştırmadan inceler (APK, Windows uygulaması, IPA) |
 | `aegis run … --config aegis_setup_flows.yaml` | Giriş gerektiren uygulama ([ilk koşu](docs/kullanim/02-ilk-kosu.md)) |
 | `aegis run … --enable-proxy` | Android'de ağ trafiğini de yakalar ([ağ](docs/kullanim/06-ag-kaydi.md)) |
 | `aegis authz --run <koşu> --dry-run` | Yetkilendirme testinin planı, istek göndermez ([yetkilendirme](docs/kullanim/08-yetkilendirme.md)) |

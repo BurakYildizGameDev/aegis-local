@@ -5,6 +5,11 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 
 ## [Unreleased]
 
+### Eklendi
+- **iOS statik analizi** (Faz 19a, ADR 0051): `aegis static --artifact uygulama.ipa` ya da `.app` klasörü. Ağ güvenliği
+  istisnaları, hata ayıklama izni, derleme korumaları, izin açıklamaları, veri koruması ve gömülü sırlar denetlenir.
+  Mac gerekmez.
+
 ## [1.2.0] - 2026-12-23
 
 Windows kurucuları ve ajan paketi (Doküman 5, W-Faz 11). MSI ve MSIX dosyaları tek kullanımlık makinede kurulup test
