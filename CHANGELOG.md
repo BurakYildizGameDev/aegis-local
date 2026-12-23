@@ -5,6 +5,13 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-23
+
+Windows kurucuları ve ajan paketi (Doküman 5, W-Faz 11). MSI ve MSIX dosyaları tek kullanımlık makinede kurulup test
+edilir, sonra kaldırılır; test makinesine Python kurmadan açılan ajan paketi gelir. Kabul: 15 hatanın tespiti üç
+makinede ve üç tohumla %100; Android'de altı tohumla %88–100. Sınırlar: Windows Sandbox ve `setup.exe` kurucuları
+desteklenmez; araç zorla kapatılırsa kurduğu uygulama makinede kalır.
+
 ### Eklendi
 - **W-Faz 11**:
   - Windows ajan paketi (`aegis-agent-win-x64.zip`, `-arm64.zip`): test makinesine Python kurmadan `baslat.cmd` ile
