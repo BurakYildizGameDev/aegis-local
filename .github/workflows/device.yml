@@ -132,7 +132,9 @@ jobs:
           uv run python scripts/detection_matrix.py kosu --min-runs 1
       - name: cihaz testleri
         if: ${{ !cancelled() }}
-        run: uv run pytest -m device -q -rs --basetemp="$RUNNER_TEMP/pytest"
+        run: |
+          pkill -f test-targets/backend/serve.py || true  # testler kendi temiz sunucusunu açar
+          uv run pytest -m device -vv -rs --basetemp="$RUNNER_TEMP/pytest"
       - if: always()
         uses: actions/upload-artifact@v7.0.2
         with:
