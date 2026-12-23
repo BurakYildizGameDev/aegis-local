@@ -718,6 +718,19 @@ def test_app_always_starts_in_natural_orientation(tmp_path: Path) -> None:
     assert "orientation_not_reset" in [n["name"] for n in driver.drain_notices()]
 
 
+def test_dialog_is_closed_through_adb_when_uiautomator_does_not_answer(tmp_path: Path) -> None:
+    driver, adb, device, target = build(
+        tmp_path, [fixture("ui_permission_dialog.xml"), fixture("ui_compose_main.xml")], app=(PERM, ".Grant")
+    )
+    driver.setup(target, None)
+    device.fail.add("click")
+    driver.get_screen()
+    x, y = next(entry[1:] for entry in device.log if entry[0] == "click")
+    assert [c for c in adb.calls if f"input tap {x} {y}" in " ".join(c)]
+    [event] = driver.drain_events()
+    assert event.type is DeviceEventType.SYSTEM_DIALOG
+
+
 def test_system_dialog_of_another_app_is_marked() -> None:
     """A17 3. tur: başlatıcının ANR diyaloğu hedef uygulamaya yazılmaz (metin uygulama adıyla başlar)."""
     from dataclasses import replace
