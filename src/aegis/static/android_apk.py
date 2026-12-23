@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any, ClassVar
 from urllib.parse import urlsplit
 
+from aegis.core.apk_package import BUNDLE, split_apks, unpack
 from aegis.core.errors import ConfigError
 from aegis.core.hints import DynamicHints, InputConstant, StaticFinding
 from aegis.core.models import AppInfo, Platform
@@ -74,11 +75,12 @@ class AndroidApkAnalyzer(StaticAnalyzer):
 
         _quiet()
         started = time.monotonic()
+        bundle = artifact.suffix.lower() == BUNDLE  # araç kendi hata ayıklama anahtarıyla imzaladı
+        parts = [artifact]
+        artifact = unpack(artifact)
         if artifact.is_dir():
-            apks = sorted(artifact.glob("*.apk"))
-            if not apks:
-                raise ConfigError(f"{artifact}: klasörde .apk yok")
-            artifact = next((p for p in apks if p.name == "base.apk"), apks[0])
+            parts = split_apks(artifact)
+            artifact = parts[0]
         unpacked = check_archive(artifact)
         try:
             apk = APK(str(artifact))
@@ -88,6 +90,13 @@ class AndroidApkAnalyzer(StaticAnalyzer):
             raise ConfigError(f"{artifact}: geçerli bir APK değil")
         cfg = ctx.config
         limitations: list[str] = []
+        if len(parts) > 1:
+            limitations.append(
+                f"Parçalı uygulama: yalnızca temel APK incelendi, diğer {len(parts) - 1} parça (işlemci, "
+                "dil, özellik modülü) incelenmedi."
+            )
+        if bundle:
+            limitations.append("App Bundle (.aab) mağaza imzası taşımaz: imza kuralları çalışmadı.")
         files = list(apk.get_files())
         resources = _Resources(apk)
 
@@ -106,9 +115,12 @@ class AndroidApkAnalyzer(StaticAnalyzer):
         )
         debuggable = bool(manifest_rules.flag(manifest.application, "debuggable"))
         findings: list[StaticFinding] = manifest_rules.evaluate(
-            manifest, debug_signed=sig.debug_signed, required_target_sdk=cfg.required_target_sdk
+            manifest,
+            debug_signed=sig.debug_signed and not bundle,
+            required_target_sdk=cfg.required_target_sdk,
         )
-        findings += sig_rules.evaluate(sig, debuggable, manifest.min_sdk)
+        if not bundle:
+            findings += sig_rules.evaluate(sig, debuggable, manifest.min_sdk)
         native = sig_rules.native_libraries(files)
         if native is not None:
             findings.append(native)

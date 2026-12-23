@@ -515,3 +515,16 @@ def test_interrupted_inline_case_gives_its_share_back() -> None:
     assert fuzzer.next_action(LOGIN, graph, inline=True) is not None
     fuzzer.reset_plan()
     assert not fuzzer.wants_inline(LOGIN)
+
+
+def test_longest_text_is_among_the_first_two_cases_of_a_field() -> None:
+    first = set()
+    for seed in range(30):
+        f = Fuzzer(LIBRARY, FuzzSection(), CanaryRegistry(CanaryFactory("abcdef")), seed, CAPS)
+        plan = f._plan_for(NOTE)
+        assert plan is not None
+        ids = [spec.id for _, spec in plan.pending]
+        assert "len.5001" in ids[:2]
+        assert len(ids) == len(set(ids))
+        first.add(ids[0])
+    assert len(first) > 3  # ilk vaka tohuma göre değişir

@@ -9,6 +9,7 @@ from aegis.core.errors import DriverError
 from aegis.core.models import ElementType
 from aegis.drivers.android.ui import (
     UiReader,
+    connect_u2,
     element_type_for,
     l1_screen_hash,
     parse_bounds,
@@ -252,3 +253,21 @@ def test_screen_size_follows_hierarchy_rotation() -> None:
     assert (odd.rotation, odd.screen_size) == (0, None)
     assert oriented((1080, 2400), 3) == (2400, 1080)
     assert oriented((1080, 2400), 2) == (1080, 2400)
+
+
+def test_uiautomator_calls_do_not_wait_five_minutes(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Gerçek kütüphane sınıfıyla: `click` gibi üst düzey çağrılar da sınırdan geçmeli."""
+    uiautomator2 = pytest.importorskip("uiautomator2")
+    seen: list[tuple[str, float]] = []
+
+    def record(self: object, method: str, params: object = None, timeout: float = 10) -> object:
+        seen.append((method, timeout))
+        return True
+
+    monkeypatch.setattr(uiautomator2.Device, "jsonrpc_call", record)
+    device = object.__new__(uiautomator2.Device)
+    monkeypatch.setattr(uiautomator2, "connect", lambda serial: device)
+    connected = connect_u2("emulator-5554")
+    connected.jsonrpc.click(1, 2)
+    connected.jsonrpc.deviceInfo(http_timeout=5)
+    assert seen == [("click", 30.0), ("deviceInfo", 5)]
