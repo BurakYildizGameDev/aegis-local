@@ -62,6 +62,17 @@ jobs:
         run: uv run pytest -m ios tests/ios -v -o faulthandler_timeout=1100 --durations=0
       - if: matrix.is == 'sözleşme testleri'
         run: uv run pytest -m ios tests/contract -v -o faulthandler_timeout=850 --durations=0
+      # Yeni açılan simülatör birkaç dakika kendi işlerini yapar (3 çekirdekli Mac'te yük 500'ü aşar) ve istekler
+      # 80 sn'ye kadar takılır. Koşunun süresi buna gitmesin.
+      - if: matrix.is == 'tam koşu'
+        name: Simülatör durulsun
+        run: |
+          for _ in $(seq 24); do
+            yuk="$(sysctl -n vm.loadavg | awk '{print int($2)}')"
+            echo "yük: $yuk"
+            [ "$yuk" -lt 150 ] && break
+            sleep 15
+          done
       - if: matrix.is == 'tam koşu'
         run: |
           ayar=(--platform ios --config test-targets/ios/surucu/aegis.yaml --seed 7 --fail-on none)

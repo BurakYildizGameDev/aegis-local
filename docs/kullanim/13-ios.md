@@ -31,7 +31,7 @@ aegis run --platform ios --artifact build/Build/Products/Debug-iphonesimulator/U
 ```
 
 - Araç kendi simülatörünü açar ve sonunda siler; sizinkilere dokunmaz. Hazırlık birkaç dakika sürer.
-- Açık bir simülatörde denemek hazırlığı kısaltır: `platform.ios.simulator` ayarına UDID'sini yazın. Uygulama koşu sonunda
+- Yeni açılan simülatör ilk dakikalarda yavaştır. Açık bir simülatörde denemek hazırlığı kısaltır, koşuyu hızlandırır: `platform.ios.simulator` ayarına UDID'sini yazın. Uygulama koşu sonunda
   o simülatörden **verisiyle birlikte kaldırılır**; anahtarlık da sıfırlanır.
 - Konum, fotoğraf gibi izinler uygulama açılmadan verilir (`platform.ios.grant_permissions`).
 
