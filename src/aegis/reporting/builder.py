@@ -35,7 +35,7 @@ NORMAL_REASONS = {
     "stopped",
     "authz_complete",
 }
-_MERGE_FIELDS = ("origins", "merged", "severity", "linked")
+_MERGE_FIELDS = ("origins", "merged", "severity", "linked", "other_messages")
 LIMITATION_FAKE = (
     "Sahte (fake) platform: bulgular modeldeki enjekte hatalardır, gerçek cihaz davranışı değildir."
 )
