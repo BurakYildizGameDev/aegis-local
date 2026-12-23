@@ -8,6 +8,7 @@ import socket
 from typing import Any
 
 from aegis.core.errors import DriverError, DriverTimeout
+from aegis.core.models import Bounds
 
 MAX_RESPONSE = 64 * 1024 * 1024
 # Boşta bekleme kapalı: süregiden animasyon her dokunuşu saniyelerce geciktirir; motor kendisi bekler.
@@ -133,6 +134,15 @@ class WdaClient:
         except WdaError:
             return None
         return next((str(v) for v in value.values() if v), None)
+
+    def element_bounds(self, element: str) -> Bounds | None:
+        try:
+            box = as_dict(self.get(f"/element/{element}/rect"))
+            x, y = float(box["x"]), float(box["y"])
+            right, bottom = x + float(box["width"]), y + float(box["height"])
+            return Bounds(x1=round(x), y1=round(y), x2=round(right), y2=round(bottom))
+        except (WdaError, KeyError, TypeError, ValueError, OverflowError):
+            return None
 
 
 def move(x: int, y: int, duration_ms: int = 0) -> dict[str, Any]:

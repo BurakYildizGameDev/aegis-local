@@ -53,6 +53,8 @@ class FakePhone:
         self.source: dict[str, Any] = HOME
         self.alert = ""
         self.value: Any = None
+        self.focus: list[str] = ["E1"]  # sırayla bildirilen odaklar; sonuncusu kalır
+        self.boxes: dict[str, Any] = {}
         self.sample = ""
 
     def run(self, argv: Sequence[str], timeout_s: float, env: Mapping[str, str] | None) -> Output:
@@ -86,7 +88,9 @@ class FakePhone:
         if path == "/screenshot":
             return base64.b64encode(b"\x89PNG").decode()
         if path == "/element/active":
-            return {"ELEMENT": "E1"}
+            return {"ELEMENT": self.focus.pop(0) if len(self.focus) > 1 else self.focus[0]}
+        if path.endswith("/rect"):
+            return self.boxes.get(path.split("/")[2])
         if path.endswith("/attribute/value"):
             return self.value
         if path == "/alert/text":
@@ -385,6 +389,25 @@ def test_text_is_typed_and_read_back(driver: IosDriver, phone: FakePhone) -> Non
     assert typed["value"] == list("Merhaba")
     taps = [body for path, body in phone.requests if path == "/wda/tap"]
     assert taps[-1] == {"x": 201, "y": 72}  # boş yere: klavye kapansın
+
+
+def test_text_waits_until_the_focus_is_on_the_tapped_field(driver: IosDriver, phone: FakePhone) -> None:
+    not_ = next(e for e in driver.get_screen().elements if e.locator.resource_id == "not").bounds
+    size = {"width": not_.x2 - not_.x1, "height": not_.y2 - not_.y1}
+    phone.boxes = {
+        "ESKI": {"x": not_.x1, "y": not_.y2 + 40, **size},
+        "YENI": {"x": not_.x1, "y": not_.y1, **size},
+    }
+    phone.focus = ["ESKI", "YENI"]
+    assert act(driver, ActionType.INPUT_TEXT, "not", payload="Merhaba").ok
+    typed = [path for path in phone.paths() if path.endswith("/value") and "attribute" not in path]
+    assert typed == ["/element/YENI/value"]
+
+
+def test_focus_elsewhere_is_accepted_after_the_wait(driver: IosDriver, phone: FakePhone) -> None:
+    phone.boxes = {"E1": {"x": 0, "y": 700, "width": 10, "height": 10}}  # satıra dokunuldu, alan başka yerde
+    assert act(driver, ActionType.INPUT_TEXT, "not", payload="Merhaba").ok
+    assert phone.paths().count("/element/active") > 1
 
 
 def test_long_text_and_missing_target_are_refused(driver: IosDriver) -> None:
