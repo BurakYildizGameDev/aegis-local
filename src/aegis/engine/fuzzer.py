@@ -475,10 +475,10 @@ class Fuzzer:
         return None
 
     def _skip(self, screen: ScreenState, goal: str, path: list[Action]) -> int:
-        """Yolun ilerideki bir düğmesi bu ekranda da varsa aradaki adımlar atlanır. Ölçüldü (T01, tohum
-        91): liste dolunca ana ekranın kimliği değişti; "Yeni not" görünürken eski ana ekrana dönülmeye çalışılıyor,
-        iki sapmadan sonra form bırakılıyordu (50 vaka bekliyordu). Her (ekran, hedef) için bir kez: işe
-        yararsa yol zaten grafiğe girer."""
+        """Yolun ilerideki bir düğmesi bu ekranda da varsa aradaki adımlar atlanır. Ölçüldü (T01, tohum 91):
+        liste dolunca ana ekranın kimliği değişti; "Yeni not" görünürken eski ana ekrana dönülmeye
+        çalışılıyor, iki sapmadan sonra form bırakılıyordu (50 vaka bekliyordu). Her (ekran, hedef) için
+        bir kez: işe yararsa yol zaten grafiğe girer."""
         if (screen.screen_hash, goal) in self._shortcuts:
             return 0
         here = {
