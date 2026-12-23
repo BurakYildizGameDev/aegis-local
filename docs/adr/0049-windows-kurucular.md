@@ -27,7 +27,12 @@ doğrudan çalıştırmanın sakıncası yok.
 5. **Sertifika deposu değişmez:** güvenilmeyen imza açıklamalı hatayla biter.
 6. **Ajan paketi:** gömülü CPython (SHA-256 sabit) ve `uv.lock`'taki tekerlekler; hedef makinede Python gerekmez.
 
+7. **Kısayol:** `.lnk` ve App Paths adı `.exe`'ye çözülür, süreci araç başlatır; kabuk başlatsaydı süreç kimliği alınamazdı.
+
 ## Sonuçlar
+
+- Files 4.4 (WinUI 3, MSIX) gerçek turda (`51215055223`): 680 aksiyon, 29 pencere, çökme ve yabancı hedef yok.
+  `PERF-MEM-001` bulgusu (~73 MB/dk) uygulamada sızıntı kanıtı değil: keşif sürekli yeni sekme açtı ve kapatmadı.
 
 - Araç zorla öldürülürse uygulama kurulu kalır; `doctor` bunu henüz bulmaz.
 - Kurucu `.exe` (setup) dosyaları desteklenmez: ortak bir sessiz kurulum ve kaldırma arayüzleri yok.

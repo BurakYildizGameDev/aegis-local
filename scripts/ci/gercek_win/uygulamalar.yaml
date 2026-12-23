@@ -116,7 +116,18 @@ uygulamalar:
     surecler: [Files.exe, Files.App.exe, Files.App.Server.exe]
     makine: windows-2025
     not: "Paketli WinUI 3 dosya yöneticisi; silme, taşıma ve biçimlendirme düğmelerinden kaçınılır"
-    pencereler: []
+    # Kenar çubuğundaki yerler ve ayarlar (ilk tur, 2026-12-23). Geri Dönüşüm Kutusu kaçınma kalıbındadır, sayılmaz.
+    pencereler:
+      - "home - files"
+      - "desktop - files"
+      - "downloads - files"
+      - "documents - files"
+      - "pictures - files"
+      - "music - files"
+      - "videos - files"
+      - "windows (c:) - files"
+      - "tag:* - files"
+      - "settings - files"
   joplin:
     tur: electron
     surum: "3.7.24"
