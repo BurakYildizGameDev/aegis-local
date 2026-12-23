@@ -194,8 +194,8 @@ class Fuzzer:
         return Capability.INPUT_TEXT in self.capabilities and len(self.library) > 0
 
     def requeue_interrupted(self) -> bool:
-        """(W11) Ekran değiştiği için gönderilemeyen vaka bir kez daha denenir (araya giren pencere ya da kaydedince
-        gecikmeli kapanan form).
+        """(W11) Ekran değiştiği için gönderilemeyen vaka bir kez daha denenir (araya giren pencere ya da
+        kaydedince gecikmeli kapanan form).
         Ölçüldü: WT01'i üreten metin ARM64'te iki koşuda yazıldı, "Kaydet"ten önce Terminal öne geçti ve metin
         kayboldu."""
         form, case = self._queue_form, self._case
@@ -475,8 +475,8 @@ class Fuzzer:
         return None
 
     def _skip(self, screen: ScreenState, goal: str, path: list[Action]) -> int:
-        """Yolun ilerideki bir düğmesi bu ekranda da varsa aradaki adımlar atlanır. Ölçüldü (T01, tohum 91):
-        liste dolunca ana ekranın kimliği değişti; "Yeni not" görünürken eski ana ekrana dönülmeye çalışılıyor,
+        """Yolun ilerideki bir düğmesi bu ekranda da varsa aradaki adımlar atlanır. Ölçüldü (T01, tohum
+        91): liste dolunca ana ekranın kimliği değişti; "Yeni not" görünürken eski ana ekrana dönülmeye çalışılıyor,
         iki sapmadan sonra form bırakılıyordu (50 vaka bekliyordu). Her (ekran, hedef) için bir kez: işe
         yararsa yol zaten grafiğe girer."""
         if (screen.screen_hash, goal) in self._shortcuts:
