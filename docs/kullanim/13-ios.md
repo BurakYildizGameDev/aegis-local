@@ -45,5 +45,6 @@ form hataları ve IPA kuralları.
 - Ağ trafiği yakalanmaz (`--enable-proxy` çalışmaz), uzak ajan kullanılamaz.
 - Bellek hatasının raporunu macOS geç yazar; koşu bunun için her seferinde en çok 90 sn bekler
   (`platform.ios.crash_report_wait_s`).
+- Keşif Android ve Windows'tan yavaştır: GitHub'ın Mac'inde saniyede 0,1–0,5 eylem ölçüldü. Süreyi uzun tutun (en az 10 dk).
 - 2000 karakterden uzun metin denenmez (`platform.ios.max_text_chars`).
 - Araç zorla kapatılırsa simülatörü kalır; `aegis doctor --platform ios` adını ve silme komutunu gösterir.
