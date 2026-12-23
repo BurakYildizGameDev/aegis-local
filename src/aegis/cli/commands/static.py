@@ -1,6 +1,7 @@
 """`aegis static --artifact X [--depth full] [--format json,html,sarif,junit] [--suggest-scope]` — yalnızca
 statik analiz (TDD-2 §8, §14; Windows: ADR 0045; iOS: ADR 0051). Cihaz gerekmez. Çıktı sıradan bir koşu
-dizinidir (`mode: static`): rapor, HTML, SARIF ve `aegis diff` aynen çalışır; ipuçları `static/hints.json`'a yazılır."""
+dizinidir (`mode: static`): rapor, HTML, SARIF ve `aegis diff` aynen çalışır;
+ipuçları `static/hints.json`'a yazılır."""
 
 from __future__ import annotations
 
