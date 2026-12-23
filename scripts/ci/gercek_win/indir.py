@@ -70,8 +70,8 @@ def aumid_klasor_bul(aumid: str) -> Path:
 
 def msix_kur(paket: Path, bagimliliklar: list[Path]) -> None:
     """(W11) Paketi bağımlılıklarıyla kurar; yalnız tek kullanımlık CI koşucusunda çağrılır."""
-    # `-DependencyPath` paketin doğrudan kullanmadığı bir bağımlılık verilince bütün kurulumu reddeder; bu yüzden
-    # tek tek kurulur. 0x80073D06: makinede daha yenisi var.
+    # `-DependencyPath`, paketin doğrudan kullanmadığı bir bağımlılık verilince bütün kurulumu reddeder; bu
+    # yüzden tek tek kurulur. 0x80073D06: makinede daha yenisi var.
     komut = (
         "$ErrorActionPreference = 'Stop'; "
         "foreach ($b in ($env:AEGIS_BAGIMLILIK -split '\\|' | Where-Object { $_ })) { "
