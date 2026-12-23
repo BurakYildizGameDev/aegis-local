@@ -51,6 +51,7 @@ SUBMIT_WORDS = frozenset(
 _NEEDS_FIELD = frozenset({"search", "ara"})
 _WORD = re.compile(r"[a-z0-9]+")
 MAX_GOAL_FAILURES = 2
+SECOND_ROUND_PATIENCE = 10  # yolu bilinmeyen form için bu kadar kez keşfe fırsat verilir
 DICTIONARY_STEP = 3  # her üçüncü vaka uygulamanın kendi sabitlerinden: ilk vakalar genel payload'lara kalır
 _CANARY_KINDS: frozenset[str] = frozenset(
     {"password", "email", "phone", "number", "free_text", "search", "url"}
@@ -203,6 +204,7 @@ class Fuzzer:
         self.goal_failures: dict[str, int] = {}
         self._shortcuts: set[tuple[str, str]] = set()  # denenen (ekran, hedef) kısa yolları
         self._option_defaults: dict[tuple[str, str], bool] = {}  # (form, seçenek imzası) → ilk görülen durum
+        self._idle = 0  # bekleyen form var ama yolu yok: art arda kaç kez
         self.cases = 0
         self.payloads_sent: dict[str, int] = {}
         self._inline_windows: dict[str, int] = {}  # (W9b) pencere adı → satır içi vaka sayısı
@@ -274,6 +276,7 @@ class Fuzzer:
             self._nav = []
             self._goal = None
             self._case_window = None
+            self._idle = 0
             if inline:
                 plan.inline_done += 1
                 key = self._case_window = _window_key(screen)
@@ -282,8 +285,11 @@ class Fuzzer:
         if inline:
             return None
         action = self._navigate(screen, graph)
-        if action is not None or not self._second_round():
+        if action is not None:
+            self._idle = 0
             return action
+        if not self._second_round():
+            return None
         plan = self._plan_for(screen)
         if plan is not None and plan.pending:
             return self._start_case(screen, plan)
@@ -292,9 +298,13 @@ class Fuzzer:
     def _second_round(self) -> bool:
         """Ulaşılabilen formların denemeleri bitince alan başına sınırı aşan payload'lar da sıraya girer.
         Ölçüldü (2 saatlik koşu): denemeler fuzz aşamasının 6. dakikasında bitti, kalan 34 dakikada kitaplığın
-        yarısı hiç denenmeden yalnız gezildi."""
+        yarısı hiç denenmeden yalnız gezildi. Yolu bilinmeyen form sonsuza kadar beklenmez (40 dakikalık koşu:
+        14 denemesi kalan böyle bir form ikinci turu hiç başlatmadı)."""
         if any(p.pending and self.goal_failures.get(h, 0) < MAX_GOAL_FAILURES for h, p in self.plans.items()):
-            return False
+            self._idle += 1
+            if self._idle < SECOND_ROUND_PATIENCE:
+                return False
+        self._idle = 0
         added = False
         for plan in self._forms.values():
             added = added or bool(plan.rest)

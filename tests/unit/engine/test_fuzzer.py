@@ -17,7 +17,7 @@ from aegis.core.models import (
     UIElement,
 )
 from aegis.engine.canary import CanaryFactory, CanaryRegistry
-from aegis.engine.fuzzer import Fuzzer, form_identity, is_submit
+from aegis.engine.fuzzer import SECOND_ROUND_PATIENCE, Fuzzer, form_identity, is_submit
 from aegis.engine.payloads import PayloadSpec, dictionary, load_library
 from aegis.engine.screen_graph import ScreenGraph
 from aegis.engine.strategies.candidates import ActionPolicy
@@ -561,8 +561,19 @@ def test_second_round_waits_for_forms_that_still_have_cases() -> None:
     assert fuzzer.has_work(other)
     while fuzzer.has_work(LOGIN):
         _drain_case(fuzzer, LOGIN)
-    assert _drain_case(fuzzer, LOGIN) == []  # not formu bekliyor, yolu henüz bilinmiyor
-    fuzzer.goal_failures["s:note"] = 2  # ulaşılamıyor: beklenmez
+    for _ in range(SECOND_ROUND_PATIENCE - 1):
+        assert _drain_case(fuzzer, LOGIN) == []  # not formu bekliyor, keşif yolunu bulabilir
+    assert _drain_case(fuzzer, LOGIN)  # bulunamadı: sonsuza kadar beklenmez
+    assert fuzzer.has_work(other)  # form bulunursa denemeleri durur
+
+
+def test_second_round_does_not_wait_for_a_form_that_cannot_be_reached() -> None:
+    fuzzer = _fuzzer()
+    other = _screen("s:note", _el("note", editable=True, y=100), _el("save", text="Kaydet", y=200))
+    assert fuzzer.has_work(other)
+    while fuzzer.has_work(LOGIN):
+        _drain_case(fuzzer, LOGIN)
+    fuzzer.goal_failures["s:note"] = 2
     assert _drain_case(fuzzer, LOGIN)
 
 
