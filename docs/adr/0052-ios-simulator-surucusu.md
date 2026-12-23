@@ -1,6 +1,6 @@
 # ADR 0052 — iOS simülatör sürücüsü
 
-- **Durum:** Önerildi
+- **Durum:** Kabul edildi
 - **Tarih:** 2026-12-23
 - **Faz:** 19b (Doküman 3)
 
