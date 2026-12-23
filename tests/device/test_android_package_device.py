@@ -14,6 +14,7 @@ from pathlib import Path
 
 import pytest
 
+from aegis.core.apk_package import _debug_keystore
 from aegis.core.clock import SystemClock
 from aegis.core.config import RunConfig
 from aegis.core.models import Platform, TargetSpec
@@ -66,11 +67,9 @@ def _launch(adb: AdbClient, artifact: Path, tmp_path: Path) -> list[str]:
 
 def test_apks_installs_only_the_devices_splits(adb: AdbClient, tmp_path: Path) -> None:
     apks = tmp_path / "hedef.apks"
-    subprocess.run(
-        ["java", "-jar", BUNDLETOOL, "build-apks", f"--bundle={AAB}", f"--output={apks}"],
-        check=True,
-        timeout=600,
-    )
+    command = ["java", "-jar", BUNDLETOOL, "build-apks", f"--bundle={AAB}", f"--output={apks}"]
+    signing = [f"--ks={_debug_keystore()}", "--ks-pass=pass:android", "--ks-key-alias=androiddebugkey"]
+    subprocess.run([*command, *signing, "--key-pass=pass:android"], check=True, timeout=600)
     installed = _launch(adb, apks, tmp_path)
     assert installed[0] == "base.apk"
     assert "split_config.x86_64.apk" in installed
