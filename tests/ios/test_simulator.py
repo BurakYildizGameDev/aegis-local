@@ -114,6 +114,27 @@ def test_text_goes_in_and_comes_back(phone: Phone) -> None:
     assert phone.find("notBasligi").text == ""
 
 
+def test_landscape_password_does_not_go_into_the_email(phone: Phone) -> None:
+    """Yatayda klavye parola alanını örter: klavye kapanmazsa parola e-posta alanına yazılırdı."""
+    phone.tap("hesap")
+    phone.screen("Hesap")
+    phone.act(ActionType.ROTATE)
+    try:
+        for _ in range(3):
+            phone.act(ActionType.INPUT_TEXT, "eposta", payload="a@example.com")
+            for _ in range(10):  # kapanma animasyonu
+                phone.driver.get_screen()
+                if not phone.driver.keyboard:
+                    break
+                time.sleep(0.2)
+            assert not phone.driver.keyboard
+            phone.act(ActionType.INPUT_TEXT, "parola", payload="Gizli.123")
+            assert phone.find("eposta").text == "a@example.com"
+            assert len(phone.find("parola").text) == 9
+    finally:
+        phone.act(ActionType.ROTATE)
+
+
 def test_uncaught_exception(phone: Phone) -> None:
     phone.tap("yeniNot")
     phone.screen("Not")
