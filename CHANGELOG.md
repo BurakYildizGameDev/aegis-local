@@ -20,6 +20,9 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 ### Düzeltildi
 - Keşif iki ekran arasında kilitlenmiyor: denenmemiş öğesi olan ekran, orada bir şey denenmeden kapatılmaz. 2 saatlik bir
   Android koşusunun 44 dakikası, 5 dakikalık Windows koşularının çoğunda keşfin son 15–30 saniyesi böyle geçiyordu.
+- Bellek sızıntısı bulgusu sızıntılı ekranı gösterir; ölçülen raporların yarısından çoğunda ana ekran yazıyordu ve ad
+  koşudan koşuya değişebiliyordu. Sürecin ilk ölçümünden önce başlayan sızıntı da sayılır.
+- Aynı kod noktasından farklı mesajla gelen çökmeler raporda birlikte listelenir; önceden yalnız ilki görünüyordu.
 - Koşu sonunda uygulama, kayıt defteri geri yüklendikten sonra kaldırılır; ters sıra uygulamanın dosya türü ve bağlantı
   kayıtlarını geri getirebiliyordu.
 - Form denemeleri erken bırakılmıyor: ana ekranın içeriği değişse de formu açan düğme tanınır, ekran kapandığı için
