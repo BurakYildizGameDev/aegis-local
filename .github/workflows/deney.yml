@@ -1,0 +1,28 @@
+name: Deney
+on:
+  push:
+    branches: ["deney/w13-ag"]
+permissions:
+  contents: read
+jobs:
+  dene:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: windows-2025, python: "3.12"}
+          - {runner: windows-11-arm, python: "cpython-3.12-windows-x86_64-none"}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@v10.4.2
+      - shell: pwsh
+        run: |
+          uv venv --python "${{ matrix.python }}" $env:RUNNER_TEMP/v
+          uv pip install --python $env:RUNNER_TEMP/v "mitmproxy==12.3.1"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $env:PATH = "$env:RUNNER_TEMP\v\Scripts;$env:PATH"
+          python scripts/deney/ag.py
