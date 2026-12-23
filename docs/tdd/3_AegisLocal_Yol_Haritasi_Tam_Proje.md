@@ -24,7 +24,7 @@
 
 ### 0.1 Fazların yapısı
 
-Toplam **20 faz** (Faz 0 – Faz 19), **5 kilometre taşı**:
+Toplam **21 faz** (Faz 0 – Faz 20), **6 kilometre taşı**:
 
 | Kilometre taşı | Fazlar | Sonuç | Tahmini süre* |
 |---|---|---|---|
@@ -33,6 +33,7 @@ Toplam **20 faz** (Faz 0 – Faz 19), **5 kilometre taşı**:
 | **M2 — v1.0 Android** | 9–14 | Replay, statik analiz, bileşen fuzz, ağ, kaos, IDOR, CI | 8–10 hafta |
 | **M3 — v2.0 Windows** | 15–17 | RPC, Windows sürücüsü, sandbox izolasyonu | 6–8 hafta |
 | **M4 — v2.x Uzantılar** | 18–19 | Yerel LLM, iOS | 4–6 hafta |
+| **M5 — Topluluk** | 20 | Açık kaynak uygulamalarda bulunan ve düzeltilen gerçek hatalar | Sürekli |
 
 \* Tek geliştirici, Claude yardımıyla, haftada ~20–25 saat varsayımıyla kaba tahmin. Gerçek süre hedef uygulamanın karmaşıklığına ve ortam sorunlarına göre değişir. Süreler **taahhüt değil**, sıralama ve büyüklük fikri vermek içindir.
 
@@ -49,6 +50,7 @@ F0 ─► F1 ─► F2 ─► F3 ─► F4 ─► F5 ─► F6 ─► F7 ─► 
 F14 ─► F15 (RPC) ─► F16 (Windows) ─► F17 (izolasyon, v2.0)
 F8  ─► F18 (LLM)   [F14 sonrası önerilir, ama F8'den sonra her zaman eklenebilir]
 F10 ─► F19 (iOS)   [statik kısım F10'dan sonra; dinamik kısım F15'ten sonra]
+F14 ─► F20 (açık kaynak taraması)   [sürücüler olgunlaşınca; şimdilik beklemede]
 ```
 
 F9, F10 ve F11 birbirinden bağımsızdır ve paralel veya farklı sırayla yapılabilir. F18 (LLM) tamamen opsiyoneldir.
@@ -630,6 +632,39 @@ Büyük fazlarda (F3, F5, F10, F11, F16) fazı Doküman 4'teki alt fazlara böle
 - 19a: bilinen bayraklı test IPA'larında kurallar doğru; Linux/Windows'ta çalışıyor.
 - 19b: Sözleşme testleri iOS simülatör sürücüsünde geçiyor; motor kodunda değişiklik yok.
 - Belgeler: macOS/Xcode gereksinimleri, gerçek cihaz desteğinin olmadığı açıkça yazılı.
+
+---
+
+## M5 — TOPLULUK
+
+### Faz 20 — Açık Kaynak Uygulama Taraması ve Sorumlu Bildirim
+
+**Durum:** Beklemede. Önce araç geliştirilip iyileştirilecek (karar: 2026-12-23).
+
+**Amaç:** Açık kaynak uygulamaları AegisLocal ile tarayıp doğrulanmış hataları geliştiricilerine bildirmek. İki kazanç: elenen her
+yanlış alarm kuralları iyileştirir; kabul edilen her rapor aracın işe yaradığını gösterir.
+
+**Ön koşul:** Faz 14. Android ile başlanır; Windows ve iOS kendi sürücüleri olgunlaştıkça eklenir.
+
+**Kurallar:**
+- Uygulamalar yalnızca kendi emülatör ve makinelerimizde çalışır. Projelerin ya da üçüncü tarafların sunucularına saldırı denemesi yapılmaz.
+- Toplu ya da otomatik mail ve issue gönderilmez. Her rapor elle doğrulanır ve gönderilmeden önce proje sahibince onaylanır.
+- Güvenlik açığı yalnızca gizli kanaldan bildirilir: projenin `SECURITY.md` dosyası ya da GitHub'ın gizli bildirimi. Ayrıntı, düzeltme
+  yayımlanana ya da süre (varsayılan 90 gün) dolana kadar yayımlanmaz; bu depoya da yazılmaz.
+- Sıradan çökme, projenin issue kurallarına uygun olarak açık issue ile, mümkünse düzeltme PR'ıyla bildirilir.
+
+**Görevler:**
+- [ ] Önceki gerçek uygulama turlarının bulgularını gözden geçirme: bildirmeye değer olan var mı.
+- [ ] 10–20 aktif proje seçme: son 6 ayda sürüm, açık bildirim kanalı, test etmeye izin veren lisans ve katkı kuralları.
+- [ ] Bulgu başına doğrulama: en az 2 kez yeniden üretme, en kısa adımlar, kaynak kodda neden, en yeni sürümde hâlâ var mı.
+- [ ] Rapor şablonu: ortam, adımlar, beklenen/gerçekleşen, yığın, önerilen düzeltme; kişisel veri ve sır içermez.
+- [ ] Yanlış alarmları kural düzeltmesine ve gerileme testine çevirme.
+- [ ] İzin verilen ve düzeltilmiş hatalar için "AegisLocal ile bulundu" listesi (README).
+
+**Kabul kriterleri:**
+- Gönderilen her rapor bağımsız olarak yeniden üretilebiliyor; yanlış alarm olarak kapatılan rapor oranı ≤ %10.
+- En az 5 rapor geliştiricilerce kabul edilmiş ya da düzeltilmiş.
+- Turda görülen her yanlış alarm türü için kural düzeltmesi ya da gerekçeli kayıt var.
 
 ---
 
