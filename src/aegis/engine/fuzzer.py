@@ -182,6 +182,7 @@ class Fuzzer:
         self._nav: list[Action] = []
         self._goal: str | None = None
         self.goal_failures: dict[str, int] = {}
+        self._shortcuts: set[tuple[str, str]] = set()  # denenen (ekran, hedef) kısa yolları
         self._option_defaults: dict[tuple[str, str], bool] = {}  # (form, seçenek imzası) → ilk görülen durum
         self.cases = 0
         self.payloads_sent: dict[str, int] = {}
@@ -193,7 +194,8 @@ class Fuzzer:
         return Capability.INPUT_TEXT in self.capabilities and len(self.library) > 0
 
     def requeue_interrupted(self) -> bool:
-        """(W11) Araya giren başka bir pencere yüzünden gönderilemeyen vaka bir kez daha denenir.
+        """(W11) Ekran değiştiği için gönderilemeyen vaka bir kez daha denenir (araya giren pencere ya da kaydedince
+        gecikmeli kapanan form).
         Ölçüldü: WT01'i üreten metin ARM64'te iki koşuda yazıldı, "Kaydet"ten önce Terminal öne geçti ve metin
         kayboldu."""
         form, case = self._queue_form, self._case
@@ -244,7 +246,10 @@ class Fuzzer:
         if self._queue:
             if self._queue_form == form_identity(screen):
                 return self._queue.pop(0)
-            self._queue = []  # vaka ortasında ekran değişti (çökme, gezinme): kalan adımlar geçersiz
+            # Vaka ortasında ekran değişti: kalan adımlar geçersiz. Ölçüldü (T01, tohum 91): not kaydedilince
+            # form 1,5 sn sonra kapanıyor, sıradaki metin kapanan forma yazılıp kayboluyordu.
+            self.requeue_interrupted()
+            self._queue = []
             self._queue_form = None
         plan = self._plan_for(screen)
         if plan is not None and plan.pending:
@@ -258,7 +263,7 @@ class Fuzzer:
             return self._start_case(screen, plan)
         if inline:
             return None
-        return self._navigate(here, graph)
+        return self._navigate(screen, graph)
 
     def on_result(self, action: Action, result: ActionResult) -> None:
         if action.payload_id and action.origin == "fuzzer":
@@ -441,7 +446,8 @@ class Fuzzer:
         )
 
     # ------------------------------------------------------------ gezinme
-    def _navigate(self, here: str, graph: ScreenGraphView) -> Action | None:
+    def _navigate(self, screen: ScreenState, graph: ScreenGraphView) -> Action | None:
+        here = screen.screen_hash
         if self._nav:
             expected = self._nav[0].screen_hash_before
             if expected == here:
@@ -462,10 +468,29 @@ class Fuzzer:
         for _, goal in options:
             path = graph.path_to(goal, here)
             if path:
+                path = path[self._skip(screen, goal, path) :]
                 self._goal = goal
                 self._nav = list(path[1:])
                 return self._fresh(path[0])
         return None
+
+    def _skip(self, screen: ScreenState, goal: str, path: list[Action]) -> int:
+        """Yolun ilerideki bir düğmesi bu ekranda da varsa aradaki adımlar atlanır. Ölçüldü (T01, tohum 91):
+        liste dolunca ana ekranın kimliği değişti; "Yeni not" görünürken eski ana ekrana dönülmeye çalışılıyor,
+        iki sapmadan sonra form bırakılıyordu (50 vaka bekliyordu). Her (ekran, hedef) için bir kez: işe
+        yararsa yol zaten grafiğe girer."""
+        if (screen.screen_hash, goal) in self._shortcuts:
+            return 0
+        here = {
+            action_signature(Action(action_id="", type=ActionType.TAP, target=e.locator, origin="fuzzer"))
+            for e in screen.elements
+            if e.enabled and e.clickable and (e.locator.resource_id or e.locator.content_desc)
+        }
+        for index in range(len(path) - 1, 0, -1):
+            if path[index].type is ActionType.TAP and action_signature(path[index]) in here:
+                self._shortcuts.add((screen.screen_hash, goal))
+                return index
+        return 0
 
     @staticmethod
     def _fresh(template: Action) -> Action:
