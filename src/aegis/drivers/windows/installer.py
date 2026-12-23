@@ -13,11 +13,15 @@ import subprocess
 import zipfile
 from collections.abc import Callable
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path, PureWindowsPath
 from xml.etree import ElementTree
 
+from pydantic import ValidationError
+
 from aegis.core.errors import ConfigError, InstallFailed
 from aegis.drivers.windows import win32
+from aegis.drivers.windows.package_record import PackageRecord
 from aegis.drivers.windows.powershell import run_powershell
 from aegis.drivers.windows.process import RUNTIME_HELPER_EXES, LaunchPlan
 from aegis.drivers.windows.win32 import require_windows
@@ -34,6 +38,7 @@ MSI_HINTS = {
     1925: "bütün kullanıcılara kurulum yönetici hakkı istiyor",
 }
 UNTRUSTED = "0x800B0109"
+RECORD_NAME = "paket.json"  # koşu dizininde kurulum/paket.json (RunDir.package_record_path)
 _FOLDER = re.compile(r"Executing op: SetTargetFolder\(Folder=(?P<folder>.*)\)\s*$")
 _COPY = re.compile(r"Executing op: FileCopy\(SourceName=.*?,DestName=(?P<name>.*?),Attributes=")
 
@@ -41,7 +46,7 @@ _COPY = re.compile(r"Executing op: FileCopy\(SourceName=.*?,DestName=(?P<name>.*
 @dataclass(frozen=True)
 class InstalledPackage:
     plan: LaunchPlan
-    uninstall: Callable[[], None]
+    uninstall: Callable[[], object]
 
 
 def msi_files(log: str) -> list[PureWindowsPath]:
@@ -92,7 +97,25 @@ def install(artifact: Path, app_id: str | None, log_dir: Path) -> InstalledPacka
     log_dir.mkdir(parents=True, exist_ok=True)
     if artifact.suffix.lower() == ".msi":
         return _install_msi(artifact.resolve(), app_id, log_dir)
-    return _install_msix(artifact.resolve(), app_id)
+    return _install_msix(artifact.resolve(), app_id, log_dir)
+
+
+def uninstall_recorded(record_path: Path) -> bool:
+    """Kayıttaki paketi kaldırır; paket makinede yoksa yalnız kaydı kapatır. Kaldırdıysa True."""
+    require_windows("Kurucu yalnızca Windows'ta çalışır")
+    try:
+        record = PackageRecord.model_validate_json(record_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, ValidationError) as exc:
+        raise InstallFailed(f"paket kaydı okunamadı: {record_path}") from exc
+    if record.restored:
+        return False
+    if record.kind == "msi":
+        removed = _remove_msi(record.id, record_path.parent / "msi-kaldir.log")
+    else:
+        removed = _remove_msix(record)
+    record.restored = True
+    record.save(record_path)
+    return removed
 
 
 # ---------------------------------------------------------------- MSI
@@ -101,16 +124,18 @@ def _install_msi(artifact: Path, app_id: str | None, log_dir: Path) -> Installed
     if _msi_present(product, upgrade):
         raise InstallFailed("uygulama bu makinede zaten kurulu; önce siz kaldırın (araç ona dokunmaz)")
     log = log_dir / "msi-kur.log"
+    record_path = log_dir / RECORD_NAME
+    record = PackageRecord(kind="msi", id=product, artifact=artifact.name)
+    record.save(record_path)
     code = _msiexec("/i", str(artifact), log)
     if code not in MSI_OK:
+        if not _msi_present(product, ""):  # kurulum geri alındı
+            record.restored = True
+            record.save(record_path)
         hint = MSI_HINTS.get(code, "ayrıntı günlükte")
         raise InstallFailed(f"MSI kurulamadı ({code}: {hint}); günlük: {log}", str(code))
 
-    def uninstall() -> None:
-        result = _msiexec("/x", product, log_dir / "msi-kaldir.log")
-        if result not in MSI_OK:
-            raise InstallFailed(f"MSI kaldırılamadı ({result}): msiexec /x {product}", str(result))
-
+    uninstall = partial(uninstall_recorded, record_path)
     try:
         # msiexec günlüğü UTF-16 yazar (BOM'lu)
         exe = Path(pick_exe(msi_files(log.read_text(encoding="utf-16", errors="replace")), app_id))
@@ -120,6 +145,15 @@ def _install_msi(artifact: Path, app_id: str | None, log_dir: Path) -> Installed
         uninstall()
         raise
     return InstalledPackage(LaunchPlan("installed", exe, None, exe, None, exe.stem, None), uninstall)
+
+
+def _remove_msi(product: str, log: Path) -> bool:
+    if not _msi_present(product, ""):
+        return False
+    result = _msiexec("/x", product, log)
+    if result not in MSI_OK:
+        raise InstallFailed(f"MSI kaldırılamadı ({result}): msiexec /x {product}", str(result))
+    return True
 
 
 def _msiexec(verb: str, target: str, log: Path) -> int:
@@ -186,14 +220,20 @@ ConvertTo-Json -Compress -Depth 4 -InputObject @($list)
 """
 
 
-def _install_msix(artifact: Path, app_id: str | None) -> InstalledPackage:
+def _install_msix(artifact: Path, app_id: str | None, log_dir: Path) -> InstalledPackage:
     name = package_identity(artifact)
     if _query(name):
         raise InstallFailed("paket bu makinede zaten kurulu; önce siz kaldırın (araç ona dokunmaz)")
+    record_path = log_dir / RECORD_NAME
+    record = PackageRecord(kind="msix", id=name, artifact=artifact.name)
+    record.save(record_path)
     code, output = _powershell(
         "Add-AppxPackage -Path $env:AEGIS_PKG_PATH -ErrorAction Stop", AEGIS_PKG_PATH=str(artifact)
     )
     if code:
+        if not _query(name):
+            record.restored = True
+            record.save(record_path)
         if UNTRUSTED.lower() in output.lower():
             raise InstallFailed(
                 "MSIX imzasına güvenilmiyor. Araç sertifika eklemez: test makinesinde imza sertifikasını "
@@ -205,14 +245,9 @@ def _install_msix(artifact: Path, app_id: str | None) -> InstalledPackage:
     if not packages:
         raise InstallFailed(f"MSIX kuruldu ama paket bulunamadı: {name}")
     package = packages[0]
-
-    def uninstall() -> None:
-        result, text = _powershell(
-            "Remove-AppxPackage -Package $env:AEGIS_PKG -ErrorAction Stop", AEGIS_PKG=str(package["full"])
-        )
-        if result:
-            raise InstallFailed(f"MSIX kaldırılamadı ({package['full']}): {text.strip()[:300]}")
-
+    record.full_name = str(package["full"])
+    record.save(record_path)
+    uninstall = partial(uninstall_recorded, record_path)
     try:
         listed = package["apps"]
         apps = [str(a) for a in listed if a] if isinstance(listed, list) else []
@@ -229,6 +264,18 @@ def _install_msix(artifact: Path, app_id: str | None) -> InstalledPackage:
         "aumid", Path(str(package["folder"])), None, None, f"{family}!{chosen[0]}", name, family
     )
     return InstalledPackage(plan, uninstall)
+
+
+def _remove_msix(record: PackageRecord) -> bool:
+    """Tam adı biliniyorsa yalnız o sürüm kaldırılır: kullanıcı sonradan başka sürüm kurmuş olabilir."""
+    found = [str(p["full"]) for p in _query(record.id) if record.full_name in (None, p["full"])]
+    for full in found:
+        result, text = _powershell(
+            "Remove-AppxPackage -Package $env:AEGIS_PKG -ErrorAction Stop", AEGIS_PKG=full
+        )
+        if result:
+            raise InstallFailed(f"MSIX kaldırılamadı ({full}): {text.strip()[:300]}")
+    return bool(found)
 
 
 def _query(name: str) -> list[dict[str, object]]:
