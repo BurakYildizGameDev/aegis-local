@@ -10,6 +10,10 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
   edilen uygulamaya verilir; sistem proxy'si, kayıt defteri ve sertifika deposu değişmez, yönetici hakkı gerekmez
   (ADR 0050).
 
+### Düzeltildi
+- Ağ kaosu aşaması, açılışta istek göndermeyen uygulamayı yeniden açıp durmaz; istek gönderen düğmeye bir pencereden
+  dönemezse uygulamayı baştan açıp yine dener. Önceden süre boş açılışlarla geçebiliyordu.
+
 ## [1.2.0] - 2026-12-23
 
 Windows kurucuları ve ajan paketi (Doküman 5, W-Faz 11). MSI ve MSIX dosyaları tek kullanımlık makinede kurulup test
