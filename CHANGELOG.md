@@ -8,7 +8,6 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 ### Düzeltildi
 - Form denemeleri erken bırakılmıyor: ana ekranın içeriği değişse de formu açan düğme tanınır, ekran kapandığı için
   gönderilemeyen metin bir kez daha denenir. Android kabul koşularında not formuna gönderilen deneme 47'den 91'e çıktı.
-- Gönderdikten sonra gecikmeli kapanan form tanınır; sonraki denemelerde kapanması beklenir.
 
 ## [1.2.0] - 2026-12-23
 
