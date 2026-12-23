@@ -411,19 +411,31 @@ class IosDriver(BaseDriver):
 
     def _watch_hang(self) -> Callable[[], tuple[int, float, list[str]] | None]:
         """Okuma `SLOW_TREE_S`'yi aşarsa ana iş parçacığını okuma sürerken örnekler: donma bitince yanıt da
-        gelebilir, sonradan alınan örnek bir şey göstermez. Dönen işlev okumayı bitirir; ana iş parçacığı
-        meşgulse (süreç, süre, yığın) verir. Her donma bir kez."""
+        gelebilir, sonradan alınan örnek bir şey göstermez. Yığında uygulamanın kodu yoksa (yavaş Mac'te
+        bir sistem animasyonu) okuma hâlâ sürerken ikinci bir örnek aynı yeri göstermelidir. Dönen işlev
+        okumayı bitirir; ana iş parçacığı meşgulse (süreç, süre, yığın) verir. Her donma bir kez."""
         pid = self._pid
         if self._hung or pid is None:
             return lambda: None
-        samples: list[str | DriverError] = []
+        executable = self._target().executable
+        done = threading.Event()
+        verdict: list[tuple[str, list[str] | None]] = []
+
+        def busy() -> list[str] | None:
+            argv = ["sample", str(pid), "1"]  # `-mayDie` ilk kullanımda 60-100 sn sürüyor
+            return crash.main_thread_busy(self.simctl.run(argv, SAMPLE_TIMEOUT_S, None).stdout)
 
         def sample() -> None:
             try:
-                argv = ["sample", str(pid), "1"]  # `-mayDie` ilk kullanımda 60-100 sn sürüyor
-                samples.append(self.simctl.run(argv, SAMPLE_TIMEOUT_S, None).stdout)
+                stack = busy()
+                if stack is None or crash.runs_app_code(stack, executable):
+                    verdict.append(("busy" if stack else "idle", stack))
+                    return
+                again = None if done.is_set() else busy()
+                same = again is not None and again[0] == stack[0]
+                verdict.append(("busy", stack) if same else ("system code, once", None))
             except DriverError as exc:
-                samples.append(exc)
+                verdict.append((f"sample: {exc}"[:300], None))
 
         limit = SLOW_TREE_S
         timer = threading.Timer(limit, sample)
@@ -433,14 +445,13 @@ class IosDriver(BaseDriver):
 
         def finish() -> tuple[int, float, list[str]] | None:
             took = time.monotonic() - started
+            done.set()
             if took < limit:
                 timer.cancel()
             timer.join()
-            if not samples:
+            if not verdict:
                 return None
-            out = samples[0]
-            stack = None if isinstance(out, DriverError) else crash.main_thread_busy(out)
-            state = f"sample: {out}"[:300] if isinstance(out, DriverError) else ("busy" if stack else "idle")
+            state, stack = verdict[0]
             self._notices.append({"name": "slow_screen", "seconds": round(took, 1), "main_thread": state})
             return None if stack is None else (pid, took, stack)
 

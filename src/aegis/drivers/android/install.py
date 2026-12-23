@@ -1,6 +1,7 @@
 """APK kurulumu — TDD-2 §6.4.
 
-1. Girdi tipi: `.apk` (ZIP + AndroidManifest.xml), split klasörü / çoklu APK, `.apks`, `.aab`.
+1. Girdi tipi: `.apk` (ZIP + AndroidManifest.xml), split klasörü, `.apks`/`.xapk`/`.apkm`, `.aab`
+   (`core.apk_package` klasöre açar). Parçalı uygulamada cihazın ABI'sine ve API'sine uyanlar kurulur.
 2. Meta veri: androguard `APK` (K9: androguard yalnızca burada ve static.android_apk'te).
 3. Uyumluluk: minSdk > cihaz API → blocker; ABI uyumsuzluğu → uyarı.
 4. Kurulum: `install -r [-g]` / `install-multiple`; INSTALL_FAILED_TEST_ONLY → `-t`,
@@ -19,6 +20,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
+from aegis.core.apk_package import BUNDLE, PACKAGE_SUFFIXES, has_obb, split_apks, unpack
 from aegis.core.errors import ConfigError, InstallFailed
 from aegis.core.models import DeviceInfo, PreflightCheck
 from aegis.drivers.android.adb import AdbClient, install_failure_code
@@ -32,12 +34,15 @@ _COMPATIBLE: dict[str, frozenset[str]] = {
     "arm64-v8a": frozenset({"arm64-v8a", "armeabi-v7a", "armeabi"}),
     "armeabi-v7a": frozenset({"armeabi-v7a", "armeabi"}),
 }
+# Parça seçiminde sıra: cihazın kendi ABI'si, çalıştırabildikleri, sonra çeviriyle çalışabilecek ARM parçaları
+_ABI_PREFERENCE = ("arm64-v8a", "x86_64", "armeabi-v7a", "x86", "armeabi")
+_ABI_CONFIG = re.compile(r"config[._](?P<abi>arm64_v8a|armeabi_v7a|armeabi|x86_64|x86)$")
 
 
 class ArtifactKind(StrEnum):
     APK = "apk"
     SPLIT_DIR = "split_dir"
-    APKS = "apks"
+    ARCHIVE = "archive"  # .apks, .xapk, .apkm
     AAB = "aab"
 
 
@@ -52,6 +57,7 @@ class ApkMeta:
     debuggable: bool
     launcher: str | None
     activities: tuple[str, ...]
+    obb: bool = False  # pakette kurulmayan OBB verisi var
     label: str | None = None  # uygulama adı: sistem diyaloğunun hangi uygulamaya ait olduğunu ayırt eder
 
 
@@ -63,10 +69,10 @@ def detect_artifact_kind(path: Path) -> ArtifactKind:
     if not path.is_file():
         raise ConfigError(f"uygulama dosyası bulunamadı: {path}")
     suffix = path.suffix.lower()
-    if suffix == ".aab":
+    if suffix == BUNDLE:
         return ArtifactKind.AAB
-    if suffix == ".apks":
-        return ArtifactKind.APKS
+    if suffix in PACKAGE_SUFFIXES:
+        return ArtifactKind.ARCHIVE
     if not zipfile.is_zipfile(path):
         raise ConfigError(f"{path}: ZIP/APK değil")
     with zipfile.ZipFile(path) as archive:
@@ -76,28 +82,93 @@ def detect_artifact_kind(path: Path) -> ArtifactKind:
 
 
 def apk_paths(path: Path) -> list[Path]:
-    kind = detect_artifact_kind(path)
-    if kind is ArtifactKind.APK:
+    """Uygulamanın bütün APK'ları, temel APK başta; cihaza uyanları `select_splits` seçer."""
+    if detect_artifact_kind(path) is ArtifactKind.APK:
         return [path]
-    if kind is ArtifactKind.SPLIT_DIR:
-        return sorted(path.glob("*.apk"))
-    raise ConfigError(f"{path}: {kind.value} henüz desteklenmiyor (bundletool ile APK'ya çevirin)")
+    return split_apks(unpack(path))
 
 
-def read_apk_meta(path: Path) -> ApkMeta:
+@dataclass(frozen=True)
+class _Split:
+    path: Path
+    name: str  # manifest'teki `split`; temel APK'da boş
+    min_sdk: int
+
+
+def select_splits(apks: Sequence[Path], device: DeviceInfo) -> list[Path]:
+    """Cihaza uyan parçalar. Aynı parçanın birden çok sürümü varsa (bundletool, farklı minSdk) cihazın
+    çalıştırdığı en yenisi; işlemci parçalarından modül başına en uygun tek ABI. Dil ve yoğunluk parçalarının
+    hepsi kurulur: Android uygun olanı kendi seçer."""
+    api = device.api_level
+    by_name: dict[str, _Split] = {}
+    for split in (_read_split(p) for p in apks):
+        if split.name and api is not None and split.min_sdk > api:
+            continue
+        current = by_name.get(split.name)
+        if current is None or _fits_better(split, current, api):
+            by_name[split.name] = split
+    if "" not in by_name:
+        raise ConfigError(f"{apks[0].parent}: temel APK yok, yalnızca parçalar var")
+    order = _abi_order(device.abi)
+    best: dict[str, str] = {}  # modül → seçilen ABI parçasının adı
+    for name in by_name:
+        match = _ABI_CONFIG.search(name)
+        if match is None:
+            continue
+        module = name[: match.start()]
+        chosen = best.get(module)
+        if chosen is None or _abi_rank(name, order) < _abi_rank(chosen, order):
+            best[module] = name
+    kept = [s for n, s in by_name.items() if _ABI_CONFIG.search(n) is None or n in best.values()]
+    return [s.path for s in sorted(kept, key=lambda s: s.name)]
+
+
+def _fits_better(new: _Split, old: _Split, api: int | None) -> bool:
+    if api is None:
+        return new.min_sdk < old.min_sdk
+    if (new.min_sdk <= api) != (old.min_sdk <= api):
+        return new.min_sdk <= api
+    # İkisi de uyuyorsa yenisi; hiçbiri uymuyorsa en düşüğü (uyumsuzluğu `check_compat` bildirir)
+    return new.min_sdk > old.min_sdk if new.min_sdk <= api else new.min_sdk < old.min_sdk
+
+
+def _abi_order(abi: str | None) -> tuple[str, ...]:
+    supported = _COMPATIBLE.get(abi or "", frozenset({abi or ""}))
+    native = [a for a in _ABI_PREFERENCE if a in supported]
+    native.sort(key=lambda a: a != abi)
+    return (*native, *(a for a in _ABI_PREFERENCE if a not in supported))
+
+
+def _abi_rank(name: str, order: tuple[str, ...]) -> int:
+    match = _ABI_CONFIG.search(name)
+    assert match is not None
+    return order.index(match["abi"].replace("_", "-") if match["abi"] != "x86_64" else "x86_64")
+
+
+def _read_split(path: Path) -> _Split:
+    apk = _open_apk(path)
+    root = apk.get_android_manifest_xml()
+    return _Split(path, str(root.get("split") or ""), _int(apk.get_min_sdk_version()) or 1)
+
+
+def _open_apk(path: Path) -> Any:
     from androguard.core.apk import APK  # ağır içe aktarma: yalnızca gerektiğinde
     from loguru import logger
 
     logger.disable("androguard")  # androguard DEBUG gürültüsünü kapat
-    if detect_artifact_kind(path) is not ArtifactKind.APK:
-        path = apk_paths(path)[0]  # split klasörü: temel APK (base.apk ilk sıradadır)
     try:
-        apk = APK(str(path))
+        return APK(str(path))
     except Exception as exc:  # androguard kendi istisna türlerini kullanır
         raise ConfigError(f"{path}: APK okunamadı: {type(exc).__name__}: {exc}") from exc
+
+
+def read_apk_meta(path: Path) -> ApkMeta:
+    parts = apk_paths(path)
+    apk = _open_apk(parts[0])
     if not apk.is_valid_APK():
         raise ConfigError(f"{path}: geçerli bir APK değil")
-    abis = sorted({m.group(1) for name in apk.get_files() if (m := _ABI_DIR.match(name))})
+    names = [*apk.get_files(), *(n for part in parts[1:] for n in _members(part))]
+    abis = sorted({m.group(1) for name in names if (m := _ABI_DIR.match(name))})
     return ApkMeta(
         package=apk.get_package(),
         version_name=apk.get_androidversion_name(),
@@ -108,8 +179,17 @@ def read_apk_meta(path: Path) -> ApkMeta:
         debuggable=str(apk.get_attribute_value("application", "debuggable")).lower() == "true",
         launcher=apk.get_main_activity(),
         activities=tuple(apk.get_activities()),
+        obb=has_obb(parts[0].parent),
         label=_app_label(apk),
     )
+
+
+def _members(path: Path) -> list[str]:
+    try:
+        with zipfile.ZipFile(path) as archive:
+            return archive.namelist()
+    except (zipfile.BadZipFile, OSError) as exc:
+        raise ConfigError(f"{path}: APK okunamadı: {exc}") from exc
 
 
 def _app_label(apk: Any) -> str | None:
@@ -147,6 +227,16 @@ def check_compat(meta: ApkMeta, device: DeviceInfo) -> list[PreflightCheck]:
                 fix_hint=None
                 if ok
                 else "APK'nın ABI'sine uygun bir imaj kullanın (ör. arm64 için arm64 imaj)",
+            )
+        )
+    if meta.obb:
+        checks.append(
+            PreflightCheck(
+                name="apk_obb",
+                ok=False,
+                severity="warning",
+                detail="pakette OBB veri dosyası var; araç onu kurmaz, uygulama açılışta indirebilir",
+                fix_hint="OBB'yi cihazda /sdcard/Android/obb/<paket>/ altına kendiniz kopyalayın",
             )
         )
     checks.append(

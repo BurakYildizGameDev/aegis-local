@@ -6,7 +6,7 @@ Olay biçimi (rapor yalnızca bunlardan türetilir, ADR 0003):
     {"new": true,  "finding": {...Finding}}                       ilk görülme
     {"new": false, "finding_id": "F-0001", "fingerprint": "...",  tekrar
      "occurrences": 3, "seq": 41}
-      + değiştiyse "origins", "merged", "severity", "linked"      (A12, ADR 0027, ADR 0028)
+      + değiştiyse "origins", "merged", "severity", "linked", "other_messages"  (ADR 0027, 0028)
 
 Birleştirme (ADR 0027): aynı `merge_key`'li adaylar tek bulgudur. İlk görülen kural ve parmak izi kalır,
 diğer kural `merged`'e yazılır, şiddet ikisinin yükseğidir (arayüzden de ulaşılan çökme gizlenmesin).
@@ -16,8 +16,9 @@ diğer kural `merged`'e yazılır, şiddet ikisinin yükseğidir (arayüzden de 
 
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from aegis.core.events import EventWriter
@@ -27,12 +28,21 @@ from aegis.core.severity import SeverityRules
 
 RUN_DIR_PLACEHOLDER = "<run_dir>"
 _SEVERITIES = tuple(Severity)  # en yüksekten en düşüğe
+MAX_MESSAGES = 5  # bulgu başına kaydedilen farklı mesaj
+MESSAGE_CHARS = 300
+_VOLATILE = re.compile(r"\b(?=\w*\d)[0-9a-fA-F][0-9a-fA-F-]{5,}\b|\d+")  # nesne kimliği, uuid, sayı
+
+
+def _shape(message: str) -> str:
+    """Mesajın değişken parçaları (sayı, nesne kimliği) atılmış hâli: "5001" ile "10000" aynı mesajdır."""
+    return _VOLATILE.sub("#", message)
 
 
 @dataclass
 class _Entry:
     finding: Finding
     occurrences: int
+    messages: set[str] = field(default_factory=set)  # görülen mesaj kalıpları
 
 
 class FindingsManager:
@@ -112,6 +122,8 @@ class FindingsManager:
             linked=self._linked_ids(candidate.link_key),
         )
         self._entries[fp] = _Entry(finding, 1)
+        if candidate.message:
+            self._entries[fp].messages.add(_shape(candidate.message))
         self._link(candidate.link_key, self._entries[fp])
         if candidate.merge_key is not None:
             self._groups[candidate.merge_key] = self._entries[fp]
@@ -125,6 +137,11 @@ class FindingsManager:
         update: dict[str, Any] = {}
         if candidate.origin and candidate.origin not in finding.origins:
             update["origins"] = (*finding.origins, candidate.origin)
+        if candidate.message and len(finding.other_messages) < MAX_MESSAGES:
+            shape = _shape(candidate.message)
+            if shape not in entry.messages:
+                entry.messages.add(shape)
+                update["other_messages"] = (*finding.other_messages, candidate.message[:MESSAGE_CHARS])
         if fp not in self._entries:
             self._entries[fp] = entry
             alias = MergedRule(rule_id=candidate.rule_id, fingerprint=fp, origin=candidate.origin)

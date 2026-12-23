@@ -56,7 +56,10 @@ jobs:
       # CA her çalışmada yeniden üretilir ve yalnızca bu çalışmanın işlerine gider.
       - run: uv run aegis cert export -o test-targets/android/AegisTarget/app/src/debugCa/res/raw/aegis_debug_ca.pem
       - run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
-      - run: ./gradlew --no-daemon assembleDebug assembleRelease assembleDirect
+      # .aab, önbelleğe giren APK klasörüne konur: cihaz işlerinin önbellek yolu değişmez.
+      - run: |
+          ./gradlew --no-daemon assembleDebug assembleRelease assembleDirect bundleDebug
+          cp app/build/outputs/bundle/debug/app-debug.aab app/build/outputs/apk/debug/
         working-directory: test-targets/android/AegisTarget
       - uses: actions/cache/save@v6.1.0
         with:
@@ -97,6 +100,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: ./.github/actions/cihaz
+      - name: bundletool
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/bundletool.jar" https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar
+          echo "a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29  $RUNNER_TEMP/bundletool.jar" | sha256sum -c
+          echo "AEGIS_BUNDLETOOL=$RUNNER_TEMP/bundletool.jar" >> "$GITHUB_ENV"
       - run: uv run pytest -m device -q -rs --basetemp="$RUNNER_TEMP/pytest"
       - if: always()
         run: bash scripts/ci/speed.sh

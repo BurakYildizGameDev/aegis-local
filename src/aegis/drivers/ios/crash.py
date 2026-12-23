@@ -158,3 +158,9 @@ def main_thread_busy(sample: str) -> list[str] | None:
     if not stack or any("__CFRunLoopServiceMachPort" in f or f.startswith("AXRuntime!") for f in stack):
         return None
     return stack[::-1]
+
+
+def runs_app_code(stack: list[str], executable: str) -> bool:
+    """Yığında uygulamanın kendi kodu çalışıyor mu? Giriş noktası (`main` ve altı) her yığında vardır."""
+    entry = next((i for i, f in enumerate(stack) if f.endswith(("!UIApplicationMain", "!main"))), len(stack))
+    return any(frame.split("!")[0].split(".")[0] == executable for frame in stack[:entry])
