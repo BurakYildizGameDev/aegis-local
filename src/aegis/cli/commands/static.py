@@ -29,6 +29,7 @@ from aegis.cli.output import (
     save_suppressions,
     write_reports,
 )
+from aegis.core.apk_package import PACKAGE_SUFFIXES
 from aegis.core.clock import SystemClock
 from aegis.core.config import default_config_dir, load_config
 from aegis.core.errors import AegisError, ConfigError, ExitCode, exit_code_for
@@ -95,14 +96,14 @@ def static(
 
 
 def static_platform(artifact: Path, requested: str = "auto") -> Platform:
-    """`--platform auto`: `.apk` ya da APK klasörü Android; Windows uzantıları ya da PE içeren klasör
-    Windows; `.ipa` ya da `.app` klasörü iOS."""
+    """`--platform auto`: `.apk`, APK paketi ya da APK klasörü Android; Windows uzantıları ya da PE içeren
+    klasör Windows; `.ipa` ya da `.app` klasörü iOS."""
     if requested in ("android", "windows", "ios"):
         return Platform(requested)
     if requested != "auto":
         raise ConfigError(f"--platform {requested}: auto, android, windows ya da ios olmalı")
     suffix = artifact.suffix.lower()
-    if suffix == ".apk":
+    if suffix == ".apk" or suffix in PACKAGE_SUFFIXES:
         return Platform.ANDROID
     if suffix in WINDOWS_SUFFIXES:
         return Platform.WINDOWS
