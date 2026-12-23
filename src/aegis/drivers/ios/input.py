@@ -19,7 +19,8 @@ TEXT_TOO_LONG = "TEXT_TOO_LONG"
 KEYS_PER_SECOND = 1000  # WebDriverAgent'ın üst sınırı; ölçülen hız saniyede ~500 harf, silme ~100
 TEXT_AFTER_LIMIT = 4096
 ROTATION_SETTLE_S = 1.0
-FOCUS_SETTLE_S = 0.3
+FOCUS_SETTLE_S = 0.3  # bu süreden sonra yeri doğrulanamayan odak da kabul edilir
+FOCUS_POLL_S = 0.05
 HOME_SETTLE_S = 1.0  # ana ekrana dönüş animasyonu
 MAX_RAPID_TAPS = 100
 
@@ -29,6 +30,7 @@ class Host(Protocol):
 
     wda: w.WdaClient
     back_button: Bounds | None
+    bar_bottom: int
     keyboard: bool
     max_text_chars: int
 
@@ -144,11 +146,30 @@ class InputPerformer:
         found, extra = self._resolve(action, screen)
         for _ in range(2):
             self.host.wda.tap(*found.bounds.center)
-            self.host.sleep(FOCUS_SETTLE_S)
-            element = self.host.wda.focused()
+            element = self._focused_in(found.bounds, screen)
             if element is not None:
                 return element, found, extra
+            self._tap_blank(screen)  # açık klavye alanı örtüyor olabilir
         raise DriverError("dokunulan alan odaklanmadı")
+
+    def _focused_in(self, target: Bounds, screen: ScreenState) -> str | None:
+        """Odak hedefin üstündeyse hemen döner: metin, odağını henüz bırakmamış önceki alana yazılmaz.
+        Yeri uymayan odak (ör. metin alanını içeren satıra dokunuldu) ancak bekleme dolunca ve ekrandaki
+        başka bir alanın üstünde değilse kabul edilir."""
+        others = [e.bounds for e in screen.elements if e.editable and e.bounds != target]
+        deadline = self.host.now() + FOCUS_SETTLE_S
+        while True:
+            settled = self.host.now() >= deadline
+            element = self.host.wda.focused()
+            if element is not None:
+                box = self.host.wda.element_bounds(element)
+                if box is not None and _holds(box, target.center):
+                    return element
+                if settled and not (box is not None and any(_holds(other, box.center) for other in others)):
+                    return element
+            if settled:
+                return None
+            self.host.sleep(FOCUS_POLL_S)
 
     def _input_text(self, action: Action, screen: ScreenState) -> dict[str, Any]:
         payload = action.payload or ""
@@ -185,12 +206,13 @@ class InputPerformer:
         self.host.wda.post(f"/element/{element}/clear", timeout_s=60 + length / 20)
 
     def _tap_blank(self, screen: ScreenState) -> None:
-        """Klavyeyi kapatmak için boş bir yere dokunur (çoğu uygulama böyle kapatır). Kapanmazsa klavyenin
-        altındaki öğeler ağaçta görünmez; `BACK` önce "Return" ile kapatmayı dener."""
+        """Klavyeyi kapatmak için boş bir yere dokunur (çoğu uygulama böyle kapatır); gezinme çubuğuna
+        dokunmak kapatmaz. Kapanmazsa klavyenin altındaki öğeler ağaçta görünmez; `BACK` önce "Return" ile
+        kapatmayı dener."""
         width, height = self.host.screen_size()
         taken = [e.bounds for e in screen.elements if e.clickable or e.editable or e.checkable]
         x = width // 2
-        for y in range(height // 12, height // 2, 12):
+        for y in range(max(height // 12, self.host.bar_bottom + 6), height // 2, 12):
             if not any(b.x1 <= x <= b.x2 and b.y1 - 6 <= y <= b.y2 + 6 for b in taken):
                 self.host.wda.tap(x, y)
                 return
@@ -279,6 +301,11 @@ class InputPerformer:
             raise DriverError("açılacak adres yok")
         url = padded_uri(action.payload, int(action.params.get("pad") or 0))
         return {"achieved": self.host.open_url(url)}
+
+
+def _holds(box: Bounds, point: tuple[int, int]) -> bool:
+    x, y = point
+    return box.x1 <= x <= box.x2 and box.y1 <= y <= box.y2
 
 
 def swipe_points(region: Bounds, direction: str) -> tuple[int, int, int, int]:

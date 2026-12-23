@@ -118,6 +118,7 @@ class IosDriver(BaseDriver):
         self.simctl = simctl or Simctl()
         self.wda = WdaClient(0)
         self.back_button: Bounds | None = None
+        self.bar_bottom = 0
         self.keyboard = False
         self.max_text_chars = self.cfg.max_text_chars
         self._alive = alive
@@ -340,6 +341,7 @@ class IosDriver(BaseDriver):
         if all(parsed.size):
             self._size = parsed.size
         self.back_button = parsed.back
+        self.bar_bottom = parsed.bar_bottom
         self.keyboard = parsed.keyboard
         return ScreenState(
             screen_hash=tree.screen_hash(active, parsed.title, parsed.elements),
