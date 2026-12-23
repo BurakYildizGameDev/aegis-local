@@ -50,9 +50,8 @@ from aegis.drivers.ios.app import SimulatorApp, find_wda, read_app, wda_hint
 from aegis.drivers.ios.input import InputPerformer
 from aegis.drivers.ios.logs import LogLine, LogStream, ProcessExit, parse_exit
 from aegis.drivers.ios.simctl import DEVICE_PREFIX, Simctl, is_macos, process_alive
-from aegis.drivers.ios.wda import WdaClient, WdaError, free_port
+from aegis.drivers.ios.wda import SPRINGBOARD, WdaClient, WdaError, free_port
 
-SPRINGBOARD = "com.apple.springboard"
 REPORTS = Path.home() / "Library" / "Logs" / "DiagnosticReports"
 # Simülatördeki süreç bu klasörlere yazamaz; simctl hata da vermez, çıktı sessizce kaybolur (ölçüldü).
 UNWRITABLE = ("/private/tmp/", "/private/var/", "/tmp/", "/var/")
