@@ -11,8 +11,12 @@ from __future__ import annotations
 import base64
 import contextlib
 import hashlib
+import os
+import re
 import socket
+import tempfile
 import threading
+import zipfile
 from pathlib import Path
 from typing import Any, ClassVar, cast
 
@@ -20,7 +24,7 @@ from aegis import __version__
 from aegis.core.canary import StorageScan
 from aegis.core.clock import Clock
 from aegis.core.config import RunConfig
-from aegis.core.errors import DeviceUnavailable
+from aegis.core.errors import ConfigError, DeviceUnavailable
 from aegis.core.models import (
     SCHEMA_VERSION,
     Action,
@@ -51,6 +55,21 @@ from aegis.drivers.rpc.protocol import (
 )
 
 RETRY_SAFE = frozenset({"get_screen", "collect_telemetry", "device_info", "preflight"})
+
+
+def _zip_folder(folder: Path) -> bytes:
+    """(W11) Taşınabilir uygulama klasörü tek dosya olarak gönderilir. Bağlantılar izlenmez: klasörün
+    dışındaki dosyalar ajana gitmemeli (yerel kopyalamadaki kuralın aynısı)."""
+    with tempfile.TemporaryFile() as buffer:
+        with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED, strict_timestamps=False) as bundle:
+            for root, dirs, files in os.walk(folder, followlinks=False):
+                for name in sorted((*dirs, *files)):
+                    entry = Path(root) / name
+                    if entry.is_symlink() or entry.is_junction():
+                        raise ConfigError(f"Taşınabilir kaynak bağlantı içeremez: {name}")
+                    bundle.write(entry, entry.relative_to(folder))
+        buffer.seek(0)
+        return buffer.read()
 
 
 class RpcDriverClient(BaseDriver):
@@ -259,9 +278,15 @@ class RpcDriverClient(BaseDriver):
                     return path.as_posix()
         if resolved in self._uploaded:
             return self._uploaded[resolved]
-        data = resolved.read_bytes()
+        folder = resolved.is_dir()
+        data = _zip_folder(resolved) if folder else resolved.read_bytes()
         digest = hashlib.sha256(data).hexdigest()
-        ref = self._call("file_write_begin", {"name": resolved.name, "size": len(data), "sha256": digest})
+        # Ajan addan yalnız uzantıyı kullanır; boşluk ve Türkçe harf protokolün ad kuralına uymaz.
+        name = "klasor.zip" if folder else re.sub(r"[^A-Za-z0-9._-]", "_", resolved.name)[-128:]
+        begin: dict[str, Any] = {"name": name, "size": len(data), "sha256": digest}
+        if folder:  # yalnız gerektiğinde: eski ajan bilmediği alanı reddeder
+            begin["folder"] = True
+        ref = self._call("file_write_begin", begin)
         for offset in range(0, len(data), FILE_CHUNK_BYTES):
             encoded = base64.b64encode(data[offset : offset + FILE_CHUNK_BYTES]).decode("ascii")
             self._call("file_write_chunk", {"file_id": ref.file_id, "data_b64": encoded})

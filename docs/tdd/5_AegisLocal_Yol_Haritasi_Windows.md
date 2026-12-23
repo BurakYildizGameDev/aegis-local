@@ -96,7 +96,7 @@ Doküman 3 §0.3 ve Android'de uygulanan kurallar aynen geçerli:
 | Aynısı, uyumluluk | GitHub `windows-2022` ve `windows-11-arm` | PR'da etiketle ya da elle; sürüm öncesi zorunlu |
 | Gerçek uygulama turu | GitHub `windows-2025` (+ `windows-11-arm`'da paketli uygulamalar) | W9 ve sürüm öncesi |
 | x64 Windows 11 / Windows 10 istemci | Otomatik test yok (K-2 kararı: yalnız CI) | — |
-| Windows Sandbox, Hyper-V, izolasyonlu kabul | **Karar bekliyor (K-1)** | W11, W12, W14 |
+| Windows Sandbox, Hyper-V, izolasyonlu kabul | GitHub'ın tek kullanımlık Windows makineleri (K-1 kararı); Windows Sandbox ertelendi | W11, W12, W14 |
 
 GitHub makineleri her işte sıfırdan gelir ve iş bitince silinir; izolasyonsuz mod orada güvenlidir ve geliştirme
 bilgisayarına hiçbir şey olmaz.
@@ -707,7 +707,7 @@ sayılıyordu. Referans pencere listeleri ikinci turdan sonra yazıldı, kapsam 
 ### W-Faz 10 — Windows Kabulü → **v1.1.0**
 
 **Görevler:**
-- [ ] (W9b'den) Keşif: ana pencere kuralının yanlış pencereyi seçmesi, çok sekmeli diyalogların pencere payı.
+- [x] (W9b'den) Keşif: ana pencere kuralının yanlış pencereyi seçmesi, çok sekmeli diyalogların pencere payı.
 - [x] Tam tespit matrisi (`expected_findings_win.yaml`): 3 tohum × standard mod; `windows-2025`, `windows-2022`,
       `windows-11-arm`.
 - [x] Uzak ajan modu: Linux'taki motor ↔ Windows ajanı (GitHub'da iki iş arasında değil, aynı Windows makinesinde
@@ -718,7 +718,7 @@ sayılıyordu. Referans pencere listeleri ikinci turdan sonra yazıldı, kapsam 
 - [x] Belgeler: Windows hızlı başlangıç, destek matrisi (kullanıcı sürümü), `isolation: none` uyarısı, uzak ajan
       kurulumu, bilinen sınırlar; örnek GitHub Actions iş akışı (`windows-latest`).
 - [x] K-2: x64 istemci Windows'ta ayrıca doğrulama yapılmaz (karar: yalnız CI); sınır belgede yazılı.
-- [ ] Sürüm `v1.1.0`.
+- [x] Sürüm `v1.1.0` (2026-12-23).
 
 **Kabul kriterleri:**
 - Tespit matrisi WT01–WT12 + WN01–WN02 ≥ %80, 3 tohumun 2'sinde, üç makinede de; negatif kontroller temiz.
@@ -732,32 +732,55 @@ sayılıyordu. Referans pencere listeleri ikinci turdan sonra yazıldı, kapsam 
 
 ## M2 — İZOLASYON, KURULUM VE AĞ → v2.0
 
-### W-Faz 11 — Ajan Paketi, Windows Sandbox ve İzole Kurulum
+### W-Faz 11 — Ajan Paketi, Windows Sandbox ve İzole Kurulum → **v1.2.0**
+
+**K-1 kararı (2026-12-23):** Kurucular ve izole koşular GitHub'ın Windows makinelerinde denenir: her koşudan sonra
+silindikleri için kendileri yalıtılmış ortamdır. Windows Sandbox desteği ertelendi. Ölçüm:
+
+| Deneme | Sonuç |
+|---|---|
+| Windows koşucuları (2025, 2022, 11 ARM) | İç içe sanallaştırma yok |
+| Linux koşucusunda Windows 11 kurulumu (`51189077967`, kontrol) | Yaklaşık 14 dakikada kuruldu; yeniden başlayınca etkileşimli masaüstü açıldı |
+| Aynı makinede Sandbox özelliği (`51172582494`, `51189077967`) | İki denemede de Windows, özellik etkinleştirilip yeniden başlatılınca açılışta takıldı |
+
+Sandbox denemelerinin ikisi de Intel işlemciye denk geldi, kontrol koşusu AMD'ye; AMD'de Sandbox denenmedi (koşucunun
+işlemcisi seçilemiyor). Sanal makine teknik olarak çalışıyor ama kalıcı iş akışına konmadı: kurulan Windows 11 Enterprise
+deneme sürümünün sözleşmesi (Nisan 2024) test kullanımına izin verse de yalnız uzaktan kullanılacak makineye kurulumu
+(2.b, 2.c(v)), kopyalamayı (2.c(ii)) ve bazı kullanım amaçlarını (14.d) sınırlıyor. x64 Windows 11 istemcisi bu yüzden
+otomatik test edilmez (K-2). Aşağıda "Sandbox" yazan kurulum görevleri bu makinelerde yapılır; `sandbox.py` ertelenir.
 
 **Görevler:**
-- [ ] (W10'dan) Yarıda kesilen form denemesi: metin yazıldıktan sonra başka bir pencere öne geçerse gönder düğmesine
+- [x] (W10'dan) Yarıda kesilen form denemesi: metin yazıldıktan sonra başka bir pencere öne geçerse gönder düğmesine
       basılmıyor ve o metin bir daha denenmiyor. WT01, ARM64'te dört kaçırmanın ikisinde bu yüzden kaçtı (koşucunun
-      açık Terminal penceresi); diğer ikisinde uzun başlığa süre yetmedi. Kesilen deneme bir kez yinelenmeli.
-- [ ] (W10'dan) `PERF-HANDLE-001` keşif payı: sızıntı artışı, süreçte ilk kez açılan bir ekranla aynı ölçüm aralığına
+      açık Terminal penceresi); diğer ikisinde uzun başlığa süre yetmedi. Kesilen deneme artık bir kez yineleniyor.
+      Sonraki üç matriste (27 koşu) WT01 hiç kaçmadı.
+- [x] (W10'dan) `PERF-HANDLE-001` keşif payı: sızıntı artışı, süreçte ilk kez açılan bir ekranla aynı ölçüm aralığına
       denk gelirse düşülüyor. WT04, tohum 41'de +150 GDI artışına rağmen eşiğin (100) hemen altında kalıp kaçıyor.
-      Değişiklik gerçek uygulama turunda yanlış pozitif üretmediği görülerek yapılmalı.
-- [ ] `drivers/windows/agent_main.py`: Sandbox/VM içinde `aegis agent serve --driver windows`.
-- [ ] Ajan paketi `aegis-agent-win.zip` (x64, ARM64): gömülü Python dağıtımı + bağımlılıklar; CI'da üretilir; sürüm
-      el sıkışması.
-- [ ] `drivers/windows/sandbox.py`: `wsb start` (ağ, paylaşılan klasörler: ajan, hedef, çıktı), `wsb exec` ile ajanı
+      Aynı büyüklükte üç artıştan en az biri yeni ekran açılmadan geldiyse artık hiçbiri düşülmüyor. Matriste (`51179233746`)
+      dokuz koşuda da bulundu; gerçek uygulama turunda (`51179259282`) yeni bir uygulamada uyarı çıkmadı.
+- [x] WN01b, ARM64'te tohum 41'de beş turun beşinde kaçtı: iki uzun metin de "Yığın taşması" düğmesine düşüyor,
+      "Tampon taşması" en çok 18 karakter alıyordu. Uzun metin artık en az uzun metin almış düğmeye gidiyor.
+      Matris `51189702782`: üç makine, üç tohum, dokuz koşunun dokuzu da %100.
+- [x] Ajanın test makinesinde açılması: ayrı bir `agent_main.py` yerine paketteki `baslat.cmd`
+      (`aegis agent serve --driver windows`).
+- [x] Ajan paketi `aegis-agent-win-<mimari>.zip` (x64, ARM64): gömülü Python dağıtımı + bağımlılıklar; CI'da üretilir;
+      sürüm el sıkışması. `win-ajan.yml` iki mimaride gerçek koşuyla dener.
+- [ ] (Ertelendi, K-1) `drivers/windows/sandbox.py`: `wsb start` (ağ, paylaşılan klasörler: ajan, hedef, çıktı), `wsb exec` ile ajanı
       kullanıcı oturumunda başlatma, `wsb ip`, hazır bekleme, `wsb stop`; `wsb` yoksa `.wsb` + `LogonCommand`.
-- [ ] Sandbox içinde kurulum: MSIX (imza sertifikası yalnızca Sandbox'a güvenilir eklenir), MSI (`msiexec /qn`),
-      bilinen EXE kurucular (sessiz parametreler, en iyi çabayla).
-- [ ] RESET_REINSTALL = Sandbox'ı kapatıp yeniden açmak (yavaş; stres fazında sınırlı).
-- [ ] Sandbox içinde Smart App Control ve Defender davranışının ölçülmesi.
-- [ ] Belgeler: Sandbox gereksinimleri ve özelliğin açılması.
-- [ ] (W7/W9'dan) MSI içindeki LZX (WiX varsayılanı) ve Quantum CAB açıcı. W9 turu yalnız taşınabilir paket
-      kullandığı için gerçek kurucu analizi bu fazda, MSI'lar Sandbox'ta kurulurken anlam kazanır.
-- [ ] (W4/W9'dan) `launch: shell`: kurulu uygulamanın kısayol ya da App Paths üzerinden başlatılması. W9 turundaki
+- [x] Tek kullanımlık makinede kurulum: MSIX, MSI (`msiexec /qn`), `--allow-install` ile (ADR 0049).
+      `win-kurulum.yml` (`51204064493`): iki mimaride kuruldu, koşuldu, iz bırakmadan kaldırıldı.
+- [ ] (Ertelendi) Bilinen EXE kurucular (sessiz parametreler, en iyi çabayla).
+- [ ] (Ertelendi, K-1) RESET_REINSTALL = Sandbox'ı kapatıp yeniden açmak (yavaş; stres fazında sınırlı).
+- [ ] (Ertelendi, K-1) Sandbox içinde Smart App Control ve Defender davranışının ölçülmesi.
+- [ ] (Ertelendi, K-1) Belgeler: Sandbox gereksinimleri ve özelliğin açılması.
+- [x] (W7/W9'dan) MSI içindeki LZX CAB açıcı (`static/windows/lzx.py`); Windows'un `makecab` çıktısıyla sınanır.
+      54 MB gerçek DLL 9 saniyede açıldı, hepsi aslıyla aynı (`51208077571`).
+      Quantum yapılmadı: güncel paketleme araçları üretmiyor, "eksik analiz" olarak bildirilir.
+- [x] (W4/W9'dan) `launch: shell`: kurulu uygulamanın kısayol ya da App Paths üzerinden başlatılması. W9 turundaki
       bütün uygulamalar `exe` ya da `aumid` ile açıldı.
-- [ ] (W9'dan) Yalnız MSIX olarak dağıtılan Files (WinUI 3) Sandbox'ta kurulup gerçek tura girer.
+- [x] (W9'dan) Yalnız MSIX olarak dağıtılan Files (WinUI 3) koşucuya kurulup gerçek tura girdi (`51215055223`).
 
-**Kabul kriterleri:**
+**Kabul kriterleri** (Sandbox maddeleri K-1 ile ertelendi; MSI/MSIX kurulumu GitHub koşucusunda sağlandı):
 - Sandbox açılış + ajan hazır < 60 sn.
 - Sandbox modunda koşu raporla bitiyor; host'ta hedef uygulamanın ya da kurucunun hiçbir süreci çalışmadı.
 - MSI ve MSIX test paketleri Sandbox içinde kurulup test ediliyor.

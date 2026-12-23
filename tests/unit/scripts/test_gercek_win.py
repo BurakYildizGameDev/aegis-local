@@ -203,6 +203,30 @@ def test_indir_sha256_tutmazsa_siler_ve_hata(tmp_path: Path) -> None:
     assert not indirilen_yol[0].exists()
 
 
+def test_indir_msix_bagimliliklariyla_kurulur(tmp_path: Path) -> None:
+    mod = _indir_modulu()
+    ozet = hashlib.sha256(b"paket").hexdigest()
+    kayit = {
+        "aumid": "Files_x!App",
+        "adres": "https://example.invalid/a.msixbundle",
+        "sha256": ozet,
+        "bagimliliklar": [{"adres": "https://example.invalid/b.msix", "sha256": ozet}],
+    }
+    liste = tmp_path / "liste.yaml"
+    liste.write_text(yaml.safe_dump({"uygulamalar": {"files": kayit}}), encoding="utf-8")
+    kurulan: list[tuple[str, list[str]]] = []
+    sonuc = mod.indir(
+        "files",
+        tmp_path,
+        liste_yolu=liste,
+        indirici=lambda _adres, hedef: hedef.write_bytes(b"paket"),
+        appx_bul=lambda _aumid: tmp_path,
+        appx_kur=lambda paket, ekler: kurulan.append((paket.name, [e.name for e in ekler])),
+    )
+    assert kurulan == [("a.msixbundle", ["b.msix"])]
+    assert (sonuc.klasor, sonuc.aumid) == (tmp_path, "Files_x!App")
+
+
 def test_indir_exe_bulunamazsa_ilk_uc_duzeyi_yazdirir(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

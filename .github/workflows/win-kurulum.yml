@@ -1,0 +1,128 @@
+# W11 (ADR 0049): MSI ve MSIX kurulup test edilir, sonra kaldırılır. Koşucu tek kullanımlıktır.
+name: Windows kurucuları
+
+on:
+  pull_request:
+    paths:
+      - "src/aegis/drivers/windows/installer.py"
+      - "src/aegis/drivers/windows/process.py"
+      - "test-targets/windows/AegisTargetWin/**"
+      - ".github/workflows/win-kurulum.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: win-kurulum-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  kur:
+    name: kur (${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    env:
+      PYTHONUTF8: "1"
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: windows-2025, rid: win-x64}
+          - {runner: windows-11-arm, rid: win-arm64}
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-dotnet@v6.1.0
+        with:
+          dotnet-version: "10.0.x"
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - run: uv sync --locked --extra dev --extra windows
+      - name: Paketle
+        shell: pwsh
+        run: |
+          dotnet tool install --global wix --version 5.0.2
+          ./test-targets/windows/AegisTargetWin/build.ps1 -Rid ${{ matrix.rid }} -Variant buggy
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ./test-targets/windows/AegisTargetWin/package.ps1 -Rid ${{ matrix.rid }}
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          "CIKTI=${{ github.workspace }}/test-targets/windows/AegisTargetWin/out/${{ matrix.rid }}" >> $env:GITHUB_ENV
+      - name: Masaüstünü hazırla
+        shell: pwsh
+        run: |
+          Get-Process -Name WWAHost -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+          Start-Sleep -Seconds 2
+          uv run python scripts/ci/win_onplan.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Onaysız ve güvenilmeyen kurulum reddedilir
+        shell: pwsh
+        run: |
+          uv run aegis run --platform windows --artifact "$env:CIKTI/AegisTargetWin.msi" --allow-unisolated --duration 30 --out reports/onaysiz
+          if ($LASTEXITCODE -in 0, 1) { throw "--allow-install olmadan koşu başlamamalıydı" }
+          uv run aegis run --platform windows --artifact "$env:CIKTI/AegisTargetWin.msix" --allow-unisolated --allow-install --duration 30 --out reports/guvensiz
+          if ($LASTEXITCODE -in 0, 1) { throw "Güvenilmeyen imzayla koşu başlamamalıydı" }
+          exit 0
+      - name: Test sertifikasına güven (yalnız bu koşucu)
+        shell: powershell
+        run: |
+          $imza = (Get-AuthenticodeSignature "$env:CIKTI/AegisTargetWin.msix").SignerCertificate
+          $depo = New-Object System.Security.Cryptography.X509Certificates.X509Store 'TrustedPeople', 'LocalMachine'
+          $depo.Open('ReadWrite'); $depo.Add($imza); $depo.Close()
+      - name: MSI ve MSIX koşusu
+        shell: pwsh
+        run: |
+          foreach ($tur in 'msi', 'msix') {
+            uv run aegis run --platform windows --artifact "$env:CIKTI/AegisTargetWin.$tur" --allow-unisolated --allow-install --duration 60 --seed 7 --out "reports/$tur"
+            if ($LASTEXITCODE -notin 0, 1) { exit $LASTEXITCODE }
+            uv run python -c "import json, pathlib, sys; root = pathlib.Path(sys.argv[1]); reports = list(root.rglob('report.json')); events = [json.loads(line) for p in root.rglob('events.jsonl') for line in p.read_text(encoding='utf-8').splitlines() if line.strip()]; seen = [e for e in events if e.get('kind') == 'screen_observed' and e.get('data', {}).get('is_target_app')]; bad = [e for e in events if e.get('data', {}).get('name') == 'uninstall_failed']; print(f'{root.name}: {len(reports)} rapor, {len(seen)} hedef ekran, {len(bad)} kaldırma hatası'); sys.exit(0 if reports and seen and not bad else 1)" "reports/$tur"
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+      - name: Uygulama kaldırıldı
+        shell: powershell
+        run: |
+          $kayit = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall', 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall'
+          $msi = @(Get-ChildItem $kayit -ErrorAction SilentlyContinue | Get-ItemProperty | Where-Object DisplayName -eq 'AegisTargetWin')
+          $msix = @(Get-AppxPackage AegisLocal.AegisTargetWin)
+          $exe = Test-Path "$env:LOCALAPPDATA\AegisTargetWin\AegisTargetWin.exe"
+          Write-Host "MSI kaydi: $($msi.Count), MSIX: $($msix.Count), exe kaldi: $exe"
+          if ($msi.Count -or $msix.Count -or $exe) { throw 'Uygulama kaldirilmadi' }
+      - name: Kurulu uygulamaya dokunulmaz
+        shell: pwsh
+        run: |
+          $msi = "$env:CIKTI\AegisTargetWin.msi" -replace '/', '\'
+          $p = Start-Process msiexec -ArgumentList '/i', "`"$msi`"", '/qn', '/norestart' -Wait -PassThru
+          if ($p.ExitCode) { throw "msiexec $($p.ExitCode)" }
+          uv run aegis run --platform windows --artifact $msi --allow-unisolated --allow-install --duration 30 --out reports/kurulu
+          if ($LASTEXITCODE -in 0, 1) { throw "Zaten kurulu uygulamayla koşu başlamamalıydı" }
+          if (-not (Test-Path "$env:LOCALAPPDATA\AegisTargetWin\AegisTargetWin.exe")) { throw "Kullanıcının kurulumu silindi" }
+          exit 0
+      - name: Kısayoldan ve App Paths adından başlatma
+        shell: pwsh
+        run: |
+          $exe = "$env:LOCALAPPDATA\AegisTargetWin\AegisTargetWin.exe"
+          New-Item -ItemType Directory -Force reports | Out-Null
+          $lnk = "$env:GITHUB_WORKSPACE\reports\Kısayol.lnk"
+          # WScript.Shell adı ANSI'ye çevirir; önce ASCII adla yazılır, sonra Türkçe ada taşınır.
+          $ascii = "$env:RUNNER_TEMP\a.lnk"
+          $s = (New-Object -ComObject WScript.Shell).CreateShortcut($ascii)
+          $s.TargetPath = $exe; $s.Arguments = '--deneme "iki kelime"'; $s.WorkingDirectory = $env:TEMP; $s.Save()
+          Copy-Item $ascii $lnk
+          uv run python -c "import pathlib, sys; from aegis.drivers.windows.shortcut import read_shortcut; s = read_shortcut(pathlib.Path(sys.argv[1])); print(s); sys.exit(s.args != ('--deneme', 'iki kelime') or s.cwd is None)" $lnk
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $s.Arguments = ''; $s.Save()
+          Copy-Item -Force $ascii $lnk
+          New-Item -Force "HKCU:\Software\Microsoft\Windows\CurrentVersion\App Paths\AegisTargetWin.exe" -Value $exe | Out-Null
+          "platform: {windows: {launch: shell}}" | Set-Content shell.yaml
+          foreach ($hedef in $lnk, 'AegisTargetWin') {
+            uv run aegis run --platform windows --config shell.yaml --artifact $hedef --allow-unisolated --duration 30 --seed 7 --out reports/kabuk
+            if ($LASTEXITCODE -notin 0, 1) { exit $LASTEXITCODE }
+          }
+          exit 0
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: kurulum-${{ matrix.runner }}
+          path: reports
+          if-no-files-found: warn

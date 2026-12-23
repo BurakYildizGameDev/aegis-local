@@ -106,6 +106,7 @@ def test_windows_run_passes_flags_manifest_and_omitted_app_id(
             *,
             allow_unisolated: bool = False,
             allow_clear_data: bool = False,
+            allow_install: bool = False,
             target_exe: Path | None = None,
             launch_plan: Any = None,
             unrestored_runs: Any = (),
@@ -116,6 +117,7 @@ def test_windows_run_passes_flags_manifest_and_omitted_app_id(
                 work_dir,
                 allow_unisolated=allow_unisolated,
                 allow_clear_data=allow_clear_data,
+                allow_install=allow_install,
                 target_exe=target_exe,
                 launch_plan=launch_plan,
                 unrestored_runs=unrestored_runs,
@@ -199,7 +201,7 @@ def test_windows_rejects_installer_artifact(tmp_path: Path) -> None:
         ["run", "--platform", "windows", "--artifact", str(installer), "--out", str(tmp_path / "reports")],
     )
     assert result.exit_code == 3
-    assert "Kurucular" in result.output
+    assert "--allow-install" in result.output
 
 
 def test_windows_installer_rejected_before_driver_on_non_windows(
@@ -228,7 +230,7 @@ def test_windows_installer_rejected_before_driver_on_non_windows(
     )
     assert result.exit_code == 3
     assert "W-K1" in result.output
-    assert "W11" in result.output
+    assert "--allow-install" in result.output
 
 
 def test_windows_agent_requires_explicit_confirmation(tmp_path: Path) -> None:

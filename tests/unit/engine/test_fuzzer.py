@@ -18,7 +18,7 @@ from aegis.core.models import (
 )
 from aegis.engine.canary import CanaryFactory, CanaryRegistry
 from aegis.engine.fuzzer import Fuzzer, form_identity, is_submit
-from aegis.engine.payloads import dictionary, load_library
+from aegis.engine.payloads import PayloadSpec, dictionary, load_library
 from aegis.engine.screen_graph import ScreenGraph
 from aegis.engine.strategies.candidates import ActionPolicy
 
@@ -352,6 +352,32 @@ def test_guessed_submit_also_tries_the_other_buttons() -> None:
     assert pressed == ["p:id/first", "p:id/second"] * 2
 
 
+def test_long_texts_are_shared_between_guessed_buttons() -> None:
+    """(W11, WN01b) İki uzun metin de tek sayılı vakaya düşünce ikisi de ilk düğmeye gidiyordu."""
+    fuzzer = _fuzzer(max_payloads_per_field=1)
+    fuzzer.policy = ActionPolicy.from_config(ExploreSection())
+    form = _screen(
+        "s:long",
+        _el("input", editable=True, y=100),
+        _el("first", text="Yığın taşması", y=200),
+        _el("second", text="Tampon taşması", y=300),
+    )
+    plan = fuzzer._plan_for(form)
+    assert plan is not None
+    signature = plan.pending[0][0]
+    specs = [
+        PayloadSpec(id=f"t.{n}", category="t", generator="repeat", params={"char": "a", "count": count})
+        for n, count in enumerate((256, 3, 5001, 3))
+    ]
+    plan.pending = [(signature, spec) for spec in specs]
+    pressed = []
+    for _ in specs:
+        last = _drain_case(fuzzer, form)[-1]
+        assert last.target is not None
+        pressed.append(last.target.resource_id)
+    assert pressed == ["p:id/first", "p:id/second", "p:id/second", "p:id/second"]
+
+
 def _check(rid: str, text: str, y: int, checked: bool = False) -> UIElement:
     bounds = Bounds(x1=0, y1=y, x2=500, y2=y + 40)
     return UIElement(
@@ -414,3 +440,39 @@ def test_options_toggle_can_be_disabled() -> None:
     fuzzer = _fuzzer(toggle_options=False)
     steps = _drain_case(fuzzer, SETTINGS) + _drain_case(fuzzer, SETTINGS)
     assert not any(s.params.get("toggle_option") for s in steps)
+
+
+def test_case_interrupted_by_another_window_is_retried_once() -> None:
+    """(W11) Metin yazıldıktan sonra başka pencere öne geçince vaka kayboluyordu (WT01, ARM64)."""
+    fuzzer = _fuzzer()
+    graph = ScreenGraph()
+    first = fuzzer.next_action(LOGIN, graph)
+    assert first is not None
+    assert fuzzer.requeue_interrupted()
+    fuzzer.reset_plan()
+    again = fuzzer.next_action(LOGIN, graph)
+    assert again is not None
+    assert (again.target, again.payload_id) == (first.target, first.payload_id)
+    assert not fuzzer.requeue_interrupted()  # sürekli araya giren pencere aynı vakayı döndürüp durmaz
+    fuzzer.reset_plan()
+    following = fuzzer.next_action(LOGIN, graph)
+    assert following is not None
+    assert (following.target, following.payload_id) != (first.target, first.payload_id)
+
+
+def test_submitted_case_is_not_retried() -> None:
+    fuzzer = _fuzzer()
+    assert _drain_case(fuzzer, LOGIN)[-1].params == {"submit": True}
+    assert not fuzzer.requeue_interrupted()
+
+
+def test_interrupted_inline_case_gives_its_share_back() -> None:
+    fuzzer = _fuzzer(inline_cases_per_screen=1)
+    graph = ScreenGraph()
+    assert fuzzer.next_action(LOGIN, graph, inline=True) is not None
+    assert fuzzer.requeue_interrupted()
+    fuzzer.reset_plan()
+    assert fuzzer.wants_inline(LOGIN)
+    assert fuzzer.next_action(LOGIN, graph, inline=True) is not None
+    fuzzer.reset_plan()
+    assert not fuzzer.wants_inline(LOGIN)

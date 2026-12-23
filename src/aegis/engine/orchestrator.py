@@ -1365,6 +1365,8 @@ class Orchestrator:
         self._foreign_actions = 0
         self.strategy.reset_plan()
         if self.fuzzer is not None:
+            if problem is Problem.LEFT_APP:
+                self.fuzzer.requeue_interrupted()
             self.fuzzer.reset_plan()
         self.stress.abort()
         self.chaos.abort()

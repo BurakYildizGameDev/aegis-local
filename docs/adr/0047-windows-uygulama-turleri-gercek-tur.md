@@ -47,7 +47,8 @@ ana sisteme MSI/MSIX kurmaz (Doküman 5 §1.6).
 | Flutter | AppFlowy | 0.15.3 | zip |
 | Avalonia | UVtools | 7.2.3 | zip (ilk turdaki PixiEditor 2.1.2.5 GPU'suz koşucuda başlatmada çöktü) |
 
-Ek B'deki Files (WinUI 3) yalnız MSIX olarak dağıtılıyor; W11'de Sandbox içinde kurulunca tura girer. jEdit'in
+Ek B'deki Files (WinUI 3) yalnız MSIX olarak dağıtılıyor; W11'de tek kullanımlık koşucuya kurularak
+tura girdi (ADR 0049). jEdit'in
 yerine GitHub'da taşınabilir paketi olan muCommander (Swing) seçildi.
 
 ### 2. Turun düzeni
