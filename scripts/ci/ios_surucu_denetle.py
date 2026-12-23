@@ -44,7 +44,12 @@ def main(hatali: Path, duzgun: Path) -> int:
         f"{f['rule_id']} {f['title']}" for f in bulgular(duzgun) if f["rule_id"].startswith(("STAB", "PRIV"))
     ]
     print(f"düzgün: {len(temiz)} yanlış alarm {temiz}")
-    return int(len(yakalanan) < EN_AZ or bool(temiz))
+    # Hatalı uygulamanın tek donması I03'tür; başka yığınlı donma yanlış alarmdır.
+    donma = [
+        f["title"] for f in found if f["rule_id"] == "STAB-ANR-001" and "rapor" not in "".join(f["yigin"])
+    ]
+    print(f"hatalı: {len(donma)} yanlış donma {donma}")
+    return int(len(yakalanan) < EN_AZ or bool(temiz) or bool(donma))
 
 
 if __name__ == "__main__":
