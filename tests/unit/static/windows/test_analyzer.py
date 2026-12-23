@@ -219,7 +219,7 @@ def test_static_platform_selection(tmp_path: Path) -> None:
     with pytest.raises(ConfigError):
         static_platform(tmp_path / "a.txt")
     with pytest.raises(ConfigError):
-        static_platform(win_dir, "ios")
+        static_platform(win_dir, "macos")
 
 
 def test_aegis_static_cli_windows_exe(tmp_path: Path) -> None:
