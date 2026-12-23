@@ -1,8 +1,9 @@
 # W-Faz 9 — Windows gerçek uygulama turu (K-4, ADR 0047). Hepsi açık kaynak; GitHub sürümlerinden, sürüm ve SHA-256
-# sabit (sha256: GitHub'ın sürüm dosyası özeti, 2026-12-20). Yalnız taşınabilir paketler: aracın kendisi MSI/MSIX
-# kurmaz (W11'de Sandbox içinde). Bulguların yalnız kural kimliği ve sayısı paylaşılır (Doküman 4, A-Faz 17).
+# sabit (sha256: GitHub'ın sürüm dosyası özeti, 2026-12-20). Taşınabilir paketler; yalnız MSIX
+# olarak dağıtılan Files tek kullanımlık koşucuya kurulur (W11). Bulguların yalnız kural kimliği ve sayısı paylaşılır (Doküman 4, A-Faz 17).
 #
-# adres: indirilecek dosya. bicim: zip | 7z_nsis (electron-builder taşınabilir exe: 7z ile iki kat açılır).
+# adres: indirilecek dosya. bicim: zip | 7z_nsis (electron-builder taşınabilir exe: 7z ile iki kat açılır) |
+# msix (aumid ile; `bagimliliklar`la birlikte kurulur).
 # surecler: hedef sayılması beklenen başka süreçler; bunların ve exe'nin dışındaki hedef ekran turu düşürür.
 # exe: açılan klasörde başlatılacak ikilinin adı (alt klasörde olabilir; ilk eşleşme). makine: GitHub koşucusu.
 # tur: destek matrisindeki (Doküman 5 §1.5) uygulama türü. pencereler: kapsam ölçütünün referans listesi;
@@ -96,6 +97,26 @@ uygulamalar:
     # kapsam burada yalnız "açıldı mı"yı ölçer (ADR 0047 §8).
     pencereler:
       - "calculator"
+  files:
+    tur: winui
+    surum: "4.4.0.0"
+    # Yalnız MSIX: geliştiricinin kendi sunucusundan, imzasına Windows'un güvendiği paket (W11). Aile adı
+    # yayımcının özetidir; yayımcı değişirse kurulum adımı hata verir.
+    aumid: Files_1y0xx7n9077q4!App
+    adres: https://cdn.files.community/files/stable/Files.Package_4.4.0.0_Test/Files.Package_4.4.0.0_x64_arm64.msixbundle
+    sha256: 35e61d34901fbd861c2ed25dcda4d3bd519b4181ad934050ebc007cb50f4c4f0
+    bicim: msix
+    bagimliliklar:
+      - adres: https://cdn.files.community/files/stable/Files.Package_4.4.0.0_Test/Dependencies/x64/Microsoft.VCLibs.x64.14.00.appx
+        sha256: 9c17b521f9d690a1f504da5108ed6eec5669eb3a8fd1331eef43e40d84e74283
+      - adres: https://cdn.files.community/files/stable/Files.Package_4.4.0.0_Test/Dependencies/x64/Microsoft.VCLibs.x64.14.00.Desktop.appx
+        sha256: 077a3d1a5d0622bd3004dca85f5e192d6e98ec79b83d4aa06766759ea6c09c3d
+      - adres: https://cdn.files.community/files/stable/Files.Package_4.4.0.0_Test/Dependencies/x64/Microsoft.WindowsAppRuntime.2.msix
+        sha256: fdc989ffc9405550cf065bb09508001e3e77467a0103803bd004bff2b65bb0e1
+    surecler: [Files.exe, Files.App.exe, Files.App.Server.exe]
+    makine: windows-2025
+    not: "Paketli WinUI 3 dosya yöneticisi; silme, taşıma ve biçimlendirme düğmelerinden kaçınılır"
+    pencereler: []
   joplin:
     tur: electron
     surum: "3.7.24"
