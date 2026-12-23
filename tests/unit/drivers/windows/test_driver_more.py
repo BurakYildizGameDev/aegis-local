@@ -19,8 +19,6 @@ from aegis.core.models import (
     Capability,
     DeviceEvent,
     DeviceEventType,
-    NetworkMode,
-    NetworkSpec,
     Platform,
     ResetLevel,
     TargetSpec,
@@ -275,10 +273,6 @@ def test_setup_rejects_network_preexisting_and_succeeds(
         allow_unisolated=True,
         uia_factory=lambda timeout: FakeUiaClient(),  # type: ignore[arg-type,return-value]
     )
-    net = NetworkSpec(mode=NetworkMode.LOCAL_CAPTURE, proxy_host="127.0.0.1", proxy_port=8080)
-    with pytest.raises(DriverError, match="ağ"):
-        drv.setup(target, net)
-
     monkeypatch.setattr(driver_mod.win32, "IS_WINDOWS", False)
     monkeypatch.setattr(driver_mod.win32, "set_dpi_awareness", lambda: True)
     monkeypatch.setattr(driver_mod.AppProcess, "preexisting", lambda self: [4242])
