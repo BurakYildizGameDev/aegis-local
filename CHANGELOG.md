@@ -6,11 +6,14 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 ## [Unreleased]
 
 ### Eklendi
+- Araç zorla kapatılınca makinede kalan MSI/MSIX uygulamasını `aegis doctor` bulur, `aegis doctor --restore` kaldırır.
 - **W-Faz 13**: Windows'ta ağ yakalama ve ağ kaosu (`aegis run --platform windows … --enable-proxy`). Proxy yalnız test
   edilen uygulamaya verilir; sistem proxy'si, kayıt defteri ve sertifika deposu değişmez, yönetici hakkı gerekmez
   (ADR 0050).
 
 ### Düzeltildi
+- Koşu sonunda uygulama, kayıt defteri geri yüklendikten sonra kaldırılır; ters sıra uygulamanın dosya türü ve bağlantı
+  kayıtlarını geri getirebiliyordu.
 - Ağ kaosu aşaması, açılışta istek göndermeyen uygulamayı yeniden açıp durmaz; istek gönderen düğmeye bir pencereden
   dönemezse uygulamayı baştan açıp yine dener. Önceden süre boş açılışlarla geçebiliyordu.
 - Yeni açılan uygulamanın ekranı ilk anda geç okunursa giriş adımı 20 saniyeye kadar yeniden dener; önceden koşu biterdi.

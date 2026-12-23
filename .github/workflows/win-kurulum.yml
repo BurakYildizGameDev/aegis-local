@@ -5,7 +5,9 @@ on:
   pull_request:
     paths:
       - "src/aegis/drivers/windows/installer.py"
+      - "src/aegis/drivers/windows/package_record.py"
       - "src/aegis/drivers/windows/process.py"
+      - "src/aegis/cli/commands/doctor.py"
       - "test-targets/windows/AegisTargetWin/**"
       - ".github/workflows/win-kurulum.yml"
   workflow_dispatch:
@@ -78,6 +80,28 @@ jobs:
             if ($LASTEXITCODE -notin 0, 1) { exit $LASTEXITCODE }
             uv run python -c "import json, pathlib, sys; root = pathlib.Path(sys.argv[1]); reports = list(root.rglob('report.json')); events = [json.loads(line) for p in root.rglob('events.jsonl') for line in p.read_text(encoding='utf-8').splitlines() if line.strip()]; seen = [e for e in events if e.get('kind') == 'screen_observed' and e.get('data', {}).get('is_target_app')]; bad = [e for e in events if e.get('data', {}).get('name') == 'uninstall_failed']; print(f'{root.name}: {len(reports)} rapor, {len(seen)} hedef ekran, {len(bad)} kaldırma hatası'); sys.exit(0 if reports and seen and not bad else 1)" "reports/$tur"
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+      - name: Araç öldürülünce kalan paket kaldırılır
+        shell: pwsh
+        run: |
+          foreach ($tur in 'msi', 'msix') {
+            $komut = 'run', 'aegis', 'run', '--platform', 'windows', '--artifact', "$env:CIKTI/AegisTargetWin.$tur", '--allow-unisolated', '--allow-install', '--duration', '300', '--out', "reports/kesik-$tur"
+            Start-Process uv -ArgumentList $komut -NoNewWindow
+            $son = (Get-Date).AddSeconds(120)
+            do {
+              Start-Sleep -Seconds 2
+              $olay = @(Get-ChildItem "reports/kesik-$tur" -Recurse -Filter events.jsonl -ErrorAction SilentlyContinue | Where-Object { Select-String -Quiet -Path $_ -Pattern 'screen_observed' })
+            } until ($olay.Count -or (Get-Date) -gt $son)
+            if (-not $olay.Count) { throw "$tur koşusu başlamadı" }
+            Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match "kesik-$tur" -and $_.ProcessId -ne $PID } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+            Start-Sleep -Seconds 2
+            Write-Host "uygulama hâlâ açık: $(@(Get-Process AegisTargetWin -ErrorAction SilentlyContinue).Count)"
+            uv run aegis doctor --platform windows --reports "reports/kesik-$tur"
+            if ($LASTEXITCODE -ne 4) { throw "doctor kalan $tur paketini bulmadı ($LASTEXITCODE)" }
+            uv run aegis doctor --restore $olay[0].DirectoryName
+            if ($LASTEXITCODE) { throw "$tur kaldırılamadı ($LASTEXITCODE)" }
+            uv run aegis doctor --platform windows --reports "reports/kesik-$tur"
+            if ($LASTEXITCODE) { throw "$tur kaydı açık kaldı ($LASTEXITCODE)" }
           }
       - name: Uygulama kaldırıldı
         shell: powershell
