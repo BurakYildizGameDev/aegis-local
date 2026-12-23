@@ -47,6 +47,9 @@ BACK uygulamayı kapatıyorsa ya da pencereyi kapatmıyorsa (açan bir karşıla
 varmayan ya da varınca yeni bir şey bulamayan planlar) ve ana pencerede denenmemiş aday varsa, oraya varana
 kadar BACK yapılır. Plan başarısızlığı hedef başına sayılır; çok hedefli bir diyalogda döngüyü tek başına
 kesmez.
+Gidilen ekranda denenmemiş aday varsa geri dönülmez, önce o denenir. Ana pencereye dönülünce sayaç baştan
+başlar: oradaki adaya yol bilinmiyorsa kural her pencereyi açılır açılmaz kapatıyordu (2 saatlik Android
+koşusunun 44 dakikası "ayarlar → geri" ile geçti).
 """
 
 from __future__ import annotations
@@ -349,6 +352,10 @@ class UnvisitedFirst(ExplorationStrategy):
     def _retreat(self, here: str, window: str, home: str, graph: ScreenGraphView) -> Action | None:
         """Verimsiz gezinmede ana pencereye varana kadar BACK; pencereyi değiştirmeyen BACK yinelenmez."""
         origin, self._retreat_from = self._retreat_from, None
+        if origin is not None and window == home:
+            self._stale = 0
+        if not self._plan and (self.frontier.get(here, 0) > 0 or self.form_frontier.get(here, 0) > 0):
+            return None
         if (
             not self.window_share
             or self._stale < STALE_LIMIT
