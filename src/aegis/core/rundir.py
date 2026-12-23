@@ -54,6 +54,11 @@ class RunDir:
         return self.root / "windows_state_guard.json"
 
     @property
+    def package_record_path(self) -> Path:
+        """(W11) Koşunun kurduğu MSI/MSIX paketinin kaydı."""
+        return self.root / "kurulum" / "paket.json"
+
+    @property
     def log_path(self) -> Path:
         return self.root / "aegis.log"
 
@@ -115,16 +120,11 @@ class RunDir:
 
     def is_finished(self) -> bool:
         """`events.jsonl`'ın son tam satırı `run_finished` ise ve guard geri yüklenmişse True."""
-        if self.guard_path.is_file():
+        for path in (self.guard_path, self.windows_guard_path, self.package_record_path):
+            if not path.is_file():
+                continue
             try:
-                guard = json.loads(self.guard_path.read_text(encoding="utf-8"))
-            except (json.JSONDecodeError, OSError):
-                return False
-            if isinstance(guard, dict) and guard.get("restored") is False:
-                return False
-        if self.windows_guard_path.is_file():
-            try:
-                guard = json.loads(self.windows_guard_path.read_text(encoding="utf-8"))
+                guard = json.loads(path.read_text(encoding="utf-8"))
             except (json.JSONDecodeError, OSError):
                 return False
             if isinstance(guard, dict) and guard.get("restored") is False:
