@@ -96,6 +96,8 @@ class Finding(ContractModel):
     origins: tuple[str, ...] = ()
     merged: tuple[MergedRule, ...] = ()  # bu bulguyla birleştirilen diğer kurallar (ADR 0027)
     linked: tuple[str, ...] = ()  # aynı bileşenle ilgili diğer bulgular (statik ↔ dinamik, ADR 0028)
+    # (ADR 0027 eki) Aynı kod noktasından gelen çökmenin, açıklamadakinden farklı istisna mesajları
+    other_messages: tuple[str, ...] = ()
 
 
 def component_link(name: str) -> str:
@@ -116,6 +118,7 @@ class FindingCandidate(ContractModel):
     )
     description: str
     related_seqs: tuple[int, ...]
+    message: str | None = None  # istisna mesajı: aynı bulgunun tekrarı farklı mesajla gelirse kaydedilir
     evidence_requests: tuple[str, ...] = ()  # "screenshot_now", "log_window:-5s:+2s", "ui_tree_now"
     cwe: str | None = None
     masvs: str | None = None

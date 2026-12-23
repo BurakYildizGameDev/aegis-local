@@ -121,3 +121,16 @@ süreç ölümü (ikisi de emülatörün yavaş olduğu koşularda).
 - `not_launchable` yeni bir bitiş nedenidir. JUnit raporu onu da "koşu yarıda kaldı" diye gösterir: dinamik testler
   gerçekten yapılmadı.
 - `config.schema.json` değişmedi.
+
+## Ek (2026-12-24): sızıntının başlangıç değeri ve ekranı
+
+34 kısa Android koşusunda T05 dört kez kaçtı. Kayıtlar yeniden değerlendirilince `PERF-MEM-002`'de iki sorun çıktı:
+
+- **Başlangıç değeri** artık koşudaki bütün süreçlerin en düşüğüdür. Sürecin ilk ölçümü sızıntılı ekran açıldıktan
+  sonraya düşünce artış bir eksik sayılıyordu. Aynı kayıtlarda bulunan sızıntı 36'dan 38'e çıktı. Hep aynı sayıda
+  Activity tutan uygulamada başlangıç değeri de o sayıdır, bulgu üretilmez.
+- **Sızıntının ekranı** artışa oranıyla seçilir (`artış² / görüldüğü örnek`), eşitlikte ada göre. Ana ekran her örnekte
+  görüldüğü için artış sayıları eşit çıkıyor, eşitliği Python'un her çalıştırmada değişen küme sırası bozuyordu:
+  36 raporun 21'i sızıntılı ekran yerine ana ekranı gösteriyordu. Ekran parmak izine girdiği için `aegis diff` aynı
+  sızıntıyı "kapanan + yeni" sayabiliyordu. Yeni kuralda 38 bulgunun 36'sı doğru ekranı gösteriyor.
+- Eski raporlarda yanlış ekranla yazılmış sızıntı, yeni raporla karşılaştırılınca bir kez farklı görünür.

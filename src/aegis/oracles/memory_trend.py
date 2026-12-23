@@ -12,7 +12,9 @@
   verilir (süreç değişince ya da koşu biterken, `finalize`): son `PERSIST_SAMPLES` örneğin en düşüğü,
   sürecin en düşük değerinden en az `ACTIVITY_MIN_GROWTH` yüksekse sızıntıdır. Ara sıçramalar (gecikmeli
   mesajın bir süre tuttuğu Activity) bulgu değildir; A17 geniş turunda pencere başına "art arda artış"
-  kuralı bunlardan 9 yanlış pozitif üretti (ADR 0039). GC'siz ham sayıyla bulgu üretilmez (ADR 0038).
+  kuralı bunlardan 9 yanlış pozitif üretti (ADR 0039). Başlangıç değeri koşudaki bütün süreçlerin en
+  düşüğüdür: sürecin ilk ölçümü sızıntılı ekran açıldıktan sonraya düşebilir (ölçüldü: T05, tohum 92).
+  GC'siz ham sayıyla bulgu üretilmez (ADR 0038).
 Her kural koşu başına bir kez bildirilir (trend sürekli yeniden tetiklenmez).
 """
 
@@ -61,8 +63,10 @@ class MemoryTrendOracle(Oracle):
         self._started: float | None = None  # sürecin ilk örneğinin zamanı
         self._window = "?"
         self._retained: list[tuple[int, int]] = []  # bu süreçte (tutulan Activity, seq)
+        self._floor: int | None = None  # önceki süreçlerde görülen en düşük tutulan Activity sayısı
         self._visited: set[str] = set()  # son örnekten beri görülen pencereler
         self._credit: Counter[str] = Counter()  # tutulan sayı artarken görülen pencereler
+        self._seen: Counter[str] = Counter()  # pencerenin görüldüğü örnek sayısı
         self._reported: set[str] = set()
 
     def on_event(self, ctx: OracleContext, event: RunEvent) -> list[FindingCandidate]:
@@ -93,8 +97,10 @@ class MemoryTrendOracle(Oracle):
             # GC'siz sayı kapatılmış ama toplanmamış Activity'leri de sayar: bulgu üretilmez (ADR 0038).
             records = metrics.get("activity_records")
             retained = max(0, int(activities) - int(records or 0))
+            windows = self._visited | {self._window}
+            self._seen.update(windows)
             if self._retained and retained > self._retained[-1][0]:
-                self._credit.update(self._visited | {self._window})
+                self._credit.update(windows)
             self._retained.append((retained, event.seq))
             self._visited = set()
         return out
@@ -143,18 +149,23 @@ class MemoryTrendOracle(Oracle):
 
     def _judge_process(self) -> list[FindingCandidate]:
         """Bitmekte olan sürecin serisi: ömrünün sonunda kalıcı olarak tutulan Activity var mı?"""
-        series, credit = self._retained, self._credit
-        self._retained, self._credit, self._visited = [], Counter(), set()
-        if ACTIVITY_LEAK in self._reported or len(series) < PERSIST_SAMPLES + 1:
+        series, credit, seen = self._retained, self._credit, self._seen
+        self._retained, self._credit, self._seen, self._visited = [], Counter(), Counter(), set()
+        if not series:
             return []
         values = [c for c, _ in series]
-        base = min(values)
+        base = min(values) if self._floor is None else min(*values, self._floor)
+        self._floor = base
+        if ACTIVITY_LEAK in self._reported or len(series) < PERSIST_SAMPLES + 1:
+            return []
         held = min(values[-PERSIST_SAMPLES:])
         if held - base < ACTIVITY_MIN_GROWTH:
             return []
         self._reported.add(ACTIVITY_LEAK)
-        window = credit.most_common(1)[0][0] if credit else self._window
-        start = values.index(base)
+        # Ana ekran her örnekte görülür, artışların hepsinde de: artışa oranı düşük olan geri düşer. Eşitlikte
+        # ad belirler; küme sırası her çalıştırmada değişir ve pencere parmak izine girer.
+        window = min(credit, key=lambda w: (-(credit[w] ** 2) / seen[w], w)) if credit else self._window
+        start = values.index(min(values))
         shown = values[start:]
         if len(shown) > SERIES_SHOWN:
             shown = shown[: SERIES_SHOWN // 2] + shown[-SERIES_SHOWN // 2 :]
