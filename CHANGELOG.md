@@ -6,7 +6,7 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 ## [Unreleased]
 
 ### Eklendi
-- **W-Faz 11** (sürüyor):
+- **W-Faz 11**:
   - Windows ajan paketi (`aegis-agent-win-x64.zip`, `-arm64.zip`): test makinesine Python kurmadan `baslat.cmd` ile
     açılır. `scripts/build_agent_win.py` üretir.
   - `--allow-install`: MSI ve MSIX kurucuları sessizce kurulur, test edilir ve koşudan sonra kaldırılır (ADR 0049).
@@ -19,7 +19,7 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
   belgede yazdığı hâlde ikisi de hata veriyordu. Adında boşluk ya da Türkçe harf olan dosyalar da artık gönderilir.
 
 ### Değişti
-- **W-Faz 11** (sürüyor):
+- **W-Faz 11**:
   - Metin yazıldıktan sonra başka bir pencere öne geçerse form denemesi bir kez yinelenir; önceden metin hiç
     gönderilmeden atlanıyordu.
   - Gönder düğmesi tahminse uzun metinler düğmeler arasında paylaştırılır; önceden hepsi aynı düğmeye gidebiliyordu.
