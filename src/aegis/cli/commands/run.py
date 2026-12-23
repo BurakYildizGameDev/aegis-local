@@ -58,6 +58,8 @@ from aegis.drivers.android.sdk import find_sdk_tools
 from aegis.drivers.base import BaseDriver
 from aegis.drivers.fake.app_model import load_app_model
 from aegis.drivers.fake.driver import FakeDriver
+from aegis.drivers.ios.app import read_app
+from aegis.drivers.ios.driver import IosDriver
 from aegis.drivers.rpc.client import RpcDriverClient
 from aegis.drivers.windows.driver import WindowsDriver
 from aegis.drivers.windows.process import LaunchPlan, resolve_launch
@@ -87,6 +89,7 @@ from aegis.oracles.ui_stuck import UiStuckOracle
 from aegis.reporting.builder import SEVERITY_ORDER, build_report
 from aegis.static.android_apk import AndroidApkAnalyzer
 from aegis.static.base import StaticAnalyzer, StaticContext
+from aegis.static.ios.analyzer import IosStaticAnalyzer
 
 FALLBACK_STRATEGY = "random_walk"
 
@@ -155,7 +158,10 @@ class FailOn(StrEnum):
 
 def run(
     artifact: Annotated[
-        Path, typer.Option("--artifact", "-a", help="APK, Windows uygulaması veya fake uygulama YAML'ı.")
+        Path,
+        typer.Option(
+            "--artifact", "-a", help="APK, Windows uygulaması, iOS simülatör .app'i ya da fake YAML."
+        ),
     ],
     platform: Annotated[Platform, typer.Option("--platform", "-p", help="Hedef platform.")] = Platform.FAKE,
     app_id: Annotated[str | None, typer.Option("--app-id", help="Windows AUMID veya uygulama yolu.")] = None,
@@ -304,8 +310,8 @@ def _run(
             "--allow-unisolated, --allow-clear-data ve --allow-install yalnızca --platform windows ile "
             "kullanılabilir"
         )
-    if platform not in {Platform.FAKE, Platform.ANDROID, Platform.WINDOWS}:
-        raise ConfigError(f"--platform {platform.value} desteklenmiyor (yalnızca android, windows ve fake)")
+    if platform is Platform.IOS and driver_endpoint:
+        raise ConfigError("--driver-endpoint iOS'ta desteklenmiyor; komutu Mac'te çalıştırın")
     config = load_config(
         {
             "run.duration_s": duration,
@@ -387,6 +393,11 @@ def _run(
                 meta,
                 [r.root for r in unfinished if unrestored_guard(r.guard_path)],
             )
+    elif platform is Platform.IOS:
+        app_id = read_app(artifact).bundle_id
+        run_dir = create_run_dir(base, app_id, datetime.now(UTC))
+        driver = IosDriver(config, clock, run_dir.root, run_dir.run_id)
+        manifest_extra = {"device": config.platform.ios.simulator or "ios-simulator"}
     else:
         # Uzak koşuda kurulum iznini ajan verir (`aegis agent serve --allow-install`).
         launch_plan = resolve_launch(
@@ -487,6 +498,12 @@ def _orchestrate(
         def static_runner() -> StaticResult:
             with metrics.measure(f"static_{config.static.depth}"):
                 return AndroidApkAnalyzer().analyze(artifact, StaticContext(config.static))
+
+    elif platform is Platform.IOS and config.static.enabled:
+
+        def static_runner() -> StaticResult:
+            with metrics.measure("static_ios"):
+                return IosStaticAnalyzer().analyze(artifact, StaticContext(config.static))
 
     elif platform is Platform.WINDOWS and config.static.enabled:
         # ADR 0045 §2: taşınabilir klasör ya da .exe'nin klasörü (yanındaki DLL'ler ve paket dosyalarıyla).

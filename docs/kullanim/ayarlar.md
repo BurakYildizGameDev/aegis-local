@@ -247,3 +247,15 @@ Giriş adımları (`setup_flows`) için: [İlk koşu](02-ilk-kosu.md).
 | `platform.windows.stress.dpi_values` | `[144, 192, 96]` | liste (tamsayı) | Denenecek DPI değerleri |
 | `platform.windows.stress.second_instance_wait_ms` | `3000` | tamsayı (≥ 0) | İkinci örneğin gözlendiği süre |
 | `platform.windows.stress.paste_max_chars` | `100000` | tamsayı (≥ 1) | Yapıştırılan metnin en çok uzunluğu |
+| `platform.ios.simulator` | boş | metin | Kullanılacak simülatörün UDID'si. Boşsa koşu için yeni bir simülatör oluşturulur ve sonunda silinir |
+| `platform.ios.device_type` | boş | metin | Oluşturulacak simülatörün cihaz türü ("iPhone 17"); boşsa en yeni iOS'un ilk iPhone'u |
+| `platform.ios.boot_timeout_s` | `420.0` | sayı (> 0) | Simülatörün açılması için en uzun bekleme |
+| `platform.ios.wda_path` | boş | metin | Hazır WebDriverAgent klasörü; boşsa ~/.aegis/wda içinde aranır |
+| `platform.ios.wda_timeout_s` | `420.0` | sayı (> 0) | WebDriverAgent'ın yanıt vermeye başlaması için en uzun bekleme |
+| `platform.ios.tree_timeout_s` | `30.0` | sayı (> 0) | Ekran ağacı okumasının üst süresi |
+| `platform.ios.grant_permissions` | `true` | `true`, `false` | Konum, fotoğraf, rehber gibi izinler uygulama açılmadan verilir |
+| `platform.ios.max_text_chars` | `2000` | tamsayı (≥ 1) | Bir alana yazılacak en uzun metin; daha uzunu denenmez (harfler tek tek yazılır) |
+| `platform.ios.crash_report_wait_s` | `90.0` | sayı (≥ 0) | Çökme raporunun yazılması için en uzun bekleme (sistem raporu 8–90 sn sonra yazar) |
+| `platform.ios.storage_scan` | `true` | `true`, `false` | Uygulamanın veri klasörü gizlilik için taranır |
+| `platform.ios.max_file_kb` | `1024` | tamsayı (≥ 1) | Taranan bir dosyanın en büyük boyutu |
+| `platform.ios.max_db_kb` | `51200` | tamsayı (≥ 1) | Taranan bir veritabanının en büyük boyutu |

@@ -16,6 +16,7 @@ Android uygulaması deneyecekseniz sırayla okuyun. Windows uygulaması için do
 10. [Docker ve GitHub Actions](10-docker.md) — kurulum yapmadan başsız koşu, örnek iş akışı.
 11. [Uzak ajan](11-uzak-ajan.md) — motor bir makinede, cihaz başka makinede; token, SSH tüneli, güvenlik.
 12. [Windows masaüstü sürücüsü](12-windows.md) — yerel Windows uygulamalarını güvenli biçimde denemek.
+13. [iOS uygulamaları](13-ios.md) — simülatörde deneme (macOS), hazırlık, sınırlar.
 
 Bütün ayarlar: [ayarlar.md](ayarlar.md).
 

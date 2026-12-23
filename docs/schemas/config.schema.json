@@ -785,6 +785,81 @@
       "title": "GridConfig",
       "type": "object"
     },
+    "IosSection": {
+      "additionalProperties": false,
+      "description": "(19b, ADR 0052) iOS simülatörü; yalnızca macOS + Xcode.",
+      "properties": {
+        "boot_timeout_s": {
+          "default": 420.0,
+          "exclusiveMinimum": 0,
+          "title": "Boot Timeout S",
+          "type": "number"
+        },
+        "crash_report_wait_s": {
+          "default": 90.0,
+          "minimum": 0,
+          "title": "Crash Report Wait S",
+          "type": "number"
+        },
+        "device_type": {
+          "default": "",
+          "title": "Device Type",
+          "type": "string"
+        },
+        "grant_permissions": {
+          "default": true,
+          "title": "Grant Permissions",
+          "type": "boolean"
+        },
+        "max_db_kb": {
+          "default": 51200,
+          "minimum": 1,
+          "title": "Max Db Kb",
+          "type": "integer"
+        },
+        "max_file_kb": {
+          "default": 1024,
+          "minimum": 1,
+          "title": "Max File Kb",
+          "type": "integer"
+        },
+        "max_text_chars": {
+          "default": 2000,
+          "minimum": 1,
+          "title": "Max Text Chars",
+          "type": "integer"
+        },
+        "simulator": {
+          "default": "",
+          "title": "Simulator",
+          "type": "string"
+        },
+        "storage_scan": {
+          "default": true,
+          "title": "Storage Scan",
+          "type": "boolean"
+        },
+        "tree_timeout_s": {
+          "default": 30.0,
+          "exclusiveMinimum": 0,
+          "title": "Tree Timeout S",
+          "type": "number"
+        },
+        "wda_path": {
+          "default": "",
+          "title": "Wda Path",
+          "type": "string"
+        },
+        "wda_timeout_s": {
+          "default": 420.0,
+          "exclusiveMinimum": 0,
+          "title": "Wda Timeout S",
+          "type": "number"
+        }
+      },
+      "title": "IosSection",
+      "type": "object"
+    },
     "LlmSection": {
       "additionalProperties": false,
       "properties": {
@@ -994,6 +1069,9 @@
       "properties": {
         "android": {
           "$ref": "#/$defs/AndroidSection"
+        },
+        "ios": {
+          "$ref": "#/$defs/IosSection"
         },
         "windows": {
           "$ref": "#/$defs/WindowsSection"

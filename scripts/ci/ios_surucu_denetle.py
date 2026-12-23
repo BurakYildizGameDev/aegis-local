@@ -1,0 +1,44 @@
+"""AegisNotlar koşularının raporlarını denetler (`ios-surucu.yml`).
+
+Kullanım: ios_surucu_denetle.py <hatalı koşunun kökü> <düzgün koşunun kökü>"""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+from typing import Any
+
+HATALAR = {
+    "I01 istisna": ("STAB-CRASH-001", "NotEkrani kaydet"),
+    "I02 bellek hatası": ("STAB-CRASH-002", ""),
+    "I03 donma": ("STAB-ANR-001", ""),
+    "I04 parola günlükte": ("PRIV-LOG-001", ""),
+    "I05 parola depoda": ("PRIV-STORE-001", ""),
+}
+EN_AZ = 4  # keşif rastgeledir: kısa koşuda bir hataya hiç uğramayabilir
+
+
+def bulgular(kok: Path) -> list[dict[str, Any]]:
+    rapor = json.loads(next(kok.glob("*/report.json")).read_text(encoding="utf-8"))
+    return list(rapor["findings"])
+
+
+def main(hatali: Path, duzgun: Path) -> int:
+    found = bulgular(hatali)
+    metin = {json.dumps(f, ensure_ascii=False): f["rule_id"] for f in found}
+    yakalanan = [
+        ad
+        for ad, (kural, iz) in HATALAR.items()
+        if any(rule == kural and iz in text for text, rule in metin.items())
+    ]
+    print(f"hatalı: {len(yakalanan)}/{len(HATALAR)} yakalandı: {', '.join(yakalanan)}")
+    temiz = [
+        f"{f['rule_id']} {f['title']}" for f in bulgular(duzgun) if f["rule_id"].startswith(("STAB", "PRIV"))
+    ]
+    print(f"düzgün: {len(temiz)} yanlış alarm {temiz}")
+    return int(len(yakalanan) < EN_AZ or bool(temiz))
+
+
+if __name__ == "__main__":
+    sys.exit(main(Path(sys.argv[1]), Path(sys.argv[2])))

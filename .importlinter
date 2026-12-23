@@ -121,6 +121,7 @@ forbidden_modules =
     aegis.llm
     aegis.drivers.android
     aegis.drivers.fake
+    aegis.drivers.ios
 
 [importlinter:contract:reporting]
 name = reporting → core, evidence
