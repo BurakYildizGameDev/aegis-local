@@ -262,6 +262,15 @@ def test_exception_is_one_managed_crash(driver: IosDriver, phone: FakePhone) -> 
     assert not driver.collect_telemetry().process_alive
 
 
+def test_error_output_that_arrives_late_is_still_read(
+    driver: IosDriver, phone: FakePhone, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    parts = ["", "", STDERR]
+    monkeypatch.setattr(driver, "_tail", lambda kind: parts.pop(0))
+    phone.alive = set()
+    assert [e.type for e in driver.drain_events()] == [DeviceEventType.CRASH_MANAGED]
+
+
 def test_missing_report_falls_back_to_the_signal(driver: IosDriver, phone: FakePhone) -> None:
     text = f"[app<{APP}>:{phone.pid}] Process exited: <x| status:<y| domain:signal(2) code:SIGSEGV(11)>>."
     log(driver).lines = [LogLine(0.0, 1, "", text, system=True)]

@@ -54,13 +54,14 @@ jobs:
           )"
           echo "AEGIS_IOS_SIMULATOR=$udid" >> "$GITHUB_ENV"
           echo "AEGIS_PLATFORM__IOS__SIMULATOR=$udid" >> "$GITHUB_ENV"
+          echo "AEGIS_IOS_WDA_LOG=$PWD/rapor/wda" >> "$GITHUB_ENV"
           echo "AEGIS_IOS_APP=$PWD/hedef/hatali/AegisNotlar.app" >> "$GITHUB_ENV"
           echo "AEGIS_IOS_CLEAN_APP=$PWD/hedef/duzgun/AegisNotlar.app" >> "$GITHUB_ENV"
           xcrun simctl bootstatus "$udid" -b
       - if: matrix.is == 'sürücü testleri'
-        run: uv run pytest -m ios tests/ios -v -o faulthandler_timeout=1100
+        run: uv run pytest -m ios tests/ios -v -o faulthandler_timeout=1100 --durations=0
       - if: matrix.is == 'sözleşme testleri'
-        run: uv run pytest -m ios tests/contract -v -o faulthandler_timeout=850
+        run: uv run pytest -m ios tests/contract -v -o faulthandler_timeout=850 --durations=0
       - if: matrix.is == 'tam koşu'
         run: |
           ayar=(--platform ios --config test-targets/ios/surucu/aegis.yaml --seed 7 --fail-on none)

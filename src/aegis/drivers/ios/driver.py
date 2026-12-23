@@ -55,10 +55,11 @@ from aegis.drivers.ios.wda import WdaClient, WdaError, free_port
 SPRINGBOARD = "com.apple.springboard"
 REPORTS = Path.home() / "Library" / "Logs" / "DiagnosticReports"
 SIMULATOR_RECORD = "ios_simulator.json"  # koşu dizininde: yarıda kalan koşunun simülatörü bununla bulunur
+WDA_LOG_ENV = "AEGIS_IOS_WDA_LOG"  # tanı için klasör; günlük yazılan metni içerebilir, varsayılan kapalı
 POLL_S = 0.5
 SLOW_TREE_S = 4.0  # bundan uzun süren okuma donma şüphesidir
 STALE_WAIT_S = 10.0  # WebDriverAgent kapanan sürece bir süre daha bakabilir
-SAMPLE_TIMEOUT_S = 40.0
+SAMPLE_TIMEOUT_S = 60.0  # ölçülen en uzun 17 sn
 MAX_ALERT_ROUNDS = 3
 ALERT_SETTLE_S = 0.7
 LAUNCH_WAIT_S = 20.0
@@ -216,9 +217,15 @@ class IosDriver(BaseDriver):
 
     def _start_wda(self, runner: SimulatorApp) -> None:
         self.wda.port = free_port()
+        output: list[str] = []
+        if folder := os.environ.get(WDA_LOG_ENV):
+            Path(folder).mkdir(parents=True, exist_ok=True)
+            name = Path(folder).resolve() / f"wda-{self.wda.port}"
+            output = [f"--stdout={name}.out.txt", f"--stderr={name}.err.txt"]
         self.simctl.launch(
             runner.bundle_id,
             "--terminate-running-process",
+            *output,
             env={"USE_PORT": str(self.wda.port)},
             timeout_s=self.cfg.wda_timeout_s,
         )
@@ -404,7 +411,7 @@ class IosDriver(BaseDriver):
 
         def sample() -> None:
             try:
-                argv = ["sample", str(pid), "1", "-mayDie"]
+                argv = ["sample", str(pid), "1"]  # `-mayDie` ilk kullanımda 60-100 sn sürüyor
                 samples.append(self.simctl.run(argv, SAMPLE_TIMEOUT_S, None).stdout)
             except DriverError as exc:
                 samples.append(exc)
@@ -498,12 +505,12 @@ class IosDriver(BaseDriver):
 
     def _death_event(self, pid: int, at: float) -> DeviceEvent:
         app = self._target()
-        errors = self._tail("err")
-        event = crash.event_from_stderr(errors, app.executable, pid, at)
-        if event is not None:
-            return event
         deadline = self.clock.now() + self.cfg.crash_report_wait_s
         while True:
+            errors = self._tail("err")  # simctl çıktıyı süreç kapandıktan sonra da yazabilir
+            event = crash.event_from_stderr(errors, app.executable, pid, at)
+            if event is not None:
+                return event
             report = crash.find_report(self._reports, pid, self._launched_wall)
             if report is not None:
                 event = crash.event_from_report(report, app.executable, at)

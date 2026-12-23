@@ -199,5 +199,8 @@ def test_unsupported_or_failed_actions_do_not_raise(subject: Subject) -> None:
             assert result.error_code
         if result.error_code == UNSUPPORTED:
             assert not result.ok
+        print(
+            f"{kind}: {result.error_code or 'ok'}, {result.ended_at - result.started_at:.1f} sn", flush=True
+        )
         if not driver.get_screen().is_target_app:
             driver.launch()
