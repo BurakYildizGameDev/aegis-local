@@ -138,7 +138,7 @@ def test_device_is_queried_before_the_event_log_opens(
 
     class Stop(Exception): ...
 
-    def capture(_config: RunConfig, _run_dir: RunDir, _title: str, emulator: bool, seed: int) -> None:
+    def capture(_config: RunConfig, _run_dir: RunDir, _title: str, emulator: bool, seed: int, **_kwargs: object) -> None:
         assert (emulator, seed) == (True, 1)
         raise Stop
 
