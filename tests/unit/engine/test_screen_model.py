@@ -868,5 +868,52 @@ def test_retreat_back_that_does_not_close_the_window_is_not_repeated_at_once() -
     assert strategy._retreat("d", "Dialog", "Main", g) is None  # ana pencerede yapılacak iş yok
 
 
+def test_untried_screen_is_not_left_before_anything_is_tried_there() -> None:
+    """2 saatlik Android koşusu: denenmemiş adayı olan Ayarlar'a gidiliyor, verimsizlik kuralı orada bir şey
+    denenmeden geri döndürüyordu. Ana pencerenin yolu bilinmeyen bir hâlinde aday kaldığı için 44 dk sürdü."""
+    caps = frozenset({Capability.TAP, Capability.BACK})
+    strategy = UnvisitedFirst(caps, ExploreSection(dangerous_probability=0))
+    g, rng = ScreenGraph(), random.Random(1)
+    screens = {
+        "m": _windowed("m", "Main", "settings"),
+        "m2": _windowed("m2", "Main", "rare"),  # bir kez görüldü, ona giden yol yok
+        "s": _windowed("s", "Settings", "sync", "theme", "about"),
+    }
+    after = {("m", "settings"): "s"}
+    g.observe("m2")
+    strategy.window_of["m2"], strategy.frontier["m2"] = "Main", 1
+    # Ayarlar daha önce bir kez açılmış, içindekiler denenmemişti.
+    opened = tap("settings", "m")
+    g.observe("m")
+    g.observe("s")
+    g.record("m", opened, "s")
+    strategy.window_of["s"], strategy.frontier["s"] = "Settings", 3
+    strategy._home, strategy._stale = "Main", STALE_LIMIT
+    here, tried = "m", set()
+    for _ in range(30):
+        g.observe(here)
+        action = strategy.next_action(screens[here], g, rng, _Budget())
+        assert action is not None
+        name = action.target.resource_id or "" if action.target is not None else "back"
+        tried.add((here, name.removeprefix(f"{PKG}:id/")))
+        new = "m" if name == "back" else after.get((here, name.removeprefix(f"{PKG}:id/")), here)
+        g.record(here, action.model_copy(update={"screen_hash_before": here}), new)
+        strategy.on_result(action, _ok(action), screens[new])
+        here = new
+    assert {n for h, n in tried if h == "s"} >= {"sync", "theme", "about"}
+
+
+def test_retreat_that_reaches_a_finished_home_window_starts_the_count_again() -> None:
+    caps = frozenset({Capability.TAP, Capability.BACK})
+    strategy = UnvisitedFirst(caps, ExploreSection(dangerous_probability=0))
+    g, rng = ScreenGraph(), random.Random(1)
+    main = _windowed("m", "Main")
+    g.observe("m")
+    strategy.window_of["m2"], strategy.frontier["m2"] = "Main", 1
+    strategy._home, strategy._stale, strategy._retreat_from = "Main", STALE_LIMIT + 5, "Dialog"
+    strategy.next_action(main, g, rng, _Budget())
+    assert strategy._stale < STALE_LIMIT
+
+
 def _ok(action: Action) -> ActionResult:
     return ActionResult(action_id=action.action_id, ok=True, started_at=0.0, ended_at=0.0)
