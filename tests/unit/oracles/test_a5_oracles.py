@@ -274,6 +274,42 @@ def test_leak_baseline_comes_from_the_whole_run() -> None:
     assert steady.finalize(ctx) == []
 
 
+def _short_process(oracle: MemoryTrendOracle, ctx: Ctx, pid: int, window: str) -> list[Any]:
+    """Sızıntı sürecin yalnızca son ölçümünde görülür."""
+    oracle.on_event(ctx, screen(".MainActivity"))
+    out = held(oracle, ctx, [0, 0], pid=pid)
+    oracle.on_event(ctx, screen(window))
+    return out + held(oracle, ctx, [2], pid=pid)
+
+
+def test_leak_seen_last_in_two_processes_is_reported() -> None:
+    """Ölçüldü (API 30): uygulama iki kez, ikinci sızıntı ölçümünden önce yeniden başladı; T05 kaçtı."""
+    oracle, ctx = MemoryTrendOracle(), Ctx()
+    assert _short_process(oracle, ctx, 1, ".Leaky") == []
+    assert _short_process(oracle, ctx, 2, ".Leaky") == []
+    [c] = oracle.finalize(ctx)
+    assert c.fingerprint_key == "activity_leak|.Leaky"
+    assert (c.extra["held"], c.extra["base"]) == (2, 0)
+    assert "önceki bir süreçte" in c.description
+
+
+def test_stronger_evidence_later_in_the_run_replaces_the_weak_one() -> None:
+    """Ölçüldü (2 saatlik koşu): zayıf kanıt önce bildirilince rapora 123 yerine 2 Activity yazıldı."""
+    oracle, ctx = MemoryTrendOracle(), Ctx()
+    _short_process(oracle, ctx, 1, ".Leaky")
+    _short_process(oracle, ctx, 2, ".Leaky")
+    assert held(oracle, ctx, [0, 9, 9], pid=3) == []
+    [c] = oracle.finalize(ctx)
+    assert c.extra["held"] == 9
+
+
+def test_single_last_samples_on_different_screens_are_not_a_leak() -> None:
+    oracle, ctx = MemoryTrendOracle(), Ctx()
+    assert _short_process(oracle, ctx, 1, ".Bir") == []
+    assert _short_process(oracle, ctx, 2, ".Iki") == []
+    assert oracle.finalize(ctx) == []
+
+
 def test_leak_is_credited_to_the_leaking_screen_not_the_home_screen() -> None:
     """Ölçüldü: ana ekran her örnekte görülür; 36 raporun 21'inde o yazıyordu."""
     oracle = MemoryTrendOracle()
