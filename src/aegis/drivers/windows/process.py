@@ -41,7 +41,7 @@ CREATED_SLACK_S = 0.01
 
 @dataclass(frozen=True)
 class LaunchPlan:
-    kind: Literal["portable", "installed", "aumid"]
+    kind: Literal["portable", "installed", "aumid", "installer"]
     source: Path
     exe_relative: str | None
     exe: Path | None
@@ -50,11 +50,20 @@ class LaunchPlan:
     package_family: str | None
 
 
-def resolve_launch(artifact: Path, app_id: str | None, launch: str) -> LaunchPlan:
+def resolve_launch(
+    artifact: Path, app_id: str | None, launch: str, *, allow_install: bool = False
+) -> LaunchPlan:
     """Artefaktı güvenli bir başlatma planına dönüştürür."""
     source = artifact.expanduser().resolve()
     if source.suffix.lower() in INSTALLER_SUFFIXES:
-        raise ConfigError("Kurucular ana sistemde çalıştırılmaz (W-K1); izole kurulum W11")
+        if not allow_install:
+            raise ConfigError(
+                "Kurucu çalıştırmak --allow-install ister; yalnız tek kullanımlık bir makinede verin (W-K1)"
+            )
+        if not source.is_file():
+            raise ConfigError(f"Kurucu bulunamadı: {artifact}")
+        name = PureWindowsPath(app_id.split("!", 1)[0]).stem if app_id else source.stem
+        return LaunchPlan("installer", source, None, None, None, name, None)
     if launch == "shell":
         raise ConfigError("launch: shell henüz desteklenmiyor (W11, izole kurulumla)")
     if launch == "aumid" and (app_id is None or "!" not in app_id):

@@ -225,6 +225,13 @@ def run(
             help="Kurulu Windows uygulamasının yapılandırılmış verisini silmeye izin ver.",
         ),
     ] = False,
+    allow_install: Annotated[
+        bool,
+        typer.Option(
+            "--allow-install",
+            help="MSI/MSIX kurucusunu çalıştırmaya izin ver (yalnız tek kullanımlık Windows makinesi).",
+        ),
+    ] = False,
 ) -> None:
     """Uygulamayı keşfeder, hataları arar ve rapor üretir."""
     try:
@@ -253,6 +260,7 @@ def run(
             app_id,
             allow_unisolated,
             allow_clear_data,
+            allow_install,
         )
     except AegisError as exc:
         typer.echo(f"hata: {exc}", err=True)
@@ -285,13 +293,15 @@ def _run(
     app_id: str | None = None,
     allow_unisolated: bool = False,
     allow_clear_data: bool = False,
+    allow_install: bool = False,
 ) -> int:
     formats = parse_formats(fmt)
     if app_id is not None and platform is not Platform.WINDOWS:
         raise ConfigError("--app-id yalnızca --platform windows ile kullanılabilir")
-    if platform is not Platform.WINDOWS and (allow_unisolated or allow_clear_data):
+    if platform is not Platform.WINDOWS and (allow_unisolated or allow_clear_data or allow_install):
         raise ConfigError(
-            "--allow-unisolated ve --allow-clear-data yalnızca --platform windows ile kullanılabilir"
+            "--allow-unisolated, --allow-clear-data ve --allow-install yalnızca --platform windows ile "
+            "kullanılabilir"
         )
     if platform is Platform.WINDOWS:
         allowed = {".exe", ".msi", ".msix", ".msixbundle", ".appx", ".appxbundle"}
@@ -379,7 +389,13 @@ def _run(
                 [r.root for r in unfinished if unrestored_guard(r.guard_path)],
             )
     else:
-        launch_plan = resolve_launch(artifact, app_id, config.platform.windows.launch)
+        # Uzak koşuda kurulum iznini ajan verir (`aegis agent serve --allow-install`).
+        launch_plan = resolve_launch(
+            artifact,
+            app_id,
+            config.platform.windows.launch,
+            allow_install=allow_install or driver_endpoint is not None,
+        )
         config_app = launch_plan.app_name
         run_dir = create_run_dir(base, config_app, datetime.now(UTC))
         if driver_endpoint:
@@ -395,6 +411,7 @@ def _run(
                 allow_unisolated,
                 allow_clear_data,
                 [r.root for r in unfinished if unrestored_windows_guard(r.windows_guard_path)],
+                allow_install=allow_install,
             )
         manifest_extra = {
             "device": "windows-local",
@@ -596,6 +613,7 @@ def _windows_driver(
     allow_unisolated: bool,
     allow_clear_data: bool,
     unrestored: Sequence[Path] = (),
+    allow_install: bool = False,
 ) -> BaseDriver:
     return WindowsDriver(
         config,
@@ -603,6 +621,7 @@ def _windows_driver(
         run_dir.root,
         allow_unisolated=allow_unisolated,
         allow_clear_data=allow_clear_data,
+        allow_install=allow_install,
         target_exe=launch_plan.exe,
         launch_plan=launch_plan,
         unrestored_runs=unrestored,

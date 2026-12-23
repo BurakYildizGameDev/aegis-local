@@ -50,6 +50,9 @@ def test_resolve_launch(tmp_path: Path) -> None:
         with pytest.raises(ConfigError):
             resolve_launch(artifact, app_id, launch)
 
+    plan = resolve_launch(tmp_path / "x.msi", None, "exe", allow_install=True)
+    assert (plan.kind, plan.app_name) == ("installer", "x")
+
     with pytest.raises(ConfigError):
         resolve_launch(folder, "../outside.exe", "auto")
     (folder / "two.exe").touch()

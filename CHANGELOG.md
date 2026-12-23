@@ -9,6 +9,8 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 - **W-Faz 11** (sürüyor):
   - Windows ajan paketi (`aegis-agent-win-x64.zip`, `-arm64.zip`): test makinesine Python kurmadan `baslat.cmd` ile
     açılır. `scripts/build_agent_win.py` üretir.
+  - `--allow-install`: MSI ve MSIX kurucuları sessizce kurulur, test edilir ve koşudan sonra kaldırılır (ADR 0049).
+    Yalnız tek kullanımlık makineler içindir; uygulama zaten kuruluysa araç ona dokunmaz.
 
 ### Düzeltildi
 - Uzak ajan: uygulama klasörü artık bağlantı üzerinden gönderilir ve `--share-dir` içinden de kullanılabilir. Önceden

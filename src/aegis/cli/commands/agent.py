@@ -27,6 +27,7 @@ TOKEN_HELP = "Token dosyası; yoksa üretilir. İstemciye güvenli yoldan taşı
 MODEL_HELP = "fake sürücü için uygulama YAML dosyası."
 PORT_FILE_HELP = "Seçilen port buraya yazılır."
 SHARE_HELP = "İstemciyle paylaşılan klasör (dosyalar kopyalanmaz)."
+INSTALL_HELP = "MSI/MSIX kurucularını çalıştırmaya izin ver (yalnız tek kullanımlık Windows makinesi)."
 REMOTE_HELP = "Yerel olmayan adreste dinle (TLS yok: güvenilir ağ ya da SSH tüneli)."
 
 
@@ -61,6 +62,7 @@ def serve(
     allow_unisolated: Annotated[
         bool, typer.Option("--allow-unisolated", help="Windows gerçek masaüstü onayı.")
     ] = False,
+    allow_install: Annotated[bool, typer.Option("--allow-install", help=INSTALL_HELP)] = False,
 ) -> None:
     """Sürücüyü RPC ile açar; tek istemciye hizmet eder, Ctrl+C ile kapanır."""
     if driver not in {"fake", "android", "windows"}:
@@ -78,8 +80,10 @@ def serve(
     if driver == "windows" and model is not None:
         typer.echo("windows sürücüsü --model kullanmaz", err=True)
         raise typer.Exit(int(ExitCode.CONFIG_ERROR))
-    if driver != "windows" and allow_unisolated:
-        typer.echo("--allow-unisolated yalnızca --driver windows ile kullanılabilir", err=True)
+    if driver != "windows" and (allow_unisolated or allow_install):
+        typer.echo(
+            "--allow-unisolated ve --allow-install yalnızca --driver windows ile kullanılabilir", err=True
+        )
         raise typer.Exit(int(ExitCode.CONFIG_ERROR))
     if host not in LOCAL_HOSTS and not allow_remote:
         typer.echo("yerel olmayan adres için --allow-remote gerekli", err=True)
@@ -96,7 +100,7 @@ def serve(
     if driver == "android":
         factory = AndroidDriverFactory(work_dir, clock)
     elif driver == "windows":
-        factory = WindowsDriverFactory(work_dir, clock, allow_unisolated)
+        factory = WindowsDriverFactory(work_dir, clock, allow_unisolated, allow_install)
     active_driver: FakeDriver | None = None
     if driver == "fake":
         assert model is not None
