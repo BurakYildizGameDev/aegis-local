@@ -59,9 +59,7 @@ def msi_files(log: str) -> list[PureWindowsPath]:
 
 def pick_exe(files: list[PureWindowsPath], app_id: str | None) -> PureWindowsPath:
     """Başlatılacak program: `app_id` (ad ya da sondan göreli yol) ya da kurulan tek .exe."""
-    programs = [
-        f for f in files if f.suffix.lower() == ".exe" and f.name.lower() not in RUNTIME_HELPER_EXES
-    ]
+    programs = [f for f in files if f.suffix.lower() == ".exe" and f.name.lower() not in RUNTIME_HELPER_EXES]
     if app_id:
         wanted = tuple(part.casefold() for part in PureWindowsPath(app_id).parts)
         programs = [f for f in programs if tuple(p.casefold() for p in f.parts[-len(wanted) :]) == wanted]

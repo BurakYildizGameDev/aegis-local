@@ -761,13 +761,15 @@ otomatik test edilmez (K-2). Aşağıda "Sandbox" yazan kurulum görevleri bu ma
 - [x] WN01b, ARM64'te tohum 41'de beş turun beşinde kaçtı: iki uzun metin de "Yığın taşması" düğmesine düşüyor,
       "Tampon taşması" en çok 18 karakter alıyordu. Uzun metin artık en az uzun metin almış düğmeye gidiyor.
       Matris `51189702782`: üç makine, üç tohum, dokuz koşunun dokuzu da %100.
-- [ ] `drivers/windows/agent_main.py`: Sandbox/VM içinde `aegis agent serve --driver windows`.
-- [ ] Ajan paketi `aegis-agent-win.zip` (x64, ARM64): gömülü Python dağıtımı + bağımlılıklar; CI'da üretilir; sürüm
-      el sıkışması.
+- [x] Ajanın test makinesinde açılması: ayrı bir `agent_main.py` yerine paketteki `baslat.cmd`
+      (`aegis agent serve --driver windows`).
+- [x] Ajan paketi `aegis-agent-win-<mimari>.zip` (x64, ARM64): gömülü Python dağıtımı + bağımlılıklar; CI'da üretilir;
+      sürüm el sıkışması. `win-ajan.yml` iki mimaride gerçek koşuyla dener.
 - [ ] (Ertelendi, K-1) `drivers/windows/sandbox.py`: `wsb start` (ağ, paylaşılan klasörler: ajan, hedef, çıktı), `wsb exec` ile ajanı
       kullanıcı oturumunda başlatma, `wsb ip`, hazır bekleme, `wsb stop`; `wsb` yoksa `.wsb` + `LogonCommand`.
-- [ ] Sandbox içinde kurulum: MSIX (imza sertifikası yalnızca Sandbox'a güvenilir eklenir), MSI (`msiexec /qn`),
-      bilinen EXE kurucular (sessiz parametreler, en iyi çabayla).
+- [x] Tek kullanımlık makinede kurulum: MSIX, MSI (`msiexec /qn`), `--allow-install` ile (ADR 0049).
+      `win-kurulum.yml` (`51204064493`): iki mimaride kuruldu, koşuldu, iz bırakmadan kaldırıldı.
+- [ ] Bilinen EXE kurucular (sessiz parametreler, en iyi çabayla).
 - [ ] RESET_REINSTALL = Sandbox'ı kapatıp yeniden açmak (yavaş; stres fazında sınırlı).
 - [ ] Sandbox içinde Smart App Control ve Defender davranışının ölçülmesi.
 - [ ] Belgeler: Sandbox gereksinimleri ve özelliğin açılması.

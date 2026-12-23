@@ -201,7 +201,7 @@ def test_windows_rejects_installer_artifact(tmp_path: Path) -> None:
         ["run", "--platform", "windows", "--artifact", str(installer), "--out", str(tmp_path / "reports")],
     )
     assert result.exit_code == 3
-    assert "Kurucular" in result.output
+    assert "--allow-install" in result.output
 
 
 def test_windows_installer_rejected_before_driver_on_non_windows(
@@ -230,7 +230,7 @@ def test_windows_installer_rejected_before_driver_on_non_windows(
     )
     assert result.exit_code == 3
     assert "W-K1" in result.output
-    assert "W11" in result.output
+    assert "--allow-install" in result.output
 
 
 def test_windows_agent_requires_explicit_confirmation(tmp_path: Path) -> None:
