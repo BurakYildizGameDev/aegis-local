@@ -73,7 +73,12 @@ ilk dakikalarda görülür: sistemin arka plan işleri makineyi doldurur, tek bi
 
 Metin girişi (dokun, odağı bekle, temizle, yaz, geri oku, klavyeyi kapat) 2,65 sn sürüyordu. Dokunuştan sonraki sabit 0,3 sn
 bekleme kaldırıldı: odaklanan öğenin yeri dokunulan alanla karşılaştırılır, uyuyorsa hemen yazılır (2,24 sn; 15 girişin
-15'i doğru). Uymuyorsa 0,3 sn dolana kadar yeniden sorulur, sonra eskisi gibi odaktaki alan kabul edilir.
+15'i doğru). Uymuyorsa 0,3 sn dolana kadar yeniden sorulur, sonra odaktaki alan kabul edilir; ama odak ekrandaki
+başka bir metin alanındaysa yazılmaz: boş yere dokunup klavye kapatılır ve alan bir kez daha denenir.
+
+Bu denetim bir hatayı ortaya çıkardı: klavyeyi kapatacak "boş yer" gezinme çubuğuna denk geliyordu ve klavye açık
+kalıyordu. Yatay ekranda klavye parola alanını örttüğünden parola e-posta alanına yazılıyordu. Boş yer artık çubuğun altından
+seçilir.
 
 ## Sonuçlar
 

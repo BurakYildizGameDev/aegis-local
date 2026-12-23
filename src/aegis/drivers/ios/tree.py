@@ -64,6 +64,7 @@ class ParsedTree:
     size: tuple[int, int]
     title: str = ""  # gezinme çubuğundaki ya da uyarı penceresindeki ad
     back: Bounds | None = None  # gezinme çubuğundaki geri düğmesi
+    bar_bottom: int = 0  # gezinme çubuğunun alt kenarı
     keyboard: bool = False  # ekran klavyesi açık; altındaki öğeleri WebDriverAgent görünmez sayar
 
 
@@ -73,10 +74,11 @@ def parse(root: dict[str, Any], app_id: str) -> ParsedTree:
     out: list[UIElement] = []
     title = ""
     back: Bounds | None = None
+    bar_bottom = 0
     keyboard = False
 
     def walk(node: dict[str, Any], path: str, depth: int, button_text: str | None) -> None:
-        nonlocal title, back, keyboard
+        nonlocal title, back, bar_bottom, keyboard
         for index, child in enumerate(node.get("children") or ()):
             if len(out) >= MAX_ELEMENTS or depth > MAX_DEPTH:
                 return
@@ -89,7 +91,8 @@ def parse(root: dict[str, Any], app_id: str) -> ParsedTree:
             child_path = f"{path}/{index}" if path else str(index)
             bounds = parse_frame(child.get("frame"))
             visible = bounds is not None and _on(child, "isVisible") and _inside(bounds, size)
-            if kind == "NavigationBar" and visible:
+            if kind == "NavigationBar" and visible and bounds is not None:
+                bar_bottom = max(bar_bottom, bounds.y2)
                 title = _bar_title(child) or title
                 back = _back_button(child, size[0]) or back
             elif kind == "Alert" and visible:
@@ -103,7 +106,7 @@ def parse(root: dict[str, Any], app_id: str) -> ParsedTree:
             walk(child, child_path, depth + 1, text if kind in _CLICKABLE and text else button_text)
 
     walk(root, "", 0, None)
-    return ParsedTree(tuple(out), size, title, back, keyboard)
+    return ParsedTree(tuple(out), size, title, back, bar_bottom, keyboard)
 
 
 def parse_frame(value: Any) -> Bounds | None:
