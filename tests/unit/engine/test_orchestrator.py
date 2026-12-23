@@ -593,3 +593,36 @@ def test_oracle_finalize_runs_at_teardown(tmp_path: Path) -> None:
     assert finding.first_seen_seq == teardown.seq
     [failed] = [e for e in events if e.kind == "technical" and e.data["name"] == "oracle_finalize_failed"]
     assert failed.data["oracle"] == "BrokenFinalize"
+
+
+class _SlowDrawing(FakeDriver):
+    """Uygulama açıldıktan sonra `blank` okuma boyunca öğesiz görünür."""
+
+    blank = 0
+    blank_actions = 0
+    reads = 0
+    empty = False
+
+    def get_screen(self) -> ScreenState:
+        self.reads += 1
+        screen = super().get_screen()
+        self.empty = screen.is_target_app and self.blank > 0
+        if not self.empty:
+            return screen
+        self.blank -= 1
+        return screen.model_copy(update={"elements": ()})
+
+    def perform(self, action: Action) -> ActionResult:
+        self.blank_actions += self.empty
+        return super().perform(action)
+
+
+@pytest.mark.parametrize(("blank", "acts"), [(4, False), (10_000, True)])
+def test_no_action_is_taken_before_the_app_has_drawn(tmp_path: Path, blank: int, acts: bool) -> None:
+    driver = _SlowDrawing(FakeAppModel.model_validate(CALM), FakeClock())
+    driver.blank = blank
+    _, events, _ = run_fake(tmp_path, CALM, driver=driver)
+    actions = sum(e.kind == "action_performed" for e in events)
+    assert actions > 5
+    assert (driver.blank_actions > 0) is acts  # gerçekten boş pencerede koşu sürer
+    assert driver.reads < 3 * actions + 30  # ve her eylemde yeniden beklenmez
