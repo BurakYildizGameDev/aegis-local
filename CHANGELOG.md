@@ -23,6 +23,8 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
   GitHub'ın Mac'inde saniyede 0,1–0,5 eylem (hedef 1).
 
 ### Düzeltildi
+- Android 12 ve sonrasında hızlı dokunma yaklaşık 0,3 yerine 0,1 saniye aralıkla yapılır;
+  art arda "geri" de cihazın içinde atılır. Yarış hataları daha dar zamanlamayla sınanır.
 - Android: koşu sırasında simgesini değiştiren uygulama (ör. "hesap makinesi olarak gizle") yeniden açılabilir. Eski
   başlatıcı bulunamadığı için koşu erken bitiyordu.
 - Cihaz donup uygulama hiç geri gelmiyorsa kurtarma denemeleri arasında 1–6 saniye beklenir; koşu birkaç saniyede pes etmez.

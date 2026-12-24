@@ -8,7 +8,7 @@ import pytest
 from aegis.core.clock import FakeClock
 from aegis.core.config import AndroidInputConfig
 from aegis.core.errors import DriverError, NotLaunchable
-from aegis.core.models import Action, ActionType, Bounds, Locator, ScreenState
+from aegis.core.models import Action, ActionResult, ActionType, Bounds, Locator, ScreenState
 from aegis.drivers.android.adb import CompletedCommand
 from aegis.drivers.android.device_state import DeviceStateGuard
 from aegis.drivers.android.input import (
@@ -409,6 +409,51 @@ def test_rapid_tap_measures_intervals() -> None:
     assert all(i >= 9 for i in achieved["intervals_ms"])
     assert achieved["mean_interval_ms"] >= 9
     assert sum(1 for e in device.log if e[0] == "click") == 5
+
+
+def _bursts(answer: CompletedCommand) -> tuple[ActionResult, list[str], int]:
+    performer, device, adb = make()
+    scripts: list[str] = []
+
+    def shell(argv: list[str]) -> CompletedCommand | None:
+        if argv[:2] != ["sh", "-c"]:
+            return None
+        scripts.append(argv[2])
+        return answer
+
+    adb.shell_handler = shell
+    state = screen()
+    target = element(state, "com.aegis.target:id/login_button").locator
+    result = performer.perform(action(ActionType.RAPID_TAP, target, count=3, interval_ms=10), state)
+    return result, scripts, sum(1 for e in device.log if e[0] == "click")
+
+
+def test_rapid_tap_runs_in_the_device_shell_and_uses_its_clock() -> None:
+    result, scripts, clicks = _bursts(done("T1798079931.950000\nT1798079932.040000\nT1798079932.150000\n"))
+    assert result.ok
+    assert result.achieved["method"] == "device_shell"
+    assert result.achieved["intervals_ms"] == [90, 110]
+    assert result.achieved["mean_interval_ms"] == 100
+    assert clicks == 0
+    assert "-lt 3 ]" in scripts[0]
+    assert "cmd input tap " in scripts[0]
+    assert "${n%.*}" in scripts[0]
+
+
+def test_rapid_tap_reports_only_the_taps_that_happened() -> None:
+    result, _, clicks = _bursts(CompletedCommand((), 8, "T5.000000\nT5.100000\n", "", 0.2))
+    assert result.achieved["count"] == 2
+    assert clicks == 0  # başlamış diziye u2 ile dokunuş eklenmez
+
+
+@pytest.mark.parametrize("rc", [9, 8])  # 9: Android 11 ve öncesi, 8: ilk giriş reddedildi
+def test_rapid_tap_falls_back_when_the_shell_cannot_tap(rc: int) -> None:
+    result, scripts, clicks = _bursts(CompletedCommand((), rc, "", "", 0.0))
+    assert "-ge 31 ]" in scripts[0]
+    assert '[ -z "$r" ]' in scripts[0]  # Android 11 "No shell command implementation." yazıp 0 döner
+    assert result.ok
+    assert result.achieved["method"] == "u2_loop"
+    assert result.achieved["count"] == clicks == 3
 
 
 def test_unsupported_and_helpers() -> None:
