@@ -50,6 +50,7 @@ from aegis.core.models import (
     TargetSpec,
     TelemetrySnapshot,
 )
+from aegis.drivers.android import file_picker
 from aegis.drivers.android.adb import AdbClient
 from aegis.drivers.android.app_state import (
     apk_hash8,
@@ -85,7 +86,14 @@ from aegis.drivers.android.install import (
 from aegis.drivers.android.logcat import HOLD_S, EventAssembler, LogcatHub, parse_line
 from aegis.drivers.android.storage import AppStorage
 from aegis.drivers.android.system_ca import SystemCa
-from aegis.drivers.android.system_dialogs import DialogKind, DialogState, SystemDialog, classify, decide
+from aegis.drivers.android.system_dialogs import (
+    DialogDecision,
+    DialogKind,
+    DialogState,
+    SystemDialog,
+    classify,
+    decide,
+)
 from aegis.drivers.android.telemetry import (
     CpuSampler,
     median,
@@ -170,6 +178,7 @@ class AndroidDriver(BaseDriver):
         self.performer: InputPerformer | None = None
         self._events: list[DeviceEvent] = []
         self._dialogs = DialogState()
+        self._picker = file_picker.PickerState()
         self._last_screen: ScreenState | None = None
         self._screen_size: tuple[int, int] = (0, 0)  # şu anki yön (dokunma/kaydırma koordinatları)
         self._natural_size: tuple[int, int] = (0, 0)  # doğal yön (UI dökümü bu boyuttan yönlenir)
@@ -602,11 +611,15 @@ class AndroidDriver(BaseDriver):
     def get_screen(self) -> ScreenState:
         _, reader, app = self._require()
         screen = self._read_screen(reader, app.app_id)
-        for _ in range(MAX_DIALOG_ROUNDS):
+        for turn in range(MAX_DIALOG_ROUNDS + file_picker.MAX_STEPS):
+            if turn >= MAX_DIALOG_ROUNDS and screen.foreground_app not in file_picker.PACKAGES:
+                break
             if not self._handle_dialog(screen):
                 break
             self.clock.sleep(DIALOG_SETTLE_S)
             screen = self._read_screen(reader, app.app_id)
+        if screen.foreground_app not in file_picker.PACKAGES:
+            self._picker.closed()
         self._last_screen = screen
         return screen
 
@@ -645,7 +658,11 @@ class AndroidDriver(BaseDriver):
         dialog = classify(screen.elements, screen.foreground_app)
         if dialog is None:
             return False
-        decision = decide(dialog, self.cfg.permission_dialog_policy, self.rng, self._dialogs)
+        if dialog.kind is DialogKind.DOCUMENTS_UI:
+            step = file_picker.decide_picker(screen.elements, self._picker, self.device_info().is_emulator)
+            decision = DialogDecision(step.choice, step.target)
+        else:
+            decision = decide(dialog, self.cfg.permission_dialog_policy, self.rng, self._dialogs)
         performer, _, _ = self._require()
         if decision.button is not None:
             x, y = decision.button.bounds.center
@@ -653,7 +670,7 @@ class AndroidDriver(BaseDriver):
                 self._connect().click(x, y)
             except Exception:  # pencere açık kalırsa keşif onun arkasında kilitlenir
                 self.adb.shell("input", "tap", str(x), str(y))
-        else:
+        elif decision.choice != "wait":
             performer.perform(Action(action_id="", type=ActionType.BACK, origin="recovery"), screen)
         self._events.append(
             DeviceEvent(

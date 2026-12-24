@@ -14,6 +14,8 @@ from typing import ClassVar, Protocol
 
 from aegis.core.models import Action, ActionResult, DeviceInfo, ScreenState
 
+TRAP_BACKS = 2  # BACK'in ekrandan çıkarmadığına karar vermek için gözlem
+
 
 class ScreenGraphView(Protocol):
     def visit_count(self, screen_hash: str) -> int: ...
@@ -23,6 +25,10 @@ class ScreenGraphView(Protocol):
         ...
 
     def faulty_count(self, screen_hash: str, signature: str) -> int: ...
+
+    def changed_count(self, screen_hash: str, signature: str) -> int:
+        """Bu aksiyon ekranın içeriğini kaç kez değiştirdi (ekran kimliği aynı kalsa da)."""
+        ...
 
     def targets(self, screen_hash: str, signature: str) -> dict[str, int]:
         """Bu aksiyonun daha önce götürdüğü ekranlar → gözlem sayısı."""
@@ -45,6 +51,12 @@ def leaves_app(graph: ScreenGraphView, screen_hash: str, signature: str) -> bool
     Tek pencereli masaüstü uygulamasında ya da Android'in kök ekranında BACK uygulamayı kapatır; keşif onu
     yeniden başlatıp aynı ekrana döner. W9b turunda bir uygulama 600 sn'de 137 kez böyle kapatıldı."""
     return any(not graph.is_target(target) for target in graph.targets(screen_hash, signature))
+
+
+def traps_back(graph: ScreenGraphView, screen_hash: str, signature: str) -> bool:
+    """BACK bu ekranda en az `TRAP_BACKS` kez denendi ve ekrandan hiç çıkarmadı mı?"""
+    targets = graph.targets(screen_hash, signature)
+    return set(targets) == {screen_hash} and targets[screen_hash] >= TRAP_BACKS
 
 
 class BudgetView(Protocol):
