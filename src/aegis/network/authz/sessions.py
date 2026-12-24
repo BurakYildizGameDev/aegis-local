@@ -2,14 +2,15 @@
 
 İki kaynak vardır: koşuda yakalanan kimlik (`SessionStore`, yalnızca bellekte) ve `scope.yaml`'daki
 `sessions`. Kapsam dosyasındaki önceliklidir. Yakalanan kimlik yalnızca görüldüğü adrese (host + port)
-gönderilir.
+gönderilir. Kapsam dışındaki adreslerin kimlikleri hesaba katılmaz: test oraya istek göndermez.
 """
 
 from __future__ import annotations
 
 from collections.abc import Mapping
 
-from aegis.core.scope import ScopeConfig
+from aegis.core.network import netloc
+from aegis.core.scope import ScopeConfig, ScopeGuard
 from aegis.network.session_store import SessionStore
 
 Headers = dict[str, str]
@@ -34,6 +35,7 @@ class UserSessions:
         self, scope: ScopeConfig, store: SessionStore | None = None, env: Mapping[str, str] | None = None
     ) -> None:
         self._store = store
+        self._guard = ScopeGuard(scope)
         self._given_a = _lower(scope.session_headers("user_a", env))
         self._given_b = _lower(scope.session_headers("user_b", env))
         self._frozen: dict[tuple[str, int], Headers] | None = None
@@ -77,7 +79,13 @@ class UserSessions:
             return True
         hosts = self._store.hosts() if self._store is not None else ()
         # A'nın kimlik gönderdiği her adreste B'ninki de beklenir: giriş isteği başka bir porta gidebilir.
-        wanted = [(host, port) for host, port in hosts if self.user_a(host, port)]
+        # Yalnız kapsamdakiler. Ölçüldü: Android'in bağlantı denetimi www.google.com'dan çerez aldı, B orada
+        # hiç görülmeyeceği için bütün giriş süresi beklendi ve rapor "ikinci kullanıcı yok" dedi.
+        wanted = [
+            (host, port)
+            for host, port in hosts
+            if self._guard.is_allowed(f"http://{netloc(host, port)}/") and self.user_a(host, port)
+        ]
         return bool(wanted) and all(self.user_b(host, port) for host, port in wanted)
 
     def secrets(self) -> tuple[str, ...]:
