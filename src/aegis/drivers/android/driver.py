@@ -51,7 +51,7 @@ from aegis.core.models import (
     TelemetrySnapshot,
 )
 from aegis.drivers.android import file_picker
-from aegis.drivers.android.adb import AdbClient
+from aegis.drivers.android.adb import AdbClient, classify_error
 from aegis.drivers.android.app_state import (
     apk_hash8,
     declared_screens,
@@ -450,8 +450,21 @@ class AndroidDriver(BaseDriver):
         return int(out) if out.isdigit() and int(out) > 0 else 1
 
     def _pidofs(self, package: str) -> tuple[int, ...]:
+        return self._pidofs_seen(package) or ()
+
+    def _pidofs_seen(self, package: str) -> tuple[int, ...] | None:
+        """Süreçler; None: cihaza ulaşılamadı. O durumda çıktı "süreç yok" ile aynı görünür (boş, rc 1)."""
         out = self.adb.query("pidof", package, check=False, timeout_s=10)
+        if out.rc != 0 and isinstance(classify_error(out), DeviceUnavailable):
+            return None
         return tuple(int(p) for p in out.stdout.split() if p.isdigit())
+
+    def _note_pids(self, package: str) -> tuple[int, ...]:
+        """Canlı süreçleri okuyup birleştiriciye bildirir. Kopan cihaz ölüm sayılmaz."""
+        pids = self._pidofs_seen(package)
+        if pids is not None and self._assembler is not None:
+            self._assembler.note_pidof(pids, self._device_now())
+        return pids or ()
 
     def _force_stop(self, package: str, check: bool = False) -> None:
         """Araç kaynaklı durdurma: PID önceden işaretlenir, ölümü bulgu sayılmaz (STAB-DEATH-001 değil)."""
@@ -714,10 +727,9 @@ class AndroidDriver(BaseDriver):
     def collect_telemetry(self) -> TelemetrySnapshot:
         """Canlılık + PID + ön plan; süreç yaşıyorsa PSS/heap/Activity sayısı ve CPU (TDD-2 §6.9)."""
         _, reader, app = self._require()
-        pids = self._pidofs(app.app_id)
+        pids = self._note_pids(app.app_id)
         pid: int | None = pids[0] if pids else None
         if self._assembler is not None:
-            self._assembler.note_pidof(pids, self._device_now())
             pid = self._assembler.pids.current
         foreground = reader.current_app()[0] == app.app_id
         metrics: dict[str, float] = {}
@@ -831,9 +843,10 @@ class AndroidDriver(BaseDriver):
         assembler = self._assembler
         if assembler is None or self._hub is None or self._app is None:
             return events
-        pids = self._pidofs(self._app.app_id)
+        pids = self._pidofs_seen(self._app.app_id)
         self._feed()
-        assembler.note_pidof(pids, self._device_now())
+        if pids is not None:  # kopan cihaz ölüm sayılmaz
+            assembler.note_pidof(pids, self._device_now())
         pid = assembler.pids.current
         logged = assembler.poll(self._device_now())
         deadline = self.clock.now() + CRASH_FLUSH_MAX_S

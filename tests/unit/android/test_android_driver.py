@@ -600,6 +600,23 @@ def test_drain_log_lines_keeps_only_target_pids_in_host_time(tmp_path: Path) -> 
     assert driver.drain_log_lines() == []
 
 
+@pytest.mark.parametrize(("error", "died"), [("adb: device 'emulator-5554' not found", False), ("", True)])
+def test_lost_device_is_not_a_process_death(tmp_path: Path, error: str, died: bool) -> None:
+    """Turda görüldü: emülatör kapandı, boş `pidof` çıktısı uygulamanın ölümü sayıldı (STAB-DEATH-001)."""
+    driver, adb, _hub = _setup(tmp_path)
+    adb.exit_info = ""  # kopan cihazdan ölüm nedeni de okunamaz
+    adb.pid = "5151"  # 4242'yi kurulumdaki force-stop işaretledi
+    driver.collect_telemetry()  # süreç canlı görüldü
+    driver.drain_events()
+    answer = adb.shell_handler
+    lost = CompletedCommand(("adb", "shell", "pidof"), 1, "", error, 0.0)
+    adb.shell_handler = lambda argv: lost if argv[:1] == ["pidof"] else answer(argv)
+    events = driver.drain_events()
+    driver.clock.sleep(10)
+    events += driver.drain_events()
+    assert (DeviceEventType.PROCESS_DIED in {e.type for e in events}) is died
+
+
 def test_stuck_pidof_is_retried_once(tmp_path: Path) -> None:
     driver, adb, *_ = build(tmp_path, [fixture("ui_compose_main.xml")])
     stuck = iter([DriverTimeout("takıldı"), None, DriverTimeout("takıldı"), DriverTimeout("takıldı")])
