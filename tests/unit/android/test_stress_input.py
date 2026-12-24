@@ -28,6 +28,7 @@ class _World:
         self.starts: list[int] = []
         self.timeline: list[str] = []
         self.restore_on_click = True
+        self.late_reads = 0  # yeni süreç satırı bu kadar okumadan sonra görünür
         self.buffer_lines: int | None = None  # events tamponu dolu: yalnızca son N satır okunur
 
     def shell(self, argv: list[str]) -> Any:
@@ -39,6 +40,9 @@ class _World:
             return done()
         if argv[0] == "logcat":
             starts = self.starts[-self.buffer_lines :] if self.buffer_lines else self.starts
+            if self.starts and self.late_reads:
+                self.late_reads -= 1
+                starts = []
             return done("".join(PROC_START.format(pid=p) for p in starts))
         if argv[0] == "monkey":
             self.timeline.append("monkey")
@@ -142,6 +146,28 @@ def test_recents_detects_new_process_when_event_buffer_is_full() -> None:
     assert performer.perform(kill(), state).achieved["killed"] is True
     restored = performer.perform(action(ActionType.FOREGROUND, via="recents"), state)
     assert restored.achieved["process_started"] is True
+
+
+def test_recents_sees_a_process_that_starts_between_the_two_reads() -> None:
+    """API 30'da görüldü: süreç, günlük okunduktan sonra ve ön plan sorulmadan önce başladı."""
+    for reads, component in ((1, True), (10**6, False)):  # satır geç gelir / hiç gelmez (tampon silindi)
+        performer, _d, _adb, world, _marked = make_world()
+        state = screen()
+        performer.perform(action(ActionType.BACKGROUND, duration_ms=1000), state)
+        assert performer.perform(kill(), state).achieved["killed"] is True
+        world.late_reads = reads
+        restored = performer.perform(action(ActionType.FOREGROUND, via="recents"), state)
+        assert restored.achieved["process_started"] is True
+        assert ("component" in restored.achieved) is component
+
+
+def test_recents_with_a_living_process_is_not_a_restart() -> None:
+    performer, _d, _adb, world, _marked = make_world()
+    state = screen()
+    performer.perform(action(ActionType.BACKGROUND, duration_ms=1000), state)
+    world.foreground = PKG  # süreç öldürülmedi, kart uygulamayı öne getirdi
+    restored = performer.perform(action(ActionType.FOREGROUND, via="recents"), state)
+    assert restored.achieved == {"method": "recents", "process_started": False}
 
 
 def test_kill_when_not_running_and_recents_fallback() -> None:
