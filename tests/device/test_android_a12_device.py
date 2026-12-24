@@ -170,15 +170,23 @@ def test_crashed_service_is_not_restarted(adb: AdbClient, ui) -> None:  # type: 
     launcher = ComponentLauncher(adb, PKG)
     for delay in (0.8, 1.2, 1.3, 1.4, 1.6):  # servis ~0,3 sn'de çöker: 1,3 sn yeniden başlatma anıdır
         adb.shell("am", "force-stop", PKG)
-        adb.shell("logcat", "-b", "crash", "-c")
+        # Tampon silinmez, fark sayılır: API 30'da `logcat -b crash -c` önceki denemenin kaydını bırakıyor.
+        before = adb.shell("logcat", "-d", "-b", "crash").stdout
         launcher.start_service(f"{PKG}.SyncService")
         time.sleep(delay)
         launcher.stop_app()
         launcher.send_broadcast(f"{PKG}.ImportReceiver")
         time.sleep(2.5)
         log = adb.shell("logcat", "-d", "-b", "crash").stdout
-        assert log.count("Unable to start receiver com.aegis.target.ImportReceiver") == 1, (delay, log)
-        assert log.count("Unable to start service") <= 2, (delay, log)
+        receiver, service = (
+            log.count(text) - before.count(text)
+            for text in (
+                "Unable to start receiver com.aegis.target.ImportReceiver",
+                "Unable to start service",
+            )
+        )
+        assert receiver == 1, (delay, log)
+        assert 1 <= service <= 2, (delay, log)
         adb.shell("am", "force-stop", PKG)
 
 
