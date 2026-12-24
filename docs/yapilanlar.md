@@ -41,7 +41,7 @@ Son güncelleme: 24 Aralık 2026. Etiketli son sürüm **v1.2.0**; W13, 19a–19
 | W11 | MSI/MSIX kurulumu, Windows ajan paketi → v1.2.0 | #48, #50 | birleşti |
 | W13 | Windows'ta ağ yakalama ve ağ kaosu | #51 | birleşti |
 | 19a, 19b | iOS statik analizi ve simülatör sürücüsü | #52, #53, #55, #56, #58, #59 | birleşti |
-| 21 | Kısa ve uzun koşularda kaçan hatalar: form sırası, çökme nedeni, sızıntı, keşfin takılması | #49, #57, #60, #61, #63, #65, #67–#69, #72 | birleşti |
+| 21 | Kısa ve uzun koşularda kaçan hatalar: form sırası, çökme nedeni, sızıntı, keşfin takılması | #49, #57, #60, #61, #63, #65, #67–#69, #72, #73 | birleşti |
 | A18 | Parçalı paketler (`.apks`, `.xapk`, `.apkm`, `.aab`) | #62 | birleşti |
 | A19 | Android 11, 12, 13, 15 ve 16'da deneme | #66 | birleşti |
 | A20 | Yanıt vermeyen dokunuş koşuyu durdurmaz | #64 | birleşti |
