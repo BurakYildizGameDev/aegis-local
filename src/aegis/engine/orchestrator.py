@@ -89,7 +89,7 @@ from aegis.engine.setup_flows import SetupFlowRunner
 from aegis.engine.state_machine import TEST_PHASES, RunState, StateMachine
 from aegis.engine.static_phase import StaticRunner, emit_static, static_summary
 from aegis.engine.strategies.base import ExplorationStrategy
-from aegis.engine.strategies.candidates import ActionPolicy
+from aegis.engine.strategies.candidates import ActionPolicy, trap_exit
 from aegis.engine.stress import StressEngine
 from aegis.engine.win_surface import WinSurfaceFuzzer, WinSurfaceSetup
 from aegis.oracles.base import CanaryLookup, Oracle
@@ -259,6 +259,7 @@ class Orchestrator:
         self.budget = Budget(config, ctx.clock)
         self.findings = FindingsManager(writer, severity, ctx.master_seed, config.run.max_findings)
         self.graph = ScreenGraph()
+        self._action_policy = ActionPolicy.from_config(config.explore)
         explore = config.explore
         self.abstraction = ScreenAbstraction(explore.abstraction_level, explore.refine_threshold)
         self.flows = SetupFlowRunner(config.setup_flows, _FlowHost(self))
@@ -1125,8 +1126,11 @@ class Orchestrator:
             action = self.chaos.next_action(screen, self.graph)
         if action is None and self.sm.state is RunState.EXPLORE:
             action = self.leaks.next_action(screen, self.graph)
-        if action is None and self.budget.allow_action(screen.screen_hash):
-            action = self.strategy.next_action(screen, self.graph, self._rng, self.budget)
+        if action is None:
+            if self.budget.allow_action(screen.screen_hash):
+                action = self.strategy.next_action(screen, self.graph, self._rng, self.budget)
+            else:
+                action = trap_exit(screen, self.graph, self.caps, self._action_policy, self._rng)
         if action is None:
             action = Action(action_id="", type=ActionType.BACK, origin="explorer")
         self._perform(action, screen)
@@ -1256,6 +1260,7 @@ class Orchestrator:
         else:
             self._no_effect = self._no_effect_other = self._undelivered = 0
             self._responsive.add(before.screen_hash)
+            self.graph.mark_changed(before.screen_hash, action)
 
     def _perform(self, planned: Action, screen: ScreenState, secret: bool = False) -> ActionResult:
         action = planned.model_copy(
@@ -1320,10 +1325,11 @@ class Orchestrator:
         # COMPONENTS ve NET_CHAOS'ta bellek örneği alınmaz: üst üste açılan örnekler ve aracın şişirdiği
         # yanıtlar sızıntı gibi görünür.
         sampled = self.budget.actions_done % self.config.telemetry.sample_every_n_actions == 0
+        sampled = sampled or self.leaks.wants_sample
         if sampled and self.sm.state not in {RunState.COMPONENTS, RunState.NET_CHAOS, RunState.AUTHZ}:
             snapshot = self.driver.collect_telemetry()
             self._emit("telemetry", {"snapshot": snapshot.model_dump(mode="json")})
-            suspect = self.leaks.on_telemetry(snapshot) if self.sm.state is RunState.EXPLORE else None
+            suspect = self.leaks.on_telemetry(snapshot, may_probe=self.sm.state is RunState.EXPLORE)
             if suspect is not None:
                 self._emit("technical", {"name": "leak_probe", **suspect})
         return result

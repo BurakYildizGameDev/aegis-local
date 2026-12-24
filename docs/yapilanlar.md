@@ -648,8 +648,8 @@ Yanlış pozitif oranı = yanlış / (gerçek + yanlış), `info` hariç; "örne
 - Rapid tap cihazda hedef aralığın ~5 katında; daha dar zamanlama gerektiren yarış hataları kaçabilir.
 - Son görevlerden dönüş, görev kartının ekranın ortasında durduğu başlatıcılarda çalışıyor; diğerlerinde başlatıcı yoluyla açılıyor ve bu rapora `launcher_fallback` olarak yazılıyor.
 - Activity sızıntısı (PERF-MEM-002) ancak keşif sızıntılı ekrana aynı süreç ömrü içinde en az iki kez girerse bulunuyor. Çökmesi bol uygulamada süreç sık yeniden başladığı için bu tohuma bağlı (A9 kabulünde 4 koşunun 3'ünde bulundu). Zorunlu GC yalnızca debuggable APK'da; release APK'da sayı gürültülü kalıyor.
-- Aynı ekran kimliğini taşıyan sayfalı ekranlarda (ör. tanıtım sihirbazı) keşif etkisi bilinen "İleri"yi yeniden
-  seçmiyor ve o ekranda döngüye girebiliyor. Kapsam etkilenmiyor ama süre boşa gidiyor (ADR 0039).
+- Aynı ekran kimliğini taşıyan sayfalı ekranlarda (ör. tanıtım sihirbazı) keşif, ekran sınırı (40 eylem) dolana kadar
+  aynı sayfalarda dolaşabiliyor; sınır dolunca ilerleten düğmeyi seçip çıkıyor (ADR 0039 eki).
 - Donuk ekran (`UX-STUCK-001`) yalnızca koşu boyunca hiçbir aksiyona tepki vermemiş ekranda aranıyor: önce çalışıp
   sonra UI ağacı değişmeden donan ekran bulunmuyor.
 - Kalıcı Activity sızıntısı sayıyla gösteriliyor; hangi referansın tuttuğu (yığın dökümü) raporda yok.

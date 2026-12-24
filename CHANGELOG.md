@@ -6,6 +6,8 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 ## [Unreleased]
 
 ### Eklendi
+- Android emülatöründe sistemin dosya seçicisi geçilir: dosya kaydedilir, açılır ya da klasör verilir, her ikinci açılışta
+  iptal denenir. Fiziksel cihazda seçim yapılmaz (ADR 0054).
 - Birden çok APK taşıyan paketler (`.apks`, `.xapk`, `.apkm`) ve bundletool ile `.aab` doğrudan test edilebilir; cihaza uyan
   parçalar seçilir (ADR 0053).
 - Android 11, 12, 13, 15 ve 16 (API 30, 31, 33, 35, 36) da GitHub'daki emülatörlerde deneniyor.
@@ -27,11 +29,15 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
   iki denemeden sonra bırakır, ana ekrandan doğrudan uygulamaya dönülür.
 - Android'de kaydırma yavaş cihazda da yaklaşık 0,3 saniye sürer (GitHub'daki emülatörde 2,1 saniyeydi); içeriği aynı
   ekranın görüntüsü yeniden çekilmez.
+- Keşif, "geri"yi yok sayan tanıtım sihirbazında takılmıyor: ilerleten düğme seçilir. Markor'da 10 dakikalık koşuların
+  neredeyse tamamı ilk açılıştaki sihirbazda geçiyordu.
 - Android'de yanıt vermeyen bir dokunuş koşuyu 5 dakika durdurmaz: 30 saniye sonra cihazdaki sunucu yeniden başlatılır.
   Sistem penceresini kapatan dokunuşun da `adb` yedeği var.
 - Sürenin son eylemi uygulamayı çökertirse çökme doğru nedenle raporlanır; sonraki aşama uygulamayı yeniden açtığı için
   "başlatma sırasında" yazabiliyordu.
 - Android'de son görevlerden dönen uygulamanın yeniden başladığı nadiren fark edilmiyordu.
+- Uzun koşularda form denemeleri bitip süre kalırsa kitaplığın kalan değerleri de denenir. 2 saatlik bir koşuda denemeler
+  40 dakikalık aşamanın 6. dakikasında bitiyor, kitaplığın yarısına yakını hiç denenmiyordu.
 - Keşif iki ekran arasında kilitlenmiyor: denenmemiş öğesi olan ekran, orada bir şey denenmeden kapatılmaz. 2 saatlik bir
   Android koşusunun 44 dakikası, 5 dakikalık Windows koşularının çoğunda keşfin son 15–30 saniyesi böyle geçiyordu.
 - Uygulama açılırken ekranını çizmeden eylem yapılmaz (en çok 3 sn beklenir). Süreç ölümünden sonra erken basılan "geri",

@@ -238,7 +238,7 @@ class FuzzSection(ConfigModel):
             "prompt_injection",
         ]
     )
-    # Alan başına denenecek payload sayısı
+    # Alan başına ilk turda denenecek payload sayısı; bütün formlar bitip süre kalırsa ötekiler de denenir
     max_payloads_per_field: int = Field(default=12, gt=0)
     # (A16) Uygulamanın kodundan çıkarılan sabitlerden alan başına denenecek sayı; 0 → kapalı (ADR 0034)
     max_dictionary_per_field: int = Field(default=4, ge=0)
