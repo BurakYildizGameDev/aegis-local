@@ -25,6 +25,7 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 ### Düzeltildi
 - Yetkilendirme testi: kapsam dışı bir adresin çerezi (ör. Android'in bağlantı denetimi) yüzünden rapor ikinci kullanıcıyı
   yok sayabiliyor, giriş süresinin tamamı boşuna bekleniyordu.
+- Android: ekran ağacı ve ön plandaki uygulama aynı anda okunur. İkisi tutmuyorsa ekran bir kez daha okunur.
 - Android 12 ve sonrasında hızlı dokunma yaklaşık 0,3 yerine 0,1 saniye aralıkla yapılır;
   art arda "geri" de cihazın içinde atılır. Yarış hataları daha dar zamanlamayla sınanır.
 - Android: koşu sırasında simgesini değiştiren uygulama (ör. "hesap makinesi olarak gizle") yeniden açılabilir. Eski
