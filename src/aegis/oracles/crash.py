@@ -63,8 +63,9 @@ def _component_text(name: str, component: dict[str, Any], summary: str) -> str:
         )
     return (
         f"`{name}` dışa açık: cihazdaki her uygulama onu istediği girdiyle başlatabilir. Şu girdiyle "
-        f"başlatılınca uygulama çöktü: {entered}. Girdi doğrulanmıyor; kötü niyetli bir uygulama bunu "
-        f"tekrarlayarak uygulamayı kullanılamaz hale getirebilir.\n{summary}"
+        f"başlatılınca uygulama çöktü: {entered}. Neden girdinin kendisi ya da ekranın "
+        "uygulama açıkken yeniden başlatılması olabilir; kötü niyetli bir uygulama bunu tekrarlayarak "
+        f"uygulamayı kullanılamaz hale getirebilir.\n{summary}"
     )
 
 

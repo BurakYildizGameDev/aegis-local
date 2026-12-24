@@ -109,6 +109,14 @@ def _visible(bounds: Bounds, screen: tuple[int, int] | None) -> bool:
     return bounds.x2 > 0 and bounds.y2 > 0 and bounds.x1 < width and bounds.y1 < height
 
 
+def _hidden_input(element: UIElement) -> bool:
+    """Oyun motorunun klavye için çizim yüzeyinin altına koyduğu, kullanıcının görmediği alan (Godot): adı,
+    metni, ipucu ve açıklaması yoktur. Yalnız böyle alanı olan ekran formdan değil çizimden oluşur."""
+    return element.editable and not (
+        element.text or element.hint or element.content_desc or element.locator.resource_id
+    )
+
+
 def parse_screen(
     xml: str,
     target_package: str,
@@ -165,6 +173,8 @@ def parse_screen(
         and (e.clickable or e.editable or e.scrollable or e.long_clickable or e.checkable)
         and e.bounds.area > threshold
     ]
+    if canvas_cover and all(_hidden_input(e) for e in interactive):
+        interactive = []
     tree_available = bool(interactive) or not canvas_cover
     return ParsedScreen(
         tuple(elements), tree_available, frozenset(p for p in packages if p), rotation, screen

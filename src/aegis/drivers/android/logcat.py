@@ -78,6 +78,11 @@ _ABORT = re.compile(r"Abort message: '(?P<msg>.*)'")
 _LIBC_FATAL = re.compile(
     r"Fatal signal (?P<num>\d+) \((?P<sig>SIG\w+)\).*?pid (?P<pid>\d+) \((?P<name>[^)]*)\)"
 )
+# `Process.killProcess(myPid())`: uygulama kendini kapatıyor (Godot oyunu geri tuşunda böyle çıkar).
+# exit-info bunu `SIGNALED` yazar; EXIT_SELF ile aynı anlama gelir. Satırı süreç kendisi yazar.
+_SENT_SIGNAL = re.compile(r"^Sending signal\. PID: (?P<pid>\d+) SIG: 9$")
+# Yerel çökmede dökümü almak için süreç kendi kopyasını açar: birkaç saniye aynı adla `pidof`'ta görünür.
+CRASH_COPY_S = 10.0
 _ANR_IN = re.compile(r"^ANR in (?P<proc>\S+)(?: \((?P<component>[^)]+)\))?")
 # Hedef uygulamanın dış bir web adresini açması: `START u0 {act=… dat=https://host/... cmp=pkg/cls} … from
 # uid N`. Sistem adresin yolunu ve sorgusunu kendisi gizler; host yeterlidir.
@@ -223,6 +228,7 @@ class PidTracker:
     current: int | None = None
     known: set[int] = field(default_factory=set)
     tool_killed: set[int] = field(default_factory=set)
+    announced: set[int] = field(default_factory=set)  # `am_proc_start` ile bildirilenler
     alive: set[int] = field(default_factory=set)
     _order: list[int] = field(default_factory=list)
 
@@ -295,6 +301,7 @@ class EventAssembler:
         self._am_pending: list[AmEvent] = []
         self._deaths: list[_Death] = []
         self._trimmed: set[int] = set()  # sistemin budadığı boş süreçler (CACHED_TRIM)
+        self._self_killed: set[int] = set()  # kendini kapatan süreçler (_SENT_SIGNAL)
         self._libc: list[tuple[LogLine, re.Match[str]]] = []
         self._emitted: list[_Emitted] = []
         self._ready: list[DeviceEvent] = []
@@ -422,6 +429,9 @@ class EventAssembler:
         if start is not None:
             self._blocks[key] = _Block(start, line.pid, line.tid, line.tag, line.ts, [line])
             return
+        sent = _SENT_SIGNAL.match(line.msg) if line.tag == "Process" else None
+        if sent and int(sent["pid"]) == line.pid:
+            self._self_killed.add(line.pid)
         fatal = _LIBC_FATAL.search(line.msg) if line.tag == "libc" else None
         if fatal:
             self._libc.append((line, fatal))
@@ -440,6 +450,7 @@ class EventAssembler:
         if not belongs_to(event.process, self.package):
             return
         if event.tag == "am_proc_start":
+            self.pids.announced.add(event.pid)
             self.pids.started(event.pid)
         elif event.tag in ("am_crash", "am_anr"):
             if not self._confirm_emitted(event):
@@ -694,7 +705,9 @@ class EventAssembler:
             if death.pid in handled or self._explained(death.pid):
                 continue
             handled.add(death.pid)
-            if death.pid in self.pids.tool_killed or death.pid in self._trimmed:
+            if death.pid in self.pids.tool_killed | self._trimmed | self._self_killed:
+                continue
+            if self._crash_copy(death):
                 continue
             oom = death.source == "am_kill" and bool(_LMK.search(death.reason))
             event = DeviceEvent(
@@ -716,6 +729,17 @@ class EventAssembler:
             self._emitted.append(_Emitted(event.type, death.pid, self.package, death.ts))
         # Aynı PID'nin geride kalan (henüz beklemedeki) diğer kayıtları da aynı ölümdür.
         self._deaths = [d for d in self._deaths if d.pid not in handled]
+
+    def _crash_copy(self, death: _Death) -> bool:
+        """Sistemin hiç başlatmadığı, yalnız `pidof`'ta ve yerel çökmenin hemen ardından görünen süreç."""
+        return (
+            death.source == "pidof"
+            and death.pid not in self.pids.announced
+            and any(
+                e.type is DeviceEventType.CRASH_NATIVE and 0 <= death.ts - e.ts <= CRASH_COPY_S
+                for e in self._emitted
+            )
+        )
 
     def _explained(self, pid: int) -> bool:
         """Bu PID'nin ölümü zaten bir çökme/ANR/önceki ölüm olayıyla açıklandı mı (ya da bekleniyor mu)?"""

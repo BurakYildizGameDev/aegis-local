@@ -647,3 +647,49 @@ def test_force_stop_of_a_newborn_process_is_a_tool_kill() -> None:
     )
     (event,) = assembler.poll(310.0, force=True)
     assert event.pid == 5000
+
+
+def test_app_that_kills_itself_has_quit() -> None:
+    """Godot oyunu geri tuşunda kendi sürecini sonlandırır (motor turu 51663866769)."""
+    assembler = EventAssembler(PKG)
+    assembler.feed("events", f"10.000   553   583 I am_proc_start: [0,6614,10192,{PKG},top-activity,{{}}]")
+    assembler.feed("main", "15.000  6614  6614 I Process : Sending signal. PID: 6614 SIG: 9")
+    assembler.feed("events", f"15.050   553  2122 I am_proc_died: [0,6614,{PKG},0,2]")
+    assert assembler.poll(30.0) == []
+
+
+@pytest.mark.parametrize(
+    "satir",
+    [
+        "15.000  7000  7000 I Process : Sending signal. PID: 6614 SIG: 9",  # başka süreç öldürdü
+        "15.000  6614  6614 I Process : Sending signal. PID: 6614 SIG: 3",  # yalnız yığın dökümü ister
+        "15.000  6614  6614 I MyTag   : Sending signal. PID: 6614 SIG: 9",
+    ],
+)
+def test_other_signals_do_not_hide_a_death(satir: str) -> None:
+    assembler = EventAssembler(PKG)
+    assembler.feed("events", f"10.000   553   583 I am_proc_start: [0,6614,10192,{PKG},top-activity,{{}}]")
+    assembler.feed("main", satir)
+    assembler.feed("events", f"15.050   553  2122 I am_proc_died: [0,6614,{PKG},0,2]")
+    assert [e.pid for e in assembler.poll(30.0)] == [6614]
+
+
+@pytest.mark.parametrize(("bildirildi", "olumler"), [(False, []), (True, [6689])])
+def test_crash_dump_copy_is_not_a_process_death(bildirildi: bool, olumler: list[int]) -> None:
+    """Yerel çökmenin dökümü alınırken açılan kopya `pidof`'ta görünür (Li-Ri, aynı tur)."""
+    assembler = EventAssembler(PKG)
+    assembler.feed("events", f"10.000   553   583 I am_proc_start: [0,6595,10192,{PKG},top-activity,{{}}]")
+    assembler.feed(
+        "main",
+        f"18.000  6595  6625 F libc    : Fatal signal 8 (SIGFPE), code 1 (FPE_INTDIV) in tid 6625 "
+        f"(SDLThread), pid 6595 ({PKG[-15:]})",
+    )
+    if bildirildi:
+        assembler.feed(
+            "events", f"18.500   553   583 I am_proc_start: [0,6689,10192,{PKG},top-activity,{{}}]"
+        )
+    assembler.note_pidof([6595, 6689], 19.0)
+    assembler.note_pidof([], 21.0)
+    olaylar = assembler.poll(40.0, force=True)
+    assert [e.pid for e in olaylar if e.type is DeviceEventType.CRASH_NATIVE] == [6595]
+    assert [e.pid for e in olaylar if e.type is DeviceEventType.PROCESS_DIED] == olumler
