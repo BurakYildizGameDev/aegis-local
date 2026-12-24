@@ -15,7 +15,7 @@ dört gerçek uygulama koşusunda (51515118916, 51515919562) üç sorun ölçül
 - Ağaç oyun ekranında 6-8 küçük düğme veriyordu (Game, Type, Undo…). Her biri ekranın %1'inden küçük olduğu için ekran
   "ağaçsız" sayılıyor, düğmeler kullanılmıyordu.
 - Ekran kimliği görüntünün hash'iydi. Tahtadaki her hamle yeni ekran oldu (koşu başına 81-148) ve ızgara her seferinde
-  baştan denendi; aksiyonların önemli bölümü tek oyunun tahtasına gitti.
+  baştan denendi; 4-12 oyun açıldığı hâlde aksiyonların %38-80'i tek oyunun tahtasına gitti.
 - "Dokunuş etki etti mi" denetimi görüntüye bakmıyordu: oyundaki her dokunuş etkisiz sayılıyordu.
 
 ## Karar

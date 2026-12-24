@@ -6,7 +6,7 @@ durumda ekran görüntüsünden çıkarılır (`engine.visual_screen`).
 
 (Faz 22a) Ekranda öğe varsa önce onlara dokunulur: ağacın verdiği küçük düğmeler, görüntüden bulunan bölgeler.
 Hepsi denenince geri dönülür, sonra bölgesiz hücreler denenir. Ölçüldü (Puzzles): sistem oyun ekranında
-6-8 düğme veriyordu, hiçbiri kullanılmıyor, koşunun yarısı tek oyunun tahtasına rastgele dokunarak geçiyordu.
+6-8 düğme veriyordu, hiçbiri kullanılmıyor, aksiyonların %38-80'i tek oyunun tahtasına gidiyordu.
 """
 
 from __future__ import annotations
