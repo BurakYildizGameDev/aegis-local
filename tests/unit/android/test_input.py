@@ -229,6 +229,25 @@ def test_clear_text_and_fallback() -> None:
     assert any("KEYCODE_DEL" in c[-1] for c in adb.calls)
 
 
+def test_scroll_steps_follow_the_measured_device_speed() -> None:
+    performer, device, _ = make()
+    clock = performer.clock
+    step_s = 0.035
+    device.on_swipe = lambda steps: clock.sleep(steps * step_s)
+    state = screen()
+    for _ in range(3):
+        assert performer.perform(action(ActionType.SCROLL), state).ok
+    assert device.swipe_steps == [60, 10, 10]  # yavaş emülatörde 2,1 sn yerine 0,35 sn
+    step_s = 0.012
+    for _ in range(2):
+        assert performer.perform(action(ActionType.SCROLL), state).ok
+    assert device.swipe_steps[-1] == 25  # hızlanınca adım artar, süre yine 0,3 sn
+    step_s = 0.001
+    for _ in range(3):
+        assert performer.perform(action(ActionType.SCROLL), state).ok
+    assert device.swipe_steps[-1] == 60
+
+
 def test_swipe_scroll_keys() -> None:
     performer, device, adb = make()
     state = screen("ui_compose_main.xml")

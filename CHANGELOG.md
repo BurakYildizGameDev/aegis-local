@@ -26,6 +26,10 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 - Fuzz süresi formlar arasında paylaşılır: her form 8 denemeden sonra sırayı daha az denenmiş forma verir. Önceden
   ana ekrana dönen tek bir form bütün süreyi alabiliyordu.
 - Android: aracın ekranı okurken yazdığı günlük satırları artık "girdi başka sürecin logunda" bulgusu üretmez.
+- Android'de süre, uygulamadan çıkıp dönmekle daha az harcanır: stres aşaması dosya seçici gibi dış ekran açan düğmeyi
+  iki denemeden sonra bırakır, ana ekrandan doğrudan uygulamaya dönülür.
+- Android'de kaydırma yavaş cihazda da yaklaşık 0,3 saniye sürer (GitHub'daki emülatörde 2,1 saniyeydi); içeriği aynı
+  ekranın görüntüsü yeniden çekilmez.
 - Android'de yanıt vermeyen bir dokunuş koşuyu 5 dakika durdurmaz: 30 saniye sonra cihazdaki sunucu yeniden başlatılır.
   Sistem penceresini kapatan dokunuşun da `adb` yedeği var.
 - Sürenin son eylemi uygulamayı çökertirse çökme doğru nedenle raporlanır; sonraki aşama uygulamayı yeniden açtığı için
