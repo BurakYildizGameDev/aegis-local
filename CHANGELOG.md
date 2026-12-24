@@ -25,6 +25,8 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 ### Düzeltildi
 - Ağ kaosu: her uç noktanın ilk isteği kesin başarısız olur (sunucu hatası ya da kopan bağlantı) ve geciken yanıt
   beklenir. Kısa koşularda bu durum çoğu zaman hiç denenmiyordu.
+- Android: bellek sızıntısı şüphesi doğan ekran keşifte iki kez daha açılıp kapatılır. Sızıntılı ekran bir kez
+  açıldığında kanıt yetersiz kalıyor, hata kaçabiliyordu.
 - Süreç ölümü senaryosu, metin yazdığı form bu arada kapandıysa forma dönüp baştan kurulur; geri yükleme çökmesi
   kaçabiliyordu.
 - Fuzz süresi formlar arasında paylaşılır: her form 8 denemeden sonra sırayı daha az denenmiş forma verir. Önceden
