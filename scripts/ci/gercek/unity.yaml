@@ -1,0 +1,60 @@
+# Unity turu (Faz 22d): GitHub sürüm sayfalarında hazır APK'sı olan, açık lisanslı 7 Unity oyunu; 2026-12-24'te seçildi.
+# Adres ve SHA-256 sabit. Hepsi ARM için derlenmiş: x86_64 emülatör ARM kodunu çevirerek çalıştırır, bu yüzden buradaki
+# yerel (native) çökme, oyunun hatası sayılmadan önce çeviriciden mi geldiğine bakılarak ayrılmalı.
+uygulamalar:
+  riscv-adventure:
+    paket: com.edu.mehrtaktproz.sim
+    surum_kodu: 13
+    adres: https://github.com/GGalya1/RiscvAdventure/releases/download/v0.8.6/RISC-V-Adventure-Android.apk
+    sha256: 6045725c2bd1297a9c0c9f47d544cdebbd94008ba3f9cc7f164ab0b53dbdc956
+    arayuz: "Unity"
+    ag: true
+    ekran_agaci: false
+  the-prophecy:
+    paket: com.DefaultCompany.com.unity.template.mobile2D
+    surum_kodu: 1
+    adres: https://github.com/etopuz/The-Prophecy/releases/download/The_Prophecy_v0.2/theProphecy_v0.2.apk
+    sha256: 68f2f629b402e7f067984c5e528cb86a181363c0d53e517aeb90ff0a50552efa
+    arayuz: "Unity"
+    ag: true
+    ekran_agaci: false
+  fase:
+    paket: com.oscar07.fase
+    surum_kodu: 1
+    adres: https://github.com/0scar07/game-off-2026/releases/download/build-20261117-2/FASE-android.apk
+    sha256: 571636a04e2d9b5d1e4fce612e4d999294747acaec5f6efd425844e08cf51aa3
+    arayuz: "Unity"
+    ag: true
+    ekran_agaci: false
+  beast-hunter:
+    paket: com.minh080705.beasthunter
+    surum_kodu: 200
+    adres: https://github.com/minh080705/BeastHunter/releases/download/v0.2.0/BeastHunter-v0.2.0.apk
+    sha256: cc021aea4beed9b9f48b97821adb957e924f78a68bd3d9c34d22a06e11602c11
+    arayuz: "Unity"
+    ag: true
+    ekran_agaci: false
+  quadrillion-beets:
+    paket: com.beetfarm.quadrillionbeets.direct
+    surum_kodu: 1
+    adres: https://github.com/nearbycoder/quadrillion-beets/releases/download/v1.3/QuadrillionBeets-Android.apk
+    sha256: ed9c88d5e49f1c565eb10d8291d299ef8eb6c605e3e7077efc7bc9901fa5d0b7
+    arayuz: "Unity"
+    ag: false
+    ekran_agaci: false
+  llegar-a-la-cujae:
+    paket: com.DefaultCompany.LlegaralaCUJAE
+    surum_kodu: 1
+    adres: https://github.com/AndyMartinezAparicio/GotyCujae/releases/download/v1.0.0/Llegar-a-la-CUJAE-Android-v1.0.apk
+    sha256: 4513d16519b29081492728c3cc10ee33590473c7301342ce548d42e1f3eec1a2
+    arayuz: "Unity"
+    ag: false
+    ekran_agaci: false
+  tropical-puzzle:
+    paket: com.bhalut.tropicalpuzzle
+    surum_kodu: 6
+    adres: https://github.com/Bhalut/Tropical-Puzzle/releases/download/v0.1.0/Tropical.Puzzle.apk
+    sha256: dae456f7c4591e7c95dd6a8cef683c0f3232f9cf43b58421e15ca8f4558cfb2c
+    arayuz: "Unity"
+    ag: true
+    ekran_agaci: false
