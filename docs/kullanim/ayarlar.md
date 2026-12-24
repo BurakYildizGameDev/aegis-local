@@ -216,6 +216,7 @@ Giriş adımları (`setup_flows`) için: [İlk koşu](02-ilk-kosu.md).
 | `platform.android.components.settle_ms` | `1500` | tamsayı (≥ 0) | her başlatmadan sonra bekleme |
 | `platform.android.components.max_same_crash` | `3` | tamsayı (> 0) | bileşen aynı çökmeyi bu kadar verirse kalanı atlanır |
 | `platform.android.stress.process_death_restore` | `true` | `true`, `false` | arka planda süreci öldürüp son görevden geri yükleme |
+| `platform.android.stress.check_saves` | `true` | `true`, `false` | Süreç öldürülünce bozulan ya da kaybolan kayıt dosyası aranır (debuggable ya da root'lu emülatör) |
 | `platform.windows.isolation` | `none` | `none`, `sandbox`, `hyperv`, `remote` | Uygulamanın çalışacağı yalıtım düzeyi |
 | `platform.windows.ui.max_depth` | `30` | tamsayı (≥ 1) | UI Automation ağacında en çok derinlik |
 | `platform.windows.ui.max_elements` | `2000` | tamsayı (≥ 1) | Bir ekranda okunacak en çok öğe |

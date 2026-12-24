@@ -27,6 +27,7 @@ from aegis.core.models import Action, ActionResult, ActionType, Bounds, ScreenSt
 from aegis.drivers.android.adb import AdbClient
 from aegis.drivers.android.components import ComponentError, ComponentLauncher
 from aegis.drivers.android.device_state import DeviceStateGuard
+from aegis.drivers.android.saves import SaveWatch
 from aegis.drivers.base import UNSUPPORTED
 from aegis.drivers.locator import LocatorResolver as LocatorResolver
 from aegis.drivers.locator import Resolution as Resolution
@@ -173,6 +174,7 @@ class InputPerformer:
         on_reset: Callable[[Action], None] | None = None,
         current_app: Callable[[], tuple[str, str]] | None = None,
         on_tool_kill: Callable[[], None] | None = None,
+        save_watch: Callable[[], SaveWatch | None] | None = None,
     ) -> None:
         self.d = device
         self.adb = adb
@@ -185,6 +187,8 @@ class InputPerformer:
         self.on_reset = on_reset
         self.current_app = current_app
         self._step_s = NOMINAL_STEP_S  # bir kaydırma adımının ölçülen süresi
+        self.save_watch = save_watch  # süreç ölümünde bozulan kayıt dosyası (ADR 0060)
+        self._saves: SaveWatch | None = None  # süren senaryonunki
         self.on_tool_kill = on_tool_kill  # süreç ölümü bulgu sayılmasın diye PID'ler önceden işaretlenir
         self.handlers: dict[ActionType, Callable[[Action, ScreenState], dict[str, Any]]] = {
             ActionType.TAP: self._tap,
@@ -465,6 +469,11 @@ class InputPerformer:
         return {"achieved": achieved}
 
     def _background(self, action: Action, screen: ScreenState) -> dict[str, Any]:
+        self._saves = None
+        if self.save_watch is not None and action.params.get("stress") == "process_death":
+            self._saves = self.save_watch()
+            if self._saves is not None:
+                self._saves.app_running()
         self._key("home")
         duration_ms = int(action.params.get("duration_ms", 0))
         if duration_ms:
@@ -502,6 +511,8 @@ class InputPerformer:
         while alive and self.clock.now() < deadline:
             self.clock.sleep(0.2)
             alive = self._pids()
+        if self._saves is not None and not alive:
+            self._saves.app_killed()
         return {"achieved": {"killed": not alive, "pids": list(pids), "foreground": foreground}}
 
     def _pids(self) -> tuple[int, ...]:
@@ -578,6 +589,16 @@ class InputPerformer:
         return {"orientation": wanted, "method": method}
 
     def _foreground(self, action: Action, screen: ScreenState) -> dict[str, Any]:
+        out = self._to_front(action)
+        saves, self._saves = self._saves, None
+        if saves is not None and action.params.get("stress") == "process_death":
+            damaged = saves.app_restored()
+            out["achieved"]["saves_checked"] = saves.checked
+            if damaged:
+                out["achieved"]["damaged_saves"] = damaged
+        return out
+
+    def _to_front(self, action: Action) -> dict[str, Any]:
         method = "launcher"
         if action.params.get("via") == "recents":
             restored = self._from_recents()

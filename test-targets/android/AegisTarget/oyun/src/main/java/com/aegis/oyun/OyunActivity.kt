@@ -10,17 +10,65 @@ import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.SurfaceHolder
 import android.view.SurfaceView
+import java.io.File
+import java.io.IOException
 import kotlin.math.sin
+import org.json.JSONArray
+import org.json.JSONException
+import org.json.JSONObject
 
 /** Düğmelerini sisteme bildirmeyen, sürekli çizen küçük oyun. Hata, süreç başladıktan bir süre sonra ortaya çıkar. */
 class OyunActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Kayit.ac(filesDir)
         setContentView(OyunView(this))
+    }
+
+    override fun onPause() {
+        super.onPause()
+        Kayit.yaz(filesDir)
     }
 
     @Deprecated("Oyun geri tuşunu kendisi yutar")
     override fun onBackPressed() = Unit
+}
+
+/** İlerleme kaydı. Bozuk sürüm dosyayı önce boşaltır, içeriği çok sonra yazar: arada kapatılırsa kayıt kaybolur. */
+private object Kayit {
+    private const val GECIKME_MS = 60_000L
+    private var bolumler = List(40) { it }
+
+    private fun metin() = JSONObject().put("bolumler", JSONArray(bolumler)).toString()
+
+    fun ac(klasor: File) {
+        val dosya = File(klasor, "ilerleme.json")
+        bolumler = try {
+            val dizi = JSONObject(dosya.readText()).getJSONArray("bolumler")
+            List(dizi.length()) { dizi.getInt(it) }
+        } catch (_: IOException) {
+            bolumler // ilk açılış
+        } catch (_: JSONException) {
+            emptyList() // kayıt bozuk: oyun baştan başlar
+        }
+        dosya.writeText(metin())
+    }
+
+    fun yaz(klasor: File) {
+        val dosya = File(klasor, "ilerleme.json")
+        val icerik = metin()
+        if (BuildConfig.HATA == "kayit") {
+            dosya.writeText("")
+            Thread {
+                Thread.sleep(GECIKME_MS)
+                dosya.writeText(icerik)
+            }.start()
+        } else {
+            val yeni = File(klasor, "ilerleme.json.tmp")
+            yeni.writeText(icerik)
+            yeni.renameTo(dosya)
+        }
+    }
 }
 
 private const val DONMA_MS = 75_000L

@@ -171,3 +171,4 @@ platform:
       max_same_crash: 3          # bileşen aynı çökmeyi bu kadar verirse kalan denemeleri atlanır
     stress:
       process_death_restore: true   # am kill senaryosu
+      check_saves: true          # süreç ölünce bozulan kayıt dosyası (ADR 0060)

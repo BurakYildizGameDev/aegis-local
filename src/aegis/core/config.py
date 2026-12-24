@@ -582,6 +582,8 @@ class AndroidComponentsConfig(ConfigModel):
 
 class AndroidStressConfig(ConfigModel):
     process_death_restore: bool = True  # arka planda süreci öldürüp son görevden geri yükleme
+    # Süreç öldürülünce bozulan ya da kaybolan kayıt dosyası aranır (debuggable ya da root'lu emülatör)
+    check_saves: bool = True
 
 
 class AndroidSection(ConfigModel):

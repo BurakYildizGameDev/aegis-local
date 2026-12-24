@@ -1,4 +1,4 @@
-// Bilerek bozulan küçük bir oyun (ADR 0057, 0058). Üç sürüm: sağlam, donan, siyah kalan.
+// Bilerek bozulan küçük bir oyun (ADR 0057, 0058, 0060). Dört sürüm: sağlam, donan, siyah kalan, kaydını bozan.
 plugins {
     alias(libs.plugins.android.application)
 }
@@ -32,6 +32,10 @@ android {
         create("siyah") {
             dimension = "hata"
             buildConfigField("String", "HATA", "\"siyah\"")
+        }
+        create("kayit") {
+            dimension = "hata"
+            buildConfigField("String", "HATA", "\"kayit\"")
         }
     }
 

@@ -190,6 +190,11 @@
     "AndroidStressConfig": {
       "additionalProperties": false,
       "properties": {
+        "check_saves": {
+          "default": true,
+          "title": "Check Saves",
+          "type": "boolean"
+        },
         "process_death_restore": {
           "default": true,
           "title": "Process Death Restore",

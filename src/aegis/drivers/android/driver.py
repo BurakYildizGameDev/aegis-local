@@ -86,6 +86,7 @@ from aegis.drivers.android.install import (
     verify_installed,
 )
 from aegis.drivers.android.logcat import HOLD_S, EventAssembler, LogcatHub, parse_line
+from aegis.drivers.android.saves import SaveWatch
 from aegis.drivers.android.storage import AppStorage
 from aegis.drivers.android.system_ca import SystemCa
 from aegis.drivers.android.system_dialogs import (
@@ -443,7 +444,16 @@ class AndroidDriver(BaseDriver):
             on_reset=lambda action: self.reset_app_state(ResetLevel(action.params.get("level", "restart"))),
             current_app=self.reader.current_app,
             on_tool_kill=lambda: self._mark_tool_kill(package),
+            save_watch=lambda: self._save_watch(package),
         )
+
+    def _save_watch(self, package: str) -> SaveWatch | None:
+        """Dosyaları okuyamıyorsak (debuggable değil, root yok) kayıt dosyası denetlenmez."""
+        if not (self.cfg.stress.process_death_restore and self.cfg.stress.check_saves):
+            return None
+        if self._app is not None and self._app.debuggable:
+            return SaveWatch.as_app(self.adb, package, self.clock.sleep)
+        return SaveWatch.as_root(self.adb, package, self.clock.sleep) if self._emulator_root() else None
 
     def _prepare_snapshot(self, package: str, paths: Sequence[Path]) -> None:
         """Kurulum + hazırlık sonrası temiz durum snapshot'ı (varsa yeniden kullanılır)."""

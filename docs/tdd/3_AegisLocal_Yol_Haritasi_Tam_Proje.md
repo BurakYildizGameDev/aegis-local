@@ -687,12 +687,12 @@ koruma aşma yapılmaz.
   - [x] Donmuş görüntü (ADR 0058)
   - [x] İki kural, bilerek bozulan oyunla uçtan uca deneniyor (`test-targets/android/AegisTarget/oyun`)
   - Kare hızı düşüşü için kural yazılmadı: emülatörde güvenilir ölçülemiyor (ADR 0058)
-  - [ ] Arka plandan dönünce bozulma, kayıt dosyasının kaybolması
+  - [x] Arka planda kapatılınca bozulan ya da kaybolan kayıt dosyası (ADR 0060)
 - **22c — Oyun hareketleri**
   - Sürükleme ve basılı tutma denendi, yararı görülmediği için eklenmedi (ADR 0059)
   - [ ] Çoklu dokunma: önce, oyunun hamleye tepki verip vermediğini ayırt eden bir ölçü gerekiyor
 - **22d — Oyun turu**
-  - [ ] Farklı motorlarla (ör. Godot, Unity, libGDX) yapılmış 5–10 açık kaynak Android oyunu
+  - [x] Farklı motorlarla yapılmış 17 açık kaynak Android oyunu (Godot, libGDX, SDL, Unity; #92)
   - [ ] Yanlış alarm oranı ≤ %10
 
 ---

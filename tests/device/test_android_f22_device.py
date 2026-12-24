@@ -1,7 +1,8 @@
-"""Faz 22b cihaz ölçütleri — bilerek bozulan oyunla uçtan uca koşu (ADR 0057, 0058).
+"""Faz 22b cihaz ölçütleri — bilerek bozulan oyunla uçtan uca koşu (ADR 0057, 0058, 0060).
 
 - çizimi duran oyun `UX-FREEZE-001`, tek renk kalan oyun `UX-BLANK-001` verir,
-- aynı oyunun sağlam sürümü ikisini de vermez.
+- arka planda öldürülünce kaydını yitiren oyun `STAB-SAVE-001` verir (ADR 0060),
+- aynı oyunun sağlam sürümü hiçbirini vermez.
 """
 
 from __future__ import annotations
@@ -10,6 +11,7 @@ import json
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -28,15 +30,12 @@ pytestmark = [
 ]
 
 
-@pytest.mark.parametrize(
-    ("flavor", "duration", "expected"),
-    [("donan", 200, {"UX-FREEZE-001"}), ("siyah", 100, {"UX-BLANK-001"}), ("saglam", 150, set())],
-)
-def test_broken_game_is_reported(
-    adb: AdbClient, tmp_path: Path, flavor: str, duration: int, expected: set[str]
-) -> None:
+def play(
+    adb: AdbClient, tmp_path: Path, flavor: str, duration: int, settings: str
+) -> tuple[list[dict[str, Any]], set[str]]:
+    """Koşunun olayları ve bulunan kurallar."""
     config = tmp_path / "oyun.yaml"
-    config.write_text("run:\n  phases: [explore]\n", encoding="utf-8")
+    config.write_text(settings, encoding="utf-8")
     adb.run("uninstall", PKG, check=False)
     try:
         done = subprocess.run(
@@ -58,12 +57,47 @@ def test_broken_game_is_reported(
     assert done.returncode == 0, done.stdout[-3000:] + done.stderr[-3000:]
     [events] = (tmp_path / "kosu").rglob("events.jsonl")
     rows = [json.loads(line) for line in events.read_text(encoding="utf-8").splitlines()]
+    [report] = (tmp_path / "kosu").rglob("report.json")
+    return rows, {f["rule_id"] for f in json.loads(report.read_text(encoding="utf-8"))["findings"]}
+
+
+@pytest.mark.parametrize(
+    ("flavor", "duration", "expected"),
+    [("donan", 200, {"UX-FREEZE-001"}), ("siyah", 100, {"UX-BLANK-001"}), ("saglam", 150, set())],
+)
+def test_broken_game_is_reported(
+    adb: AdbClient, tmp_path: Path, flavor: str, duration: int, expected: set[str]
+) -> None:
+    rows, found = play(adb, tmp_path, flavor, duration, "run:\n  phases: [explore]\n")
     frames = [
         row["data"]["snapshot"]["metrics"]["surface_new_frames"]
         for row in rows
         if row["kind"] == "telemetry" and "surface_new_frames" in row["data"]["snapshot"]["metrics"]
     ]
     assert len(frames) >= 4, frames  # kural veri aldı: sessizlik ölçüm eksikliğinden değil
-    [report] = (tmp_path / "kosu").rglob("report.json")
-    found = {f["rule_id"] for f in json.loads(report.read_text(encoding="utf-8"))["findings"]}
     assert found & {"UX-FREEZE-001", "UX-BLANK-001"} == expected, frames
+
+
+ONLY_PROCESS_DEATH = """run:
+  phases: [explore, stress]
+stress:
+  rotate_probability: 0
+  background_probability: 0
+  rapid_back_probability: 0
+  memory_pressure_probability: 0
+  process_death_probability: 1
+"""
+
+
+@pytest.mark.parametrize(("flavor", "expected"), [("kayit", {"STAB-SAVE-001"}), ("saglam", set())])
+def test_game_that_loses_its_save_is_reported(
+    adb: AdbClient, tmp_path: Path, flavor: str, expected: set[str]
+) -> None:
+    rows, found = play(adb, tmp_path, flavor, 100, ONLY_PROCESS_DEATH)
+    results = [
+        row["data"]["result"].get("achieved") or {} for row in rows if row["kind"] == "action_performed"
+    ]
+    checked = [r["saves_checked"] for r in results if "saves_checked" in r]
+    assert any(r.get("killed") for r in results), results
+    assert any(checked), checked  # dosya okundu: sessizlik ölçüm eksikliğinden değil
+    assert found & {"STAB-SAVE-001"} == expected, results
