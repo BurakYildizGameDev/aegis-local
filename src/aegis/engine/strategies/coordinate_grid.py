@@ -7,6 +7,10 @@ durumda ekran görüntüsünden çıkarılır (`engine.visual_screen`).
 (Faz 22a) Ekranda öğe varsa önce onlara dokunulur: ağacın verdiği küçük düğmeler, görüntüden bulunan bölgeler.
 Hepsi denenince geri dönülür, sonra bölgesiz hücreler denenir. Ölçüldü (Puzzles): sistem oyun ekranında
 6-8 düğme veriyordu, hiçbiri kullanılmıyor, aksiyonların %38-80'i tek oyunun tahtasına gidiyordu.
+
+Bir pencerede art arda en çok `VISIT_ACTIONS` karar verilir, sonra geri dönülür. Yeni ekran çıkarmayan
+ziyaretten sonra hak yarıya iner. Ölçüldü (koşu 51639354222): bu sınır yokken canlı kamera ekranı 63, tek bir
+sudoku tahtası 190 aksiyon aldı.
 """
 
 from __future__ import annotations
@@ -17,11 +21,19 @@ from typing import ClassVar
 from aegis.core.config import ExploreSection, GridConfig
 from aegis.core.models import Action, ActionType, Bounds, Capability, DeviceInfo, Locator, ScreenState
 from aegis.engine.screen_graph import action_signature
-from aegis.engine.strategies.base import BudgetView, ExplorationStrategy, ScreenGraphView, leaves_app
+from aegis.engine.strategies.base import (
+    BudgetView,
+    ExplorationStrategy,
+    ScreenGraphView,
+    leaves_app,
+    traps_back,
+)
 from aegis.engine.strategies.candidates import ActionPolicy, build_candidates
 
 TOP_MARGIN = 0.08
 DEFAULT_SIZE = (1080, 2400)
+VISIT_ACTIONS = 16
+VISIT_MIN = 6  # verimsiz pencerenin hakkı bunun altına inmez
 
 
 class CoordinateGrid(ExplorationStrategy):
@@ -35,6 +47,11 @@ class CoordinateGrid(ExplorationStrategy):
         self._can_back = Capability.BACK in capabilities
         self._capabilities = capabilities
         self._policy = ActionPolicy.from_config(explore)
+        self._place: tuple[str, str] | None = None  # bulunulan pencere
+        self._streak = 0  # bu ziyarette verilen karar
+        self._productive = False  # bu ziyarette ilk kez görülen ekran oldu mu
+        self._seen: set[str] = set()
+        self._allowed: dict[tuple[str, str], int] = {}  # pencere → sonraki ziyaretin hakkı
 
     def on_device(self, device: DeviceInfo) -> None:
         self.size = (device.screen_width, device.screen_height)
@@ -87,7 +104,10 @@ class CoordinateGrid(ExplorationStrategy):
         h = screen.screen_hash
         # (W9b) Bu ekranda BACK daha önce uygulamayı kapattıysa ızgara hücreleri varken seçilmez.
         if self._can_back and not (actions and leaves_app(graph, h, "back")):
-            actions.append(Action(action_id="", type=ActionType.BACK, origin="explorer"))
+            back_action = Action(action_id="", type=ActionType.BACK, origin="explorer")
+            if self._visit_over(screen) and not traps_back(graph, h, action_signature(back_action)):
+                return back_action
+            actions.append(back_action)
         if not actions:
             return None
 
@@ -104,6 +124,22 @@ class CoordinateGrid(ExplorationStrategy):
 
         best = min(score(a) for a in actions)
         return rng.choice([a for a in actions if score(a) == best])
+
+    def _visit_over(self, screen: ScreenState) -> bool:
+        """Bu pencerede yeterince kalındı mı? Doğruysa ziyaret kapanır, sonrakinin hakkı belirlenir."""
+        place = (screen.foreground_app, screen.window_name)
+        if place != self._place:
+            self._place, self._streak, self._productive = place, 0, False
+        if screen.screen_hash not in self._seen:
+            self._seen.add(screen.screen_hash)
+            self._productive = True
+        allowed = self._allowed.get(place, VISIT_ACTIONS)
+        self._streak += 1
+        if self._streak <= allowed:
+            return False
+        self._allowed[place] = VISIT_ACTIONS if self._productive else max(VISIT_MIN, allowed // 2)
+        self._streak, self._productive = 0, False
+        return True
 
 
 def _inside(point: tuple[int, int], bounds: Bounds) -> bool:
