@@ -6,6 +6,8 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 ## [Unreleased]
 
 ### Eklendi
+- Android emülatöründe sistemin dosya seçicisi geçilir: dosya kaydedilir, açılır ya da klasör verilir, her ikinci açılışta
+  iptal denenir. Fiziksel cihazda seçim yapılmaz (ADR 0054).
 - Birden çok APK taşıyan paketler (`.apks`, `.xapk`, `.apkm`) ve bundletool ile `.aab` doğrudan test edilebilir; cihaza uyan
   parçalar seçilir (ADR 0053).
 - Android 11, 12, 13, 15 ve 16 (API 30, 31, 33, 35, 36) da GitHub'daki emülatörlerde deneniyor.
