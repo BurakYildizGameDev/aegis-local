@@ -6,6 +6,8 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 ## [Unreleased]
 
 ### Eklendi
+- Oyunlarda siyah ya da tek renk kalan ekran bulunur (`UX-BLANK-001`, ADR 0057).
+- Android: sürekli çizen oyunun görüntüsü donarsa bulunur (`UX-FREEZE-001`, ADR 0058).
 - Android emülatöründe sistemin dosya seçicisi geçilir: dosya kaydedilir, açılır ya da klasör verilir, her ikinci açılışta
   iptal denenir. Fiziksel cihazda seçim yapılmaz (ADR 0054).
 - Birden çok APK taşıyan paketler (`.apks`, `.xapk`, `.apkm`) ve bundletool ile `.aab` doğrudan test edilebilir; cihaza uyan
@@ -28,6 +30,9 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
   yok sayabiliyor, giriş süresinin tamamı boşuna bekleniyordu.
 - Android: boş dosya listesi, dosya seçicideki "tamamla" sırasını harcamaz. "Yeni kasa" gibi kayıt ekranları hep iptale
   düşebiliyordu.
+- Android 13 ve sonrasında oyunların üstünde açık kalan "tam ekrandasınız" sistem penceresi koşu boyunca gösterilmez.
+- Oyunlarda ve özel çizimli ekranlarda araç düğmeleri, menü satırlarını ve tahta karelerini görüntüden bulup önce onlara
+  dokunur; tahtadaki her hamle yeni ekran sayılmaz (ADR 0056).
 - Fuzz: formların ilk denemeleri bitince kalan değerler 8'erlik dilimlerle denenir, aralarda keşif sürer. Önceden tek bir
   arama kutusu fuzz süresinin tamamını alabiliyordu.
 - Fuzz: "parola tekrarı" ve "e-posta tekrarı" alanına eşinin değeri yazılır. İki alana hep farklı değer gidiyor, kayıt

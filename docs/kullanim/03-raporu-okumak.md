@@ -96,7 +96,7 @@ uygulamanın bu ağacı ne kadar verdiğine bağlıdır. A-Faz 17'de 60 açık k
 | Klasik View'lar, Jetpack Compose | Öğe düzeyinde: düğmeler, alanlar, listeler; form fuzz'ı çalışır | — |
 | WebView ağırlıklı | Sayfa erişilebilirlik bilgisi veriyorsa öğe düzeyinde | Sayfanın içindeki form fuzz'ı sınırlı; ağ bulguları için proxy açın |
 | Flutter | Flutter'ın erişilebilirlik ağacı üzerinden öğe düzeyinde | Flutter Android'in proxy ayarını yok sayar: ağ kaydı için WireGuard ([Ağ trafiği](06-ag-kaydi.md)) |
-| Özel çizim, oyun (canvas, OpenGL) | Ağaç yok: ekran görüntüsünün hash'iyle ayırt edilir, ızgara üzerinde dokunulur | Form fuzz'ı ve donuk ekran kuralı bu ekranlarda çalışmaz; raporun "Sınırlamalar" bölümü kaç ekranın okunamadığını yazar |
+| Özel çizim, oyun (canvas, OpenGL) | Ağaç yok: düğmeye benzeyen bölgeler görüntüden bulunup denenir, sonra ızgara üzerinde dokunulur | Form fuzz'ı ve donuk ekran kuralı bu ekranlarda çalışmaz; raporun "Sınırlamalar" bölümü kaç ekranın okunamadığını yazar |
 
 Diğer etkenler:
 

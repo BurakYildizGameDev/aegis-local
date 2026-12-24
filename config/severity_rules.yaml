@@ -18,6 +18,8 @@ rules:
   PERF-CPU-001: medium
   PERF-HANDLE-001: medium       # Windows tutamaç / GDI / USER nesne sızıntısı
   UX-STUCK-001: low
+  UX-BLANK-001: low
+  UX-FREEZE-001: medium
   UX-ERRDLG-001: low
   INP-LEN-001: info
   # ---- gizlilik

@@ -35,6 +35,7 @@ from __future__ import annotations
 from collections import Counter, deque
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -70,13 +71,13 @@ from aegis.core.redaction import Redactor, redaction_token
 from aegis.core.seeds import RunContext
 from aegis.core.severity import SeverityRules
 from aegis.drivers.base import BaseDriver
+from aegis.engine.blank_watch import BlankWatch
 from aegis.engine.budget import Budget
 from aegis.engine.canary import CanaryFactory, CanaryRegistry, canary_namespace
 from aegis.engine.component_fuzzer import ComponentFuzzer, ComponentSetup, component_context
 from aegis.engine.evidence_collector import EvidenceCollector
 from aegis.engine.findings_manager import FindingsManager
 from aegis.engine.fuzzer import Fuzzer
-from aegis.engine.image_hash import average_hash
 from aegis.engine.leak_probe import LeakProbe
 from aegis.engine.net_chaos import ChaosDriver
 from aegis.engine.network_monitor import NetworkMonitor
@@ -91,6 +92,7 @@ from aegis.engine.static_phase import StaticRunner, emit_static, static_summary
 from aegis.engine.strategies.base import ExplorationStrategy
 from aegis.engine.strategies.candidates import ActionPolicy, trap_exit
 from aegis.engine.stress import StressEngine
+from aegis.engine.visual_screen import VisualScreens, is_visual
 from aegis.engine.win_surface import WinSurfaceFuzzer, WinSurfaceSetup
 from aegis.oracles.base import CanaryLookup, Oracle
 
@@ -115,9 +117,10 @@ _ORACLE_KINDS = frozenset(
 _TLS_FAILURES = frozenset({"tls_failed_client", "tls_failed_server"})
 # (W9b) Girdi uygulamaya hiç ulaşmadı (üstünde başka pencere vardı): ekranın tepkisizliğine kanıt değildir.
 UNDELIVERED = frozenset({"OUTSIDE_TARGET", "TARGET_NOT_FOREGROUND"})
+BLANK_SCREEN = "blank_screen"  # (22b) içerik göstermiş oyun ekranı tek renk kaldı
 CHAOS_LOADING = "chaos_loading_stuck"  # (A14) bozuk yanıttan sonra yüklenme göstergesi kaybolmadı
 # `technical` olaylarından oracle'lara verilenler.
-_ORACLE_NOTICES = frozenset({"tls_failed_client", CHAOS_LOADING})
+_ORACLE_NOTICES = frozenset({"tls_failed_client", CHAOS_LOADING, BLANK_SCREEN})
 _FAULT_TYPES = frozenset({"crash_managed", "crash_native", "anr"})
 # Olay günlüğünde uzun metinler kısaltılır (10.000 karakterlik payload'lar); tam değer payload_id +
 # tohumdan yeniden üretilir, uzunluk ve özet `params`/`achieved`'e yazılır.
@@ -128,6 +131,8 @@ _DIRECT_STARTS = frozenset({ActionType.START_COMPONENT, ActionType.OPEN_DEEP_LIN
 _WIN_SURFACE_KINDS = frozenset({"argv", "uri", "file"})
 # Bileşen vakasının ilk maliyet tahmini (settle'a ek): başlatma + iki ekran okuması + BACK. Sonra ölçülür.
 COMPONENT_OVERHEAD_S = 1.5
+LIFECYCLE = frozenset({ActionType.BACKGROUND, ActionType.ROTATE, ActionType.SYSTEM})
+BLANK_CAUSE_S = 15.0  # ekran, bu aksiyonlardan en çok bu kadar sonra boşaldıysa nedeni o sayılır
 BACKGROUND_OVERHEAD_S = 1.0  # ekranı olmayan bileşen: ekran okunmaz, BACK yok
 # Yönlendirme vakasında web görünümü sayfayı (hata sayfası dahil) geç çizebilir: süreçteki ilk açılışta
 # settle süresi yetmeyebiliyor. Yalnızca ekranda web görünümü varken beklenir.
@@ -254,6 +259,8 @@ class Orchestrator:
         self.report_hook = report_hook
         self.run_info = dict(run_info or {})
         self.scratch_dir = scratch_dir
+        self._blank = BlankWatch()
+        self.visuals = VisualScreens()  # ağaçsız ekranların kimliği ve görüntüden bulunan bölgeleri
         caps = driver.capabilities()
         self.caps = caps
         self.oracles = [o for o in oracles if o.required_capabilities <= caps]
@@ -1177,9 +1184,12 @@ class Orchestrator:
         """Sürücü ekranı → motor kimliği (soyutlama / algısal hash) → gözlem + önceki aksiyonun sonucu."""
         raw = self._drawn(self.driver.get_screen())
         if not raw.tree_available and self.scratch_dir is not None and Capability.SCREENSHOT in self.caps:
-            digest = average_hash(self.driver.capture_screenshot(self.scratch_dir / "screen_hash.png"))
-            if digest is not None:
-                raw = raw.model_copy(update={"screen_hash": f"img:{digest}", "abstraction_level": 0})
+            retake = partial(self.driver.capture_screenshot, self.scratch_dir / "screen_hash.png")
+            size = (self.device.screen_width, self.device.screen_height) if self.device else None
+            raw = self.visuals.apply(raw, retake(), size, retake)
+            self._watch_blank(raw, self.visuals.blank if raw.is_target_app else None)
+        else:
+            self._watch_blank(raw, None)
         screen = self.abstraction.apply(raw)
         new_screen = screen.screen_hash != self._last_screen
         self._current = screen
@@ -1189,6 +1199,17 @@ class Orchestrator:
             self.evidence.on_screen(screen, new_screen)
         self._settle(screen)
         return screen
+
+    def _watch_blank(self, screen: ScreenState, blank: bool | None) -> None:
+        """Oyun ekranı boş kaldıysa bildirilir; öncesindeki son yaşam döngüsü aksiyonu da yazılır."""
+        found = self._blank.observe(screen.window_name, blank, self.ctx.clock.now(), self._next_action)
+        if found is None:
+            return
+        since = found.pop("since")
+        last = [
+            a.type for t, a in self.action_log if since - BLANK_CAUSE_S <= t <= since and a.type in LIFECYCLE
+        ]
+        self._emit("technical", {"name": BLANK_SCREEN, **found, "after": last[-1].value if last else ""})
 
     def _drawn(self, screen: ScreenState) -> ScreenState:
         """Hedef uygulamanın öğesiz ekranı: çizilmesi beklenir. Süre dolduysa pencere gerçekten boştur; bir
@@ -1230,13 +1251,18 @@ class Orchestrator:
             "window_name": screen.window_name,
             "foreground_app": screen.foreground_app,
             "is_target_app": screen.is_target_app,
-            "element_count": len(screen.elements),
+            "element_count": sum(1 for e in screen.elements if not is_visual(e)),
             "tree_available": screen.tree_available,
             "visits": node.visits,
         }
         if screen.is_target_app:
             # (W9, ADR 0047) Ağaç kalitesi: etkileşimli öğeler ve adı (metin/açıklama/ipucu) olanlar
-            actionable = [e for e in screen.elements if e.clickable or e.editable or e.checkable]
+            regions = sum(1 for e in screen.elements if is_visual(e))
+            if regions:
+                data["visual_regions"] = regions  # görüntüden bulunan dokunma yerleri; ağaçta yoklar
+            actionable = [
+                e for e in screen.elements if (e.clickable or e.editable or e.checkable) and not is_visual(e)
+            ]
             data["actionable_count"] = len(actionable)
             data["named_actionable_count"] = sum(
                 1 for e in actionable if (e.text or e.content_desc or e.hint)

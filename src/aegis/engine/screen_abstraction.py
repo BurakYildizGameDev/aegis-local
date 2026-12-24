@@ -139,6 +139,7 @@ def content_digest(screen: ScreenState) -> str:
     parts += sorted(
         f"{e.locator.class_name}#{e.locator.resource_id or ''}#{e.locator.structural_path}"
         f"#{e.text}#{e.content_desc}#{int(e.checked)}{int(e.enabled)}{int(e.focused)}"
+        f"{e.attributes.get('visual', '')}"  # görüntüden bulunan bölge: görüntünün parmak izi
         for e in screen.elements
     )
     return hashlib.sha1("\x1f".join(parts).encode("utf-8")).hexdigest()[:12]

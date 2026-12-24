@@ -24,7 +24,7 @@
 
 ### 0.1 Fazların yapısı
 
-Toplam **21 faz** (Faz 0 – Faz 20), **6 kilometre taşı**:
+Toplam **22 faz** (Faz 0 – Faz 20 ve Faz 22), **6 kilometre taşı**:
 
 | Kilometre taşı | Fazlar | Sonuç | Tahmini süre* |
 |---|---|---|---|
@@ -50,7 +50,7 @@ F0 ─► F1 ─► F2 ─► F3 ─► F4 ─► F5 ─► F6 ─► F7 ─► 
 F14 ─► F15 (RPC) ─► F16 (Windows) ─► F17 (izolasyon, v2.0)
 F8  ─► F18 (LLM)   [F14 sonrası önerilir, ama F8'den sonra her zaman eklenebilir]
 F10 ─► F19 (iOS)   [statik kısım F10'dan sonra; dinamik kısım F15'ten sonra]
-F14 ─► F20 (açık kaynak taraması)   [sürücüler olgunlaşınca; şimdilik beklemede]
+F14 ─► F22 (oyun desteği) ─► F20 (açık kaynak taraması)   [F20 araç yeterince güçlenince]
 ```
 
 F9, F10 ve F11 birbirinden bağımsızdır ve paralel veya farklı sırayla yapılabilir. F18 (LLM) tamamen opsiyoneldir.
@@ -665,6 +665,33 @@ yanlış alarm kuralları iyileştirir; kabul edilen her rapor aracın işe yara
 - Gönderilen her rapor bağımsız olarak yeniden üretilebiliyor; yanlış alarm olarak kapatılan rapor oranı ≤ %10.
 - En az 5 rapor geliştiricilerce kabul edilmiş ya da düzeltilmiş.
 - Turda görülen her yanlış alarm türü için kural düzeltmesi ya da gerekçeli kayıt var.
+
+---
+
+### Faz 22 — Oyun Desteği
+
+**Durum:** Başladı (2026-12-24). Faz 20'den önce yapılır: taramaya oyunlar da girebilsin.
+
+**Amaç:** Düğmelerini sisteme bildirmeyen oyunlarda da menülere ulaşmak ve oyuna özgü hataları yakalamak. Araç bulmaca çözmeyi ya
+da bölüm geçmeyi öğrenmez; menüleri, geçişleri ve dayanıklılığı sınar.
+
+**Kurallar:** Yalnız açık kaynak ya da kendi oyunlarımız, önce çevrimdışı olanlar. Çevrimiçi oyun sunucularına dokunulmaz, hile ya da
+koruma aşma yapılmaz.
+
+- **22a — Görüntüyle gezinme** (ADR 0056)
+  - [x] Düğme, menü satırı ve tahta karesini görüntüden bulma
+  - [x] Tahtadaki hamleyi yeni ekran saymayan kimlik
+  - [ ] Puzzles turunda açılan oyun sayısı artıyor
+- **22b — Oyuna özgü hatalar**
+  - [x] Siyah ya da tek renk kalan ekran (ADR 0057)
+  - [x] Donmuş görüntü (ADR 0058)
+  - Kare hızı düşüşü için kural yazılmadı: emülatörde güvenilir ölçülemiyor (ADR 0058)
+  - [ ] Arka plandan dönünce bozulma, kayıt dosyasının kaybolması
+- **22c — Oyun hareketleri**
+  - [ ] Sürükleme, basılı tutma, çoklu dokunma
+- **22d — Oyun turu**
+  - [ ] Farklı motorlarla (ör. Godot, Unity, libGDX) yapılmış 5–10 açık kaynak Android oyunu
+  - [ ] Yanlış alarm oranı ≤ %10
 
 ---
 

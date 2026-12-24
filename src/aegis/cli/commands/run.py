@@ -74,11 +74,13 @@ from aegis.engine.strategies.registry import STRATEGIES
 from aegis.engine.win_surface import WinSurfaceSetup
 from aegis.oracles.anr import AnrOracle
 from aegis.oracles.base import Oracle
+from aegis.oracles.blank_screen import BlankScreenOracle
 from aegis.oracles.canary_leak import CanaryLeakOracle
 from aegis.oracles.cpu_hang import CpuHangOracle
 from aegis.oracles.crash import CrashOracle
 from aegis.oracles.deep_link import DeepLinkRedirectOracle
 from aegis.oracles.error_dialog import ErrorDialogOracle
+from aegis.oracles.frozen_picture import FrozenPictureOracle
 from aegis.oracles.handle_trend import HandleTrendOracle
 from aegis.oracles.input_length import InputLengthOracle
 from aegis.oracles.memory_trend import MemoryTrendOracle
@@ -134,6 +136,8 @@ def default_oracles(network: bool = False, first_party: Sequence[str] = ()) -> l
         HandleTrendOracle(),
         CpuHangOracle(),
         UiStuckOracle(),
+        BlankScreenOracle(),
+        FrozenPictureOracle(),
         ErrorDialogOracle(),
         InputLengthOracle(),
         CanaryLeakOracle(),

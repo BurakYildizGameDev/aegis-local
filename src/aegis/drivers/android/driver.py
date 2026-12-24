@@ -72,6 +72,7 @@ from aegis.drivers.android.emulator import (
 )
 from aegis.drivers.android.exit_info import enrich_process_death
 from aegis.drivers.android.exit_info import fetch as fetch_exit_info
+from aegis.drivers.android.frames import FrameCounter
 from aegis.drivers.android.input import AppTarget, InputPerformer
 from aegis.drivers.android.install import (
     ApkMeta,
@@ -180,6 +181,7 @@ class AndroidDriver(BaseDriver):
         self._dialogs = DialogState()
         self._picker = file_picker.PickerState()
         self._last_screen: ScreenState | None = None
+        self._frames = FrameCounter(lambda *argv: self.adb.query(*argv, check=False, timeout_s=10).stdout)
         self._screen_size: tuple[int, int] = (0, 0)  # şu anki yön (dokunma/kaydırma koordinatları)
         self._natural_size: tuple[int, int] = (0, 0)  # doğal yön (UI dökümü bu boyuttan yönlenir)
         self._secure_windows: set[str] = set()
@@ -752,6 +754,11 @@ class AndroidDriver(BaseDriver):
                     if records is not None:
                         metrics["activity_records"] = float(records)
             cpu_percent = self._sample_cpu(pid, metrics)
+            if foreground and self._last_screen is not None and not self._last_screen.tree_available:
+                frames = self._frames.sample(app.app_id)
+                if frames is not None:
+                    metrics["surface_new_frames"] = float(frames.new_frames)
+                    metrics["surface_fps"] = frames.per_second
             if self._auto(self.cfg.telemetry.fd_metrics, app):
                 fds = self.adb.shell("run-as", app.app_id, "ls", f"/proc/{pid}/fd", check=False, timeout_s=10)
                 if fds.rc == 0:
