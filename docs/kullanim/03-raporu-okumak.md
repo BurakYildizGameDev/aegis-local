@@ -101,7 +101,8 @@ uygulamanın bu ağacı ne kadar verdiğine bağlıdır. A-Faz 17'de 60 açık k
 Diğer etkenler:
 
 - **Release APK.** Depolama taraması ve zorunlu GC yalnızca debuggable APK'da (ya da root'lu emülatörde) yapılır.
-  Activity sızıntısı (`PERF-MEM-002`) GC zorlanamazsa aranmaz.
+  Activity sızıntısı (`PERF-MEM-002`) GC zorlanamazsa aranmaz. Bulguda ekranı bellekte tutan sınıf ve alan yazar; bellek
+  dökümü alınamadıysa bulgu "olası" kalır.
 - **Tanıtım ekranları ve sihirbazlar.** Geri tuşunu bilerek yok sayan ekranlar donuk sayılmaz; keşif "İleri"
   gibi öğelerle ilerler.
 - **Başka uygulamanın sistem diyaloğu.** Koşu sırasında başlatıcının ya da başka bir uygulamanın "yanıt vermiyor"

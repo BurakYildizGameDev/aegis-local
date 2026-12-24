@@ -7,7 +7,7 @@ from typing import Any
 import pytest
 
 from aegis.core.events import RunEvent
-from aegis.core.findings import Confidence
+from aegis.core.findings import Confidence, FindingCandidate
 from aegis.oracles.anr import DIALOG_GRACE_S, AnrOracle
 from aegis.oracles.cpu_hang import CpuHangOracle
 from aegis.oracles.crash import CrashOracle
@@ -243,11 +243,36 @@ def test_activity_leak_judged_at_end_of_process() -> None:
     out += held(oracle, ctx, [3])
     assert out == []  # karar süreç bitince
     [c] = oracle.finalize(ctx)
-    assert (c.rule_id, c.confidence) == ("PERF-MEM-002", Confidence.LIKELY)
+    assert (c.rule_id, c.confidence) == ("PERF-MEM-002", Confidence.POSSIBLE)  # döküm yok
     assert c.fingerprint_key == "activity_leak|.Leaky"  # sayı en çok bu ekrandan sonra arttı
     assert (c.extra["retained"], c.extra["held"], c.extra["base"]) == ([1, 1, 2, 3, 3], 3, 1)
     assert "kapatılan 2 Activity" in c.title
     assert oracle.finalize(ctx) == []  # bir kez
+
+
+def judged_with(app: int, system: int, pid: int = 7) -> list[FindingCandidate]:
+    """Sayı sızıntı gösteriyor (0 → 3); dökümde `app` ekranı uygulama, `system` ekranı Android tutuyor."""
+    oracle, ctx = MemoryTrendOracle(), Ctx()
+    path = ["com.t.Prefs.listeners", "com.t.Main$1.this$0"]
+    held = [{"activity": ".Main", "by_app": True, "count": app, "path": path}] if app else []
+    for retained in (0, 1, 3, 3):
+        oracle.on_event(ctx, tele(1.0, pid=7, activities=retained, activity_records=0, gc_forced=1.0))
+    data = {"name": "activity_holders", "pid": pid, "excess": 3, "holders": held}
+    counts = {"held_by_app": app, "held_by_system": system}
+    oracle.on_event(ctx, RunEvent(seq=90, ts=1, kind="technical", data={**data, **counts}))
+    return oracle.finalize(ctx)
+
+
+def test_heap_dump_decides_whether_the_leak_belongs_to_the_app() -> None:
+    """Kör turda birini Android tutuyordu, biri çöptü, ikisi gerçekti (ADR 0061)."""
+    [c] = judged_with(app=3, system=0)
+    assert c.confidence is Confidence.CONFIRMED
+    assert "`com.t.Prefs.listeners → com.t.Main$1.this$0`" in c.description
+    assert 90 in c.related_seqs
+    assert judged_with(app=0, system=3) == []
+    assert judged_with(app=0, system=0) == []
+    [other] = judged_with(app=0, system=0, pid=8)  # başka sürecin dökümü bunu aklamaz
+    assert other.confidence is Confidence.POSSIBLE
 
 
 def test_activity_leak_reported_when_the_process_changes() -> None:

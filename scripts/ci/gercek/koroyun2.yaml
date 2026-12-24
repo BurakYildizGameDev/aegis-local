@@ -1,0 +1,148 @@
+# İkinci kör oyun turu (Faz 22d): ilk turdaki düzeltmelerden sonra, hiç denenmemiş 20 oyun; internet izni istemezler. 2026-12-25'te F-Droid'den
+# mekanik seçildi (tohum 20261226, motor başına en çok 6, motorsuz en çok 10) ve koşudan önce incelenmedi. Turdan sonra
+# düzeltme yapılırsa ölçülen yanlış alarm oranı düzeltmeden önceki hâlidir.
+uygulamalar:
+  eidetic:
+    paket: io.github.hathibelagal.eidetic
+    surum_kodu: 12
+    dosya: io.github.hathibelagal.eidetic_12.apk
+    sha256: 3e499242bc63bc9151b24f98585a0db828acab10b0abbfdebda71b6164f8918f
+    arayuz: "Android"
+    ag: false
+  pictionary-generator:
+    paket: red.pictionary_generator
+    surum_kodu: 121
+    dosya: red.pictionary_generator_121.apk
+    sha256: e8ab7f0f13f4c9c02a93b5d8e04df8d07b62064bc6df1820838788a304ba624e
+    arayuz: "Flutter"
+    ag: false
+  lcdpet:
+    paket: today.notfeelingit.lcdpet
+    surum_kodu: 2
+    dosya: today.notfeelingit.lcdpet_2.apk
+    sha256: 07cf3aa98e9cadb7e3e0e1a923432cb5f6d00ac5b02e8a9de529cfebeeae6110
+    arayuz: "Android"
+    ag: false
+  word-tracer:
+    paket: com.wordtracer.app
+    surum_kodu: 22
+    dosya: com.wordtracer.app_22.apk
+    sha256: 5aed52ce9de7fd3bf98cf4ae3a92ab68cabbb28cb1ed100b379a4b6c2a900d8b
+    arayuz: "Android"
+    ag: false
+  chip-defense:
+    paket: de.chadenas.cpudefense
+    surum_kodu: 66
+    dosya: de.chadenas.cpudefense_66.apk
+    sha256: b19145529ee50961e2a43951cec142e4263bd1109c1109efb65f399b1719faf6
+    arayuz: "Android"
+    ag: false
+  ludo:
+    paket: com.sidhant.ludo
+    surum_kodu: 63
+    dosya: com.sidhant.ludo_63.apk
+    sha256: 89d20032af43a7c8eef497f8bfb107cc1ce3a6bb66147b4d9a4395e4f8fb6bff
+    arayuz: "Flutter"
+    ag: false
+  supershopaholic:
+    paket: com.supershopaholic
+    surum_kodu: 2
+    dosya: com.supershopaholic_2.apk
+    sha256: 9dc39fe1de76ec4561320b6234f9783eb766ceac4647f7bf78f0c707a9636854
+    arayuz: "Android"
+    ag: false
+  gauguin:
+    paket: org.piepmeyer.gauguin
+    surum_kodu: 81
+    dosya: org.piepmeyer.gauguin_81.apk
+    sha256: 5e3637640bd65461a9a7d094d16c2211e56eb0f539d41f2ba0870d6b983cf2a3
+    arayuz: "Android"
+    ag: false
+  no-thanks:
+    paket: eu.veldsoft.no.thanks
+    surum_kodu: 1
+    dosya: eu.veldsoft.no.thanks_1.apk
+    sha256: 0de8e6e045b3d8f6635270d1ba0cef65e5fb6db8815452f02bca4350b85ee244
+    arayuz: "Android"
+    ag: false
+  connectfour-studio:
+    paket: io.github.patrickric.connectfourstudio
+    surum_kodu: 2
+    dosya: io.github.patrickric.connectfourstudio_2.apk
+    sha256: 988b136573a7d0376ed79d379f962b1c0971a5fc1f81023c3a1f5d7895057a95
+    arayuz: "Android"
+    ag: false
+  andropolis:
+    paket: io.github.ds17f.andropolis
+    surum_kodu: 8
+    dosya: io.github.ds17f.andropolis_8.apk
+    sha256: b92c3c19dccc330067cdc40c5e68ca79881b77dbbf7d0044c2b3733be46f6aa9
+    arayuz: "Android"
+    ag: false
+  ham-test:
+    paket: com.hazelhope.dubster.hamtest
+    surum_kodu: 122
+    dosya: com.hazelhope.dubster.hamtest_122.apk
+    sha256: 6fedbddc563386884b9fa0eb98360c951572c6017d32e4eb9b1f72184aceb918
+    arayuz: "Android"
+    ag: false
+  hylex-entropy-hyle-7:
+    paket: de.jepfa.hyle_x
+    surum_kodu: 1020013
+    dosya: de.jepfa.hyle_x_1020013.apk
+    sha256: bb7b97b399946aa5fc30ec01cfa5aa51db25ad37b7c7ad9d63c7f176fb44d293
+    arayuz: "Flutter"
+    ag: false
+  queens:
+    paket: com.sidhant.queens
+    surum_kodu: 143
+    dosya: com.sidhant.queens_143.apk
+    sha256: 5a4a1e8e47d42aeaae7e5662f18fb70c20948feb14b6356eb7a04dea3f4713d4
+    arayuz: "Flutter"
+    ag: false
+  einstein-s-riddle:
+    paket: com.sidhant.einsteinriddle
+    surum_kodu: 53
+    dosya: com.sidhant.einsteinriddle_53.apk
+    sha256: 21c7d2dbfaa48e79c9e429730b0e43c2431b5f79d17aadf4233507b5586a4c1d
+    arayuz: "Flutter"
+    ag: false
+  tents:
+    paket: com.sidhant.tents
+    surum_kodu: 63
+    dosya: com.sidhant.tents_63.apk
+    sha256: f6363379f66e7bbf75e870fa603f46ce93ec2b67e1c24441a81017ded4eda41e
+    arayuz: "Flutter"
+    ag: false
+  feudal-tactics:
+    paket: de.sesu8642.feudaltactics
+    surum_kodu: 20
+    dosya: de.sesu8642.feudaltactics_20.apk
+    sha256: 29936ee82d344022fb11d2317aba54e8b9ea1a88987c45c882165664abcb9d9e
+    arayuz: "libGDX"
+    ag: false
+    ekran_agaci: false
+  edge-roll:
+    paket: edge.roll
+    surum_kodu: 11
+    dosya: edge.roll_11.apk
+    sha256: 799c651be1333741dae66c43bf97774b273b0b4e9439f5ff37f26e153159f640
+    arayuz: "libGDX"
+    ag: false
+    ekran_agaci: false
+  paper-loop:
+    paket: paper.loop
+    surum_kodu: 14
+    dosya: paper.loop_14.apk
+    sha256: 33f512f64e84b0f5c514923c90461dc34b3ce4d27ef7b9217e25458ddbb2cbe1
+    arayuz: "libGDX"
+    ag: false
+    ekran_agaci: false
+  halma:
+    paket: app.halma
+    surum_kodu: 15
+    dosya: app.halma_15.apk
+    sha256: b994337244e2136b54f96f75038fe70d9562635cce50af6387d906ee048d0ec0
+    arayuz: "libGDX"
+    ag: false
+    ekran_agaci: false

@@ -1,0 +1,74 @@
+"""Koşu sırasında bellek dökümü: ne zaman alınır, ne bildirir, geride ne bırakır (ADR 0061)."""
+
+from __future__ import annotations
+
+from aegis.drivers.android.adb import CompletedCommand
+from aegis.drivers.android.holders import MAX_DUMPS, REMOTE, HolderProbe
+
+from .fakes import FakeAdb, done
+from .test_heap import Dump
+
+
+class _Phone(FakeAdb):
+    def __init__(self, dump: bytes, answer: str = "") -> None:
+        super().__init__()
+        self.dump, self.answer = dump, answer
+        self.shell_handler = self._heap
+
+    def _heap(self, argv: list[str]) -> CompletedCommand | None:
+        if argv[0] == "stat":
+            return done(f"{len(self.dump)}\n")
+        return done(self.answer) if argv[:2] == ["am", "dumpheap"] else None
+
+    def exec_out(self, *argv: str, timeout_s: float | None = None) -> bytes:
+        assert argv == ("cat", REMOTE)
+        return self.dump
+
+    @property
+    def dumps(self) -> int:
+        return sum("dumpheap" in c[-1] for c in self.calls)
+
+
+def leaking(by_app: bool) -> bytes:
+    d = Dump()
+    screens = [d.new(d.main, mDestroyed=1) for _ in range(2)]
+    d.root(
+        d.klass("com.x.Keep" if by_app else "android.app.Keep", d.object, statics={"all": d.array(*screens)})
+    )
+    return d.bytes()
+
+
+def probe(phone: _Phone) -> HolderProbe:
+    return HolderProbe(phone, "com.x", lambda _s: None)
+
+
+def test_dump_is_taken_only_when_the_excess_lasts_and_is_deleted() -> None:
+    phone = _Phone(leaking(by_app=True))
+    asked = probe(phone)
+    assert [asked.sample(7, n) for n in (0, 2, 0, 1, 2)] == [None] * 5
+    notice = asked.sample(7, 2)
+    assert notice is not None
+    assert (notice["held_by_app"], notice["held_by_system"]) == (2, 0)
+    assert notice["holders"][0]["activity"] == ".MainActivity"
+    assert notice["holders"][0]["path"][0] == "com.x.Keep.all"
+    assert phone.calls[-1] == ("shell", f"rm -f {REMOTE}")
+    assert asked.sample(7, 9) is None  # kanıtlandı: aynı süreçte yeniden sorulmaz
+    assert phone.dumps == 1
+
+
+def test_android_held_screens_are_asked_again_only_when_more_pile_up() -> None:
+    phone = _Phone(leaking(by_app=False))
+    asked = probe(phone)
+    notices = [asked.sample(7, n) for n in (2, 2, 3, 3, 4, 4)]
+    assert [n is not None for n in notices] == [False, True, False, False, False, True]
+    assert notices[1] is not None
+    assert (notices[1]["held_by_app"], notices[1]["held_by_system"]) == (0, 2)
+
+
+def test_failed_dump_is_reported_and_dumps_are_limited() -> None:
+    phone = _Phone(b"", answer="Error: Process not debuggable")
+    asked = probe(phone)
+    notices = [asked.sample(pid, 2) for pid in range(1, 9) for _ in range(2)]
+    errors = [n["error"] for n in notices if n is not None]
+    assert len(errors) == phone.dumps == MAX_DUMPS
+    assert "not debuggable" in errors[0]
