@@ -1170,7 +1170,7 @@ Ağaçta tanınan diyaloglar ve politika:
 | "Yanıt vermiyor / isn't responding" | metin `(?i)isn't responding|yanıt vermiyor`; ID `android:id/aerr_wait` | ANR kanıtı → yapılandırmaya göre "Bekle" (varsayılan bir kez) sonra "Kapat" |
 | Çalışma zamanı izni | paket `com.google.android.permissioncontroller` / `com.android.permissioncontroller`; ID `permission_allow_button`, `permission_allow_foreground_only_button`, `permission_allow_one_time_button`, `permission_deny_button` | Tohumlu seçim: %80 izin ver, %20 reddet (reddetme de test edilmesi gereken bir yol). Seçim olaya yazılır. |
 | Bildirim izni (API 33+) | aynı paket | aynı politika |
-| Dosya/belge seçici | `com.android.documentsui` | En fazla 3 aksiyon sonra BACK |
+| Dosya/belge seçici | `com.android.documentsui`, `com.google.android.documentsui` | Emülatörde bir açılışta seçim tamamlanır, sonrakinde iptal edilir; fiziksel cihazda hep iptal (ADR 0054) |
 | Tarayıcı / dış uygulama | hedef ve izinli liste dışı | BACK; olmazsa FOREGROUND |
 | Sistem güncelleme/Play uyarıları | metin desenleri | Kapat |
 
