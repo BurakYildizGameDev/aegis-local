@@ -23,6 +23,8 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 ### Düzeltildi
 - Android'de yanıt vermeyen bir dokunuş koşuyu 5 dakika durdurmaz: 30 saniye sonra cihazdaki sunucu yeniden başlatılır.
   Sistem penceresini kapatan dokunuşun da `adb` yedeği var.
+- Sürenin son eylemi uygulamayı çökertirse çökme doğru nedenle raporlanır; sonraki aşama uygulamayı yeniden açtığı için
+  "başlatma sırasında" yazabiliyordu.
 - Android'de son görevlerden dönen uygulamanın yeniden başladığı nadiren fark edilmiyordu.
 - Keşif iki ekran arasında kilitlenmiyor: denenmemiş öğesi olan ekran, orada bir şey denenmeden kapatılmaz. 2 saatlik bir
   Android koşusunun 44 dakikası, 5 dakikalık Windows koşularının çoğunda keşfin son 15–30 saniyesi böyle geçiyordu.
