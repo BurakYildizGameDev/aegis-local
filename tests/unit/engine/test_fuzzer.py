@@ -753,3 +753,47 @@ def test_confirmation_is_recognised_by_its_label_or_hint() -> None:
     assert repeats(_el("b", editable=True, password=True, y=300), _el("l", text="Parolayı doğrulayın", y=215))
     assert not repeats(_el("b", editable=True, password=True, hint="Yeni şifre", y=300))
     assert not repeats(_el("confirm_code", editable=True, hint="Onay kodu", y=300))
+
+
+def _through_a_game() -> tuple[Fuzzer, ScreenGraph, ScreenState, ScreenState, ScreenState]:
+    """Menü → oyun (ağaçsız) → "Type" → form; form keşifte görülmüş, vakaları bekliyor."""
+    menu = _screen("s:menu", _el("mines", text="Mines"))
+    game = _screen("img:board", _el("type", text="Type")).model_copy(update={"tree_available": False})
+    other = _screen("img:other", _el("type2", text="Tür")).model_copy(update={"tree_available": False})
+    graph = ScreenGraph()
+    for source, target in ((menu, "img:board"), (game, "s:login")):
+        tap = Action(
+            action_id="A",
+            type=ActionType.TAP,
+            target=source.elements[0].locator,
+            origin="explorer",
+            screen_hash_before=source.screen_hash,
+        )
+        graph.record(source.screen_hash, tap, target)
+    fuzzer = _fuzzer()
+    assert fuzzer.has_work(LOGIN)
+    return fuzzer, graph, menu, game, other
+
+
+def test_route_to_a_form_continues_across_a_game_screen() -> None:
+    fuzzer, graph, menu, game, _ = _through_a_game()
+    first = fuzzer.next_action(menu, graph)
+    assert first is not None
+    assert first.target == menu.elements[0].locator
+    second = fuzzer.next_action(game, graph)
+    assert second is not None
+    assert second.target == game.elements[0].locator
+    form = fuzzer.next_action(LOGIN, graph)
+    assert form is not None
+    assert form.type is ActionType.INPUT_TEXT
+    assert fuzzer.goal_failures == {}
+    assert fuzzer.next_action(game, graph) is None  # yol bitti: oyun ekranı keşfe kalır
+
+
+def test_route_that_ends_in_another_game_is_given_up() -> None:
+    fuzzer, graph, menu, _, other = _through_a_game()
+    for _ in range(2):
+        assert fuzzer.next_action(menu, graph) is not None
+        assert fuzzer.next_action(other, graph) is None
+    assert fuzzer.goal_failures == {"s:login": 2}
+    assert fuzzer.next_action(menu, graph) is None
