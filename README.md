@@ -26,7 +26,7 @@ Rapor neyin **denenemediğini** de yazar. Her hata her koşuda bulunmaz; temiz b
 
 ## Neyle çalışır?
 
-- **Android:** Android 11 ve üstü (API 30+) emülatör; API 34 önerilir.
+- **Android:** Android 11–16 (API 30–36) emülatör; API 34 önerilir. API 32 denenmedi.
 - **Windows:** Windows 11 25H2 ve 26H2, Windows Server 2022 ve 2025. Windows 10 22H2 en iyi çabayla. WPF, WinUI ve
   Win32 uygulamalarının ekranı iyi okunur; WinForms, Electron, Qt ve Java kısmen. Oyunlarda ekran okunamaz, araç
   rastgele noktalara dokunarak dener. Tam liste: [destek tablosu](docs/kullanim/12-windows.md#neler-destekleniyor).
