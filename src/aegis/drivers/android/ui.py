@@ -21,6 +21,7 @@ from xml.etree import ElementTree
 from aegis.core.errors import DriverError, DriverTimeout
 from aegis.core.models import Bounds, ElementType, Locator, UIElement
 from aegis.drivers.android.adb import AdbClient
+from aegis.drivers.android.file_picker import PACKAGES as DOCUMENTS_UI_PACKAGES
 from aegis.drivers.locator import element_id_for as element_id_for
 
 _BOUNDS = re.compile(r"^\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]$")
@@ -29,6 +30,7 @@ _FOCUS = re.compile(r"mCurrentFocus=Window\{\S+ \S+ (?P<pkg>[\w.]+)/(?P<act>[\w.
 # Diyalog paketleri ağaçta her zaman tutulur (izin/çökme diyaloglarını tanımak için).
 SYSTEM_DIALOG_PACKAGES = frozenset(
     {"android", "com.google.android.permissioncontroller", "com.android.permissioncontroller"}
+    | DOCUMENTS_UI_PACKAGES
 )
 
 # (sınıf sonekleri, tip) — ilk eşleşen kazanır (TDD-2 §6.5 tablosu).
