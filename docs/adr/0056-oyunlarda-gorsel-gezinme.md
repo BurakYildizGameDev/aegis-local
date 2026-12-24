@@ -28,7 +28,9 @@ dört gerçek uygulama koşusunda (51515118916, 51515919562) üç sorun ölçül
    sahnesi) yalnız yerinde duran bölgeler kullanılır. İlk turda (51631353514) F-Droid'in canlı kamera ekranı hep yeni
    sanıldı ve koşu başına 48-53 aksiyon aldı.
 3. **Dokunma sırası.** Önce ağacın verdiği düğmeler ve bölgeler, hepsi bir kez denenince geri tuşu, sonra bölgesiz ızgara
-   hücreleri. Tehlikeli sayılan düğmeye ("Çıkış", "Sil") ağaçsız ekranda dokunulmaz.
+   hücreleri. Bir pencerede art arda en çok 16 karar verilir, sonra geri dönülür; yeni ekran çıkarmayan ziyaretin ardından
+   hak yarıya iner (en az 6). İkinci turda (51639354222) bu sınır yokken kamera ekranı 63, bir sudoku tahtası 190 aksiyon
+   aldı. Tehlikeli sayılan düğmeye ("Çıkış", "Sil") ağaçsız ekranda dokunulmaz.
 4. **Etki.** Bölgeler görüntünün parmak izini taşır (durum çubuğu hariç); görüntü değiştiyse dokunuş etkilidir.
 5. **Dürüstlük.** Bölgeler ağaç öğesi sayılmaz: `element_count` değişmez, sayıları `visual_regions` alanına yazılır. Ekran
    raporda "ağaçsız" kalır. Bölge bulgu üretmez.
