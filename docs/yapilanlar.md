@@ -3,7 +3,7 @@
 AegisLocal'da bugüne kadar tamamlanan işler. Faz ayrıntıları Android sürümünü (A0–A17) anlatır. Plan: [Doküman 4 — Android yol haritası](tdd/4_AegisLocal_Yol_Haritasi_Android.md).
 Her faz tek bir PR olarak `main`'e birleşiyor. Ayrıntılı değişiklik listesi için [CHANGELOG](../CHANGELOG.md).
 
-Son güncelleme: 24 Aralık 2026. Etiketli son sürüm **v1.2.0**; W13, 19a–19b, 21 ve A18–A22 `main`'de, henüz sürüme girmedi.
+Son güncelleme: 24 Aralık 2026. Etiketli son sürüm **v1.2.0**; W13, 19a–19b, 21 ve A18–A26 `main`'de, henüz sürüme girmedi.
 
 ## Durum özeti
 
@@ -41,12 +41,16 @@ Son güncelleme: 24 Aralık 2026. Etiketli son sürüm **v1.2.0**; W13, 19a–19
 | W11 | MSI/MSIX kurulumu, Windows ajan paketi → v1.2.0 | #48, #50 | birleşti |
 | W13 | Windows'ta ağ yakalama ve ağ kaosu | #51 | birleşti |
 | 19a, 19b | iOS statik analizi ve simülatör sürücüsü | #52, #53, #55, #56, #58, #59 | birleşti |
-| 21 | Kısa ve uzun koşularda kaçan hatalar: form sırası, çökme nedeni, sızıntı, keşfin takılması | #49, #57, #60, #61, #63, #65, #67–#69, #72, #73 | birleşti |
+| 21 | Kısa ve uzun koşularda kaçan hatalar: form sırası, çökme nedeni, sızıntı, keşfin takılması | #49, #57, #60, #61, #63, #65, #67–#69, #72, #73, #75, #78 | birleşti |
 | A18 | Parçalı paketler (`.apks`, `.xapk`, `.apkm`, `.aab`) | #62 | birleşti |
 | A19 | Android 11, 12, 13, 15 ve 16'da deneme | #66 | birleşti |
 | A20 | Yanıt vermeyen dokunuş koşuyu durdurmaz | #64 | birleşti |
 | A21 | Kaydırma ve ekran görüntüsü hızı | #70 | birleşti |
 | A22 | Sistemin dosya seçicisi | #71 | birleşti |
+| A23 | Hızlı dokunma ve art arda geri cihazın içinde | #74 | birleşti |
+| A24 | Simgesini değiştiren uygulama ve donan cihaz koşuyu bitirmez | #77 | birleşti |
+| A25 | Kopan cihaz bağlantısı uygulama çökmesi sayılmaz | #79 | birleşti |
+| A26 | Ekran ağacı ve ön plan sorgusu aynı anda okunur | #80 | birleşti |
 
 ## Şu an çalışanlar
 
@@ -656,7 +660,8 @@ Yanlış pozitif oranı = yanlış / (gerçek + yanlış), `info` hariç; "örne
 - 5 dakikalık standard koşuda fuzz fazı (~105 sn) form başına payload planının ancak bir kısmını bitiriyor (seed 11'de 38 vaka yapıldı, 22 kaldı); 10.000 karakterlik girdi her koşuda denenmiyor.
 - Fuzzer giriş ekranını setup flow yüzünden nadiren görüyor; T07/T08 standard koşuda setup flow sırrıyla bulunuyor (fuzz canary'siyle yolu cihaz testi doğruluyor).
 - Prompt injection şablonları yüklü, ama yanıtta canary arayan oracle ağ katmanıyla (A13+) gelecek.
-- Rapid tap cihazda hedef aralığın ~5 katında; daha dar zamanlama gerektiren yarış hataları kaçabilir.
+- Hızlı dokunmanın aralığı Android 12 ve sonrasında yaklaşık 0,1 sn, Android 11'de daha uzun (hedef 30 ms); daha dar
+  zamanlama gerektiren yarış hataları kaçabilir.
 - Son görevlerden dönüş, görev kartının ekranın ortasında durduğu başlatıcılarda çalışıyor; diğerlerinde başlatıcı yoluyla açılıyor ve bu rapora `launcher_fallback` olarak yazılıyor.
 - Activity sızıntısı (PERF-MEM-002) ancak keşif sızıntılı ekrana aynı süreç ömrü içinde en az iki kez girerse bulunuyor. Çökmesi bol uygulamada süreç sık yeniden başladığı için bu tohuma bağlı (A9 kabulünde 4 koşunun 3'ünde bulundu). Zorunlu GC yalnızca debuggable APK'da; release APK'da sayı gürültülü kalıyor.
 - Aynı ekran kimliğini taşıyan sayfalı ekranlarda (ör. tanıtım sihirbazı) keşif, ekran sınırı (40 eylem) dolana kadar

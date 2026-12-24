@@ -6,8 +6,12 @@ raporlar. Hiçbir veriyi dışarı göndermez.
 
 **Son sürüm:** v1.2.0 (Android ve Windows masaüstü).
 
-**`main` dalında, henüz sürüme girmemiş olanlar:** iOS statik analizi ve simülatör koşusu, Windows'ta ağ yakalama, Android'de
-parçalı paketler (`.apks`, `.xapk`, `.apkm`, `.aab`). Aşağıdaki kurulum `main`'i indirir.
+**`main` dalında, henüz sürüme girmemiş olanlar** (aşağıdaki kurulum `main`'i indirir):
+
+- **iOS:** statik analiz ve simülatör koşusu.
+- **Windows:** ağ yakalama ve ağ kaosu.
+- **Android:** parçalı paketler (`.apks`, `.xapk`, `.apkm`, `.aab`), sistemin dosya seçicisi, daha hızlı ekran okuma ve daha dar
+  aralıklı hızlı dokunma. Cihaz bağlantısının kopması artık uygulama hatası sayılmaz.
 
 [5 dakikada demo](docs/kullanim/demo.md) · [Kullanım belgeleri](docs/kullanim/README.md) ·
 [Windows](docs/kullanim/12-windows.md) · [iOS](docs/kullanim/13-ios.md) · [Bilinen sınırlamalar](docs/yapilanlar.md#bilinen-sınırlamalar) ·
@@ -32,7 +36,8 @@ Rapor neyin **denenemediğini** de yazar. Her hata her koşuda bulunmaz; temiz b
 
 ## Neyle çalışır?
 
-- **Android:** Android 11–16 (API 30–36) emülatör; API 34 önerilir. API 32 denenmedi.
+- **Android:** Android 11–16 (API 30–36) emülatör; API 34 önerilir. API 32 denenmedi. Oyunlarda ve ekranını kendi çizen
+  uygulamalarda düğmeler okunamaz, araç ekranı ızgaraya bölüp dokunarak dener.
 - **Windows:** Windows 11 25H2 ve 26H2, Windows Server 2022 ve 2025. Windows 10 22H2 en iyi çabayla. WPF, WinUI ve
   Win32 uygulamalarının ekranı iyi okunur; WinForms, Electron, Qt ve Java kısmen. Oyunlarda ekran okunamaz, araç
   rastgele noktalara dokunarak dener. Tam liste: [destek tablosu](docs/kullanim/12-windows.md#neler-destekleniyor).
@@ -109,6 +114,12 @@ Windows koşularında `replay` ve `minimize` de `--allow-unisolated` ister.
 **CI:** `--fail-on high` (varsayılan) bu şiddette bulgu varsa çıkış kodunu 1 yapar. Örnek iş akışları:
 [Android](docs/ornekler/github-actions.yml) · [Windows](docs/ornekler/github-actions-windows.yml) ·
 [anlatım](docs/kullanim/09-ci.md).
+
+## Üzerinde çalışılanlar
+
+- **Oyunlar (sırada):** Düğmeleri ekran görüntüsünden bulmak ([#83](https://github.com/BurakYildizGameDev/aegis-local/pull/83)),
+  siyah kalan ekranı yakalamak ([#86](https://github.com/BurakYildizGameDev/aegis-local/pull/86)). İkisi de henüz `main`'de değil.
+- **Sonra:** Aracı daha önce hiç denenmemiş 50 gerçek uygulamada sınamak.
 
 ## Etik kullanım
 
