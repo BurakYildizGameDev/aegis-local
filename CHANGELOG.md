@@ -21,6 +21,8 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
   GitHub'ın Mac'inde saniyede 0,1–0,5 eylem (hedef 1).
 
 ### Düzeltildi
+- Android: bellek sızıntısı şüphesi doğan ekran keşifte iki kez daha açılıp kapatılır. Sızıntılı ekran bir kez
+  açıldığında kanıt yetersiz kalıyor, hata kaçabiliyordu.
 - Android'de süre, uygulamadan çıkıp dönmekle daha az harcanır: stres aşaması dosya seçici gibi dış ekran açan düğmeyi
   iki denemeden sonra bırakır, ana ekrandan doğrudan uygulamaya dönülür.
 - Android'de kaydırma yavaş cihazda da yaklaşık 0,3 saniye sürer (GitHub'daki emülatörde 2,1 saniyeydi); içeriği aynı
