@@ -249,6 +249,18 @@ def test_scroll_steps_follow_the_measured_device_speed() -> None:
     assert device.swipe_steps[-1] == 60
 
 
+def test_swipe_takes_the_requested_time_on_a_slow_device() -> None:
+    """Oyunda ölçüldü (51649635670): 0,3 sn'lik sürükleme 1,5-1,9 sn sürüyordu."""
+    performer, device, _ = make()
+    clock = performer.clock
+    device.on_swipe = lambda steps: clock.sleep(steps * 0.03)
+    state = screen("ui_compose_main.xml")
+    for way in ("left", "up"):
+        assert performer.perform(action(ActionType.SWIPE, direction=way), state).ok
+    assert performer.perform(action(ActionType.SWIPE, direction="up", duration_s=1.5), state).ok
+    assert device.swipe_steps == [60, 10, 50]
+
+
 def test_swipe_scroll_keys() -> None:
     performer, device, adb = make()
     state = screen("ui_compose_main.xml")

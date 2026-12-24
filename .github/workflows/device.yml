@@ -60,6 +60,8 @@ jobs:
       - run: |
           ./gradlew --no-daemon assembleDebug assembleRelease assembleDirect bundleDebug
           cp app/build/outputs/bundle/debug/app-debug.aab app/build/outputs/apk/debug/
+          mkdir -p app/build/outputs/apk/oyun
+          cp oyun/build/outputs/apk/*/debug/*.apk app/build/outputs/apk/oyun/
         working-directory: test-targets/android/AegisTarget
       - uses: actions/cache/save@v6.1.0
         with:

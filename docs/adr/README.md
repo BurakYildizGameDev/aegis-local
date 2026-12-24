@@ -65,3 +65,4 @@ hiçbir ADR değişmezse CI başarısız olur (`scripts/check_schema_adr.py`).
 | [0056](0056-oyunlarda-gorsel-gezinme.md) | Oyunlarda görüntüyle gezinme: bölge bulma, yerleşime göre ekran kimliği, ızgaradan önce düğmeler | Önerildi | 22a |
 | [0057](0057-bos-kalan-oyun-ekrani.md) | Boş kalan oyun ekranı (`UX-BLANK-001`): daha önce içerik göstermiş pencere tek renk kalırsa | Önerildi | 22b |
 | [0058](0058-donmus-oyun-goruntusu.md) | Donmuş oyun görüntüsü (`UX-FREEZE-001`), kareler oyunun yüzeyinden sayılır; kare hızı kuralı yok | Önerildi | 22b |
+| [0059](0059-oyun-hareketleri.md) | Oyunlarda sürükleme ve basılı tutma: denendi, görülen ekranı artırmadı, eklenmedi | Reddedildi | 22c |

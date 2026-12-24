@@ -25,6 +25,9 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
   GitHub'ın Mac'inde saniyede 0,1–0,5 eylem (hedef 1).
 
 ### Düzeltildi
+- Android: sürükleme yavaş cihazda da istenen sürede yapılır (0,3 sn'lik sürükleme 1,5-1,9 sn sürüyordu).
+- Donan oyun, takılma kurtarması onu yeniden başlatmadan önce doğrulanır; `UX-FREEZE-001` önceden bu yüzden hiç çıkmıyordu.
+- Forma giden yol bir oyun ekranından geçiyorsa artık yarıda bırakılmaz; araç menüden aynı oyuna tekrar tekrar girmez.
 - Android: yavaş cihazda ayrıntısı geç yazılan tek bir donma iki kez sayılmaz.
 - Yetkilendirme testi: kapsam dışı bir adresin çerezi (ör. Android'in bağlantı denetimi) yüzünden rapor ikinci kullanıcıyı
   yok sayabiliyor, giriş süresinin tamamı boşuna bekleniyordu.

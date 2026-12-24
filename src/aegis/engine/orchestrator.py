@@ -65,6 +65,7 @@ from aegis.core.models import (
     ResetLevel,
     ScreenState,
     TargetSpec,
+    TelemetrySnapshot,
 )
 from aegis.core.network import MUTATING_METHODS, FlowSummary, NetworkCapture, TrafficOwner
 from aegis.core.redaction import Redactor, redaction_token
@@ -77,6 +78,7 @@ from aegis.engine.canary import CanaryFactory, CanaryRegistry, canary_namespace
 from aegis.engine.component_fuzzer import ComponentFuzzer, ComponentSetup, component_context
 from aegis.engine.evidence_collector import EvidenceCollector
 from aegis.engine.findings_manager import FindingsManager
+from aegis.engine.freeze_probe import PROBE_SAMPLES, PROBE_WAIT_S, PROBE_ZEROS, FreezeProbe
 from aegis.engine.fuzzer import Fuzzer
 from aegis.engine.leak_probe import LeakProbe
 from aegis.engine.net_chaos import ChaosDriver
@@ -260,6 +262,7 @@ class Orchestrator:
         self.run_info = dict(run_info or {})
         self.scratch_dir = scratch_dir
         self._blank = BlankWatch()
+        self._freeze = FreezeProbe()
         self.visuals = VisualScreens()  # ağaçsız ekranların kimliği ve görüntüden bulunan bölgeleri
         caps = driver.capabilities()
         self.caps = caps
@@ -1125,6 +1128,7 @@ class Orchestrator:
             self._perform(wait, screen)
             return
         if self._no_effect >= self.config.explore.stuck_after_actions:
+            self._confirm_freeze(screen)
             self._recover(
                 Problem.STUCK,
                 actions=self._no_effect,
@@ -1148,6 +1152,30 @@ class Orchestrator:
         if action is None:
             action = Action(action_id="", type=ActionType.BACK, origin="explorer")
         self._perform(action, screen)
+
+    def _sample_telemetry(self) -> tuple[TelemetrySnapshot, int | None]:
+        """Ölçümü olay günlüğüne yazar; ikinci değer oyun yüzeyinin yeni kare sayısıdır."""
+        snapshot = self.driver.collect_telemetry()
+        self._emit("telemetry", {"snapshot": snapshot.model_dump(mode="json")})
+        return snapshot, self._freeze.observe(snapshot)
+
+    def _confirm_freeze(self, screen: ScreenState) -> None:
+        """Takılan oyun ekranı yeniden başlatılmadan önce çizimin durup durmadığına bakılır (ADR 0058)."""
+        if screen.tree_available or not self._freeze.wanted(screen.window_name):
+            return
+        zeros = 0
+        for sample in range(PROBE_SAMPLES):
+            if sample:
+                self.ctx.clock.sleep(PROBE_WAIT_S)
+            if self._drain(context=None):
+                return
+            _, frames = self._sample_telemetry()
+            if frames is None or (frames and sample):
+                return  # ölçülemedi ya da oyun çiziyor; ilk ölçümde donmadan önceki kareler olabilir
+            zeros += frames == 0
+            if zeros == PROBE_ZEROS:
+                self._freeze.confirm(screen.window_name)
+                return
 
     def _stress_action(self, screen: ScreenState) -> Action | None:
         if self.sm.state is not RunState.STRESS or not self.stress.enabled:
@@ -1363,8 +1391,7 @@ class Orchestrator:
         sampled = self.budget.actions_done % self.config.telemetry.sample_every_n_actions == 0
         sampled = sampled or self.leaks.wants_sample
         if sampled and self.sm.state not in {RunState.COMPONENTS, RunState.NET_CHAOS, RunState.AUTHZ}:
-            snapshot = self.driver.collect_telemetry()
-            self._emit("telemetry", {"snapshot": snapshot.model_dump(mode="json")})
+            snapshot, _ = self._sample_telemetry()
             suspect = self.leaks.on_telemetry(snapshot, may_probe=self.sm.state is RunState.EXPLORE)
             if suspect is not None:
                 self._emit("technical", {"name": "leak_probe", **suspect})

@@ -37,7 +37,8 @@ Rapor neyin **denenemediğini** de yazar. Her hata her koşuda bulunmaz; temiz b
 ## Neyle çalışır?
 
 - **Android:** Android 11–16 (API 30–36) emülatör; API 34 önerilir. API 32 denenmedi. Oyunlarda ve ekranını kendi çizen
-  uygulamalarda düğmeler okunamaz, araç ekranı ızgaraya bölüp dokunarak dener.
+  uygulamalarda düğmeler okunamaz: 1.2.0 ekranı ızgaraya bölüp dokunarak dener, `main` önce görüntüde bulduğu düğmelere
+  dokunur.
 - **Windows:** Windows 11 25H2 ve 26H2, Windows Server 2022 ve 2025. Windows 10 22H2 en iyi çabayla. WPF, WinUI ve
   Win32 uygulamalarının ekranı iyi okunur; WinForms, Electron, Qt ve Java kısmen. Oyunlarda ekran okunamaz, araç
   rastgele noktalara dokunarak dener. Tam liste: [destek tablosu](docs/kullanim/12-windows.md#neler-destekleniyor).
@@ -117,8 +118,8 @@ Windows koşularında `replay` ve `minimize` de `--allow-unisolated` ister.
 
 ## Üzerinde çalışılanlar
 
-- **Oyunlar (sırada):** Düğmeleri ekran görüntüsünden bulmak ([#83](https://github.com/BurakYildizGameDev/aegis-local/pull/83)),
-  siyah kalan ekranı yakalamak ([#86](https://github.com/BurakYildizGameDev/aegis-local/pull/86)). İkisi de henüz `main`'de değil.
+- **Oyunlar:** Düğmeleri ekran görüntüsünden bulmak, siyah kalan ve donan ekranı yakalamak `main`'de, sürümde
+  henüz yok. Araç oyunu oynamaz, yalnız dokunur. Sırada kaybolan kayıt dosyası ve farklı motorlarla yapılmış oyunlarda deneme var.
 - **Sonra:** Aracı daha önce hiç denenmemiş 50 gerçek uygulamada sınamak.
 
 ## Etik kullanım
