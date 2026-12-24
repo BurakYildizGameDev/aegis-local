@@ -71,6 +71,7 @@ from aegis.core.redaction import Redactor, redaction_token
 from aegis.core.seeds import RunContext
 from aegis.core.severity import SeverityRules
 from aegis.drivers.base import BaseDriver
+from aegis.engine.blank_watch import BlankWatch
 from aegis.engine.budget import Budget
 from aegis.engine.canary import CanaryFactory, CanaryRegistry, canary_namespace
 from aegis.engine.component_fuzzer import ComponentFuzzer, ComponentSetup, component_context
@@ -116,9 +117,10 @@ _ORACLE_KINDS = frozenset(
 _TLS_FAILURES = frozenset({"tls_failed_client", "tls_failed_server"})
 # (W9b) Girdi uygulamaya hiç ulaşmadı (üstünde başka pencere vardı): ekranın tepkisizliğine kanıt değildir.
 UNDELIVERED = frozenset({"OUTSIDE_TARGET", "TARGET_NOT_FOREGROUND"})
+BLANK_SCREEN = "blank_screen"  # (22b) içerik göstermiş oyun ekranı tek renk kaldı
 CHAOS_LOADING = "chaos_loading_stuck"  # (A14) bozuk yanıttan sonra yüklenme göstergesi kaybolmadı
 # `technical` olaylarından oracle'lara verilenler.
-_ORACLE_NOTICES = frozenset({"tls_failed_client", CHAOS_LOADING})
+_ORACLE_NOTICES = frozenset({"tls_failed_client", CHAOS_LOADING, BLANK_SCREEN})
 _FAULT_TYPES = frozenset({"crash_managed", "crash_native", "anr"})
 # Olay günlüğünde uzun metinler kısaltılır (10.000 karakterlik payload'lar); tam değer payload_id +
 # tohumdan yeniden üretilir, uzunluk ve özet `params`/`achieved`'e yazılır.
@@ -129,6 +131,8 @@ _DIRECT_STARTS = frozenset({ActionType.START_COMPONENT, ActionType.OPEN_DEEP_LIN
 _WIN_SURFACE_KINDS = frozenset({"argv", "uri", "file"})
 # Bileşen vakasının ilk maliyet tahmini (settle'a ek): başlatma + iki ekran okuması + BACK. Sonra ölçülür.
 COMPONENT_OVERHEAD_S = 1.5
+LIFECYCLE = frozenset({ActionType.BACKGROUND, ActionType.ROTATE, ActionType.SYSTEM})
+BLANK_CAUSE_S = 15.0  # ekran, bu aksiyonlardan en çok bu kadar sonra boşaldıysa nedeni o sayılır
 BACKGROUND_OVERHEAD_S = 1.0  # ekranı olmayan bileşen: ekran okunmaz, BACK yok
 # Yönlendirme vakasında web görünümü sayfayı (hata sayfası dahil) geç çizebilir: süreçteki ilk açılışta
 # settle süresi yetmeyebiliyor. Yalnızca ekranda web görünümü varken beklenir.
@@ -255,6 +259,7 @@ class Orchestrator:
         self.report_hook = report_hook
         self.run_info = dict(run_info or {})
         self.scratch_dir = scratch_dir
+        self._blank = BlankWatch()
         self.visuals = VisualScreens()  # ağaçsız ekranların kimliği ve görüntüden bulunan bölgeleri
         caps = driver.capabilities()
         self.caps = caps
@@ -1182,6 +1187,9 @@ class Orchestrator:
             retake = partial(self.driver.capture_screenshot, self.scratch_dir / "screen_hash.png")
             size = (self.device.screen_width, self.device.screen_height) if self.device else None
             raw = self.visuals.apply(raw, retake(), size, retake)
+            self._watch_blank(raw, self.visuals.blank if raw.is_target_app else None)
+        else:
+            self._watch_blank(raw, None)
         screen = self.abstraction.apply(raw)
         new_screen = screen.screen_hash != self._last_screen
         self._current = screen
@@ -1191,6 +1199,17 @@ class Orchestrator:
             self.evidence.on_screen(screen, new_screen)
         self._settle(screen)
         return screen
+
+    def _watch_blank(self, screen: ScreenState, blank: bool | None) -> None:
+        """Oyun ekranı boş kaldıysa bildirilir; öncesindeki son yaşam döngüsü aksiyonu da yazılır."""
+        found = self._blank.observe(screen.window_name, blank, self.ctx.clock.now(), self._next_action)
+        if found is None:
+            return
+        since = found.pop("since")
+        last = [
+            a.type for t, a in self.action_log if since - BLANK_CAUSE_S <= t <= since and a.type in LIFECYCLE
+        ]
+        self._emit("technical", {"name": BLANK_SCREEN, **found, "after": last[-1].value if last else ""})
 
     def _drawn(self, screen: ScreenState) -> ScreenState:
         """Hedef uygulamanın öğesiz ekranı: çizilmesi beklenir. Süre dolduysa pencere gerçekten boştur; bir

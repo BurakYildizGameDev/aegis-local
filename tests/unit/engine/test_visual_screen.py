@@ -209,3 +209,21 @@ def test_known_buttons_and_regions_are_tapped_before_the_blind_grid(tmp_path: Pa
     assert "back" in order[5:7]  # yeni yer kalmadı: ızgaradan önce geri dönülür
     assert "grid" in order[6:]
     assert "Delete account" not in order
+
+
+def test_blank_picture_is_recognised_without_the_system_bars(tmp_path: Path) -> None:
+    def bars(d: ImageDraw.ImageDraw) -> None:
+        d.text((40, 20), "12:45", fill=(255, 255, 255), font_size=50)
+        d.rectangle((400, 2360, 680, 2370), fill=(255, 255, 255))
+
+    def score(d: ImageDraw.ImageDraw) -> None:
+        d.text((400, 1200), "GAME OVER", fill=(255, 255, 255), font_size=60)
+
+    visuals = VisualScreens()
+    visuals.apply(_screen(), _picture(tmp_path / "a.png", bars), SIZE)
+    assert visuals.blank is True
+    visuals.apply(_screen(), _picture(tmp_path / "b.png", score), SIZE)
+    assert visuals.blank is False
+    (tmp_path / "c.png").write_bytes(b"bozuk")
+    visuals.apply(_screen(), tmp_path / "c.png", SIZE)
+    assert visuals.blank is None
