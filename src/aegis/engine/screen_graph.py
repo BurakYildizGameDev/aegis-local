@@ -64,6 +64,7 @@ class ScreenGraph:
     templates: dict[tuple[str, str], Action] = field(default_factory=dict)
     tried: dict[tuple[str, str], int] = field(default_factory=dict)
     faulty: dict[tuple[str, str], int] = field(default_factory=dict)  # çökme/ANR ile ilişkilenen
+    changed: dict[tuple[str, str], int] = field(default_factory=dict)  # ekranın içeriğini değiştirdi
     root: str | None = None
 
     # ------------------------------------------------------------ kayıt
@@ -115,6 +116,11 @@ class ScreenGraph:
         key = (source, sig)
         self.faulty[key] = self.faulty.get(key, 0) + 1
 
+    def mark_changed(self, source: str, action: Action) -> None:
+        """Aksiyon ekranın içeriğini değiştirdi (ekran kimliği aynı kalmış olabilir)."""
+        key = (source, action_signature(action))
+        self.changed[key] = self.changed.get(key, 0) + 1
+
     # ------------------------------------------------------------ ScreenGraphView
     def visit_count(self, screen_hash: str) -> int:
         node = self.nodes.get(screen_hash)
@@ -125,6 +131,9 @@ class ScreenGraph:
 
     def faulty_count(self, screen_hash: str, signature: str) -> int:
         return self.faulty.get((screen_hash, signature), 0)
+
+    def changed_count(self, screen_hash: str, signature: str) -> int:
+        return self.changed.get((screen_hash, signature), 0)
 
     def targets(self, screen_hash: str, signature: str) -> dict[str, int]:
         return dict(self.edges.get((screen_hash, signature), {}))
