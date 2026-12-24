@@ -135,6 +135,18 @@ süreç ölümü (ikisi de emülatörün yavaş olduğu koşularda).
   sızıntıyı "kapanan + yeni" sayabiliyordu. Yeni kuralda 38 bulgunun 36'sı doğru ekranı gösteriyor.
 - Eski raporlarda yanlış ekranla yazılmış sızıntı, yeni raporla karşılaştırılınca bir kez farklı görünür.
 
+## Ek (2026-12-24): BACK'in çıkarmadığı ekran
+
+Yukarıda "bu faza alınmadı" denen Markor döngüsü ölçüldü: iki 10 dakikalık koşuda keşif eylemlerinin 283/320 ve
+237/273'ü BACK. Sihirbazın sayfaları tek ekran kimliği taşıyor; o ekranda art arda 40 eylemden sonra
+(`max_actions_per_screen`) motor yalnızca BACK gönderiyor, sihirbaz BACK ile kapanmıyor, kurtarmanın yeniden başlatması da
+aynı ekrana dönüyor. Kapsamın etkilenmediği varsayımı yanlıştı: uygulamanın kendisi hiç keşfedilmiyor.
+
+- Sınır dolduğunda BACK o ekranda en az 2 kez denendiyse ve **hiç** başka ekrana götürmediyse BACK yerine aday seçilir:
+  önce hiç denenmemiş olan, yoksa ekranın içeriğini en sık değiştiren (ağırlıklı, tohumlu rastgele). Tehlikeli ve
+  çökmeye karışmış adaylar seçilmez.
+- BACK'in çıkardığı ekranlarda davranış değişmez.
+
 ## Ek (2026-12-24): iki süreçte görülen sızıntı
 
 Android 11'deki kabul koşusunda sızıntılı ekran iki ayrı süreçte açıldı, ikisi de sızıntı ölçüldükten sonraki ölçüme kadar
