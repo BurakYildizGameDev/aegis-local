@@ -685,6 +685,7 @@ koruma aşma yapılmaz.
 - **22b — Oyuna özgü hatalar**
   - [x] Siyah ya da tek renk kalan ekran (ADR 0057)
   - [x] Donmuş görüntü (ADR 0058)
+  - [x] İki kural, bilerek bozulan oyunla uçtan uca deneniyor (`test-targets/android/AegisTarget/oyun`)
   - Kare hızı düşüşü için kural yazılmadı: emülatörde güvenilir ölçülemiyor (ADR 0058)
   - [ ] Arka plandan dönünce bozulma, kayıt dosyasının kaybolması
 - **22c — Oyun hareketleri**

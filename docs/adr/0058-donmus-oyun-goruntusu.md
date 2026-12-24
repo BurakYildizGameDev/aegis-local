@@ -28,6 +28,7 @@ ve 2048; API 30 ve 34; oyun `SIGSTOP` ile donduruldu):
    Donunca dokunuşlar da etkisiz kalır ve takılma kurtarması oyunu yaklaşık 8 sn'de yeniden başlatır; bilerek donan
    oyunda (koşu 51650502367) kural bu yüzden hiç tetiklenmedi. Artık kurtarmadan önce, sürekli çizdiği görülmüş
    ekranda kareler en çok 5 kez, 5 sn arayla yeniden ölçülür. Oyun hâlâ çiziyorsa ikinci ölçümde bırakılır.
+   Bu değişiklikle aynı oyunda donma bulundu, sağlam sürümde uyarı çıkmadı (koşu 51653375527).
 3. **Kare hızı düşüşü için kural yazılmaz.** Emülatör yazılımla çiziyor; aynı oyun hiçbir sorun yokken saniyede 7 ile 31 kare
    arasında gidip geldi. Eşik ne olursa olsun yanlış alarm üretirdi. Ölçülen değer telemetriye (`surface_fps`) yazılır.
 
