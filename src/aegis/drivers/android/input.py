@@ -45,6 +45,11 @@ _PROC_START = re.compile(
 )
 TEXT_AFTER_LIMIT = 4096
 ROTATION_SETTLE_S = 0.8
+# Kaydırma `SCROLL_S` sürsün istenir. uiautomator'da adım 5 ms sayılır, ama her adım ekranın çizimini bekler:
+# GitHub'daki emülatörde ~35 ms, 60 adımlık "0,3 sn" kaydırma 2,1 sn sürüyordu. Adım sayısı ölçülen hıza uyar.
+SCROLL_S = 0.3
+NOMINAL_STEP_S = 0.005
+SCROLL_STEPS_MIN, SCROLL_STEPS_MAX = 10, 60
 _TOTAL_TIME = re.compile(r"^TotalTime:\s*(\d+)", re.MULTILINE)
 _KEYS = {
     "enter": "enter",
@@ -112,7 +117,13 @@ class U2Input(Protocol):
     def click(self, x: int | float, y: int | float) -> Any: ...
     def long_click(self, x: int | float, y: int | float, duration: float = ...) -> Any: ...
     def swipe(
-        self, fx: int | float, fy: int | float, tx: int | float, ty: int | float, duration: float | None = ...
+        self,
+        fx: int | float,
+        fy: int | float,
+        tx: int | float,
+        ty: int | float,
+        duration: float | None = ...,
+        steps: int | None = ...,
     ) -> Any: ...
     def press(self, key: int | str) -> Any: ...
     def set_orientation(self, value: str) -> Any: ...
@@ -155,6 +166,7 @@ class InputPerformer:
         self.on_ime_needed = on_ime_needed
         self.on_reset = on_reset
         self.current_app = current_app
+        self._step_s = NOMINAL_STEP_S  # bir kaydırma adımının ölçülen süresi
         self.on_tool_kill = on_tool_kill  # süreç ölümü bulgu sayılmasın diye PID'ler önceden işaretlenir
         self.handlers: dict[ActionType, Callable[[Action, ScreenState], dict[str, Any]]] = {
             ActionType.TAP: self._tap,
@@ -402,7 +414,11 @@ class InputPerformer:
             region, extra = Bounds(x1=0, y1=0, x2=self.screen_size[0], y2=self.screen_size[1]), {}
         forward = str(action.params.get("direction", "forward")) in {"forward", "down"}
         points = _swipe_points(region, "up" if forward else "down")
-        self.d.swipe(*points, duration=0.3)
+        steps = round(SCROLL_S / self._step_s)
+        steps = max(SCROLL_STEPS_MIN, min(SCROLL_STEPS_MAX, steps))
+        started = self.clock.now()
+        self.d.swipe(*points, steps=steps)
+        self._step_s = max(NOMINAL_STEP_S, (self.clock.now() - started) / steps)
         return {**extra, "achieved": {"points": list(points)}}
 
     # ------------------------------------------------------------ tuşlar ve sistem
@@ -482,6 +498,7 @@ class InputPerformer:
         ön plan adı tek başına yetmez). Yeni süreç PID ile tanınır: events tamponu doluysa yeni satır en
         eskisini iter ve satır SAYISI değişmez (uzun açık emülatör)."""
         seen = {s["pid"] for s in self._proc_starts()}
+        running = set(self._pids())
         self._key("recent")
         self.clock.sleep(RECENTS_SETTLE_S)
         width, height = self.screen_size
@@ -497,8 +514,13 @@ class InputPerformer:
                     "component": start["comp"],
                     "start_reason": start["why"],
                 }
-            if self.current_app is not None and self.current_app()[0] == self.app.package and self._pids():
-                return {"method": "recents", "process_started": False}
+            if self.current_app is not None and self.current_app()[0] == self.app.package:
+                pids = set(self._pids())
+                if pids & running:
+                    return {"method": "recents", "process_started": False}
+                # Süreç, günlük okunduktan sonra başladı (API 30'da görüldü): satırı sonraki turda okunur.
+                if pids and self.clock.now() >= deadline:
+                    return {"method": "recents", "process_started": True}
             if self.clock.now() >= deadline:
                 return None
             self.clock.sleep(0.3)

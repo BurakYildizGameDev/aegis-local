@@ -97,6 +97,14 @@ class EvidenceStore:
         self._enforce_quota()
         return stored.ref
 
+    def reuse_screen(self, evidence_id: str) -> bool:
+        """Diskteki görüntüyü yeni çekilmiş gibi halka tamponun sonuna alır; silinmişse False."""
+        stored = self._by_id.get(evidence_id)
+        if stored is None or not stored.present:
+            return False
+        self._touch_ring(stored.ref.sha256)
+        return True
+
     def pin(self, evidence_ids: list[str] | tuple[str, ...]) -> list[EvidenceRef]:
         """Kanıtları kalıcı yapar (halka tampondan ve kotadan korunur); diskteki ref'leri döndürür."""
         out: list[EvidenceRef] = []

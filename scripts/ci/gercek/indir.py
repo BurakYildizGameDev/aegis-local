@@ -18,6 +18,17 @@ import yaml
 # GERCEK_LISTE: listenin adı (uygulamalar = 10 uygulama, genis = 50 uygulama).
 LISTE = Path(__file__).with_name(os.environ.get("GERCEK_LISTE", "uygulamalar") + ".yaml")
 ADRES = "https://f-droid.org/repo/{dosya}"
+SURE_S = 300  # bir denemenin toplam süresi
+
+
+def _yaz(adres: str, hedef: Path) -> None:
+    """`timeout` yalnızca tek okumayı sınırlar: damla damla gelen indirme işin 45 dakikasını bitirdi."""
+    son = time.monotonic() + SURE_S
+    with urllib.request.urlopen(adres, timeout=60) as yanit, hedef.open("wb") as f:  # sabit https adresi
+        while parca := yanit.read1(1024 * 1024):
+            f.write(parca)
+            if time.monotonic() > son:
+                raise TimeoutError(f"{SURE_S} sn içinde inmedi")
 
 
 def indir(uygulama: str, dizin: Path) -> tuple[Path, str]:
@@ -30,8 +41,7 @@ def indir(uygulama: str, dizin: Path) -> tuple[Path, str]:
     dizin.mkdir(parents=True, exist_ok=True)
     for deneme in range(1, 4):
         try:
-            with urllib.request.urlopen(adres, timeout=120) as yanit:  # sabit https adresi
-                hedef.write_bytes(yanit.read())
+            _yaz(adres, hedef)
             break
         except OSError as hata:
             if deneme == 3:

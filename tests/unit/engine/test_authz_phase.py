@@ -15,12 +15,21 @@ from aegis.core.config import RunConfig
 from aegis.core.errors import DriverTimeout, ScopeViolation
 from aegis.core.events import RunEvent
 from aegis.core.findings import Severity
-from aegis.core.models import DeviceEvent, DeviceEventType, ResetLevel
+from aegis.core.models import (
+    Action,
+    ActionResult,
+    DeviceEvent,
+    DeviceEventType,
+    ResetLevel,
+    ScreenState,
+)
 from aegis.core.rundir import RunDir
 from aegis.core.severity import SeverityRules
 from aegis.drivers.fake.app_model import FakeAppModel
 from aegis.drivers.fake.driver import FakeDriver
 from aegis.engine.orchestrator import RunResult
+from aegis.oracles.base import Oracle
+from aegis.oracles.crash import CrashOracle
 from aegis.oracles.network.authz import AuthzOracle
 from aegis.reporting.builder import LIMITATION_NO_AUTHZ, build_report
 from aegis.reporting.html_report import render_html
@@ -151,8 +160,10 @@ def run(
     stop: bool = False,
     late_crashes: int = 0,
     timeouts: int = 0,
+    driver: Driver | None = None,
+    oracles: list[Oracle] | None = None,
 ) -> tuple[RunResult, list[RunEvent]]:
-    driver = Driver(authz.calls)
+    driver = driver or Driver(authz.calls)
     driver.late_crashes = late_crashes
     driver.timeouts = timeouts
     cfg = RunConfig.model_validate(
@@ -173,8 +184,8 @@ def run(
         MODEL,
         cfg=cfg,
         driver=driver,
-        oracles=[AuthzOracle()],
-        severity=SeverityRules({"AUTHZ-*": Severity.CRITICAL}),
+        oracles=oracles or [AuthzOracle()],
+        severity=SeverityRules({"AUTHZ-*": Severity.CRITICAL, "STAB-*": Severity.HIGH}),
         capture=FakeCapture(),
         evidence_root=tmp_path,
         on_orchestrator=attach,
@@ -295,3 +306,44 @@ def test_interrupted_run_sends_nothing(tmp_path: Path) -> None:
     result, _ = run(tmp_path, authz, stop=True)
     assert result.reason == "interrupted"
     assert authz.calls == []
+
+
+class _LastActionCrashes(Driver):
+    """Eylemin çökme kaydı, ekran bir kez okununca ya da uygulama yeniden açılınca ulaşır (T16 ölçümü)."""
+
+    unseen = False
+    crashed = False
+
+    def perform(self, action: Action) -> ActionResult:
+        self.unseen = True
+        return super().perform(action)
+
+    def get_screen(self) -> ScreenState:
+        if self.clock.now() >= 20:
+            self._crash()
+        self.unseen = False
+        return super().get_screen()
+
+    def reset_app_state(self, level: ResetLevel) -> None:
+        super().reset_app_state(level)
+        if level is ResetLevel.CLEAR_DATA:
+            self._crash()
+
+    def _crash(self) -> None:
+        if self.unseen and not self.crashed:
+            self.crashed = True
+            self._events.append(
+                DeviceEvent(
+                    type=DeviceEventType.CRASH_MANAGED,
+                    timestamp=self.clock.now(),
+                    summary="kotlin.UninitializedPropertyAccessException: draft",
+                    raw="FATAL EXCEPTION: main",
+                    metadata={"exception": "kotlin.UninitializedPropertyAccessException"},
+                )
+            )
+
+
+def test_crash_of_the_last_action_is_not_blamed_on_the_relaunch(tmp_path: Path) -> None:
+    authz = FakeAuthz(checked(AuthzVerdict.IDOR_CONFIRMED))
+    result, _ = run(tmp_path, authz, driver=_LastActionCrashes(authz.calls), oracles=[CrashOracle()])
+    assert [f.rule_id for f in result.findings] == ["STAB-CRASH-001"]
