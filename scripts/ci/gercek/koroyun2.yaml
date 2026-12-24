@@ -1,4 +1,5 @@
-# İkinci kör oyun turu (Faz 22d): ilk turdaki düzeltmelerden sonra, hiç denenmemiş 20 oyun; internet izni istemezler. 2026-12-25'te F-Droid'den
+# İkinci kör oyun turu (Faz 22d): ilk turdaki düzeltmelerden sonra, hiç denenmemiş 20 oyun; internet izni istemezler.
+# 2026-12-25'te F-Droid'den
 # mekanik seçildi (tohum 20261226, motor başına en çok 6, motorsuz en çok 10) ve koşudan önce incelenmedi. Turdan sonra
 # düzeltme yapılırsa ölçülen yanlış alarm oranı düzeltmeden önceki hâlidir.
 uygulamalar:

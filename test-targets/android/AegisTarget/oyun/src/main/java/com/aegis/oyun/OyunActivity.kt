@@ -37,7 +37,7 @@ class OyunActivity : Activity() {
 /** İlerleme kaydı. Bozuk sürüm dosyayı önce boşaltır, içeriği çok sonra yazar: arada kapatılırsa kayıt kaybolur. */
 private object Kayit {
     private const val GECIKME_MS = 60_000L
-    private var bolumler = List(40) { it }
+    private var bolumler = emptyList<Int>()
 
     private fun metin() = JSONObject().put("bolumler", JSONArray(bolumler)).toString()
 
@@ -51,7 +51,19 @@ private object Kayit {
         } catch (_: JSONException) {
             emptyList() // kayıt bozuk: oyun baştan başlar
         }
-        dosya.writeText(metin())
+        guvenliYaz(dosya)
+    }
+
+    /** Oyuncu dokundu: bölümler açılır ve kaydedilir. Kayıt yitince oyun yeniden dokunulana kadar boş kalır. */
+    fun ilerle(klasor: File) {
+        bolumler = List(40) { it }
+        guvenliYaz(File(klasor, "ilerleme.json"))
+    }
+
+    private fun guvenliYaz(dosya: File) {
+        val yeni = File(dosya.path + ".tmp")
+        yeni.writeText(metin())
+        yeni.renameTo(dosya)
     }
 
     fun yaz(klasor: File) {
@@ -64,9 +76,7 @@ private object Kayit {
                 dosya.writeText(icerik)
             }.start()
         } else {
-            val yeni = File(klasor, "ilerleme.json.tmp")
-            yeni.writeText(icerik)
-            yeni.renameTo(dosya)
+            guvenliYaz(dosya)
         }
     }
 }
@@ -138,6 +148,7 @@ private class OyunView(context: Context) : SurfaceView(context), SurfaceHolder.C
     @Suppress("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (event.action == MotionEvent.ACTION_DOWN) {
+            Kayit.ilerle(context.filesDir)
             secili = (0 until DUGME).firstOrNull { event.y / height in (0.3f + 0.13f * it)..(0.38f + 0.13f * it) } ?: -1
         }
         return true

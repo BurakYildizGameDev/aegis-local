@@ -38,7 +38,7 @@ class HeapError(ValueError):
 class HeldActivity:
     activity: str
     by_app: bool
-    path: tuple[str, ...]  # tutandan ekrana: "com.x.Prefs.instance", "java.util.ArrayList[0]", …
+    path: tuple[str, ...]  # tutandan ekrana: "com.x.Prefs.listeners", "java.lang.Object[]", …
 
 
 @dataclass
@@ -180,8 +180,8 @@ class _Heap:
                 yield struct.unpack_from(">I", self.data, instance[1] + at)[0], name
         elif (array := self.arrays.get(identity)) is not None:
             _, count, at = array
-            for index, target in enumerate(struct.unpack_from(f">{count}I", self.data, at)):
-                yield target, f"[{index}]"
+            for target in struct.unpack_from(f">{count}I", self.data, at):
+                yield target, ""  # sıra yazılmaz: aynı listedeki ekranlar tek satırda toplanır
         elif (holder := self.classes.get(identity)) is not None:
             for name, target in holder.statics:
                 yield target, name
@@ -198,7 +198,7 @@ class _Heap:
     def label(self, identity: int, name: str) -> str:
         kind = self.classes.get(identity) or self.class_of(identity)
         shown = kind.name if kind is not None else "?"
-        return shown + (name if name.startswith("[") else f".{name}")
+        return f"{shown}.{name}" if name else shown.removesuffix("[]") + "[]"
 
 
 def held_activities(data: bytes) -> list[HeldActivity]:

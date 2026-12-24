@@ -90,7 +90,7 @@ def test_app_listener_list_holds_the_closed_screen() -> None:
     d.root(d.array(prefs), tag=0x01, extra=4)
     [held] = held_activities(d.bytes())
     assert (held.activity, held.by_app) == ("com.x.MainActivity", True)
-    assert held.path == ("com.x.Prefs.listeners", "java.lang.Object[1]", "com.x.Main$Listener.this$0")
+    assert held.path == ("com.x.Prefs.listeners", "java.lang.Object[]", "com.x.Main$Listener.this$0")
 
 
 def test_android_itself_holds_the_screen() -> None:

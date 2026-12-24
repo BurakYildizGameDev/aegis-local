@@ -31,6 +31,7 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
   kendisinin tuttuğu ya da toplanmayı bekleyen ekranlar bildirilmez (ADR 0061).
 - Aracın uydurduğu bağlantıya "bu sayfa yok" diyen ekran `UX-ERRDLG-001` sayılmaz.
 - Android: internet izni olmayan uygulamaya, cihazdaki başka süreçlerin ağ trafiği ve sertifika reddi yazılmaz.
+- Android: ayrıntılı donma kaydı geç gelirse ANR bulgusunda ekran adı kısa kayıttan alınır.
 - Android: yalnızca ARM için derlenmiş uygulama x86 emülatörde çeviriyle çalışıyorsa raporda belirtilir; yerel çökmeleri,
   ANR'leri ve ölümleri "olası" sayılır. Kendini sürekli kapatan uygulama da raporun sınırlamalarına yazılır.
 - Android: kendi sürecini sonlandırarak kapanan uygulama (ör. geri tuşuyla çıkılan Godot oyunu) ve yerel çökmenin dökümü
