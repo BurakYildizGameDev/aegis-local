@@ -336,6 +336,38 @@ def test_launch_foreground_deeplink_component() -> None:
     assert not performer.perform(action(ActionType.LAUNCH), state).ok
 
 
+def test_launch_follows_an_app_that_changed_its_launcher_icon() -> None:
+    """F-Droid'in "hesap makinesi olarak gizle" ayarı: manifest'teki başlatıcı kapanır, başkası açılır."""
+    performer, _device, adb = make()
+    current = [".CalculatorActivity"]
+    started: list[str] = []
+
+    def shell(argv: list[str]) -> CompletedCommand | None:
+        if argv[:2] == ["am", "start"]:
+            started.append(argv[-1])
+            if argv[-1] == f"{PKG}/{current[0]}":
+                return done("Status: ok\nTotalTime: 300\n")
+            return CompletedCommand((), 1, "Starting: Intent\n", "Error: Activity class does not exist.", 0.1)
+        if argv[:3] == ["cmd", "package", "query-activities"]:
+            head = "1 activities found:\n  Activity #0:\n    priority=0 match=0x108000\n"
+            return done(f"{head}    {PKG}/{current[0]}\n")
+        return None
+
+    adb.shell_handler = shell
+    assert performer.launch()["achieved"]["total_time_ms"] == 300
+    assert started == [f"{PKG}/.LoginActivity", f"{PKG}/.CalculatorActivity"]
+    performer.launch()
+    assert len(started) == 3  # yeni başlatıcı hatırlanır
+    current[0] = ".Gone"
+    adb.shell_handler = lambda argv: (
+        done("Error: Activity class does not exist.")
+        if argv[:2] == ["am", "start"]
+        else done("No activities found")
+    )
+    with pytest.raises(DriverError, match="does not exist"):
+        performer.launch()
+
+
 def test_launch_without_launcher_and_reset_wait() -> None:
     performer, _device, adb = make()
     performer.app = AppTarget(PKG, None)

@@ -168,3 +168,18 @@ def test_t03_rotate_during_save_and_measured_timings(orch: Orchestrator, adb: Ad
     _settle(orch)
     crashes = [f.title for f in _rules(orch).get("STAB-CRASH-001", [])]
     assert any("IllegalStateException" in t for t in crashes), crashes
+
+
+def test_launch_finds_the_launcher_the_app_switched_to(orch: Orchestrator) -> None:
+    """Manifest'teki başlatıcı artık yok (uygulama simgesini değiştirdi): etkin olan sistemden sorulur."""
+    driver = orch.driver
+    assert isinstance(driver, AndroidDriver)
+    assert driver.performer is not None
+    real = driver.performer.app.launcher
+    driver.performer.app.launcher = f"{PKG}.SwitchedOffActivity"
+    result = driver.performer.launch()
+    assert result["achieved"]["total_time_ms"] is not None
+    found = driver.performer.app.launcher
+    assert found is not None
+    assert real is not None
+    assert found.rsplit(".", 1)[-1] == real.rsplit(".", 1)[-1]

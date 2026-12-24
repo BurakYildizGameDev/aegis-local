@@ -24,6 +24,8 @@ from aegis.core.models import (
 )
 from aegis.drivers.fake.app_model import FakeAppModel
 from aegis.drivers.fake.driver import FakeDriver
+from aegis.engine.orchestrator import COOL_DOWN_MAX_S
+from aegis.engine.recovery import RecoveryLadder
 from aegis.engine.strategies.base import BudgetView, ExplorationStrategy, ScreenGraphView
 from aegis.engine.strategies.unvisited_first import UnvisitedFirst
 from aegis.oracles.base import Oracle, OracleContext
@@ -108,6 +110,31 @@ def test_exactly_ten_crashes_counts_ten(tmp_path: Path) -> None:
     assert sum(1 for e in events if e.kind == "device_event") == 10
     assert len(result.findings) == 1
     assert result.findings[0].occurrences == 10
+
+
+def _recovery_gaps(events: list[RunEvent]) -> list[float]:
+    at = [e.ts for e in events if e.kind == "phase_changed" and e.data["to"] == "recover"]
+    return [b - a for a, b in itertools.pairwise(at)]
+
+
+def test_hopeless_recoveries_wait_longer_and_longer(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Donan cihaz 15 kurtarmayı 10 saniyede tüketiyordu: aralar açılmalı ama sınırlı kalmalı."""
+
+    def frozen(*_args: object, **_detail: object) -> None:
+        raise DriverTimeout("sistem yanıt vermiyor")
+
+    monkeypatch.setattr(RecoveryLadder, "recover", frozen)
+    _, events, _ = run_fake(tmp_path, ALWAYS_CRASH, strategy=TapFirst(), cfg=config(max_recoveries=14))
+    gaps = _recovery_gaps(events)
+    assert gaps[-1] - gaps[0] == pytest.approx(COOL_DOWN_MAX_S, abs=1.0)
+    assert gaps == sorted(gaps)
+
+
+def test_app_that_comes_back_and_crashes_again_is_not_waited_for(tmp_path: Path) -> None:
+    _, events, _ = run_fake(tmp_path, ALWAYS_CRASH, strategy=TapFirst(), cfg=config(max_recoveries=12))
+    gaps = _recovery_gaps(events)
+    assert gaps
+    assert max(gaps) < COOL_DOWN_MAX_S
 
 
 def test_max_recoveries_stops_run(tmp_path: Path) -> None:

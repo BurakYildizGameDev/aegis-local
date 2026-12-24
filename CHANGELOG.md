@@ -25,6 +25,12 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 ### Düzeltildi
 - Android 12 ve sonrasında hızlı dokunma yaklaşık 0,3 yerine 0,1 saniye aralıkla yapılır;
   art arda "geri" de cihazın içinde atılır. Yarış hataları daha dar zamanlamayla sınanır.
+- Android: koşu sırasında simgesini değiştiren uygulama (ör. "hesap makinesi olarak gizle") yeniden açılabilir. Eski
+  başlatıcı bulunamadığı için koşu erken bitiyordu.
+- Cihaz donup uygulama hiç geri gelmiyorsa kurtarma denemeleri arasında 1–6 saniye beklenir; koşu birkaç saniyede pes etmez.
+- Ağ kaosu: her uç noktanın ilk isteği kesin başarısız olur (sunucu hatası), geciken yanıt beklenir ve ulaşılamayan
+  düğme ötekilerin sırasını almaz. Kısa koşularda bu durum çoğu zaman hiç denenmiyordu.
+- Android: koşu sırasında cihaz bağlantısı koparsa "uygulama süreci beklenmedik biçimde sonlandı" bulgusu üretilmez.
 - Bileşen fazı, öğe çizmeyen bir ekranı beklerken süre bütçesini aşmaz (30 saniyelik faz 30,9 saniye sürebiliyordu).
 - Android: bellek sızıntısı şüphesi doğan ekran keşifte iki kez daha açılıp kapatılır. Sızıntılı ekran bir kez
   açıldığında kanıt yetersiz kalıyor, hata kaçabiliyordu.

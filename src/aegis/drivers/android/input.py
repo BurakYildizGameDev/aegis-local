@@ -595,18 +595,12 @@ class InputPerformer:
         LAUNCHER taşır: eylemsiz intent'te `getIntent().getAction()` null döner ve bunu karşılaştıran
         uygulamalar açılışta çöker (A17: iki uygulamada sahte çökme döngüsü)."""
         if self.app.launcher:
-            out = self.adb.shell(
-                "am",
-                "start",
-                "-W",
-                *LAUNCHER_INTENT,
-                "-n",
-                f"{self.app.package}/{self.app.launcher}",
-                timeout_s=60,
-            )
-            if "Error" in out.stdout:
-                raise DriverError(f"başlatılamadı: {out.stdout.strip()[-300:]}")
-            return {"achieved": {"total_time_ms": parse_total_time(out.stdout)}}
+            output = self._start_launcher()
+            if "Error" in output and self._launcher_moved():
+                output = self._start_launcher()
+            if "Error" in output:
+                raise DriverError(f"başlatılamadı: {output.strip()[-300:]}")
+            return {"achieved": {"total_time_ms": parse_total_time(output)}}
         result = self.adb.shell(
             "monkey", "-p", self.app.package, "-c", "android.intent.category.LAUNCHER", "1", check=False
         )
@@ -615,6 +609,27 @@ class InputPerformer:
         if result.rc != 0:
             raise DriverError(f"başlatılamadı: {result.output.strip()[-300:]}")
         return {}
+
+    def _start_launcher(self) -> str:
+        """`am start` hatayı bazı sürümlerde stderr'e ve hata koduyla yazar: çıktının tamamı okunur."""
+        component = f"{self.app.package}/{self.app.launcher}"
+        out = self.adb.shell(
+            "am", "start", "-W", *LAUNCHER_INTENT, "-n", component, timeout_s=60, check=False
+        )
+        return out.output if out.rc == 0 or "Error" in out.output else f"Error: rc {out.rc} {out.output}"
+
+    def _launcher_moved(self) -> bool:
+        """Uygulama kendi simgesini değiştirebilir: eski başlatıcı bileşeni kapanır, başkası açılır (A17 turu:
+        F-Droid'in "hesap makinesi olarak gizle" ayarı). Şimdiki bileşen sistemden sorulur."""
+        package = self.app.package
+        out = self.adb.query(
+            "cmd", "package", "query-activities", "--brief", *LAUNCHER_INTENT, package, check=False
+        )
+        found = re.findall(rf"^\s*{re.escape(package)}/(\S+)\s*$", out.stdout, re.MULTILINE)
+        if not found or self.app.launcher in found:
+            return False
+        self.app = AppTarget(package, found[0])
+        return True
 
     def _wait(self, action: Action, screen: ScreenState) -> dict[str, Any]:
         self.clock.sleep(float(action.params.get("ms", 1000)) / 1000)
