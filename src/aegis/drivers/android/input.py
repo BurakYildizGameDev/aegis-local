@@ -482,6 +482,7 @@ class InputPerformer:
         ön plan adı tek başına yetmez). Yeni süreç PID ile tanınır: events tamponu doluysa yeni satır en
         eskisini iter ve satır SAYISI değişmez (uzun açık emülatör)."""
         seen = {s["pid"] for s in self._proc_starts()}
+        running = set(self._pids())
         self._key("recent")
         self.clock.sleep(RECENTS_SETTLE_S)
         width, height = self.screen_size
@@ -497,8 +498,13 @@ class InputPerformer:
                     "component": start["comp"],
                     "start_reason": start["why"],
                 }
-            if self.current_app is not None and self.current_app()[0] == self.app.package and self._pids():
-                return {"method": "recents", "process_started": False}
+            if self.current_app is not None and self.current_app()[0] == self.app.package:
+                pids = set(self._pids())
+                if pids & running:
+                    return {"method": "recents", "process_started": False}
+                # Süreç, günlük okunduktan sonra başladı (API 30'da görüldü): satırı sonraki turda okunur.
+                if pids and self.clock.now() >= deadline:
+                    return {"method": "recents", "process_started": True}
             if self.clock.now() >= deadline:
                 return None
             self.clock.sleep(0.3)
