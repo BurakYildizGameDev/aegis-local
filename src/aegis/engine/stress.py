@@ -66,6 +66,7 @@ class _Restore:
     """Süreç ölümü senaryosunun geri yükleme karşılaştırması için bekleyen bilgi."""
 
     screen_hash: str
+    form: str
     marker: str | None
     pending: bool = False  # FOREGROUND başarılı; bir sonraki ekran karşılaştırılacak
 
@@ -131,6 +132,7 @@ class StressEngine:
         self._goal: str | None = None
         self._want: str | None = None  # hedef ekran bekleyen senaryo
         self._restore: _Restore | None = None
+        self._form_retried = False  # formu kapanan süreç ölümü senaryosu bir kez yinelendi
         self.stats = _Stats()
 
     # ------------------------------------------------------------ durum
@@ -198,6 +200,8 @@ class StressEngine:
                     "field_restored": (restore.marker in texts) if restore.marker else None,
                 }
             )
+            if restore.marker is not None and self._fields_gone(screen):
+                self._retry_process_death(restore)
 
     def note_request(self, action: Action) -> None:
         """(A13) `action` bir POST/PUT/PATCH/DELETE isteği tetikledi: düğme, adı ne olursa olsun gönderim
@@ -240,6 +244,8 @@ class StressEngine:
 
     # ------------------------------------------------------------ seçim
     def next_action(self, screen: ScreenState, graph: ScreenGraphView) -> Action | None:
+        if self.queue and self._restore is not None and self._form_closed(screen):
+            self._retry_process_death(self._restore)
         if self.queue:
             step = self.queue.pop(0)
             if not self.queue:
@@ -274,6 +280,39 @@ class StressEngine:
         if not self.queue:
             self.current = None
         return steps[0].action
+
+    def _form_closed(self, screen: ScreenState) -> bool:
+        """Süreç ölümü için metin yazılan form, uygulama arka plana alınmadan kapandı mı? (T16, tohum 93:
+        önceki senaryonun kaydı 1,5 sn sonra formu kapattı; süreç liste ekranında öldürüldü, taslağı geri
+        yüklerken çöken form hiç denenmedi.)"""
+        return (
+            self.current == "process_death"
+            and self.queue[0].action.type is ActionType.BACKGROUND
+            and self._restore is not None
+            and self._restore.marker is not None
+            and self._fields_gone(screen)
+        )
+
+    @staticmethod
+    def _fields_gone(screen: ScreenState) -> bool:
+        return (
+            screen.is_target_app
+            and screen.tree_available
+            and not any(e.editable and e.enabled for e in screen.elements)
+        )
+
+    def _retry_process_death(self, restore: _Restore) -> None:
+        """Senaryo bir kez baştan kurulur; form yine kapanırsa olduğu gibi sürer. Form arka plandayken de
+        kapanabilir: o zaman geri yüklenen ekranda alan yoktur."""
+        if self._form_retried:
+            return
+        self._form_retried = True
+        self.done_on["process_death", restore.form] -= 1  # o form yeniden sıranın başına geçer
+        self.stats.interrupted["process_death"] += 1
+        self.queue = []
+        self.current = None
+        self._restore = None
+        self._want = "process_death"
 
     def _pick(self) -> str:
         if self._first_pass:
@@ -488,7 +527,7 @@ class StressEngine:
                     )
                 )
             )
-        self._restore = _Restore(screen_hash=screen.screen_hash, marker=marker)
+        self._restore = _Restore(screen.screen_hash, form_identity(screen), marker)
         tag = {"stress": "process_death"}
         steps += [
             _Step(

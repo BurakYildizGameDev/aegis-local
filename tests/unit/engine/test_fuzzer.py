@@ -17,7 +17,7 @@ from aegis.core.models import (
     UIElement,
 )
 from aegis.engine.canary import CanaryFactory, CanaryRegistry
-from aegis.engine.fuzzer import SECOND_ROUND_PATIENCE, Fuzzer, form_identity, is_submit
+from aegis.engine.fuzzer import FORM_SLICE, SECOND_ROUND_PATIENCE, Fuzzer, form_identity, is_submit
 from aegis.engine.payloads import PayloadSpec, dictionary, load_library
 from aegis.engine.screen_graph import ScreenGraph
 from aegis.engine.strategies.candidates import ActionPolicy
@@ -194,6 +194,75 @@ def test_navigates_back_to_unfinished_form() -> None:
     assert step.target == open_form.target
     assert step.origin == "fuzzer"
     assert step.action_id == ""
+
+
+def _two_forms() -> tuple[ScreenState, ScreenState, ScreenState, ScreenGraph]:
+    """Ana ekran → not formu (yakın) ve ana ekran → liste → çalıştır formu (uzak); formlardan geri dönülür."""
+    note = _screen("s:note", _el("title", editable=True, y=100), _el("save", text="Kaydet", y=200))
+    run = _screen("s:run", _el("command", editable=True, y=100), _el("go", text="Gönder", y=200))
+    graph = ScreenGraph()
+    for h in ("s:home", "s:list", "s:note", "s:run"):
+        graph.observe(h)
+
+    def edge(source: str, button: str | None, target: str) -> None:
+        action = Action(
+            action_id="A",
+            type=ActionType.TAP if button else ActionType.BACK,
+            target=_el(button).locator if button else None,
+            origin="explorer",
+            screen_hash_before=source,
+        )
+        graph.record(source, action, target)
+
+    edge("s:home", "open_note", "s:note")
+    edge("s:home", "open_list", "s:list")
+    edge("s:list", "open_run", "s:run")
+    edge("s:note", None, "s:home")
+    edge("s:run", None, "s:list")
+    edge("s:list", None, "s:home")
+    return HOME, note, run, graph
+
+
+def test_forms_share_the_time_when_saving_returns_to_the_home_screen() -> None:
+    """(Tohum 92) Kaydedince ana ekrana dönülür; hep en yakın forma gidilirse uzaktaki hiç denenmez."""
+    fuzzer = _fuzzer(max_payloads_per_field=12)
+    home, note, run, graph = _two_forms()
+    assert fuzzer.has_work(note)
+    assert fuzzer.has_work(run)
+    note_plan, run_plan = fuzzer.plans["s:note"], fuzzer.plans["s:run"]
+    for _ in range(FORM_SLICE):
+        step = fuzzer.next_action(home, graph)
+        assert step is not None
+        assert step.target is not None
+        assert step.target.resource_id == "p:id/open_note"  # eşitlikte yakın olan
+        _drain_case(fuzzer, note)
+    assert (note_plan.done, run_plan.done) == (FORM_SLICE, 0)
+    step = fuzzer.next_action(home, graph)
+    assert step is not None
+    assert step.target is not None
+    assert step.target.resource_id == "p:id/open_list"
+
+
+def test_form_that_stays_open_gives_way_after_its_slice() -> None:
+    fuzzer = _fuzzer(max_payloads_per_field=12)
+    _, note, run, graph = _two_forms()
+    assert fuzzer.has_work(run)
+    for _ in range(FORM_SLICE):
+        first = fuzzer.next_action(note, graph)
+        assert first is not None
+        assert first.type is ActionType.INPUT_TEXT
+        while fuzzer._queue:
+            fuzzer.next_action(note, graph)
+    step = fuzzer.next_action(note, graph)
+    assert step is not None
+    assert step.type is ActionType.BACK
+    # Yol çalışmıyorsa (ekran değişmiyor) form bırakılmaz: birkaç denemeden sonra kendi vakaları sürer.
+    steps = [fuzzer.next_action(note, graph) for _ in range(4)]
+    assert ActionType.INPUT_TEXT in [s.type for s in steps if s is not None]
+    # Diğer formun vakası kalmadıysa hiç ayrılmaz.
+    alone = _fuzzer(max_payloads_per_field=12)
+    while alone.has_work(note):
+        assert all(s.type is not ActionType.BACK for s in _drain_case(alone, note))
 
 
 def test_known_button_is_used_when_the_home_screen_changed() -> None:
