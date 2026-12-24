@@ -1,9 +1,9 @@
 # Yapılanlar
 
-AegisLocal'ın Android sürümünde bugüne kadar tamamlanan işler. Plan: [Doküman 4 — Android yol haritası](tdd/4_AegisLocal_Yol_Haritasi_Android.md).
+AegisLocal'da bugüne kadar tamamlanan işler. Faz ayrıntıları Android sürümünü (A0–A17) anlatır. Plan: [Doküman 4 — Android yol haritası](tdd/4_AegisLocal_Yol_Haritasi_Android.md).
 Her faz tek bir PR olarak `main`'e birleşiyor. Ayrıntılı değişiklik listesi için [CHANGELOG](../CHANGELOG.md).
 
-Son güncelleme: 15 Aralık 2026 (v0.1.0, v0.2.0 ve **v1.0.0** etiketlendi; A-Faz 0–16 birleşti, A-Faz 17 inceleniyor).
+Son güncelleme: 24 Aralık 2026. Etiketli son sürüm **v1.2.0**; W13, 19a–19b, 21 ve A18–A22 `main`'de, henüz sürüme girmedi.
 
 ## Durum özeti
 
@@ -35,7 +35,18 @@ Son güncelleme: 15 Aralık 2026 (v0.1.0, v0.2.0 ve **v1.0.0** etiketlendi; A-Fa
 | A16.3 | Docker imajı, örnek GitHub Actions iş akışı | #28 | birleşti |
 | A16.4 | Süre ve bellek ölçümü, uzun koşu, `doctor` ipuçları, üretilen ayar referansı | #29 | birleşti |
 | A16.5 | v1.0 belgeleri, sürüm matrisi (T01–T18) → v1.0.0 | #30 | birleşti |
-| A17 | Gerçek uygulama turu: F-Droid'den 60 uygulama, yanlış pozitif düzeltmeleri (ADR 0038, 0039) | — | inceleniyor |
+| A17 | Gerçek uygulama turu: F-Droid uygulamaları, yanlış pozitif düzeltmeleri (ADR 0038, 0039) → v1.0.1 | #33, #34, #36 | birleşti |
+| W1–W3 | Sürücü RPC protokolü, platform bağımsızlığı, Windows test uygulamaları | #35, #37, #38 | birleşti |
+| W4–W10 | Windows sürücüsü, çökme ve donma, gizlilik, statik analiz, saldırı yüzeyi, gerçek uygulama turu → v1.1.0 | #39, #40, #42–#47 | birleşti |
+| W11 | MSI/MSIX kurulumu, Windows ajan paketi → v1.2.0 | #48, #50 | birleşti |
+| W13 | Windows'ta ağ yakalama ve ağ kaosu | #51 | birleşti |
+| 19a, 19b | iOS statik analizi ve simülatör sürücüsü | #52, #53, #55, #56, #58, #59 | birleşti |
+| 21 | Kısa ve uzun koşularda kaçan hatalar: form sırası, çökme nedeni, sızıntı, keşfin takılması | #49, #57, #60, #61, #63, #65, #67–#69, #72 | birleşti |
+| A18 | Parçalı paketler (`.apks`, `.xapk`, `.apkm`, `.aab`) | #62 | birleşti |
+| A19 | Android 11, 12, 13, 15 ve 16'da deneme | #66 | birleşti |
+| A20 | Yanıt vermeyen dokunuş koşuyu durdurmaz | #64 | birleşti |
+| A21 | Kaydırma ve ekran görüntüsü hızı | #70 | birleşti |
+| A22 | Sistemin dosya seçicisi | #71 | birleşti |
 
 ## Şu an çalışanlar
 
