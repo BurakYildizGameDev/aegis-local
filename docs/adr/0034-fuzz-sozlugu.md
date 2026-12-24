@@ -39,6 +39,16 @@ fuzz araçlarındaki otomatik sözlük (AFL, libFuzzer) bu bilgiyi kullanır.
 AegisTarget'ta ölçülen: native 2 (`boom`, `boom: aborting`), DEX'te ondan az sabit; manifest derinliğinde toplam analiz
 süresi 0,1 sn'nin altında.
 
+## Ek (2026-12-24): fuzz süresi formlar arasında paylaşılır
+
+Kabul koşusu (#68, tohum 92) T04'ü kaçırdı. Sözlük ve gönder düğmesi doğruydu; fuzz evresinin 100 saniyesi tek forma gitti.
+Not kaydedilince ana ekrana dönülüyor, fuzzer vakası kalan en yakın formu seçiyor, o da yine not formu oluyordu. `boom`'u
+bekleyen forma hiç sıra gelmedi.
+
+Artık gidilecek form önce denenmiş vaka sayısına göre seçilir (`FORM_SLICE` = 8'lik dilimlerle), eşitlikte yakınlığa göre.
+Kendi ekranında kalan form da her 8 vakada bir, daha az denenmiş ve ulaşılabilen bir form varsa sırayı ona verir. Yol
+tutmazsa (`MAX_GOAL_FAILURES`) formun kendi vakaları sürer.
+
 ## Alternatifler
 
 | Seçenek | Neden seçilmedi |
