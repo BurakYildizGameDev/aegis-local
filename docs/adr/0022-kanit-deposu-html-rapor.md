@@ -95,3 +95,11 @@ paylaşılabilir, kanıtlı bir rapor hedefleniyor. Sözleşmeye dokunan sorular
 - Pillow yoksa ekran görüntüsü önizlemesi yalnızca küçük PNG'ler için gömülür, siyah ekran (FLAG_SECURE)
   tespiti de yapılmaz.
 - SARIF ve JUnit çıktıları bu fazın kapsamı dışındadır (TDD-1 §16.4); sonraki bir fazda gelecek.
+
+## Ek (2026-12-24): aynı içeriğin görüntüsü yeniden çekilmez
+
+20 gerçek uygulama koşusunda (12.091 sn) ekran görüntüleri sürenin %11'ini aldı. Çekimlerin yarısından fazlası UI ağacı
+birebir aynı bir ekranın yeniden görülmesiydi; durum çubuğundaki saat değiştiği için içerik adresli depo bunları
+ayrı dosya sayıyordu. Artık içeriği aynı ekranın görüntüsü diskteyse çekilmez, tamponun sonuna alınır. Raporda önceki
+ekran olarak gösterilen görüntü bu yüzden daha erken çekilmiş olabilir (`captured_at` gerçek çekim zamanıdır). Bulgu
+anındaki görüntü, ağacı okunamayan ekranlar ve aynı ekranda kalınırken yapılan düzenli çekim değişmedi.
