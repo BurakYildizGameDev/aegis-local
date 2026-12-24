@@ -23,6 +23,7 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
   GitHub'ın Mac'inde saniyede 0,1–0,5 eylem (hedef 1).
 
 ### Düzeltildi
+- Bileşen fazı, öğe çizmeyen bir ekranı beklerken süre bütçesini aşmaz (30 saniyelik faz 30,9 saniye sürebiliyordu).
 - Android: bellek sızıntısı şüphesi doğan ekran keşifte iki kez daha açılıp kapatılır. Sızıntılı ekran bir kez
   açıldığında kanıt yetersiz kalıyor, hata kaçabiliyordu.
 - Süreç ölümü senaryosu, metin yazdığı form bu arada kapandıysa forma dönüp baştan kurulur; geri yükleme çökmesi

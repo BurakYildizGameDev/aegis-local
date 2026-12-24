@@ -365,3 +365,22 @@ def test_component_crash_replays_with_same_fingerprint(tmp_path: Path) -> None:
     )
     assert replayed.reason == "replay_reproduced"
     assert replayed.findings[0].fingerprint == found.fingerprint
+
+
+def test_blank_screen_wait_stays_within_the_component_budget(tmp_path: Path) -> None:
+    """Öğe çizmeyen ekran (cihazda Compose'un PreviewActivity'si) 3 sn bekletiyordu: 30 sn yerine 30,9."""
+    model = {
+        **MODEL,
+        "launch_cost_ms": 1600,
+        "screens": {**MODEL["screens"], "share": {"window": "com.x.Share", "elements": []}},
+        "bugs": [],
+    }
+    late = 0
+    for duration in range(60, 160, 5):  # boş ekranın fazın sonuna denk geldiği süreler de olsun
+        (tmp_path / str(duration)).mkdir()
+        _, _, orch = run(tmp_path / str(duration), duration=duration, model=model)
+        summary = orch._component_summary()
+        assert summary is not None
+        assert summary["cases_run"] >= 1
+        late += summary["elapsed_s"] > summary["budget_s"]
+    assert late == 0
