@@ -681,7 +681,7 @@ koruma aşma yapılmaz.
 - **22a — Görüntüyle gezinme** (ADR 0056)
   - [x] Düğme, menü satırı ve tahta karesini görüntüden bulma
   - [x] Tahtadaki hamleyi yeni ekran saymayan kimlik
-  - [ ] Puzzles turunda açılan oyun sayısı artıyor
+  - [x] Puzzles turunda açılan oyun sayısı artıyor (çevrimdışı 11 → 16, çevrimiçi 15 → 17; koşu 51652118826)
 - **22b — Oyuna özgü hatalar**
   - [x] Siyah ya da tek renk kalan ekran (ADR 0057)
   - [x] Donmuş görüntü (ADR 0058)
