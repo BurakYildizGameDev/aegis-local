@@ -140,6 +140,7 @@ LOG_TEXT_HEAD = 200
 # ekrana gitti, uygulama geri yüklerken çökemeden kapandı. Çizim açılıştan 1-2 sn sonra geliyor.
 BLANK_WAIT_S = 3.0
 BLANK_POLL_S = 0.3
+BLANK_CLEANUP_S = 0.5  # bileşen fazında beklemeden sonra gönderilen temizlik BACK'inin payı
 _RESET_TRIGGERS: dict[ResetLevel, tuple[str, ...]] = {
     ResetLevel.RESTART: ("after_launch",),
     ResetLevel.CLEAR_DATA: ("after_launch", "after_clear_data"),
@@ -277,6 +278,7 @@ class Orchestrator:
         self._last_screen: str | None = None
         self._last_texts: tuple[str, ...] = ()
         self._blank_windows: set[str | None] = set()  # beklenip boş kaldığı görülen pencereler
+        self._blank_until: float | None = None  # bileşen fazı: boş ekran en geç bu ana kadar beklenir
         self._current: ScreenState | None = None
         self._was_target = True
         self._stop_reason: str | None = None
@@ -713,6 +715,7 @@ class Orchestrator:
             },
         )
         restart = max(RESTART_MIN_S, self._start_cost + RESTART_MARGIN_S)
+        self._blank_until = began + budget - restart - BLANK_CLEANUP_S
         costs: dict[str, float] = {}  # vaka türü → bugüne kadarki en uzun vaka (ilk tahmin ihtiyatlıdır)
         while not self._stop_requests and not self._stop_reason:
             case = fuzzer.next_case()
@@ -735,6 +738,7 @@ class Orchestrator:
                 self._pending = None
                 self._recover(Problem.DRIVER, error=f"{type(exc).__name__}: {exc}"[:300])
             costs[kind] = max(cost, self.ctx.clock.now() - started)
+        self._blank_until = None
         if not self._stop_requests and not self._stop_reason:
             try:
                 self._reset(ResetLevel.RESTART)
@@ -1185,13 +1189,16 @@ class Orchestrator:
 
     def _drawn(self, screen: ScreenState) -> ScreenState:
         """Hedef uygulamanın öğesiz ekranı: çizilmesi beklenir. Süre dolduysa pencere gerçekten boştur; bir
-        öğesi görülene kadar aynı pencere için yeniden beklenmez."""
-        deadline = self.ctx.clock.now() + BLANK_WAIT_S
+        öğesi görülene kadar aynı pencere için yeniden beklenmez. Bileşen fazında bekleme, fazın bütçesinden
+        yeniden başlatmaya ayrılan süreyi harcamaz."""
+        full = self.ctx.clock.now() + BLANK_WAIT_S
+        deadline = full if self._blank_until is None else min(full, self._blank_until)
         while screen.is_target_app and screen.tree_available and not screen.elements:
             if screen.window_name in self._blank_windows:
                 return screen
             if self.ctx.clock.now() >= deadline:
-                self._blank_windows.add(screen.window_name)
+                if deadline == full:  # erken kesilen bekleme pencerenin boş olduğunu göstermez
+                    self._blank_windows.add(screen.window_name)
                 return screen
             self.ctx.clock.sleep(BLANK_POLL_S)
             screen = self.driver.get_screen()
