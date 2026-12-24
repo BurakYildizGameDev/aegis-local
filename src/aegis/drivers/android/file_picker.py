@@ -1,0 +1,106 @@
+"""Sistemin dosya seçicisinden geçme — ADR 0054.
+
+"Yeni kasa", "Dışa aktar", "Dosya ekle" gibi düğmeler Android'in belge seçicisini (DocumentsUI) açar. Seçici
+başka bir uygulamadır; araç yalnızca geri dönünce o düğmelerin arkasındaki ekranlar hiç görülmüyordu.
+
+`step()` saf fonksiyondur: seçicinin ekranından bir sonraki dokunuşu bulur. Öğe kimlikleri Android 11, 14 ve
+16'nın gerçek ekranlarından alındı (`tests/fixtures/android/ui_picker_*.xml`):
+
+- `button1`: "Kaydet", "Bu klasörü kullan" ve onay pencerelerinin olumlu düğmesi. Etkinse seçim hazırdır.
+- Etkin olmayan `button1`: klasör seçimi, bu klasör verilemez. Bir alt klasöre girilir.
+- `button1` yok: dosya açma. Listedeki ilk dosya seçilir. Dosyayı klasörden ve "diğer uygulamalar" satırından
+  adının altındaki boyut ayırır (ızgarada `details`, listede `metadata`, Android 11'in listesinde `size`).
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Sequence
+from dataclasses import dataclass
+
+from aegis.core.models import UIElement
+
+PACKAGES = frozenset({"com.android.documentsui", "com.google.android.documentsui"})
+MAX_STEPS = 5  # klasör, "bu klasörü kullan", onay + yavaş açılan liste için pay
+MAX_WAITS = 2
+MAX_COMPLETED = 20  # koşu başına; cihazda sınırsız dosya birikmesin
+_SIZE = re.compile(r"\d\s?[kKMGT]?B\b")
+# Android 11'den beri bir uygulamaya verilemeyen klasörler
+_RESERVED_FOLDERS = frozenset({"android", "download", "downloads"})
+
+
+@dataclass
+class PickerState:
+    """Seçicinin bir açılışı boyunca ve açılışlar arasında tutulan bilgi."""
+
+    steps: int = 0
+    waits: int = 0
+    cancelling: bool = False
+    openings: int = 0
+    completed: int = 0
+
+    def closed(self) -> None:
+        self.steps = self.waits = 0
+        self.cancelling = False
+
+
+@dataclass(frozen=True)
+class PickerStep:
+    choice: str  # "confirm" | "file" | "folder" | "wait" | "cancel"
+    target: UIElement | None = None  # None: "wait" bekler, "cancel" BACK
+
+
+def decide_picker(elements: Sequence[UIElement], state: PickerState, allowed: bool) -> PickerStep:
+    """Açılışlar sırayla tamamlanır ve iptal edilir: uygulamanın iptali karşılaması da denenmiş olur.
+
+    `allowed` False ise (fiziksel cihaz) her zaman iptal: kullanıcının dosyası uygulamaya verilmez."""
+    if state.steps == 0:
+        state.openings += 1
+        full = state.completed >= MAX_COMPLETED
+        state.cancelling = not allowed or full or state.openings % 2 == 0
+    state.steps += 1
+    if state.cancelling or state.steps > MAX_STEPS:
+        state.cancelling = True
+        return PickerStep("cancel")
+    found = step(elements)
+    if found is None:
+        if state.waits < MAX_WAITS:  # liste henüz yüklenmemiş olabilir
+            state.waits += 1
+            return PickerStep("wait")
+        state.cancelling = True
+        return PickerStep("cancel")
+    if found.choice in {"confirm", "file"}:
+        state.completed += 1
+    return found
+
+
+def step(elements: Sequence[UIElement]) -> PickerStep | None:
+    own = [e for e in elements if str(e.attributes.get("package", "")) in PACKAGES]
+    confirm = next((e for e in own if _id(e) == "button1"), None)
+    if confirm is not None and confirm.enabled:
+        return PickerStep("confirm", confirm)
+    naming = any(e.editable and _id(e) == "title" for e in own)
+    if confirm is not None and naming:
+        return None  # adı boş dosya kaydedilemez
+    for title, is_file in _entries(own):
+        if confirm is None and is_file:
+            return PickerStep("file", title)
+        if confirm is not None and not is_file and title.text.casefold() not in _RESERVED_FOLDERS:
+            return PickerStep("folder", title)
+    return None
+
+
+def _entries(own: Sequence[UIElement]) -> list[tuple[UIElement, bool]]:
+    """Listedeki (ad, dosya mı) çiftleri: boyut satırı kendi adından sonra, sonraki addan önce gelir."""
+    out: list[tuple[UIElement, bool]] = []
+    for element in own:
+        short = _id(element)
+        if short == "title" and not element.editable and element.text:
+            out.append((element, False))
+        elif short in {"details", "metadata", "size"} and out and _SIZE.search(element.text):
+            out[-1] = (out[-1][0], True)
+    return out
+
+
+def _id(element: UIElement) -> str:
+    return (element.locator.resource_id or "").rsplit("/", 1)[-1]
