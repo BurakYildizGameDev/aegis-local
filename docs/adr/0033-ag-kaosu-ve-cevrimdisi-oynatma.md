@@ -116,7 +116,7 @@ olasılıklarının toplamı 0,40'tır, isteklerin %60'ı bozulmadan geçer. Bir
 | X13: sayfa başarısız, önce | %20 | %35 | %48 | %69 | %82 | %90 |
 | X13, sonra | %100 | %100 | %100 | %100 | %100 | %100 |
 | T12: `items` silinir, önce | %16 | %31 | %46 | %67 | %83 | %92 |
-| T12, sonra | %0 | %18 | %34 | %60 | %80 | %91 |
+| T12, sonra | %0 | %17 | %33 | %59 | %78 | %91 |
 
 T12'nin payı biraz düşer; `/notes` uygulamanın her açılışında istendiği için koşu başına en çok denenen uç noktadır.
 
