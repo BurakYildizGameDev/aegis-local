@@ -30,6 +30,7 @@ from dataclasses import dataclass
 from aegis.core.config import ExploreSection
 from aegis.core.models import Action, ActionType, Capability, ElementType, ScreenState, UIElement
 from aegis.engine.screen_graph import action_signature
+from aegis.engine.strategies.base import ScreenGraphView, traps_back
 
 TEXT_VALUES = ("Aegis", "test 123", "Merhaba dünya", "")
 
@@ -37,6 +38,9 @@ OPENER = 0
 NAVIGATION = 1
 FORM = 2
 _ELLIPSIS = ("...", "…")
+TRAP_BASE_WEIGHT = 0.1  # içeriği hiç değiştirmemiş aday da arada denenir
+
+_BACK = Action(action_id="", type=ActionType.BACK, origin="explorer")
 
 
 @dataclass(frozen=True)
@@ -155,3 +159,35 @@ def build_candidates(
     if include_back and Capability.BACK in capabilities:
         add(Action(action_id="", type=ActionType.BACK, origin="explorer"))
     return out
+
+
+def trap_exit(
+    screen: ScreenState,
+    graph: ScreenGraphView,
+    capabilities: frozenset[Capability],
+    policy: ActionPolicy,
+    rng: random.Random,
+) -> Action | None:
+    """Ekran sınırı doldu ama BACK ekrandan çıkarmıyor: ilerleten adayı seçer (ADR 0039 eki).
+
+    Sayfaları aynı ekran kimliğini taşıyan tanıtım sihirbazında keşfin kalanı BACK ile geçiyordu. Önce hiç
+    denenmemiş aday (son sayfadaki "Bitti"), yoksa ekranın içeriğini en sık değiştiren ("İleri") ağırlıklı
+    rastgele seçilir. None: tuzak değil ya da aday yok; çağıran BACK yapar."""
+    here = screen.screen_hash
+    if Capability.BACK in capabilities and not traps_back(graph, here, action_signature(_BACK)):
+        return None
+    candidates = [
+        c
+        for c in build_candidates(screen, capabilities, policy, rng, include_back=False)
+        if not c.dangerous and graph.faulty_count(here, c.signature) == 0
+    ]
+    if not candidates:
+        return None
+    untried = [c for c in candidates if graph.tried_count(here, c.signature) == 0]
+    if untried:
+        return rng.choice(untried).action
+    weights = [
+        TRAP_BASE_WEIGHT + graph.changed_count(here, c.signature) / graph.tried_count(here, c.signature)
+        for c in candidates
+    ]
+    return rng.choices(candidates, weights)[0].action
