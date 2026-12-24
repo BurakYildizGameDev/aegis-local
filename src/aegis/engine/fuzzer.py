@@ -272,9 +272,16 @@ class Fuzzer:
 
     def next_action(self, screen: ScreenState, graph: ScreenGraphView, inline: bool = False) -> Action | None:
         """Sıradaki fuzz aksiyonu; yapacak iş yoksa None."""
-        if not self.enabled or not screen.is_target_app or not screen.tree_available:
+        if not self.enabled or not screen.is_target_app:
             self.reset_plan()
             return None
+        if not screen.tree_available:
+            # Burada form doldurulmaz ama forma giden yol oyun ekranından geçebilir. Ölçüldü (51645455557):
+            # yol burada unutulunca menüden hep aynı oyuna girildi, aksiyonların %46'sı ona gitti.
+            nav, goal = self._nav, self._goal
+            self.reset_plan()
+            self._nav, self._goal = nav, goal
+            return self._next_step(screen)
         if self._queue:
             if self._queue_form == form_identity(screen):
                 return self._queue.pop(0)
@@ -567,15 +574,9 @@ class Fuzzer:
         """Vakası kalan bir forma giden yolun sıradaki adımı. Önce az denenmiş formlar (`FORM_SLICE`'lık
         dilimlerle), eşitlikte en yakını. Ölçüldü (tohum 92): yalnız yakınlığa bakınca fuzz evresinin 100
         saniyesi tek forma gitti, çöken form hiç denenmedi. `below`: yalnız bundan az vakası olan formlar."""
+        if (step := self._next_step(screen)) is not None:
+            return step
         here = screen.screen_hash
-        if self._nav:
-            expected = self._nav[0].screen_hash_before
-            if expected == here:
-                return self._fresh(self._nav.pop(0))
-            if self._goal is not None:
-                self.goal_failures[self._goal] = self.goal_failures.get(self._goal, 0) + 1
-            self._nav = []
-            self._goal = None
         reachable = graph.reachable(here)
         options = sorted(
             (plan.done // FORM_SLICE, dist, h)
@@ -593,6 +594,18 @@ class Fuzzer:
                 self._goal = goal
                 self._nav = list(path[1:])
                 return self._fresh(path[0])
+        return None
+
+    def _next_step(self, screen: ScreenState) -> Action | None:
+        """Süren yolun sıradaki adımı. Beklenmeyen ekranda yol bırakılır, hedefin başarısızlığı sayılır."""
+        if not self._nav:
+            return None
+        if self._nav[0].screen_hash_before == screen.screen_hash:
+            return self._fresh(self._nav.pop(0))
+        if self._goal is not None:
+            self.goal_failures[self._goal] = self.goal_failures.get(self._goal, 0) + 1
+        self._nav = []
+        self._goal = None
         return None
 
     def _skip(self, screen: ScreenState, goal: str, path: list[Action]) -> int:
