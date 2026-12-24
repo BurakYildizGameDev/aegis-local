@@ -431,7 +431,7 @@ class InputPerformer:
             points = _swipe_points(region, str(params.get("direction", "up")))
         duration = float(params.get("duration_s", 0.3))
         try:
-            self.d.swipe(*points, duration=duration)
+            self._drag(points, duration)
         except Exception:
             self.adb.shell("input", "swipe", *(str(p) for p in points), str(int(duration * 1000)))
         return {"achieved": {"points": list(points)}}
@@ -444,12 +444,16 @@ class InputPerformer:
             region, extra = Bounds(x1=0, y1=0, x2=self.screen_size[0], y2=self.screen_size[1]), {}
         forward = str(action.params.get("direction", "forward")) in {"forward", "down"}
         points = _swipe_points(region, "up" if forward else "down")
-        steps = round(SCROLL_S / self._step_s)
-        steps = max(SCROLL_STEPS_MIN, min(SCROLL_STEPS_MAX, steps))
+        self._drag(points, SCROLL_S)
+        return {**extra, "achieved": {"points": list(points)}}
+
+    def _drag(self, points: tuple[int, int, int, int], duration_s: float) -> None:
+        """Parmağı istenen sürede kaydırır; adım sayısı cihazın ölçülen hızına uyar."""
+        most = max(SCROLL_STEPS_MAX, round(duration_s / NOMINAL_STEP_S))
+        steps = max(SCROLL_STEPS_MIN, min(most, round(duration_s / self._step_s)))
         started = self.clock.now()
         self.d.swipe(*points, steps=steps)
         self._step_s = max(NOMINAL_STEP_S, (self.clock.now() - started) / steps)
-        return {**extra, "achieved": {"points": list(points)}}
 
     # ------------------------------------------------------------ tuşlar ve sistem
     def _back(self, action: Action, screen: ScreenState) -> dict[str, Any]:
