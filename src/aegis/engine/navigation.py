@@ -8,12 +8,16 @@ geçerlidir.
 Bu ekrandan bilinen yol varsa da daha kısası aranır. Ölçüldü: "Kaydet"ten sonra listesi değişen ana ekranda
 düzenleyicinin düğmesi görünürken dolambaçlı yol (başka ekran → geri → düğme) seçiliyor, geri dönüş yine aynı
 hâle getirdiği için düzenleyiciye hiç varılmıyordu.
+
+Bilinen hâlden ödünç alınan ilk adım bu ekranda uygulamadan çıkardıysa kullanılmaz: arama açıkken BACK aramayı
+kapatır, aynı pencerenin aramasız hâlinde uygulamayı kapatır.
 """
 
 from __future__ import annotations
 
 from aegis.core.models import Action, ActionType, Locator, ScreenState
-from aegis.engine.strategies.base import ScreenGraphView
+from aegis.engine.screen_graph import action_signature
+from aegis.engine.strategies.base import ScreenGraphView, leaves_app
 
 
 def find_path(graph: ScreenGraphView, screen: ScreenState, goal: str) -> list[Action] | None:
@@ -23,6 +27,8 @@ def find_path(graph: ScreenGraphView, screen: ScreenState, goal: str) -> list[Ac
             break
         path = graph.path_to(goal, sibling)
         if not path or (best is not None and len(path) >= len(best)):
+            continue
+        if leaves_app(graph, screen.screen_hash, action_signature(path[0])):
             continue
         if path[0].type is ActionType.BACK or is_visible(screen, path[0].target):
             best = path
