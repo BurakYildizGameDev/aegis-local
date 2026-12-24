@@ -9,7 +9,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw
 
 from aegis.core.config import ExploreSection
-from aegis.core.models import Bounds, Capability, ElementType, Locator, ScreenState, UIElement
+from aegis.core.models import ActionType, Bounds, Capability, ElementType, Locator, ScreenState, UIElement
 from aegis.engine.screen_abstraction import content_digest
 from aegis.engine.screen_graph import ScreenGraph
 from aegis.engine.strategies.base import BudgetView
@@ -209,3 +209,40 @@ def test_known_buttons_and_regions_are_tapped_before_the_blind_grid(tmp_path: Pa
     assert "back" in order[5:7]  # yeni yer kalmadı: ızgaradan önce geri dönülür
     assert "grid" in order[6:]
     assert "Delete account" not in order
+
+
+def _visits(tmp_path: Path, pictures: Callable[[int], Draw], steps: int, traps: bool = False) -> list[int]:
+    """Aynı pencerede kalınırken iki geri tuşu arasındaki karar sayıları."""
+    visuals, graph, rng = VisualScreens(), ScreenGraph(), random.Random(5)
+    grid = CoordinateGrid(frozenset(Capability), ExploreSection())
+    lengths = [0]
+    for i in range(steps):
+        screen = visuals.apply(_screen(), _picture(tmp_path / "v.png", pictures(i), (540, 1200)), SIZE)
+        action = grid.next_action(screen, graph, rng, _Budget())  # type: ignore[abstract]
+        assert action is not None
+        back = action.type is ActionType.BACK
+        graph.record(screen.screen_hash, action, screen.screen_hash if traps or not back else "s:list")
+        if back:
+            lengths.append(0)
+        else:
+            lengths[-1] += 1
+    return lengths[:-1]
+
+
+def _tiles(offset: int) -> Draw:
+    def draw(d: ImageDraw.ImageDraw) -> None:
+        for i in range(40):
+            x, y = 30 + 100 * (i % 5) + offset, 130 + 100 * (i // 5)
+            d.rectangle((x, y, x + 60, y + 60), fill=(240, 180, 40))
+
+    return draw
+
+
+def test_unproductive_window_gets_shorter_visits(tmp_path: Path) -> None:
+    """Sudoku tahtası: denenmemiş onlarca bölge kalsa da pencereden çıkılır."""
+    assert _visits(tmp_path, lambda i: _tiles(0), 60)[:4] == [16, 16, 8, 6]  # ilki yeni ekran gördü
+
+
+def test_window_that_ignores_back_is_not_pressed_forever(tmp_path: Path) -> None:
+    lengths = _visits(tmp_path, lambda i: _tiles(0), 90, traps=True)
+    assert len(lengths) <= 5
