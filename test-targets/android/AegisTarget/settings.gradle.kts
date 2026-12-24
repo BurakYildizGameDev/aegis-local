@@ -22,3 +22,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "AegisTarget"
 include(":app")
+include(":oyun")
