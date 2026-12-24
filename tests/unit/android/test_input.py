@@ -404,7 +404,7 @@ def test_rapid_tap_runs_in_the_device_shell_and_uses_its_clock() -> None:
     assert result.achieved["mean_interval_ms"] == 100
     assert clicks == 0
     assert "-lt 3 ]" in scripts[0]
-    assert "input tap " in scripts[0]
+    assert "cmd input tap " in scripts[0]
     assert "${n%.*}" in scripts[0]
 
 
@@ -414,15 +414,11 @@ def test_rapid_tap_reports_only_the_taps_that_happened() -> None:
     assert clicks == 0  # başlamış diziye u2 ile dokunuş eklenmez
 
 
-@pytest.mark.parametrize(
-    "answer",
-    [
-        CompletedCommand((), 9, "", "", 0.0),
-        CompletedCommand((), 0, "T5.000000\n", "java.lang.SecurityException: INJECT_EVENTS", 0.1),
-    ],
-)
-def test_rapid_tap_falls_back_when_the_shell_cannot_tap(answer: CompletedCommand) -> None:
-    result, _, clicks = _bursts(answer)
+@pytest.mark.parametrize("rc", [9, 8])  # 9: Android 11 ve öncesi, 8: ilk giriş reddedildi
+def test_rapid_tap_falls_back_when_the_shell_cannot_tap(rc: int) -> None:
+    result, scripts, clicks = _bursts(CompletedCommand((), rc, "", "", 0.0))
+    assert "-ge 31 ]" in scripts[0]
+    assert '[ -z "$r" ]' in scripts[0]  # Android 11 "No shell command implementation." yazıp 0 döner
     assert result.ok
     assert result.achieved["method"] == "u2_loop"
     assert result.achieved["count"] == clicks == 3

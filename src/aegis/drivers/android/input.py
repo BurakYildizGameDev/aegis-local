@@ -50,14 +50,15 @@ ROTATION_SETTLE_S = 0.8
 SCROLL_S = 0.3
 NOMINAL_STEP_S = 0.005
 SCROLL_STEPS_MIN, SCROLL_STEPS_MAX = 10, 60
-# Art arda dokunuş/tuş cihazın kabuğunda atılır (ADR 0021 eki): u2 ~300 ms, `input` ~100 ms sürüyor.
+# Art arda dokunuş/tuş cihazın kabuğunda atılır (ADR 0021 eki): u2 ~300 ms, `cmd input` ~80 ms sürüyor.
+# Android 11'de `cmd input` 0 döner ama hiçbir şey yapmaz, `input` ise ~570 ms sürer: orada u2 kalır.
 # Zaman yalnız gerçekleşen girişten sonra yazılır; ilk giriş yapılamazsa hiç zaman yoktur ve u2 yolu denenir.
-# `input … &` Android 16'da dokunuş kaybediyor. "1${x#*.}": baştaki sıfır sekizlik sayılmasın.
-_BURST = """[ -n "$EPOCHREALTIME" ] || exit 9
+# Başarılı giriş çıktı yazmaz. "1${x#*.}": baştaki sıfır sekizlik sayılmasın.
+_BURST = """[ "$(getprop ro.build.version.sdk)" -ge 31 ] && [ -n "$EPOCHREALTIME" ] || exit 9
 i=0
 while [ $i -lt {count} ]; do
 t=$EPOCHREALTIME
-input {gesture} || exit 8
+r=$(cmd input {gesture} 2>&1) && [ -z "$r" ] || exit 8
 echo T$t
 i=$((i+1))
 n=$EPOCHREALTIME
@@ -303,9 +304,7 @@ class InputPerformer:
         script = _BURST.format(count=count, gesture=gesture, interval_ms=interval_ms)
         timeout_s = BURST_TIMEOUT_S + count * interval_ms / 1000
         out = self.adb.shell("sh", "-c", script, timeout_s=timeout_s, check=False)
-        # Bazı telefonlar kabuğun dokunmasını yasaklar: `input` hata yazar, giriş olmaz.
-        denied = "SecurityException" in out.output
-        stamps = [] if denied else [float(t) for t in _BURST_STAMP.findall(out.stdout)]
+        stamps = [float(t) for t in _BURST_STAMP.findall(out.stdout)]
         method = "device_shell"
         if not stamps:
             method = "u2_loop"

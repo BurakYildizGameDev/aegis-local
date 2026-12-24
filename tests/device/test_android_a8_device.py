@@ -152,11 +152,12 @@ def test_t03_rotate_during_save_and_measured_timings(orch: Orchestrator, adb: Ad
     rapid = _do(orch, ActionType.RAPID_TAP, "settings_button", count=10, interval_ms=50)
     assert rapid.ok
     assert len(rapid.achieved["intervals_ms"]) == 9
-    assert rapid.achieved["method"] == "device_shell"
+    shell = int(adb.getprop("ro.build.version.sdk")) >= 31
+    assert rapid.achieved["method"] == ("device_shell" if shell else "u2_loop")
     backs = _do(orch, ActionType.BACK, count=3, interval_ms=150)
     assert backs.ok
     assert len(backs.achieved["intervals_ms"]) == 2
-    assert backs.achieved["method"] == "device_shell"
+    assert backs.achieved["method"] == rapid.achieved["method"]
     if not on_main(orch.driver):  # ayarlar açıldıysa geri dönülmüş olmalı; değilse uygulamayı aç
         orch.driver.launch()
     _do(orch, ActionType.TAP, "new_note")
