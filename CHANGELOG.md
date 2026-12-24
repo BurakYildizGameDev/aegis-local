@@ -23,6 +23,8 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 ### Düzeltildi
 - Android'de süre, uygulamadan çıkıp dönmekle daha az harcanır: stres aşaması dosya seçici gibi dış ekran açan düğmeyi
   iki denemeden sonra bırakır, ana ekrandan doğrudan uygulamaya dönülür.
+- Android'de kaydırma yavaş cihazda da yaklaşık 0,3 saniye sürer (GitHub'daki emülatörde 2,1 saniyeydi); içeriği aynı
+  ekranın görüntüsü yeniden çekilmez.
 - Android'de yanıt vermeyen bir dokunuş koşuyu 5 dakika durdurmaz: 30 saniye sonra cihazdaki sunucu yeniden başlatılır.
   Sistem penceresini kapatan dokunuşun da `adb` yedeği var.
 - Sürenin son eylemi uygulamayı çökertirse çökme doğru nedenle raporlanır; sonraki aşama uygulamayı yeniden açtığı için
