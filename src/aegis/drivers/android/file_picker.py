@@ -36,7 +36,7 @@ class PickerState:
     steps: int = 0
     waits: int = 0
     cancelling: bool = False
-    openings: int = 0
+    cancel_next: bool = False  # son sonuç seçimdi: sıradaki açılış bilerek iptal edilir
     completed: int = 0
 
     def closed(self) -> None:
@@ -53,11 +53,14 @@ class PickerStep:
 def decide_picker(elements: Sequence[UIElement], state: PickerState, allowed: bool) -> PickerStep:
     """Açılışlar sırayla tamamlanır ve iptal edilir: uygulamanın iptali karşılaması da denenmiş olur.
 
+    Sıra yalnız gerçekleşen seçimle değişir. Ölçüldü (KeePassDX): boş listeli "kasa aç" tamamlama sırasını
+    harcıyor, ardından gelen "yeni kasa" dört açılışın dördünde de iptale düşüyor, kasa hiç oluşmuyordu.
+
     `allowed` False ise (fiziksel cihaz) her zaman iptal: kullanıcının dosyası uygulamaya verilmez."""
     if state.steps == 0:
-        state.openings += 1
         full = state.completed >= MAX_COMPLETED
-        state.cancelling = not allowed or full or state.openings % 2 == 0
+        state.cancelling = not allowed or full or state.cancel_next
+        state.cancel_next = False
     state.steps += 1
     if state.cancelling or state.steps > MAX_STEPS:
         state.cancelling = True
@@ -71,6 +74,7 @@ def decide_picker(elements: Sequence[UIElement], state: PickerState, allowed: bo
         return PickerStep("cancel")
     if found.choice in {"confirm", "file"}:
         state.completed += 1
+        state.cancel_next = True
     return found
 
 

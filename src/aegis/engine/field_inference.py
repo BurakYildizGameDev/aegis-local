@@ -48,6 +48,17 @@ KEYWORDS: tuple[tuple[FieldType, frozenset[str], tuple[str, ...]], ...] = (
     ),
 )  # fmt: skip
 
+# "Parola tekrarı" alanı: aynı tipteki önceki alanın değerini ister
+CONFIRMED_TYPES = frozenset({"password", "email"})
+_CONFIRM_WORDS = frozenset(
+    {
+        "confirm", "confirmation", "confirmed", "repeat", "repeated", "retype", "reenter", "again", "verify",
+        "verification", "tekrar", "tekrari", "tekrarla", "tekrarlayin", "yeniden", "dogrula", "dogrulama",
+        "dogrulayin", "password2", "passwd2", "pwd2", "pass2", "parola2", "sifre2", "email2", "mail2",
+    }
+)  # fmt: skip
+_CONFIRM_PHRASES = ("re enter", "re type")
+
 # Android inputType sınıf/varyasyon adları → tip (sürücü bu adları virgül/| ile ayrılmış verir)
 INPUT_TYPES: dict[str, FieldType] = {
     "textpassword": "password",
@@ -123,6 +134,15 @@ def nearby_label(element: UIElement, screen: ScreenState) -> str | None:
         if best is None or distance < best[0]:
             best = (distance, other.text)
     return best[1] if best else None
+
+
+def is_confirmation(element: UIElement, screen: ScreenState) -> bool:
+    """Alan başka bir alanın tekrarı mı? Kendi ipucu/kimliği, yoksa yanındaki etiket söyler."""
+    own = (element.hint, element.locator.resource_id or "", element.content_desc)
+    return any(
+        _CONFIRM_WORDS & set(tokens) or any(p in " ".join(tokens) for p in _CONFIRM_PHRASES)
+        for tokens in map(words, (*own, nearby_label(element, screen) or ""))
+    )
 
 
 def infer_field_type(element: UIElement, screen: ScreenState | None = None) -> FieldType:

@@ -25,6 +25,12 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 ### Düzeltildi
 - Yetkilendirme testi: kapsam dışı bir adresin çerezi (ör. Android'in bağlantı denetimi) yüzünden rapor ikinci kullanıcıyı
   yok sayabiliyor, giriş süresinin tamamı boşuna bekleniyordu.
+- Android: boş dosya listesi, dosya seçicideki "tamamla" sırasını harcamaz. "Yeni kasa" gibi kayıt ekranları hep iptale
+  düşebiliyordu.
+- Fuzz: formların ilk denemeleri bitince kalan değerler 8'erlik dilimlerle denenir, aralarda keşif sürer. Önceden tek bir
+  arama kutusu fuzz süresinin tamamını alabiliyordu.
+- Fuzz: "parola tekrarı" ve "e-posta tekrarı" alanına eşinin değeri yazılır. İki alana hep farklı değer gidiyor, kayıt
+  ve kasa oluşturma formları "parolalar uyuşmuyor" hatasını geçemiyordu.
 - Android: ekran ağacı ve ön plandaki uygulama aynı anda okunur. İkisi tutmuyorsa ekran bir kez daha okunur.
 - Android 12 ve sonrasında hızlı dokunma yaklaşık 0,3 yerine 0,1 saniye aralıkla yapılır;
   art arda "geri" de cihazın içinde atılır. Yarış hataları daha dar zamanlamayla sınanır.

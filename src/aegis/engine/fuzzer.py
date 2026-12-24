@@ -12,6 +12,8 @@ kalmadığında `None` döner ve orkestratör keşif stratejisine düşer (yeni 
 Canary payload'ları ve geçerli değerlerdeki `{canary}` yer tutucuları `CanaryRegistry`'den çekilir;
 hangi canary'nin hangi aksiyonla girildiği aksiyon gönderilince bağlanır (`bind_action`).
 
+"Parola tekrarı" alanı eşinin değerini alır (ADR 0055); yalnız kendi tek vakasında farklı değer yazılır.
+
 Satır içi fuzz (`explore.inline_fuzz`): keşif yeni bir form ekranı gördüğünde orkestratör o ekran için
 `inline_cases_per_screen` vaka çalıştırır; böylece fuzz yalnızca keşfin sonradan ulaştığı ekranlarla
 sınırlı kalmaz. (W9b) Sınır pencere adı başına da uygulanır: fuzz'ın yazdığı metin aynı diyaloğu yeni ekran
@@ -33,7 +35,13 @@ from aegis.core.config import FuzzSection
 from aegis.core.models import Action, ActionResult, ActionType, Capability, ScreenState, UIElement
 from aegis.core.seeds import derive_seed
 from aegis.engine.canary import CanaryRegistry
-from aegis.engine.field_inference import FieldType, fold, infer_field_type
+from aegis.engine.field_inference import (
+    CONFIRMED_TYPES,
+    FieldType,
+    fold,
+    infer_field_type,
+    is_confirmation,
+)
 from aegis.engine.payloads import Generated, PayloadLibrary, PayloadSpec, generate
 from aegis.engine.screen_graph import action_signature
 from aegis.engine.strategies.base import ScreenGraphView
@@ -52,6 +60,7 @@ _NEEDS_FIELD = frozenset({"search", "ara"})
 _WORD = re.compile(r"[a-z0-9]+")
 MAX_GOAL_FAILURES = 2
 FORM_SLICE = 8  # bir form art arda bu kadar vakadan sonra sırayı daha az denenmiş forma verir
+EXPLORE_SLICE = 32  # ikinci turun iki dilimi arasında keşfe kalan aksiyon
 SECOND_ROUND_PATIENCE = 10  # yolu bilinmeyen form için bu kadar kez keşfe fırsat verilir
 DICTIONARY_STEP = 3  # her üçüncü vaka uygulamanın kendi sabitlerinden: ilk vakalar genel payload'lara kalır
 _CANARY_KINDS: frozenset[str] = frozenset(
@@ -64,6 +73,7 @@ class _Field:
     signature: str
     element: UIElement
     field_type: FieldType
+    repeats: str | None = None  # "parola tekrarı" alanı: değerini tekrarladığı alanın imzası
 
 
 @dataclass
@@ -205,6 +215,7 @@ class Fuzzer:
         self.goal_failures: dict[str, int] = {}
         self._shortcuts: set[tuple[str, str]] = set()  # denenen (ekran, hedef) kısa yolları
         self._option_defaults: dict[tuple[str, str], bool] = {}  # (form, seçenek imzası) → ilk görülen durum
+        self._explore_left = 0  # ikinci turun sıradaki diliminden önce keşfe kalan aksiyon
         self._idle = 0  # bekleyen form var ama yolu yok: art arda kaç kez
         self.cases = 0
         self.payloads_sent: dict[str, int] = {}
@@ -293,32 +304,51 @@ class Fuzzer:
         if action is not None:
             self._idle = 0
             return action
-        if not self._second_round():
+        if not self._second_round(screen, graph):
             return None
         plan = self._plan_for(screen)
         if plan is not None and plan.pending:
             return self._start_case(screen, plan)
         return self._navigate(screen, graph)
 
-    def _second_round(self) -> bool:
+    def _second_round(self, screen: ScreenState, graph: ScreenGraphView) -> bool:
         """Ulaşılabilen formların denemeleri bitince alan başına sınırı aşan payload'lar da sıraya girer.
         Ölçüldü (2 saatlik koşu): denemeler fuzz aşamasının 6. dakikasında bitti, kalan 34 dakikada kitaplığın
         yarısı hiç denenmeden yalnız gezildi. Yolu bilinmeyen form sonsuza kadar beklenmez (40 dakikalık koşu:
-        14 denemesi kalan böyle bir form ikinci turu hiç başlatmadı)."""
+        14 denemesi kalan böyle bir form ikinci turu hiç başlatmadı).
+
+        Tur, ulaşılabilen en az denenmiş formdan `FORM_SLICE` vakalık dilimlerle ilerler; aralarda
+        `EXPLORE_SLICE` aksiyon keşfe kalır. Ölçüldü (gerçek uygulama turu): 20 koşunun 11'inde ikinci tur
+        fuzz fazının 96-179 saniyesini birkaç alana harcadı ve keşfi durdurdu; başlamadığı iki uygulamada o
+        sürede 35-87 yeni ekran bulundu."""
+        if self._explore_left > 0:
+            self._explore_left -= 1
+            return False
         if any(p.pending and self.goal_failures.get(h, 0) < MAX_GOAL_FAILURES for h, p in self.plans.items()):
             self._idle += 1
             if self._idle < SECOND_ROUND_PATIENCE:
                 return False
         self._idle = 0
-        added = False
-        for plan in self._forms.values():
-            added = added or bool(plan.rest)
-            plan.pending.extend(plan.rest)
-            plan.rest = []
-        return added
+        here = screen.screen_hash
+        near = {here, *graph.reachable(here)}
+        plan = min(
+            (
+                p
+                for h, p in self.plans.items()
+                if p.rest and h in near and (h == here or self.goal_failures.get(h, 0) < MAX_GOAL_FAILURES)
+            ),
+            key=lambda p: p.done,
+            default=None,
+        )
+        if plan is None:
+            return False
+        plan.pending.extend(plan.rest[:FORM_SLICE])
+        plan.rest = plan.rest[FORM_SLICE:]
+        self._explore_left = EXPLORE_SLICE
+        return True
 
     def on_result(self, action: Action, result: ActionResult) -> None:
-        if action.payload_id and action.origin == "fuzzer":
+        if action.payload_id and action.origin == "fuzzer" and not action.params.get("repeats"):
             self.payloads_sent[action.payload_id] = self.payloads_sent.get(action.payload_id, 0) + 1
         canary = action.params.get("canary")
         if isinstance(canary, str):
@@ -343,7 +373,13 @@ class Fuzzer:
             if sig in seen:
                 continue
             seen.add(sig)
-            out.append(_Field(sig, element, infer_field_type(element, screen)))
+            field_type = infer_field_type(element, screen)
+            repeats = None
+            if field_type in CONFIRMED_TYPES and is_confirmation(element, screen):
+                # En yakın önceki asıl alan: "eski parola, yeni parola, tekrar" formunda yeni parola.
+                originals = [f for f in out if f.field_type == field_type and f.repeats is None]
+                repeats = originals[-1].signature if originals else None
+            out.append(_Field(sig, element, field_type, repeats))
         return out
 
     def _plan_for(self, screen: ScreenState) -> _ScreenPlan | None:
@@ -363,17 +399,21 @@ class Fuzzer:
         rng = random.Random(derive_seed(self.master_seed, "fuzzer", here))
         per_field: list[list[tuple[str, PayloadSpec]]] = []
         rest: list[list[tuple[str, PayloadSpec]]] = []
+        mismatches: list[tuple[str, PayloadSpec]] = []
         for f in fields:
             chosen = self.library.select(
                 f.field_type, self.config.categories, rng, self.config.max_payloads_per_field
             )
+            if f.repeats is not None:  # uymayan tekrar her değerde aynı hatayı verir: bir vaka, en sonda
+                mismatches += [(f.signature, spec) for spec in chosen[:1]]
+                continue
             _long_text_early(chosen)
             for n, spec in enumerate(self._dictionary_for(f.field_type), 1):
                 chosen.insert(min(n * DICTIONARY_STEP - 1, len(chosen)), spec)
             per_field.append([(f.signature, spec) for spec in chosen])
             rest.append([(f.signature, spec) for spec in self._left_out(f.field_type, chosen)])
         plan = _ScreenPlan(
-            pending=_round_robin(per_field),
+            pending=_round_robin(per_field) + mismatches,
             rest=_round_robin(rest),
             field_types={f.signature: f.field_type for f in fields},
         )
@@ -404,9 +444,15 @@ class Fuzzer:
             self.cases += 1
             steps = [self._input(target, spec, screen)]
             if self.config.submit_after_input:
+                written = {signature: steps[0]}
                 for other in fields.values():
-                    if other.signature != signature:
-                        steps.append(self._fill(other, screen))
+                    if other.signature == signature:
+                        continue
+                    # Eşinin kendisi sınanıyorsa ya da geçerli değer aldıysa aynısı yazılır.
+                    original = written.get(other.repeats) if other.repeats is not None else None
+                    fill = self._fill(other, screen) if original is None else self._repeat(other, original)
+                    written[other.signature] = fill
+                    steps.append(fill)
                 if self.config.toggle_options:
                     steps.extend(self._toggles(screen, first_case=plan.done == 1))
                 long = len(steps[0].payload or "") >= LONG_TEXT
@@ -439,6 +485,12 @@ class Fuzzer:
             value = template.replace("{canary}", canary)
         generated = Generated(f"valid.{target.field_type}", value, canary)
         return self._input_action(target, generated, {"field_type": target.field_type, "fill": True})
+
+    @staticmethod
+    def _repeat(target: _Field, original: Action) -> Action:
+        return original.model_copy(
+            update={"target": target.element.locator, "params": {**original.params, "repeats": True}}
+        )
 
     def _input_action(self, target: _Field, generated: Generated, params: dict[str, object]) -> Action:
         extra: dict[str, object] = dict(params)
