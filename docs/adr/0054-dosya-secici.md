@@ -24,7 +24,8 @@ dakikada yalnız 21 ekran görüldü.
    Android 11, 14 ve 16 emülatörlerinden alınan gerçek dökümlerden çıkarıldı ve testlere eklendi.
    Dokunma uiautomator ile dosyanın adına yapılır: üç sürümde 12 denemenin 12'sinde dosya seçildi. `adb shell input
    tap` Android 11'de seçmiyor; simgeye dokunmak hiçbir sürümde seçmiyor.
-3. **Tamamlama ve iptal sırayla.** Tek sayılı açılışlar tamamlanır, çift sayılılar iptal edilir. İptal
+3. **Tamamlama ve iptal sırayla.** Bir seçimden sonraki açılış iptal edilir, iptalden sonraki yeniden
+   tamamlanır. Seçilecek dosya bulunamayan açılış sırayı değiştirmez (Faz 21o). İptal
    (`RESULT_CANCELED`) uygulamaların sık atladığı bir yol; önceden yalnız o deneniyordu.
 4. **Yalnız emülatörde.** Fiziksel cihazda her açılış iptal edilir: kullanıcının dosyası test edilen uygulamaya verilmez,
    cihazına dosya yazılmaz.
