@@ -144,6 +144,12 @@ CRASH_FLUSH_POLL_S = 0.25
 CRASH_FLUSH_MAX_S = HOLD_S + 0.75  # ölüm sonrası crash bloğu/am_* gelsin diye en fazla bu kadar beklenir
 
 
+# ARM çevirisi altında uygulamanın değil çeviricinin hatası olabilecek olaylar (Java istisnası değil)
+_TRANSLATION_SUSPECTS = frozenset(
+    {DeviceEventType.CRASH_NATIVE, DeviceEventType.ANR, DeviceEventType.PROCESS_DIED}
+)
+
+
 class AndroidDriver(BaseDriver):
     platform = Platform.ANDROID
 
@@ -249,7 +255,7 @@ class AndroidDriver(BaseDriver):
                 self._translated = runs_translated(self.apk_meta, info.abi)
                 if self._translated:
                     self._notices.append(
-                        {"name": "translated_abi", "apk": list(self.apk_meta.abis), "device": info.abi}
+                        {"name": "translated_abi", "built_for": list(self.apk_meta.abis), "device": info.abi}
                     )
             checks.append(self._check_u2())
         return PreflightReport(checks=tuple(checks))
@@ -901,13 +907,13 @@ class AndroidDriver(BaseDriver):
             self._assembler.feed(stream, line)
 
     def _enrich(self, events: list[DeviceEvent]) -> list[DeviceEvent]:
-        """Çıkış sebebi eklenir; ARM çevirisiyle çalışan uygulamanın yerel çökmesi ve ANR'si işaretlenir."""
+        """Çıkış sebebi eklenir; ARM çevirisiyle çalışan uygulamanın çökmesi, ANR'si ve ölümü işaretlenir."""
         events = self._with_exit_info(events)
         if not self._translated:
             return events
         return [
             e.model_copy(update={"metadata": {**e.metadata, "translated": True}})
-            if e.type in (DeviceEventType.CRASH_NATIVE, DeviceEventType.ANR)
+            if e.type in _TRANSLATION_SUSPECTS
             else e
             for e in events
         ]

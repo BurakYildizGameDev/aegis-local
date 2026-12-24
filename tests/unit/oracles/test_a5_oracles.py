@@ -436,3 +436,14 @@ def test_windows_hang_stays_confirmed_otherwise(meta: dict[str, Any]) -> None:
     [c] = AnrOracle().on_event(Ctx(), _win_hang(**meta))
     assert c.confidence is Confidence.CONFIRMED
     assert "sonrası" not in c.title
+
+
+def test_death_under_arm_translation_is_only_possible() -> None:
+    """Llegar: süreç kayıtsız SIGSEGV ile öldü; oyun ARM çevirisiyle çalışıyordu (tur 51670575154)."""
+    [plain] = ProcessDeathOracle().on_event(Ctx(), dev("process_died", exit_reason="SIGNALED"))
+    [translated] = ProcessDeathOracle().on_event(
+        Ctx(), dev("process_died", exit_reason="SIGNALED", translated=True)
+    )
+    assert plain.confidence is Confidence.LIKELY
+    assert translated.confidence is Confidence.POSSIBLE
+    assert "telefonda doğrulayın" in translated.description

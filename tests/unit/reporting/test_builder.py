@@ -136,6 +136,6 @@ def test_app_that_keeps_closing_itself_is_noted(
 def test_translated_app_is_noted(tmp_path: Path) -> None:
     run_dir = create_run_dir(tmp_path, "x", datetime(2026, 12, 9))
     with EventWriter(run_dir.events_path, FakeClock()) as writer:
-        writer.write("technical", {"name": "translated_abi", "apk": ["arm64-v8a"], "device": "x86_64"})
+        writer.write("technical", {"name": "translated_abi", "built_for": ["arm64-v8a"], "device": "x86_64"})
     run_dir.manifest_path.write_text("[]", encoding="utf-8")
     assert any("arm64-v8a için derlenmiş, cihaz x86_64" in n for n in build_report(run_dir).limitations)

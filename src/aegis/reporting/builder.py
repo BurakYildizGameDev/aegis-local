@@ -333,7 +333,7 @@ def _limitations(events: list[RunEvent], started: RunEvent | None, finished: Run
             notes.append(f"Statik analiz başarısız oldu ({event.data.get('error')}); statik bulgular eksik.")
         elif name == "translated_abi":
             notes.append(
-                f"Uygulama {', '.join(event.data.get('apk') or [])} için derlenmiş, cihaz "
+                f"Uygulama {', '.join(event.data.get('built_for') or [])} için derlenmiş, cihaz "
                 f"{event.data.get('device')}: kodu emülatör çevirerek çalıştırdı. Yavaşlık, ANR ve yerel "
                 "çökmeler çeviriden gelebilir; bunları gerçek bir telefonda doğrulayın."
             )

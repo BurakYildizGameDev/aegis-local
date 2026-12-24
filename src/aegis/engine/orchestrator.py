@@ -1351,6 +1351,8 @@ class Orchestrator:
         if secret and result.text_after:
             shown = shown.model_copy(update={"text_after": redaction_token(result.text_after)})
         performed: dict[str, Any] = {"result": shown.model_dump(mode="json", exclude_none=True)}
+        if action.type in _DIRECT_STARTS:
+            self._blank.restarted()
         if action.type is ActionType.START_COMPONENT and action.params.get("kind") == "provider":
             performed["component"] = component_context(action)  # provider'da kanıt sonucun kendisidir
         self._emit("action_performed", performed)
@@ -1511,6 +1513,8 @@ class Orchestrator:
         if not outcome.ok:
             self._stop_reason = outcome.stop_reason or "unrecoverable"
             return
+        if problem is Problem.APP_DIED:  # takılma kurtarmasında sayaç sürer: ekran gerçekten boş olabilir
+            self._blank.restarted()
         if resume is not None and self.sm.can(resume):
             self._go(resume)
 

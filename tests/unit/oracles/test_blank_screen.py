@@ -46,6 +46,17 @@ def test_leaving_the_window_restarts_the_clock() -> None:
     assert watch.observe(".Game", True, 15, 20) is None
 
 
+def test_repeated_launches_do_not_add_up_to_a_blank_screen() -> None:
+    """Plutonic: bileşen fazı oyunu 3 sn'de bir açtı, her açılış birkaç saniye siyahtı (tur 51670565260)."""
+    watch = BlankWatch()
+    watch.observe(".Game", False, 0, 0)
+    for i in range(1, 12):
+        watch.restarted()
+        assert watch.observe(".Game", True, 3 * i, 2 * i) is None
+    # Son açılıştan sonra hâlâ siyahsa bulunur.
+    assert watch.observe(".Game", True, 46, 40) is not None
+
+
 @pytest.mark.parametrize(
     ("after", "suffix"),
     [("background", ": arka plandan dönünce"), ("rotate", ": ekran döndürülünce"), ("", "")],
