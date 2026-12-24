@@ -102,3 +102,12 @@ sorular:
   (monkey) kullanılır ve rapora `launcher_fallback` olarak yazılır.
 - `am send-trim-memory` uygulamanın davranışını değiştirebilir; bellek trendi oracle'ı ölçüm öncesi bunu
   hâlâ göndermez (TDD-2 §6.9). Yalnızca stres senaryosu gönderir.
+
+## Ek (2026-12-24): formu kapanan süreç ölümü senaryosu
+
+#70'in kabul koşusu (tohum 93) T16'yı kaçırdı. Hızlı dokunma senaryosunun kaydettiği not formu 1,5 saniye sonra kapattı;
+o sırada süreç ölümü senaryosu metni yazmıştı. Süreç liste ekranında öldürüldü, taslağı geri yüklerken çöken form hiç
+denenmedi.
+
+Metin yazıldıktan sonra ekranda düzenlenebilir alan kalmadıysa senaryo arka plana almadan bırakılır ve forma dönülüp bir
+kez baştan kurulur. İkincisinde form yine kapanırsa senaryo bulunduğu ekranda sürer.
