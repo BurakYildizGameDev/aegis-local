@@ -7,6 +7,7 @@ from aegis.core.config import RunConfig
 from aegis.core.events import RunEvent
 from aegis.core.findings import Confidence
 from aegis.core.models import Action, Capability
+from aegis.oracles.anr import AnrOracle
 from aegis.oracles.base import CanaryLookup
 from aegis.oracles.crash import CrashOracle
 
@@ -150,3 +151,12 @@ def test_native_crash_under_arm_translation_is_only_possible() -> None:
     assert "ARM" not in plain.description
     assert translated.confidence is Confidence.POSSIBLE
     assert "Gerçek bir telefonda doğrulayın" in translated.description
+
+
+def test_anr_under_arm_translation_is_only_possible() -> None:
+    meta = {"reason": "Input dispatching timed out"}
+    [plain] = AnrOracle().on_event(Ctx(), device_event("anr", "", metadata=meta))
+    [translated] = AnrOracle().on_event(Ctx(), device_event("anr", "", metadata={**meta, "translated": True}))
+    assert plain.confidence is Confidence.CONFIRMED
+    assert translated.confidence is Confidence.POSSIBLE
+    assert translated.fingerprint_key == plain.fingerprint_key

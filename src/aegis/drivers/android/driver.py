@@ -901,13 +901,13 @@ class AndroidDriver(BaseDriver):
             self._assembler.feed(stream, line)
 
     def _enrich(self, events: list[DeviceEvent]) -> list[DeviceEvent]:
-        """Çıkış sebebi eklenir; ARM çevirisiyle çalışan uygulamanın yerel çökmesi işaretlenir."""
+        """Çıkış sebebi eklenir; ARM çevirisiyle çalışan uygulamanın yerel çökmesi ve ANR'si işaretlenir."""
         events = self._with_exit_info(events)
         if not self._translated:
             return events
         return [
             e.model_copy(update={"metadata": {**e.metadata, "translated": True}})
-            if e.type is DeviceEventType.CRASH_NATIVE
+            if e.type in (DeviceEventType.CRASH_NATIVE, DeviceEventType.ANR)
             else e
             for e in events
         ]

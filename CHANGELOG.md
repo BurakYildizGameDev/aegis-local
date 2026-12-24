@@ -26,7 +26,7 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 
 ### Düzeltildi
 - Android: yalnızca ARM için derlenmiş uygulama x86 emülatörde çeviriyle çalışıyorsa raporda belirtilir; yerel çökmeleri
-  "kesin" değil "olası" sayılır. Kendini sürekli kapatan uygulama da raporun sınırlamalarına yazılır.
+  ve ANR'leri "kesin" değil "olası" sayılır. Kendini sürekli kapatan uygulama da raporun sınırlamalarına yazılır.
 - Android: kendi sürecini sonlandırarak kapanan uygulama (ör. geri tuşuyla çıkılan Godot oyunu) ve yerel çökmenin dökümü
   alınırken görünen kısa ömürlü kopya artık `STAB-DEATH-001` bulgusu üretmez.
 - Android: Godot oyunlarında düğmeler ekran görüntüsünden aranır; motorun gizli metin alanı ekranı form gibi gösteriyordu.

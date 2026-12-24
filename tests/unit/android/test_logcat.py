@@ -693,3 +693,39 @@ def test_crash_dump_copy_is_not_a_process_death(bildirildi: bool, olumler: list[
     olaylar = assembler.poll(40.0, force=True)
     assert [e.pid for e in olaylar if e.type is DeviceEventType.CRASH_NATIVE] == [6595]
     assert [e.pid for e in olaylar if e.type is DeviceEventType.PROCESS_DIED] == olumler
+
+
+def test_self_kill_survives_the_stream_filter() -> None:
+    """Okuyucunun `main` süzgeci satırı atarsa kapanan oyun yine ölüm sayılır (tur 51667317675)."""
+    lines = {
+        "main": [
+            "15.000  6614  6614 I SDL     : gürültü",
+            "15.000  6614  6614 I Process : Sending signal. PID: 6614 SIG: 9",
+        ],
+        "events": [
+            f"10.000   553   583 I am_proc_start: [0,6614,10192,{PKG},top-activity,{{}}]",
+            f"15.050   553  2122 I am_proc_died: [0,6614,{PKG},0,2]",
+        ],
+    }
+    opens = dict.fromkeys(lines, 0)
+    reopened = threading.Event()
+
+    def opener(argv: Sequence[str]) -> Any:
+        name = "events" if "events" in argv else "main"
+        opens[name] += 1
+        if all(n >= 2 for n in opens.values()):
+            reopened.set()
+        return FakeProc(lines[name] if opens[name] == 1 else [])
+
+    hub = LogcatHub(
+        FakeAdb(), opener=opener, sleep=lambda s: None, streams={k: STREAMS[k] for k in ("main", "events")}
+    )
+    hub.start(clear=False)
+    assert reopened.wait(5)
+    hub.stop()
+    fed = hub.drain_lines()
+    assert not any("gürültü" in line for _, line in fed)
+    assembler = EventAssembler(PKG)
+    for stream, line in fed:
+        assembler.feed(stream, line)
+    assert assembler.poll(30.0) == []

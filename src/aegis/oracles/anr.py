@@ -78,6 +78,12 @@ class AnrOracle(Oracle):
         title = f"Uygulama yanıt vermiyor (ANR, {category}){where}"
         description = (reason or str(device_event.get("summary", "ANR")))[:1000]
         confidence = Confidence.CONFIRMED
+        if meta.get("translated"):
+            confidence = Confidence.POSSIBLE
+            description += (
+                " Uygulama yalnızca ARM için derlenmiş, emülatör kodunu çevirerek çalıştırdı; yavaşlık "
+                "çeviriden gelmiş olabilir. Gerçek bir telefonda doğrulayın."
+            )
         stress = str(meta.get("after_stress") or "")
         since = meta.get("since_action_s")
         duration = meta.get("duration_s")

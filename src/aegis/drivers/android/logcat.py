@@ -828,6 +828,7 @@ def _main_filter(line: str, watch: AhoCorasick) -> bool:
         "ActivityManager" in line
         or "AndroidRuntime" in line
         or "ActivityTaskManager: START " in line
+        or "Sending signal. PID: " in line
         or watch.contains_any(line)
     )
 
