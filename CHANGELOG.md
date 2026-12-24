@@ -23,6 +23,8 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
   GitHub'ın Mac'inde saniyede 0,1–0,5 eylem (hedef 1).
 
 ### Düzeltildi
+- Oyunlarda ve özel çizimli ekranlarda araç düğmeleri, menü satırlarını ve tahta karelerini görüntüden bulup önce onlara
+  dokunur; tahtadaki her hamle yeni ekran sayılmaz (ADR 0056).
 - Fuzz: formların ilk denemeleri bitince kalan değerler 8'erlik dilimlerle denenir, aralarda keşif sürer. Önceden tek bir
   arama kutusu fuzz süresinin tamamını alabiliyordu.
 - Fuzz: "parola tekrarı" ve "e-posta tekrarı" alanına eşinin değeri yazılır. İki alana hep farklı değer gidiyor, kayıt

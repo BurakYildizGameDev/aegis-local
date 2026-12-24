@@ -62,3 +62,4 @@ hiçbir ADR değişmezse CI başarısız olur (`scripts/check_schema_adr.py`).
 | [0054](0054-dosya-secici.md) | Android dosya seçicisinden geçme: kaydet, dosya aç, klasör ver; sırayla tamamlama ve iptal, fiziksel cihazda hep iptal | Önerildi | A22 |
 | [0052](0052-ios-simulator-surucusu.md) | iOS simülatör sürücüsü: `simctl` + hazır WebDriverAgent, süreçten kapanma, hata çıktısı ve `.ips`, `sample` ile donma, `normalize_apple_stack` | Önerildi | 19b |
 | [0055](0055-parola-tekrari.md) | "Parola tekrarı" alanı eşinin değerini alır; uymayan tekrar form başına bir kez denenir | Önerildi | 21m |
+| [0056](0056-oyunlarda-gorsel-gezinme.md) | Oyunlarda görüntüyle gezinme: bölge bulma, yerleşime göre ekran kimliği, ızgaradan önce düğmeler | Önerildi | 22a |

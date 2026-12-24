@@ -76,7 +76,6 @@ from aegis.engine.component_fuzzer import ComponentFuzzer, ComponentSetup, compo
 from aegis.engine.evidence_collector import EvidenceCollector
 from aegis.engine.findings_manager import FindingsManager
 from aegis.engine.fuzzer import Fuzzer
-from aegis.engine.image_hash import average_hash
 from aegis.engine.leak_probe import LeakProbe
 from aegis.engine.net_chaos import ChaosDriver
 from aegis.engine.network_monitor import NetworkMonitor
@@ -91,6 +90,7 @@ from aegis.engine.static_phase import StaticRunner, emit_static, static_summary
 from aegis.engine.strategies.base import ExplorationStrategy
 from aegis.engine.strategies.candidates import ActionPolicy, trap_exit
 from aegis.engine.stress import StressEngine
+from aegis.engine.visual_screen import VisualScreens, is_visual
 from aegis.engine.win_surface import WinSurfaceFuzzer, WinSurfaceSetup
 from aegis.oracles.base import CanaryLookup, Oracle
 
@@ -254,6 +254,7 @@ class Orchestrator:
         self.report_hook = report_hook
         self.run_info = dict(run_info or {})
         self.scratch_dir = scratch_dir
+        self.visuals = VisualScreens()  # ağaçsız ekranların kimliği ve görüntüden bulunan bölgeleri
         caps = driver.capabilities()
         self.caps = caps
         self.oracles = [o for o in oracles if o.required_capabilities <= caps]
@@ -1177,9 +1178,9 @@ class Orchestrator:
         """Sürücü ekranı → motor kimliği (soyutlama / algısal hash) → gözlem + önceki aksiyonun sonucu."""
         raw = self._drawn(self.driver.get_screen())
         if not raw.tree_available and self.scratch_dir is not None and Capability.SCREENSHOT in self.caps:
-            digest = average_hash(self.driver.capture_screenshot(self.scratch_dir / "screen_hash.png"))
-            if digest is not None:
-                raw = raw.model_copy(update={"screen_hash": f"img:{digest}", "abstraction_level": 0})
+            shot = self.driver.capture_screenshot(self.scratch_dir / "screen_hash.png")
+            size = (self.device.screen_width, self.device.screen_height) if self.device else None
+            raw = self.visuals.apply(raw, shot, size)
         screen = self.abstraction.apply(raw)
         new_screen = screen.screen_hash != self._last_screen
         self._current = screen
@@ -1230,13 +1231,18 @@ class Orchestrator:
             "window_name": screen.window_name,
             "foreground_app": screen.foreground_app,
             "is_target_app": screen.is_target_app,
-            "element_count": len(screen.elements),
+            "element_count": sum(1 for e in screen.elements if not is_visual(e)),
             "tree_available": screen.tree_available,
             "visits": node.visits,
         }
         if screen.is_target_app:
             # (W9, ADR 0047) Ağaç kalitesi: etkileşimli öğeler ve adı (metin/açıklama/ipucu) olanlar
-            actionable = [e for e in screen.elements if e.clickable or e.editable or e.checkable]
+            regions = sum(1 for e in screen.elements if is_visual(e))
+            if regions:
+                data["visual_regions"] = regions  # görüntüden bulunan dokunma yerleri; ağaçta yoklar
+            actionable = [
+                e for e in screen.elements if (e.clickable or e.editable or e.checkable) and not is_visual(e)
+            ]
             data["actionable_count"] = len(actionable)
             data["named_actionable_count"] = sum(
                 1 for e in actionable if (e.text or e.content_desc or e.hint)
