@@ -77,6 +77,7 @@ from aegis.engine.evidence_collector import EvidenceCollector
 from aegis.engine.findings_manager import FindingsManager
 from aegis.engine.fuzzer import Fuzzer
 from aegis.engine.image_hash import average_hash
+from aegis.engine.leak_probe import LeakProbe
 from aegis.engine.net_chaos import ChaosDriver
 from aegis.engine.network_monitor import NetworkMonitor
 from aegis.engine.payloads import PayloadLibrary, dictionary
@@ -346,6 +347,7 @@ class Orchestrator:
             ActionPolicy.from_config(config.explore),
             marker=self._stress_marker,
         )
+        self.leaks = LeakProbe()  # sızıntı şüphesi olan ekranı yeniden açar
         # ---- A14: ağ kaosu
         self.chaos = ChaosDriver(config.network.chaos)
         self._mocked: Counter[str] = Counter()  # kayıttan verilen / kayıtta bulunamayan yanıtlar
@@ -1066,6 +1068,7 @@ class Orchestrator:
             self.flows.run(["after_launch"])
         screen = self._screen()
         self.stress.observe(screen)
+        self.leaks.observe(screen)
         if self.stress.holds_background():
             # Stres senaryosu uygulamayı bilerek arka plana aldı (ör. süreç ölümü): kurtarma yok.
             step = self.stress.next_action(screen, self.graph)
@@ -1120,6 +1123,8 @@ class Orchestrator:
         action = self._stress_action(screen) or self._fuzz_action(screen)
         if action is None and self.sm.state is RunState.NET_CHAOS:
             action = self.chaos.next_action(screen, self.graph)
+        if action is None and self.sm.state is RunState.EXPLORE:
+            action = self.leaks.next_action(screen, self.graph)
         if action is None and self.budget.allow_action(screen.screen_hash):
             action = self.strategy.next_action(screen, self.graph, self._rng, self.budget)
         if action is None:
@@ -1318,6 +1323,9 @@ class Orchestrator:
         if sampled and self.sm.state not in {RunState.COMPONENTS, RunState.NET_CHAOS, RunState.AUTHZ}:
             snapshot = self.driver.collect_telemetry()
             self._emit("telemetry", {"snapshot": snapshot.model_dump(mode="json")})
+            suspect = self.leaks.on_telemetry(snapshot) if self.sm.state is RunState.EXPLORE else None
+            if suspect is not None:
+                self._emit("technical", {"name": "leak_probe", **suspect})
         return result
 
     def _note_privacy(self, action: Action, secret: bool) -> None:
@@ -1408,6 +1416,7 @@ class Orchestrator:
                 self.stress.note_left(last)
         self.stress.abort()
         self.chaos.abort()
+        self.leaks.abort()
         if not self.budget.record_recovery():
             self._emit(
                 "recovery",
