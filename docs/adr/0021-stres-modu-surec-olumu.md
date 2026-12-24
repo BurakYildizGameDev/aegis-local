@@ -115,3 +115,19 @@ parçası; yinelenenlerin çoğu stres aşamasındaydı (253 sn, üç uygulamada
   FOREGROUND işe yaramazsa eski sıraya dönülür. Kayıtlarda 22.252 saniyenin 247'si; öğrenildikten sonra BACK'in
   işe yaradığı durum görülmedi.
 - **Yol.** Aynı pencerenin başka hâlinden ödünç alınan ilk adım (ör. BACK) bu ekranda uygulamadan çıkardıysa yol sayılmaz.
+
+## Ek (2026-12-24): art arda giriş cihazın kabuğunda
+
+Hedef 50 ms iken gerçek uygulama koşularında dokunuş aralığı ortalama 271 ms, 100 ms hedefli "geri" aralığı ortanca
+1 sn çıktı: uiautomator2 her girişten sonra bekliyor. Emülatörde 20 dokunuş ölçüldü (Android 14 ve 16, üçer kez):
+
+| Yol | Ortalama aralık | Ulaşan |
+|---|---|---|
+| uiautomator2 döngüsü | 296–354 ms | 20/20 |
+| kabukta sıralı `input tap` | 87–115 ms | 20/20 |
+| kabukta `input tap … &` | 74–80 ms | Android 14: 20/20, Android 16: 17/20 |
+
+- Hızlı dokunma ve art arda "geri" tek kabuk komutunda sıralı atılır. `&` kullanılmaz: kaybolan dokunuşu rapor bilemez.
+- Zaman damgası cihazın saatinden, giriş gerçekleştikten sonra yazılır. `achieved.count` gerçekleşen giriş sayısıdır.
+- Kabuk hiç giriş yapamazsa (saat değişkeni yok ya da telefon izin vermiyor) uiautomator2 döngüsüne dönülür. Başlamış
+  dizi u2 ile tamamlanmaz.

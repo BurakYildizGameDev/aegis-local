@@ -255,7 +255,7 @@ Bitirirken: kabul kriterlerinin her birini nasıl doğruladığını göster; bi
 - [x] `drivers/android/input.py` (TDD-2 §6.6):
   - `LocatorResolver.resolve(locator, screen) -> (Bounds, resolved_by)`.
   - Her `ActionType` için işleyici; `set_text` → `send_keys` yedeği (uiautomator2 3.x: `set_input_ime(True)`, FastInputIME kullanımdan kalktı); uzun metin parçalama; `text_after` geri okuma.
-  - RAPID_TAP: u2 `click` döngüsü + gerçek zaman damgaları → `ActionResult.achieved["intervals_ms"]` (bkz. not).
+  - RAPID_TAP: cihaz kabuğunda sıralı `input tap` (yedek: u2 `click` döngüsü) + gerçek zaman damgaları → `ActionResult.achieved["intervals_ms"]` (bkz. not).
   - ROTATE (`set_orientation` + yedek `user_rotation` — yedek yol guard üzerinden `device_state.py`'yi çağırır), BACKGROUND (HOME), FOREGROUND (`monkey -p ... 1`), LAUNCH (`am start -W`, `TotalTime` ayrıştırma).
   - `hide_keyboard_after_input`.
 - [x] `drivers/android/system_dialogs.py` (TDD-2 §6.10): `classify(screen) -> SystemDialog | None`; `handle(dialog, policy, rng) -> Action`.

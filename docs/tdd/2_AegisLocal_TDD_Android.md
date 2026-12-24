@@ -1074,8 +1074,9 @@ Guard girdisi ayar **değiştirilmeden önce** diske yazılır (fsync). Böylece
 
 | Yöntem | Gerçekleşen aralık (tipik) | Kullanım |
 |---|---|---|
-| uiautomator2 `d.click` döngüsü (host'tan HTTP) | ~40–120 ms (ağ/HTTP gecikmesine bağlı) | **Birincil**; her dokunuşun gerçek zaman damgası ölçülür |
-| `adb shell` içinde tek komutla arka plana atılmış `input tap ... &` döngüsü | Başlatma ~50 ms aralıklı ama her `input` süreci ~150–300 ms JVM açılışı yaşar; dokunuşlar kümelenebilir | Yedek |
+| uiautomator2 `d.click` döngüsü (host'tan HTTP) | ~300 ms (GitHub'daki emülatörlerde ölçüldü) | Yedek: kabuk dokunamıyorsa |
+| `adb shell` içinde tek komutla sıralı `input tap` döngüsü | ~90–115 ms; Android 14 ve 16'da 20 dokunuşun 20'si ulaştı | **Birincil**; zaman damgası cihazın saatinden, dokunuş gerçekleşince yazılır |
+| `adb shell` içinde tek komutla arka plana atılmış `input tap ... &` döngüsü | Başlatma ~50 ms aralıklı ama her `input` süreci ~150–300 ms JVM açılışı yaşar; dokunuşlar kümelenebilir; Android 16'da 20 dokunuşun 3'ü kayboldu | Kullanılmaz |
 | `sendevent` ile ham dokunma olayları | En hassas | Kapsam dışı (cihaz giriş aygıtına bağımlı, root gerekir) |
 
 Sürücü, gerçekleşen aralıkları `ActionResult.achieved` alanına yazar (`{"intervals_ms": [52, 48, 61, ...]}`, v2.1); orkestratör bunu `action_performed` olayına aktarır ve rapora "hedeflenen 20×50 ms, gerçekleşen ortalama 57 ms" olarak geçer. **Dürüstlük kuralı:** Zamanlama garanti edilemiyorsa rapor bunu söyler.

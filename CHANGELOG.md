@@ -23,6 +23,8 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
   GitHub'ın Mac'inde saniyede 0,1–0,5 eylem (hedef 1).
 
 ### Düzeltildi
+- Android'de hızlı dokunma yaklaşık 0,3 yerine 0,1 saniye aralıkla yapılır; art arda "geri" de cihazın içinde atılır. Yarış
+  hataları daha dar zamanlamayla sınanır.
 - Android'de süre, uygulamadan çıkıp dönmekle daha az harcanır: stres aşaması dosya seçici gibi dış ekran açan düğmeyi
   iki denemeden sonra bırakır, ana ekrandan doğrudan uygulamaya dönülür.
 - Android'de kaydırma yavaş cihazda da yaklaşık 0,3 saniye sürer (GitHub'daki emülatörde 2,1 saniyeydi); içeriği aynı
