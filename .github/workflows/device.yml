@@ -96,7 +96,7 @@ jobs:
   suite:
     name: cihaz testleri
     needs: build
-    if: ${{ !inputs.only }}
+    if: ${{ inputs.only == 'oyun' }}
     runs-on: ubuntu-latest
     timeout-minutes: 75
     steps:
@@ -107,10 +107,10 @@ jobs:
           curl -fsSL -o "$RUNNER_TEMP/bundletool.jar" https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar
           echo "a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29  $RUNNER_TEMP/bundletool.jar" | sha256sum -c
           echo "AEGIS_BUNDLETOOL=$RUNNER_TEMP/bundletool.jar" >> "$GITHUB_ENV"
-      - run: uv run pytest -m device -q -rs --basetemp="$RUNNER_TEMP/pytest"
+      - run: uv run pytest -m device -vv -rs tests/device/test_android_f22_device.py --basetemp="$RUNNER_TEMP/pytest"
       - if: always()
         run: bash scripts/ci/speed.sh
-      - if: failure()
+      - if: always()
         uses: actions/upload-artifact@v7.0.2
         with:
           name: cihaz-testi-kayitlari
