@@ -4,6 +4,10 @@ Bellekte tutulan tek Activity kanıt değildir: sistem son kapatılanı bir sür
 PERF-MEM-002 en az ikilik artış ister. Sızıntılı ekran her süreçte bir kez açılıp kapanırsa artış birde
 kalır ve hata kaçar (ölçüldü: T05, iki kabul koşusu). Keşif sırasında sayı artınca şüpheli ekran hemen
 `REOPENS` kez daha açılıp kapatılır: gerçek sızıntı birikir, geçici tutma birikmez. Bulguyu yine oracle verir.
+
+Oracle iki ölçüm ister; doğrulama bitince ikisi hemen alınır. Ölçüldü (T05, tohum 82): sayı 1'den 3'e çıktı,
+ikinci ölçümden önce başka bir hata süreci öldürdü. Ölçümde artmayan pencere temize çıkar ve yeniden denenmez;
+sonucu ölçülemeyen pencere sonraki süreçte yine şüpheli olabilir.
 """
 
 from __future__ import annotations
@@ -19,6 +23,7 @@ from aegis.engine.strategies.base import ScreenGraphView, leaves_app
 REOPENS = 2
 MAX_PROBES = 3  # koşu başına
 MAX_STEPS = 12  # doğrulama başına aksiyon
+PROOF_SAMPLES = 2  # doğrulama bitince art arda alınan ölçüm
 ENOUGH = 2  # bu artışı oracle zaten sızıntı sayar
 MAX_SCREENS = 5  # pencere başına hatırlanan ekran
 
@@ -37,6 +42,14 @@ class LeakProbe:
         self._inside = False
         self._closed = 0
         self._steps = 0
+        self._before = 0  # şüphe doğduğunda tutulan Activity
+        self._cleared: set[str] = set()  # yeniden açılınca sayısı artmayan pencereler
+        self._proof: str | None = None  # doğrulaması bitti, ölçümü bekleniyor
+        self._samples_due = 0
+
+    @property
+    def wants_sample(self) -> bool:
+        return self._samples_due > 0
 
     def observe(self, screen: ScreenState) -> None:
         if not screen.is_target_app or not screen.window_name:
@@ -57,10 +70,12 @@ class LeakProbe:
             self._inside = False
             self._closed += 1
             if self._closed >= REOPENS:
-                self.abort()
+                self._proof, self._samples_due = self.suspect, PROOF_SAMPLES
+                self.suspect = None
+                self._closed = self._steps = 0
 
-    def on_telemetry(self, snapshot: TelemetrySnapshot) -> dict[str, Any] | None:
-        """Yeni şüphe doğduysa olaya yazılacak bilgi."""
+    def on_telemetry(self, snapshot: TelemetrySnapshot, may_probe: bool = True) -> dict[str, Any] | None:
+        """Yeni şüphe doğduysa olaya yazılacak bilgi. Şüphe yalnız keşifte (`may_probe`) doğar."""
         metrics = snapshot.metrics
         activities = metrics.get("activities")
         if activities is None or not metrics.get("gc_forced") or not snapshot.process_alive:
@@ -69,20 +84,26 @@ class LeakProbe:
         if snapshot.pid != self._pid:
             self._pid, self._retained = snapshot.pid, 0
             self.abort()
+        if self._samples_due:
+            self._samples_due -= 1
+            if not self._samples_due and self._proof is not None:
+                if retained <= self._before:
+                    self._cleared.add(self._proof)
+                self._proof = None
         self._floor = retained if self._floor is None else min(self._floor, retained)
         windows = self._visited | ({self._window} if self._window else set())
         self._seen.update(windows)
         grew = retained > self._retained
         self._retained, self._visited = retained, set()
-        if not grew or self.suspect is not None or len(self.probed) >= MAX_PROBES:
+        if not may_probe or not grew or self.suspect is not None or len(self.probed) >= MAX_PROBES:
             return None
         if retained - self._floor >= ENOUGH or len(windows) < 2:
             return None
         # Ana ekran neredeyse her ölçümde görülür; şüpheli, artıştan önce görülenlerin en seyrek olanıdır.
-        fresh = sorted((w for w in windows if w not in self.probed), key=lambda w: (self._seen[w], w))
+        fresh = sorted((w for w in windows if w not in self._cleared), key=lambda w: (self._seen[w], w))
         if not fresh:
             return None
-        self.suspect = fresh[0]
+        self.suspect, self._before = fresh[0], retained
         self.probed.append(self.suspect)
         return {"window": self.suspect, "retained": retained}
 
@@ -109,6 +130,6 @@ class LeakProbe:
 
     def abort(self) -> None:
         """Doğrulama bitti ya da sürdürülemiyor (süreç öldü, yol yok)."""
-        self.suspect = None
+        self.suspect = self._proof = None
         self._inside = False
-        self._closed = self._steps = 0
+        self._closed = self._steps = self._samples_due = 0

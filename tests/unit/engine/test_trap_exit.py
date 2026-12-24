@@ -1,0 +1,148 @@
+"""Sayfaları aynı ekran kimliğini taşıyan, BACK'i yok sayan sihirbazdan çıkış (ADR 0039 eki)."""
+
+from __future__ import annotations
+
+import random
+from collections import Counter
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from aegis.core.models import (
+    Action,
+    ActionType,
+    Bounds,
+    Capability,
+    ElementType,
+    Locator,
+    ScreenState,
+    UIElement,
+)
+from aegis.drivers.fake.app_model import FakeAppModel
+from aegis.engine.screen_graph import ScreenGraph, action_signature
+from aegis.engine.strategies.candidates import ActionPolicy, trap_exit
+from aegis.engine.strategies.unvisited_first import UnvisitedFirst
+
+from .helpers import config, run_fake
+
+CAPS = frozenset({Capability.BACK, Capability.ROTATE})
+PAGES = 12
+
+
+def wizard(back_blocked: bool = True) -> dict[str, Any]:
+    screens: dict[str, Any] = {}
+    for i in range(PAGES):
+        last = i == PAGES - 1
+        screens[f"p{i}"] = {
+            "window": "Intro",
+            "back_blocked": back_blocked,
+            "elements": [
+                {"id": "title", "text": f"Sayfa {i}"},
+                {"id": "description", "text": f"Metin {i}"},
+                {"id": "done", "text": "Bitti", "goto": "main"}
+                if last
+                else {"id": "next", "text": "İleri", "goto": f"p{i + 1}"},
+            ],
+        }
+    screens["main"] = {"window": "Main", "elements": [{"id": "liste", "text": "Liste"}]}
+    return {"app_id": "com.fake.wizard", "start": "p0", "screens": screens}
+
+
+def explore_config(limit: int) -> Any:
+    base = config(duration_s=60)
+    explore = base.explore.model_copy(update={"max_actions_per_screen": limit, "abstraction_level": 1})
+    return base.model_copy(update={"explore": explore})
+
+
+@pytest.mark.parametrize("seed", [1, 2, 3, 4, 5])
+def test_wizard_that_ignores_back_is_completed(tmp_path: Path, seed: int) -> None:
+    model = FakeAppModel.model_validate(wizard())
+    _, events, _ = run_fake(
+        tmp_path, model, seed=seed, cfg=explore_config(12), strategy=UnvisitedFirst(frozenset(Capability))
+    )
+    windows = [e.data["window_name"] for e in events if e.kind == "screen_observed"]
+    assert "Main" in windows
+
+
+def locate(name: str, index: int) -> Locator:
+    return Locator(
+        resource_id=name,
+        class_name="Button",
+        structural_path=f"0/{index}",
+        bounds=Bounds(x1=0, y1=index * 10, x2=10, y2=index * 10 + 10),
+    )
+
+
+def screen(*ids: str) -> ScreenState:
+    return ScreenState(
+        screen_hash="s1:a",
+        abstraction_level=1,
+        foreground_app="com.fake",
+        window_name="Intro",
+        is_target_app=True,
+        elements=tuple(
+            UIElement(
+                element_id=i,
+                element_type=ElementType.BUTTON,
+                locator=locate(i, n),
+                bounds=locate(i, n).bounds,
+                clickable=True,
+            )
+            for n, i in enumerate(ids)
+        ),
+        captured_at=0.0,
+    )
+
+
+def tap(name: str, index: int) -> Action:
+    return Action(action_id="", type=ActionType.TAP, target=locate(name, index), origin="explorer")
+
+
+BACK = Action(action_id="", type=ActionType.BACK, origin="explorer")
+
+
+def pick(graph: ScreenGraph, *ids: str, seed: int = 1) -> Action | None:
+    return trap_exit(screen(*ids), graph, CAPS, ActionPolicy(), random.Random(seed))
+
+
+def test_back_is_still_used_when_it_may_leave_the_screen() -> None:
+    graph = ScreenGraph()
+    assert pick(graph, "next") is None  # henüz denenmedi
+    graph.record("s1:a", BACK, "s1:a")
+    assert pick(graph, "next") is None  # tek gözlem yetmez
+    graph.record("s1:a", BACK, "s1:b")
+    graph.record("s1:a", BACK, "s1:a")
+    assert pick(graph, "next") is None  # bir kez çıkardı
+
+
+def test_untried_then_advancing_candidate_is_preferred() -> None:
+    graph = ScreenGraph()
+    for _ in range(2):
+        graph.record("s1:a", BACK, "s1:a")
+    for _ in range(5):
+        for n, name in enumerate(("title", "next")):
+            graph.record("s1:a", tap(name, n), "s1:a")
+        graph.mark_changed("s1:a", tap("next", 1))
+
+    chosen = pick(graph, "title", "next", "done")
+    assert chosen is not None
+    assert chosen.target is not None
+    assert chosen.target.resource_id == "done"
+
+    picks = Counter(
+        a.target.resource_id
+        for seed in range(200)
+        if (a := pick(graph, "title", "next", seed=seed)) is not None and a.target is not None
+    )
+    assert picks["next"] > 150
+
+
+def test_faulty_and_dangerous_candidates_are_left_out() -> None:
+    graph = ScreenGraph()
+    for _ in range(2):
+        graph.record("s1:a", BACK, "s1:a")
+
+    graph.mark_faulty("s1:a", action_signature(tap("next", 0)))
+    policy = ActionPolicy(dangerous=["logout"])
+    assert trap_exit(screen("next", "logout"), graph, frozenset(), policy, random.Random(1)) is None

@@ -16,7 +16,7 @@ from aegis.core.severity import SeverityRules
 from aegis.drivers.fake.app_model import FakeAppModel
 from aegis.drivers.fake.driver import FakeDriver
 from aegis.engine import leak_probe
-from aegis.engine.leak_probe import MAX_PROBES, LeakProbe
+from aegis.engine.leak_probe import MAX_PROBES, REOPENS, LeakProbe
 from aegis.engine.screen_graph import ScreenGraph
 from aegis.engine.strategies.base import BudgetView, ExplorationStrategy, ScreenGraphView
 from aegis.oracles.memory_trend import ACTIVITY_LEAK, MemoryTrendOracle
@@ -83,7 +83,55 @@ def test_probe_ends_when_the_process_changes_or_no_path_is_known() -> None:
     assert probe.suspect is None
 
 
-def test_each_window_is_probed_once_and_the_total_is_limited() -> None:
+def _reopen(probe: LeakProbe) -> None:
+    for window in ("Leaky", "Main") * REOPENS:
+        probe.observe(_screen(window))
+
+
+def test_proof_samples_are_taken_at_once_and_a_window_that_did_not_grow_is_cleared() -> None:
+    probe = _suspicious()
+    assert not probe.wants_sample
+    _reopen(probe)
+    assert probe.suspect is None
+    assert probe.wants_sample
+    probe.on_telemetry(_sample(1))
+    assert probe.wants_sample
+    probe.on_telemetry(_sample(1))
+    assert not probe.wants_sample
+    probe.on_telemetry(_sample(0))
+    probe.observe(_screen("Leaky"))
+    probe.observe(_screen("Main"))
+    suspect = probe.on_telemetry(_sample(1))
+    assert suspect is None or suspect["window"] != "Leaky"
+
+
+def test_window_is_probed_again_when_the_process_died_before_the_proof() -> None:
+    """(T05, tohum 82) Doğrulama bitti, ikinci ölçümden önce başka bir hata süreci öldürdü."""
+    probe = _suspicious()
+    _reopen(probe)
+    probe.on_telemetry(_sample(1))
+    probe.on_telemetry(_sample(0, pid=2))
+    assert not probe.wants_sample
+    probe.observe(_screen("Leaky"))
+    probe.observe(_screen("Main"))
+    assert probe.on_telemetry(_sample(1, pid=2)) == {"window": "Leaky", "retained": 1}
+
+
+def test_proof_samples_end_even_if_exploration_ended() -> None:
+    probe = _suspicious()
+    _reopen(probe)
+    for _ in range(2):
+        assert probe.wants_sample
+        probe.on_telemetry(_sample(3), may_probe=False)
+    assert not probe.wants_sample
+    probe = LeakProbe()
+    probe.observe(_screen("Main"))
+    probe.on_telemetry(_sample(0), may_probe=False)
+    probe.observe(_screen("Leaky"))
+    assert probe.on_telemetry(_sample(1), may_probe=False) is None
+
+
+def test_total_number_of_probes_is_limited() -> None:
     probe = LeakProbe()
     probe.observe(_screen("Main"))
     probe.on_telemetry(_sample(0))
@@ -93,7 +141,7 @@ def test_each_window_is_probed_once_and_the_total_is_limited() -> None:
         probe.on_telemetry(_sample(1))
         probe.abort()
         probe.on_telemetry(_sample(0))
-    assert len(probe.probed) == len(set(probe.probed)) == MAX_PROBES
+    assert len(probe.probed) == MAX_PROBES
 
 
 class _LeakyDriver(FakeDriver):

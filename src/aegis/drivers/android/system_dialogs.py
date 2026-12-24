@@ -14,12 +14,12 @@ from enum import StrEnum
 
 from aegis.core.config import PermissionDialogPolicy
 from aegis.core.models import UIElement
+from aegis.drivers.android.file_picker import PACKAGES as DOCUMENTS_UI_PACKAGES
 
 PERMISSION_PACKAGES = frozenset(
     {"com.google.android.permissioncontroller", "com.android.permissioncontroller"}
 )
 CRASH_PACKAGES = frozenset({"android", "com.android.systemui"})
-DOCUMENTS_UI = "com.android.documentsui"
 
 _CRASH_TEXT = re.compile(r"keeps stopping|has stopped|durduruldu|durmaya devam", re.IGNORECASE)
 _ANR_TEXT = re.compile(r"isn['’]t responding|is not responding|yanıt vermiyor", re.IGNORECASE)
@@ -90,8 +90,8 @@ def classify(
         if _CRASH_TEXT.search(texts) or "aerr_close" in buttons:
             return SystemDialog(DialogKind.APP_CRASH, pkg, _first(texts), buttons)
 
-    if foreground_package == DOCUMENTS_UI:
-        return SystemDialog(DialogKind.DOCUMENTS_UI, DOCUMENTS_UI, "")
+    if foreground_package in DOCUMENTS_UI_PACKAGES:
+        return SystemDialog(DialogKind.DOCUMENTS_UI, foreground_package, "")
     return None
 
 
