@@ -35,6 +35,7 @@ from __future__ import annotations
 from collections import Counter, deque
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -1178,9 +1179,9 @@ class Orchestrator:
         """Sürücü ekranı → motor kimliği (soyutlama / algısal hash) → gözlem + önceki aksiyonun sonucu."""
         raw = self._drawn(self.driver.get_screen())
         if not raw.tree_available and self.scratch_dir is not None and Capability.SCREENSHOT in self.caps:
-            shot = self.driver.capture_screenshot(self.scratch_dir / "screen_hash.png")
+            retake = partial(self.driver.capture_screenshot, self.scratch_dir / "screen_hash.png")
             size = (self.device.screen_width, self.device.screen_height) if self.device else None
-            raw = self.visuals.apply(raw, shot, size)
+            raw = self.visuals.apply(raw, retake(), size, retake)
         screen = self.abstraction.apply(raw)
         new_screen = screen.screen_hash != self._last_screen
         self._current = screen

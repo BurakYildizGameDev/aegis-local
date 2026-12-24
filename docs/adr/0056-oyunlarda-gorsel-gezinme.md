@@ -24,6 +24,9 @@ dört gerçek uygulama koşusunda (51515118916, 51515919562) üç sorun ölçül
    Yalnız Pillow kullanılır; 1080×2400 ekranda kimlikle birlikte 0,06 sn sürer (geliştirme makinesi).
 2. **Kimlik.** Ekran, aynı penceredeki bilinen ekranlarla bölge yerleşimine göre karşılaştırılır; bölgelerin en az %70'i
    ortaksa aynı ekrandır. Karşılaştırma ekranın ilk görülen hâliyle yapılır. Az bölgeli ekranda görüntü hash'i kullanılır.
+   Yeni görünen ekrana en çok iki kez daha bakılır: geçiş animasyonuysa oturmuş hâli, hareketli görüntüyse (kamera, oyun
+   sahnesi) yalnız yerinde duran bölgeler kullanılır. İlk turda (51631353514) F-Droid'in canlı kamera ekranı hep yeni
+   sanıldı ve koşu başına 48-53 aksiyon aldı.
 3. **Dokunma sırası.** Önce ağacın verdiği düğmeler ve bölgeler, hepsi bir kez denenince geri tuşu, sonra bölgesiz ızgara
    hücreleri. Tehlikeli sayılan düğmeye ("Çıkış", "Sil") ağaçsız ekranda dokunulmaz.
 4. **Etki.** Bölgeler görüntünün parmak izini taşır (durum çubuğu hariç); görüntü değiştiyse dokunuş etkilidir.
@@ -41,6 +44,6 @@ dört gerçek uygulama koşusunda (51515118916, 51515919562) üç sorun ölçül
 ## Sonuçlar
 
 - Görüntüden bulunan düğmenin adı bilinmez: "satın al" ya da "sil" düğmesine dokunulabilir. Koşular emülatörde yapılır.
-- Hareketli arka planda bölgeler değişir, aynı ekran birden çok kimlik alabilir.
+- Yeni ekranda bir ya da iki ek ekran görüntüsü alınır. Bütünü hareketli sahnede ekranlar birbirinden ayırt edilmez.
 - Windows'ta görüntü ile pencere koordinatının eşlenmesi ayrı iştir; orada bölge aranmaz, ızgara sürer.
 - Ağaçsız ekranların `img:` kimlikleri önceki sürümden farklıdır.

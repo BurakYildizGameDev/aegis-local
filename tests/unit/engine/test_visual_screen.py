@@ -140,6 +140,52 @@ def test_regions_follow_the_touch_coordinates_and_skip_known_buttons(tmp_path: P
     assert sum(is_visual(e) for e in screen.elements) == 3
 
 
+def _film(tmp_path: Path, frames: list[Draw]) -> Callable[[], Path]:
+    pictures = iter([_picture(tmp_path / f"f{i}.png", f) for i, f in enumerate(frames)])
+    return lambda: next(pictures)
+
+
+def _scene(step: int, buttons: bool) -> Draw:
+    """Kareleri her görüntüde yer değiştiren sahne; istenirse üstünde sabit düğmeler."""
+
+    def draw(d: ImageDraw.ImageDraw) -> None:
+        place = random.Random(step)
+        for _ in range(6):
+            x, y = place.randrange(0, 900), place.randrange(200, 800)
+            d.rectangle((x, y, x + 110, y + 110), fill=(200, 30 * (step % 8), 90))
+        if buttons:
+            _menu(d)
+
+    return draw
+
+
+def test_live_picture_is_one_screen_and_offers_no_moving_targets(tmp_path: Path) -> None:
+    visuals = VisualScreens()
+    film = _film(tmp_path, [_scene(i, buttons=False) for i in range(9)])
+    seen = [visuals.apply(_screen(), film(), SIZE, film) for _ in range(3)]
+    assert len({s.screen_hash for s in seen}) == 1
+    assert all(sum(map(is_visual, s.elements)) < 4 for s in seen)
+
+
+def test_buttons_over_a_moving_scene_are_kept(tmp_path: Path) -> None:
+    visuals = VisualScreens()
+    film = _film(tmp_path, [_scene(i, buttons=True) for i in range(9)])
+    seen = [visuals.apply(_screen(), film(), SIZE, film) for _ in range(3)]
+    assert len({s.screen_hash for s in seen}) == 1
+    for s in seen:
+        found = [e.bounds for e in s.elements if is_visual(e)]
+        assert [_hit(found, box) for box in BUTTONS] == [1, 1, 1, 1]
+
+
+def test_transition_is_read_after_it_settles(tmp_path: Path) -> None:
+    film = _film(tmp_path, [_board(frozenset()), _menu, _menu])
+    visuals = VisualScreens()
+    screen = visuals.apply(_screen(), film(), SIZE, film)
+    menu = visuals.apply(_screen(), _picture(tmp_path / "m.png", _menu), SIZE)
+    assert screen.screen_hash == menu.screen_hash
+    assert sum(map(is_visual, screen.elements)) == 4
+
+
 class _Budget(BudgetView):
     pass
 
