@@ -114,6 +114,8 @@ class FakeU2:
         self.get_text_error: Exception | None = None
         self.clear_error: Exception | None = None
         self.fail: set[str] = set()
+        self.swipe_steps: list[int | None] = []
+        self.on_swipe: Callable[[int | None], None] | None = None
         self.missing_ids: set[str] = set()
         self.selectors: list[dict[str, Any]] = []
         self.size = (1080, 2400)
@@ -145,8 +147,13 @@ class FakeU2:
         self.log.append(("long_click", x, y, duration))
         self._maybe_fail("long_click")
 
-    def swipe(self, fx: Any, fy: Any, tx: Any, ty: Any, duration: float | None = None) -> None:
+    def swipe(
+        self, fx: Any, fy: Any, tx: Any, ty: Any, duration: float | None = None, steps: int | None = None
+    ) -> None:
         self.log.append(("swipe", fx, fy, tx, ty))
+        self.swipe_steps.append(steps)
+        if self.on_swipe is not None:
+            self.on_swipe(steps)
         self._maybe_fail("swipe")
 
     def press(self, key: int | str) -> None:
