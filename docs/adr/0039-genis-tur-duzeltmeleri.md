@@ -146,3 +146,13 @@ aynı ekrana dönüyor. Kapsamın etkilenmediği varsayımı yanlıştı: uygula
   önce hiç denenmemiş olan, yoksa ekranın içeriğini en sık değiştiren (ağırlıklı, tohumlu rastgele). Tehlikeli ve
   çökmeye karışmış adaylar seçilmez.
 - BACK'in çıkardığı ekranlarda davranış değişmez.
+
+## Ek (2026-12-24): iki süreçte görülen sızıntı
+
+Android 11'deki kabul koşusunda sızıntılı ekran iki ayrı süreçte açıldı, ikisi de sızıntı ölçüldükten sonraki ölçüme kadar
+yaşamadı: "son iki örnek" şartı sağlanmadı, T05 kaçtı. Sürecin yalnızca son örneğinde görülen artış, **aynı ekran** için
+ikinci bir süreçte de görülürse artık sızıntı sayılır. Farklı ekranların tekil artışları sayılmaz. Bu kanıt koşu sonuna
+saklanır ve yalnızca daha güçlüsü çıkmazsa bildirilir: 2 saatlik koşuda erken bildirilince 123 yerine 2 yazıyordu.
+
+18'i gerçek uygulama turundan 140 kayıt yeniden değerlendirildi: bulunan sızıntı 59'dan 60'a çıktı, eklenen bulgu bu
+kaçan T05'tir; gerçek uygulamalarda yeni bulgu yok.
