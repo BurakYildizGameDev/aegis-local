@@ -51,7 +51,7 @@ Son güncelleme: 24 Aralık 2026. Etiketli son sürüm **v1.2.0**; W13, 19a–19
 | A24 | Simgesini değiştiren uygulama ve donan cihaz koşuyu bitirmez | #77 | birleşti |
 | A25 | Kopan cihaz bağlantısı uygulama çökmesi sayılmaz | #79 | birleşti |
 | A26 | Ekran ağacı ve ön plan sorgusu aynı anda okunur | #80 | birleşti |
-| 22 | Oyunlar: düğmeleri görüntüden bulma, sürükleme, siyah kalan ve donan ekran | #83, #86, #88, #89, #91 | birleşti |
+| 22 | Oyunlar: düğmeleri görüntüden bulma, siyah kalan ve donan ekran | #83, #86, #88, #89, #91 | birleşti |
 
 ## Şu an çalışanlar
 

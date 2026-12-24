@@ -118,8 +118,8 @@ Windows koşularında `replay` ve `minimize` de `--allow-unisolated` ister.
 
 ## Üzerinde çalışılanlar
 
-- **Oyunlar:** Düğmeleri ekran görüntüsünden bulmak, sürüklemek, siyah kalan ve donan ekranı yakalamak `main`'de, sürümde
-  henüz yok. Sırada çoklu dokunma, kaybolan kayıt dosyası ve farklı motorlarla yapılmış oyunlarda deneme var.
+- **Oyunlar:** Düğmeleri ekran görüntüsünden bulmak, siyah kalan ve donan ekranı yakalamak `main`'de, sürümde
+  henüz yok. Araç oyunu oynamaz, yalnız dokunur. Sırada kaybolan kayıt dosyası ve farklı motorlarla yapılmış oyunlarda deneme var.
 - **Sonra:** Aracı daha önce hiç denenmemiş 50 gerçek uygulamada sınamak.
 
 ## Etik kullanım

@@ -6,7 +6,6 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 ## [Unreleased]
 
 ### Eklendi
-- Android ve iOS: oyunlarda dört yöne sürükleme ve bulunan düğmelere basılı tutma da denenir (ADR 0059).
 - Oyunlarda siyah ya da tek renk kalan ekran bulunur (`UX-BLANK-001`, ADR 0057).
 - Android: sürekli çizen oyunun görüntüsü donarsa bulunur (`UX-FREEZE-001`, ADR 0058).
 - Android emülatöründe sistemin dosya seçicisi geçilir: dosya kaydedilir, açılır ya da klasör verilir, her ikinci açılışta
@@ -26,6 +25,7 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
   GitHub'ın Mac'inde saniyede 0,1–0,5 eylem (hedef 1).
 
 ### Düzeltildi
+- Android: sürükleme yavaş cihazda da istenen sürede yapılır (0,3 sn'lik sürükleme 1,5-1,9 sn sürüyordu).
 - Donan oyun, takılma kurtarması onu yeniden başlatmadan önce doğrulanır; `UX-FREEZE-001` önceden bu yüzden hiç çıkmıyordu.
 - Forma giden yol bir oyun ekranından geçiyorsa artık yarıda bırakılmaz; araç menüden aynı oyuna tekrar tekrar girmez.
 - Android: yavaş cihazda ayrıntısı geç yazılan tek bir donma iki kez sayılmaz.
