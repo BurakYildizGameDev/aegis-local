@@ -57,7 +57,7 @@ Giriş adımları (`setup_flows`) için: [İlk koşu](02-ilk-kosu.md).
 | `fuzz.payload_file` | `payloads/fuzz_payloads.yaml` | metin | Fuzz payload dosyası |
 | `fuzz.prompt_injection_file` | `payloads/prompt_injection.yaml` | metin | Yalnızca alan "sohbet/asistan" gibi göründüğünde seçilir (hedef tipi `chat`); "" → kapalı |
 | `fuzz.categories` | `["boundary", "encoding", "type_mismatch", "injection", "f…` | liste (metin) | Kullanılan payload kategorileri |
-| `fuzz.max_payloads_per_field` | `12` | tamsayı (> 0) | Alan başına denenecek payload sayısı |
+| `fuzz.max_payloads_per_field` | `12` | tamsayı (> 0) | Alan başına ilk turda denenecek payload sayısı; bütün formlar bitip süre kalırsa ötekiler de denenir |
 | `fuzz.max_dictionary_per_field` | `4` | tamsayı (≥ 0) | Uygulamanın kodundan çıkarılan sabitlerden alan başına denenecek sayı; 0 → kapalı |
 | `fuzz.submit_after_input` | `true` | `true`, `false` | Payload yazıldıktan sonra form gönderilir |
 | `fuzz.toggle_options` | `true` | `true`, `false` | (W8) Formun ilk vakasından sonra onay kutuları ve anahtarlar varsayılanın tersine çevrilip öyle bırakılır: seçenek açıkken çalışan kod yolları da (başka ekranlarda da) denensin |
