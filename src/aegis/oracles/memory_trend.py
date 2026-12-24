@@ -14,6 +14,8 @@
   mesajın bir süre tuttuğu Activity) bulgu değildir; A17 geniş turunda pencere başına "art arda artış"
   kuralı bunlardan 9 yanlış pozitif üretti (ADR 0039). Başlangıç değeri koşudaki bütün süreçlerin en
   düşüğüdür: sürecin ilk ölçümü sızıntılı ekran açıldıktan sonraya düşebilir (ölçüldü: T05, tohum 92).
+  Son örnek tek başına yetmez (geçici olabilir), ama aynı pencere iki ayrı sürecin son örneğinde de sızıntı
+  gösterirse yeter: sık yeniden başlayan uygulamada süreç ikinci ölçüme kadar yaşamıyor (ölçüldü: API 30).
   GC'siz ham sayıyla bulgu üretilmez (ADR 0038).
 Her kural koşu başına bir kez bildirilir (trend sürekli yeniden tetiklenmez).
 """
@@ -67,6 +69,8 @@ class MemoryTrendOracle(Oracle):
         self._visited: set[str] = set()  # son örnekten beri görülen pencereler
         self._credit: Counter[str] = Counter()  # tutulan sayı artarken görülen pencereler
         self._seen: Counter[str] = Counter()  # pencerenin görüldüğü örnek sayısı
+        self._last_seen: set[str] = set()  # bir sürecin son örneğinde sızıntı gösteren pencereler
+        self._weak: FindingCandidate | None = None  # iki sürecin son örneği: güçlüsü çıkmazsa koşu sonunda
         self._reported: set[str] = set()
 
     def on_event(self, ctx: OracleContext, event: RunEvent) -> list[FindingCandidate]:
@@ -106,7 +110,11 @@ class MemoryTrendOracle(Oracle):
         return out
 
     def finalize(self, ctx: OracleContext) -> list[FindingCandidate]:
-        return self._judge_process()
+        out = self._judge_process()
+        if self._weak is not None and ACTIVITY_LEAK not in self._reported:
+            self._reported.add(ACTIVITY_LEAK)
+            out.append(self._weak)
+        return out
 
     def _trend(self, ctx: OracleContext, ts: float, kb: float, seq: int) -> list[FindingCandidate]:
         if self._started is not None and ts - self._started < WARMUP_S:
@@ -156,15 +164,23 @@ class MemoryTrendOracle(Oracle):
         values = [c for c, _ in series]
         base = min(values) if self._floor is None else min(*values, self._floor)
         self._floor = base
-        if ACTIVITY_LEAK in self._reported or len(series) < PERSIST_SAMPLES + 1:
+        if ACTIVITY_LEAK in self._reported or values[-1] - base < ACTIVITY_MIN_GROWTH:
             return []
-        held = min(values[-PERSIST_SAMPLES:])
-        if held - base < ACTIVITY_MIN_GROWTH:
-            return []
-        self._reported.add(ACTIVITY_LEAK)
         # Ana ekran her örnekte görülür, artışların hepsinde de: artışa oranı düşük olan geri düşer. Eşitlikte
         # ad belirler; küme sırası her çalıştırmada değişir ve pencere parmak izine girer.
         window = min(credit, key=lambda w: (-(credit[w] ** 2) / seen[w], w)) if credit else self._window
+        held = min(values[-PERSIST_SAMPLES:])
+        strong = len(series) > PERSIST_SAMPLES and held - base >= ACTIVITY_MIN_GROWTH
+        if strong:
+            self._reported.add(ACTIVITY_LEAK)
+            proof = f"Son {PERSIST_SAMPLES} ölçümde en az {held}"
+        elif credit and window in self._last_seen:
+            held = values[-1]
+            proof = f"Son ölçümde {held}, aynı ekran önceki bir süreçte de aynı sonucu verdi"
+        else:
+            if credit:
+                self._last_seen.add(window)
+            return []
         start = values.index(min(values))
         shown = values[start:]
         if len(shown) > SERIES_SHOWN:
@@ -173,22 +189,22 @@ class MemoryTrendOracle(Oracle):
             series_text += " → ".join(map(str, shown[SERIES_SHOWN // 2 :]))
         else:
             series_text = " → ".join(map(str, shown))
-        return [
-            FindingCandidate(
-                rule_id=ACTIVITY_LEAK,
-                title=(
-                    f"Activity sızıntısı olası: kapatılan {held - base} Activity bellekte kalıyor ({window})"
-                ),
-                category=FindingCategory.PERFORMANCE,
-                confidence=Confidence.LIKELY,
-                fingerprint_key=f"activity_leak|{window}",
-                description=(
-                    "GC'den sonra, görev yığınında olmadığı halde bellekte tutulan Activity sayısı: "
-                    f"{series_text}. Son {PERSIST_SAMPLES} ölçümde en az {held}: kapatılan Activity'ler "
-                    "toplanmıyor (statik referans, kaydı silinmeyen dinleyici, Handler). Sayı en çok "
-                    f"`{window}` ekranından sonra arttı."
-                ),
-                related_seqs=tuple(s for _, s in series[start:]),
-                extra={"retained": values[start:], "window": window, "held": held, "base": base},
-            )
-        ]
+        found = FindingCandidate(
+            rule_id=ACTIVITY_LEAK,
+            title=(f"Activity sızıntısı olası: kapatılan {held - base} Activity bellekte kalıyor ({window})"),
+            category=FindingCategory.PERFORMANCE,
+            confidence=Confidence.LIKELY,
+            fingerprint_key=f"activity_leak|{window}",
+            description=(
+                "GC'den sonra, görev yığınında olmadığı halde bellekte tutulan Activity sayısı: "
+                f"{series_text}. {proof}: kapatılan Activity'ler "
+                "toplanmıyor (statik referans, kaydı silinmeyen dinleyici, Handler). Sayı en çok "
+                f"`{window}` ekranından sonra arttı."
+            ),
+            related_seqs=tuple(s for _, s in series[start:]),
+            extra={"retained": values[start:], "window": window, "held": held, "base": base},
+        )
+        if not strong:
+            self._weak = self._weak or found
+            return []
+        return [found]
