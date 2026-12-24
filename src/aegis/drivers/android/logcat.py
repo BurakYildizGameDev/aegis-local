@@ -768,7 +768,8 @@ def parse_buffer_sizes(text: str) -> dict[str, int]:
 
 # Aracın kendi UI otomasyon sürecinin etiketleri: girdiğimiz metni loglarlar (A7 cihaz ölçümü, API 34:
 # her set_text için `D UiObject2: Setting text to '<değer>'`). Ekranı okurken görünmeyen öğeleri de
-# metinleriyle yazar (`AccessibilityNodeInfoDumper: Skipping invisible child: …`). Bunlar uygulamanın sızıntısı değildir.
+# metinleriyle yazar (`AccessibilityNodeInfoDumper: Skipping invisible child: …`).
+# Bunlar uygulamanın sızıntısı değildir.
 TOOL_LOG_TAGS = frozenset(
     {
         "AccessibilityNodeInfoDumper",
