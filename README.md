@@ -1,13 +1,16 @@
 # AegisLocal
 
-Android ve Windows uygulamalarını kendi bilgisayarınızda otomatik deneyen test aracı. Uygulamayı açar, ekranlarını
+Android, Windows ve iOS uygulamalarını kendi bilgisayarınızda otomatik deneyen test aracı. Uygulamayı açar, ekranlarını
 gezer, alanlara beklenmedik girdiler yazar ve stres uygular. Bulduğu her hatayı kanıtı ve tekrar üretme komutuyla
 raporlar. Hiçbir veriyi dışarı göndermez.
 
-**Sürüm:** v1.2.0 (Android ve Windows masaüstü). iOS henüz yok.
+**Son sürüm:** v1.2.0 (Android ve Windows masaüstü).
+
+**`main` dalında, henüz sürüme girmemiş olanlar:** iOS statik analizi ve simülatör koşusu, Windows'ta ağ yakalama, Android'de
+parçalı paketler (`.apks`, `.xapk`, `.apkm`, `.aab`). Aşağıdaki kurulum `main`'i indirir.
 
 [5 dakikada demo](docs/kullanim/demo.md) · [Kullanım belgeleri](docs/kullanim/README.md) ·
-[Windows](docs/kullanim/12-windows.md) · [Bilinen sınırlamalar](docs/yapilanlar.md#bilinen-sınırlamalar) ·
+[Windows](docs/kullanim/12-windows.md) · [iOS](docs/kullanim/13-ios.md) · [Bilinen sınırlamalar](docs/yapilanlar.md#bilinen-sınırlamalar) ·
 [Değişiklikler](CHANGELOG.md)
 
 ## Ne bulur?
@@ -22,6 +25,9 @@ raporlar. Hiçbir veriyi dışarı göndermez.
 | **Ağ** | Şifresiz parola, çift istek, sunucu hatası, bozuk yanıta dayanıklılık | Aynısı, proxy ayarını ortamdan okuyan uygulamalarda; HTTPS çoğu zaman okunamaz |
 | **Yetkilendirme** | Başkasının kaydını okuyabilme, kimliksiz erişim | Henüz yok |
 
+iOS'ta çökme, bellek hatası, donma, bellek artışı, form hataları, günlüğe ya da dosyaya yazılan parola ve IPA kuralları
+aranır; ağ yakalama yoktur.
+
 Rapor neyin **denenemediğini** de yazar. Her hata her koşuda bulunmaz; temiz bir rapor "hata yok" demek değildir.
 
 ## Neyle çalışır?
@@ -30,6 +36,8 @@ Rapor neyin **denenemediğini** de yazar. Her hata her koşuda bulunmaz; temiz b
 - **Windows:** Windows 11 25H2 ve 26H2, Windows Server 2022 ve 2025. Windows 10 22H2 en iyi çabayla. WPF, WinUI ve
   Win32 uygulamalarının ekranı iyi okunur; WinForms, Electron, Qt ve Java kısmen. Oyunlarda ekran okunamaz, araç
   rastgele noktalara dokunarak dener. Tam liste: [destek tablosu](docs/kullanim/12-windows.md#neler-destekleniyor).
+- **iOS:** IPA'yı çalıştırmadan incelemek her sistemde olur. Uygulamayı denemek için macOS, Xcode ve simülatör derlemesi
+  (`.app`) gerekir. Gerçek iPhone desteklenmez ve keşif yavaştır.
 
 ## Hızlı başlangıç
 
@@ -51,6 +59,9 @@ uv run aegis doctor --platform android
 uv run aegis run --platform android --artifact app.apk --duration 300
 ```
 
+Araç emülatörde sistemin dosya seçicisini de geçer: örnek dosya kaydeder, açar ya da iptal eder. Bağlı gerçek telefonda
+seçim yapmaz.
+
 ### Windows
 
 > **Uyarı:** Araç gerçek masaüstünüzde fareyi ve klavyeyi kullanır, yalıtım yoktur. Koşu bitene kadar bilgisayara
@@ -64,6 +75,15 @@ uv run aegis run --platform windows --artifact .\uygulama_klasoru --app-id Uygul
 
 MSI ya da MSIX dosyası da verilebilir; `--allow-install` ile kurulur, test edilir ve kaldırılır. Yalnız tek kullanımlık
 makinede kullanın ([Kurucular](docs/kullanim/12-windows.md#kurucular)).
+
+### iOS
+
+```bash
+uv run aegis static --artifact uygulama.ipa          # her sistemde
+uv sync
+uv run aegis doctor --platform ios                   # yalnız macOS
+uv run aegis run --platform ios --artifact Uygulama.app --duration 600
+```
 
 ### Sonuç
 
@@ -123,9 +143,9 @@ uv run pre-commit install               # commit öncesi kontroller
 |---|---|
 | [docs/kullanim/](docs/kullanim/README.md) | Kullanım: kurulum, ilk koşu, raporu okumak, sık sorunlar |
 | [docs/tdd/2_AegisLocal_TDD_Android.md](docs/tdd/2_AegisLocal_TDD_Android.md) | Android teknik tasarımı (bu sürümün dayanağı) |
-| [docs/tdd/4_AegisLocal_Yol_Haritasi_Android.md](docs/tdd/4_AegisLocal_Yol_Haritasi_Android.md) | Android yol haritası: A-Faz 0–17 (tamamlandı) |
-| [docs/tdd/5_AegisLocal_Yol_Haritasi_Windows.md](docs/tdd/5_AegisLocal_Yol_Haritasi_Windows.md) | Windows yol haritası ve destek matrisi: W-Faz 0–11 tamamlandı (Sandbox ertelendi), 12–14 sırada |
-| [docs/tdd/1_AegisLocal_TDD_Tam_Proje.md](docs/tdd/1_AegisLocal_TDD_Tam_Proje.md) | Tam proje (Android + Windows + iOS) tasarımı |
+| [docs/tdd/4_AegisLocal_Yol_Haritasi_Android.md](docs/tdd/4_AegisLocal_Yol_Haritasi_Android.md) | Android yol haritası: A-Faz 0–17 tamamlandı; sonrası [yapılanlar](docs/yapilanlar.md) |
+| [docs/tdd/5_AegisLocal_Yol_Haritasi_Windows.md](docs/tdd/5_AegisLocal_Yol_Haritasi_Windows.md) | Windows yol haritası ve destek matrisi: W-Faz 0–11 ve 13 tamamlandı (Sandbox ertelendi), 12 ve 14 sırada |
+| [docs/tdd/1_AegisLocal_TDD_Tam_Proje.md](docs/tdd/1_AegisLocal_TDD_Tam_Proje.md) | Tam proje (Android, Windows, iOS) tasarımı |
 | [docs/tdd/3_AegisLocal_Yol_Haritasi_Tam_Proje.md](docs/tdd/3_AegisLocal_Yol_Haritasi_Tam_Proje.md) | Tam proje yol haritası |
 | [docs/yapilanlar.md](docs/yapilanlar.md) | Tamamlanan fazların özeti, cihazda öğrenilenler, sınırlamalar |
 | [docs/sonraki-platformlar.md](docs/sonraki-platformlar.md) | Android'den sonra: Windows ve iOS kararları, GitHub Actions maliyeti |
