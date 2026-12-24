@@ -1180,6 +1180,7 @@ Canary'nin **görülmemesi gereken** yerler ve oracle'ları:
 | `PERF-HANDLE-001` | memory_trend (Windows) | Handle/GDI sayısı sürekli artış | MEDIUM | POSSIBLE |
 | `UX-STUCK-001` | ui_stuck | N aksiyon boyunca ekran hash'i değişmiyor ve hiçbir aksiyon etki etmiyor | LOW | POSSIBLE |
 | `UX-BLANK-001` | blank_screen | Daha önce içerik göstermiş ağaçsız ekran (oyun) ≥ 10 sn ve ≥ 5 aksiyon boyunca tek renk (ADR 0057) | LOW | POSSIBLE |
+| `UX-FREEZE-001` | frozen_picture (Android) | Sürekli çizen oyun yüzeyi ≥ 10 sn ve ≥ 3 ölçüm boyunca hiç yeni kare üretmiyor (ADR 0058) | MEDIUM | POSSIBLE |
 | `UX-ERRDLG-001` | error_dialog | Ekranda "beklenmeyen hata / something went wrong / null" metinli diyalog | LOW | LIKELY |
 | `INP-LEN-001` | input_length | Alan 10.000 karakteri kesmeden kabul etti | INFO | CONFIRMED |
 | `PRIV-LOG-001` | canary_leak | Parola canary'si sistem logunda | HIGH | CONFIRMED |

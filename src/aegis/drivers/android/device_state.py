@@ -272,6 +272,9 @@ PREPARE_SETTINGS: tuple[tuple[Namespace, str, str], ...] = (
     ("global", "stay_on_while_plugged_in", "7"),
     ("system", "accelerometer_rotation", "0"),
     ("system", "user_rotation", "0"),
+    # Tam ekran uygulamada (oyun) sistemin "tam ekrandasınız" penceresi üstte kalıp odağı alıyordu
+    # (ölçüldü: API 33, 34 ve 36; koşu 51643618839). Ayar silinince pencere geri gelir.
+    ("secure", "immersive_mode_confirmations", "confirmed"),
 )
 ANIMATION_SETTINGS: tuple[tuple[Namespace, str, str], ...] = (
     ("global", "window_animation_scale", "0"),
@@ -288,7 +291,8 @@ ALWAYS_TRACKED: frozenset[tuple[str, str]] = frozenset(
 
 
 def prepare_device(guard: DeviceStateGuard, cfg: AndroidSection) -> list[dict[str, Any]]:
-    """TDD-2 §6.3 tablosu: animasyonlar, ekran zaman aşımı, açık kalma, döndürme kilidi."""
+    """TDD-2 §6.3 tablosu: animasyonlar, ekran zaman aşımı, açık kalma, döndürme kilidi, tam ekran
+    bilgi penceresi."""
     settings = (*(ANIMATION_SETTINGS if cfg.disable_animations else ()), *PREPARE_SETTINGS)
     for namespace, key, value in settings:
         if (namespace, key) in ALWAYS_TRACKED and guard.get_setting(namespace, key) == value:

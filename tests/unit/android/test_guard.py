@@ -83,7 +83,8 @@ def test_crash_after_change_then_doctor_restore(tmp_path: Path) -> None:
     assert adb.settings[("system", "screen_off_timeout")] == "1800000"
     # süreç burada "ölür"; yeni bir süreç dosyadan yükleyip geri alır
     fresh = DeviceStateGuard.load(adb, guard.path)
-    assert len(fresh.data.entries) == 7
+    assert adb.settings[("secure", "immersive_mode_confirmations")] == "confirmed"
+    assert len(fresh.data.entries) == 8
     assert fresh.restore_all() == []
     assert adb.settings == {}  # hepsi özgünde tanımsızdı → silindi
     assert fresh.is_clean()
@@ -94,7 +95,7 @@ def test_prepare_without_animation_changes(tmp_path: Path) -> None:
     guard = make(tmp_path, adb)
     prepare_device(guard, AndroidSection(disable_animations=False))
     assert ("global", "window_animation_scale") not in adb.settings
-    assert len(guard.data.entries) == 4
+    assert len(guard.data.entries) == 5
 
 
 def test_restore_continues_after_errors(tmp_path: Path) -> None:
