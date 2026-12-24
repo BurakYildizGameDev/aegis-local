@@ -764,3 +764,30 @@ def test_system_dialog_of_another_app_is_marked() -> None:
     assert AndroidDriver._other_app(host, permission) is False  # type: ignore[arg-type]
     unknown = SimpleNamespace(apk_meta=META)  # ad okunamadı: hedefe ait sayılır
     assert AndroidDriver._other_app(unknown, other) is False  # type: ignore[arg-type]
+
+
+def test_frames_are_counted_only_on_a_game_screen(tmp_path: Path) -> None:
+    """ADR 0058: ağacı olan ekranda ek sorgu yapılmaz."""
+    driver, adb, _hub = _setup(tmp_path)
+    layer = f"SurfaceView[{PKG}/{PKG}.MainActivity](BLAST)#9"
+    records = ["16666666", "1\t1000000000\t1", "1\t1100000000\t1"]
+    answer = adb.shell_handler
+
+    def handler(argv: list[str]) -> Any:
+        if argv[:2] == ["dumpsys", "SurfaceFlinger"]:
+            return done(layer if argv[2] == "--list" else "\n".join(records))
+        return answer(argv)
+
+    adb.shell_handler = handler
+    screen = driver.get_screen()
+    driver._last_screen = screen.model_copy(update={"tree_available": True})
+    adb.calls.clear()
+    assert "surface_new_frames" not in driver.collect_telemetry().metrics
+    assert not any("SurfaceFlinger" in c for c in _shells(adb))
+    driver._last_screen = screen.model_copy(update={"tree_available": False})
+    assert "surface_new_frames" not in driver.collect_telemetry().metrics  # ilk bakış
+    records.append("1\t1200000000\t1")
+    records.append("1\t1300000000\t1")
+    metrics = driver.collect_telemetry().metrics
+    assert (metrics["surface_new_frames"], metrics["surface_fps"]) == (2.0, 10.0)
+    assert driver.collect_telemetry().metrics["surface_new_frames"] == 0.0

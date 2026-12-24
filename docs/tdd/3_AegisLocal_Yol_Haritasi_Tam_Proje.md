@@ -684,8 +684,8 @@ koruma aşma yapılmaz.
   - [ ] Puzzles turunda açılan oyun sayısı artıyor
 - **22b — Oyuna özgü hatalar**
   - [x] Siyah ya da tek renk kalan ekran (ADR 0057)
-  - [ ] Donmuş görüntü
-  - [ ] Kare hızı düşüşü
+  - [x] Donmuş görüntü (ADR 0058)
+  - Kare hızı düşüşü için kural yazılmadı: emülatörde güvenilir ölçülemiyor (ADR 0058)
   - [ ] Arka plandan dönünce bozulma, kayıt dosyasının kaybolması
 - **22c — Oyun hareketleri**
   - [ ] Sürükleme, basılı tutma, çoklu dokunma
