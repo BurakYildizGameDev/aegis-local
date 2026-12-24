@@ -1,0 +1,84 @@
+# Motor turu (Faz 22d): farklı motorlarla yapılmış, internet izni istemeyen 10 açık kaynak oyun. 2026-12-24'te F-Droid
+# dizininden seçildi; sürüm ve SHA-256 sabit. F-Droid'de Unity oyunu yok, o motor denenmiyor. Araç bu oyunlarda
+# önceden hiç denenmedi: ilk koşunun yanlış alarm oranı buradan ölçülür.
+uygulamalar:
+  cavern-cravers:
+    paket: com.game.caverncravers
+    surum_kodu: 33
+    dosya: com.game.caverncravers_33.apk
+    sha256: 3e411037b7976f947afeefdc997c58b738c5b582abfa814c616f28e8ead507c8
+    arayuz: "Godot"
+    ag: false
+    ekran_agaci: false
+  free-the-bugs:
+    paket: com.game.freethebugs
+    surum_kodu: 133
+    dosya: com.game.freethebugs_133.apk
+    sha256: af27c27d1ad0cd705aef23f40952d91241aef9a2609fbfc5ee915d5efb2605e7
+    arayuz: "Godot"
+    ag: false
+    ekran_agaci: false
+  plutonic:
+    paket: com.game.plutonic
+    surum_kodu: 73
+    dosya: com.game.plutonic_73.apk
+    sha256: cb082e7c6213b081438ba00bcd886e01482e11ac1f5e1f4230e65acbea46bc7c
+    arayuz: "Godot"
+    ag: false
+    ekran_agaci: false
+  pixel-wheels:
+    paket: com.agateau.tinywheels.android
+    surum_kodu: 33
+    dosya: com.agateau.tinywheels.android_33.apk
+    sha256: 61a50936e728518ce90e7191f8454a98ff24a80b866fa58292a0b474d2dabcd1
+    arayuz: "libGDX"
+    ag: false
+    ekran_agaci: false
+  apple-flinger:
+    paket: com.gitlab.ardash.appleflinger.android
+    surum_kodu: 1006001
+    dosya: com.gitlab.ardash.appleflinger.android_1006001.apk
+    sha256: ed44fd844d7ce7afa84f7902b68233b08a6b82c137de117bcf6ad19c1fa4ef6f
+    arayuz: "libGDX"
+    ag: false
+    ekran_agaci: false
+  burger-party:
+    paket: com.agateau.burgerparty
+    surum_kodu: 36
+    dosya: com.agateau.burgerparty_36.apk
+    sha256: e934cc28018e5ce52d5d0ed3304fed8d28585dafe1cc377e84ba8ee856a08df4
+    arayuz: "libGDX"
+    ag: false
+    ekran_agaci: false
+  li-ri:
+    paket: org.liri.liri
+    surum_kodu: 30106
+    dosya: org.liri.liri_30106.apk
+    sha256: 9c919884226b17228bab2aff5a4aae05dcd47b74522be494ddaf00e31dc17531
+    arayuz: "SDL"
+    ag: false
+    ekran_agaci: false
+  colorful:
+    paket: pl.suve.colorful.android
+    surum_kodu: 20200
+    dosya: pl.suve.colorful.android_20200.apk
+    sha256: e7ccf6978e120224dbd5b2bf70c61c995de6e2699af13a357e390e81855675df
+    arayuz: "SDL"
+    ag: false
+    ekran_agaci: false
+  dungeon-crawl:
+    paket: org.develz.crawl
+    surum_kodu: 41
+    dosya: org.develz.crawl_41.apk
+    sha256: c24c4b27f7135fcd126c8204d498d7918f0f5009cee6a6040d10b7ffff2c0636
+    arayuz: "SDL"
+    ag: false
+    ekran_agaci: false
+  alex-vs-bus:
+    paket: com.github.m374lx.alexvsbus
+    surum_kodu: 5
+    dosya: com.github.m374lx.alexvsbus_5.apk
+    sha256: ecec13afdae16e9f7c362673c74c2915839a95b48adc8c74e77fb8fb2d709e89
+    arayuz: "kendi motoru"
+    ag: false
+    ekran_agaci: false
