@@ -32,6 +32,7 @@ MAX_STEPS = 6  # bir kaynağa gitmek için en fazla aksiyon
 MAX_FAILURES = 2  # bu kadar kez ulaşılamayan kaynak bırakılır
 MAX_IDLE_REOPENS = 3  # art arda bu kadar açılışta istek gitmediyse yeniden açmak bırakılır
 WAIT_MS = 1000
+PENDING_S = 7.0  # yanıtı gelmeyen istek bu kadar beklenir: en uzun kural gecikmesi 5 sn
 
 
 @dataclass
@@ -40,6 +41,7 @@ class _Source:
     endpoints: set[str] = field(default_factory=set)
     used: int = 0
     failures: int = 0
+    missed: int = 0  # ulaşılamayan denemeler; `failures`'ın tersine yeniden açılışta sıfırlanmaz
 
 
 @dataclass(frozen=True)
@@ -63,6 +65,8 @@ class ChaosDriver:
         self._last_spinner: str | None = None  # önceki gözlemde göstergesi olan pencere
         self._usual: set[str] = set()  # kaos yokken de göstergesi duran pencereler
         self._loading_since: float | None = None
+        self._asked = False  # az önce istek tetikleyen dokunuş yapıldı
+        self._pending_since: float | None = None  # o isteğin yanıtı ve göstergesi bekleniyor
         self._reported: set[str] = set()
         self.rules: Counter[str] = Counter()
         self.performed: Counter[str] = Counter()
@@ -109,7 +113,13 @@ class ChaosDriver:
             # Açılış istekleri her kullanıcıda, her açılışta gider: sıranın yarısı onlarındır.
             others = [(k, s) for k, s in live if k != REOPEN]
             reopen = len(others) < len(live) and (not others or self._last_goal != REOPEN)
-            least = min(others, key=lambda item: item[1].used / len(item[1].endpoints))[0] if others else ""
+            # Ulaşılamayan deneme de sayılır: yoksa hiç kullanılmamış ama yolu olmayan kaynak her turda
+            # yeniden seçiliyor, ötekilere sıra gelmiyordu (X13, tohum 91).
+            least = (
+                min(others, key=lambda i: (i[1].used + i[1].missed) / len(i[1].endpoints))[0]
+                if others
+                else ""
+            )
             self._goal = self._last_goal = REOPEN if reopen else least
             self._steps = 0
             self._returned = False
@@ -124,6 +134,7 @@ class ChaosDriver:
         variant = target in graph.siblings(screen.screen_hash)
         if screen.screen_hash == target or (variant and is_visible(screen, template.target)):
             self._done(source)
+            self._asked = True
             return _fresh(template)
         path = find_path(graph, screen, target) if self._steps < MAX_STEPS else None
         if not path and source.used and not self._returned:
@@ -133,6 +144,7 @@ class ChaosDriver:
             return self._restart("return")
         if not path:
             source.failures += 1
+            source.missed += 1
             self._goal = None
             return None
         self._steps += 1
@@ -157,7 +169,8 @@ class ChaosDriver:
     def abort(self) -> None:
         """Kurtarma başladı: yarım kalan gezinme bırakılır."""
         self._goal = None
-        self._loading_since = None
+        self._loading_since = self._pending_since = None
+        self._asked = False
 
     # ------------------------------------------------------------ çökme
     def before(self, at: float, text: str = "", started: float = 0.0) -> list[dict[str, Any]]:
@@ -175,9 +188,10 @@ class ChaosDriver:
     ) -> tuple[Action | None, dict[str, Any] | None]:
         """(beklenecekse WAIT aksiyonu, bitmeyen yüklenme bulunduysa olay verisi)."""
         window = screen.window_name or screen.screen_hash
+        asked, self._asked = self._asked, False
         loading = screen.is_target_app and any(e.attributes.get("progress") for e in screen.elements)
         if not loading:
-            self._last_spinner = self._loading_since = None
+            self._last_spinner = self._loading_since = self._pending_since = None
             return None, None
         if not active:
             if self._last_spinner == window:
@@ -188,14 +202,18 @@ class ChaosDriver:
             return None, None
         if self._loading_since is None:
             if not any(0 <= now - f.at <= self.config.window_s for f in self._flows):
-                return None, None
+                # Akış yanıt gelince yazılır: geciken yanıt beklenmezse keşif ekrandan ayrılıyordu.
+                if asked:
+                    self._pending_since = now
+                if self._pending_since is None or now - self._pending_since >= PENDING_S:
+                    return None, None
+                return _wait(), None
             if left_s < self.config.loading_timeout_s:
                 return None, None  # faz önce biter: sonuçsuz beklemek yerine öteki yanıtlar denenir
             self._loading_since = now
         waited = now - self._loading_since
         if waited < self.config.loading_timeout_s:
-            params = {"ms": WAIT_MS, "chaos": "loading"}
-            return Action(action_id="", type=ActionType.WAIT, params=params, origin="chaos"), None
+            return _wait(), None
         self._reported.add(window)
         since = self._loading_since
         self._loading_since = None
@@ -216,6 +234,11 @@ class ChaosDriver:
             "reopened": self.performed[REOPEN],
             "requests_repeated": self.performed["request"],
         }
+
+
+def _wait() -> Action:
+    params = {"ms": WAIT_MS, "chaos": "loading"}
+    return Action(action_id="", type=ActionType.WAIT, params=params, origin="chaos")
 
 
 def describe(seq: int, flow: FlowSummary, after_s: float) -> dict[str, Any]:

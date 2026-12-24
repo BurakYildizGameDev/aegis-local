@@ -170,3 +170,14 @@ koşu başına 3 doğrulama, doğrulama başına 12 eylem. Şüphe günlüğe `t
 İlk cihaz koşusunda tohum 82 yine kaçtı: sayı 1'den 3'e çıktı, ama ikinci ölçümden önce başka bir hata süreci öldürdü.
 Doğrulama bitince iki ölçüm artık hemen alınır. Yalnız ölçümde artmayan pencere elenir; sonucu ölçülemeyen pencere
 sonraki süreçte yeniden denenebilir.
+
+## Ek (2026-12-24): değişen başlatıcı ve donan cihaz
+
+Gerçek uygulama turunda iki F-Droid koşusu `max_recoveries` ile erken bitti:
+
+- **Simge değişikliği.** Keşif "hesap makinesi olarak gizle" ayarını açtı; uygulama manifest'teki başlatıcı bileşenini
+  kapatıp başkasını açtı. Uygulama kapanınca araç eski bileşeni 15 kez başlatmayı denedi. `am start` artık hata verirse
+  etkin başlatıcı sistemden sorulur (`cmd package query-activities`) ve bir kez daha denenir.
+- **Donan cihaz.** Emülatörün sistemi ("Process system isn't responding") 72 saniye yanıt vermedi, 15 kurtarma 10 saniyede
+  tükendi. Uygulama son 3 kurtarmada hiç görülmediyse denemeler arasında 1, 2, … en çok 6 saniye beklenir. Uygulama geri
+  gelip yine çöküyorsa beklenmez: çöken uygulamanın koşusu yavaşlamaz.

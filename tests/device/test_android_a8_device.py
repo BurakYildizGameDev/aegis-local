@@ -152,9 +152,12 @@ def test_t03_rotate_during_save_and_measured_timings(orch: Orchestrator, adb: Ad
     rapid = _do(orch, ActionType.RAPID_TAP, "settings_button", count=10, interval_ms=50)
     assert rapid.ok
     assert len(rapid.achieved["intervals_ms"]) == 9
+    shell = int(adb.getprop("ro.build.version.sdk")) >= 31
+    assert rapid.achieved["method"] == ("device_shell" if shell else "u2_loop")
     backs = _do(orch, ActionType.BACK, count=3, interval_ms=150)
     assert backs.ok
     assert len(backs.achieved["intervals_ms"]) == 2
+    assert backs.achieved["method"] == rapid.achieved["method"]
     if not on_main(orch.driver):  # ayarlar açıldıysa geri dönülmüş olmalı; değilse uygulamayı aç
         orch.driver.launch()
     _do(orch, ActionType.TAP, "new_note")
@@ -165,3 +168,18 @@ def test_t03_rotate_during_save_and_measured_timings(orch: Orchestrator, adb: Ad
     _settle(orch)
     crashes = [f.title for f in _rules(orch).get("STAB-CRASH-001", [])]
     assert any("IllegalStateException" in t for t in crashes), crashes
+
+
+def test_launch_finds_the_launcher_the_app_switched_to(orch: Orchestrator) -> None:
+    """Manifest'teki başlatıcı artık yok (uygulama simgesini değiştirdi): etkin olan sistemden sorulur."""
+    driver = orch.driver
+    assert isinstance(driver, AndroidDriver)
+    assert driver.performer is not None
+    real = driver.performer.app.launcher
+    driver.performer.app.launcher = f"{PKG}.SwitchedOffActivity"
+    result = driver.performer.launch()
+    assert result["achieved"]["total_time_ms"] is not None
+    found = driver.performer.app.launcher
+    assert found is not None
+    assert real is not None
+    assert found.rsplit(".", 1)[-1] == real.rsplit(".", 1)[-1]

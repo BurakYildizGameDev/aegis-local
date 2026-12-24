@@ -50,6 +50,24 @@ ROTATION_SETTLE_S = 0.8
 SCROLL_S = 0.3
 NOMINAL_STEP_S = 0.005
 SCROLL_STEPS_MIN, SCROLL_STEPS_MAX = 10, 60
+# Art arda dokunuş/tuş cihazın kabuğunda atılır (ADR 0021 eki): u2 ~300 ms, `cmd input` ~80 ms sürüyor.
+# Android 11'de `cmd input` 0 döner ama hiçbir şey yapmaz, `input` ise ~570 ms sürer: orada u2 kalır.
+# Zaman yalnız gerçekleşen girişten sonra yazılır; ilk giriş yapılamazsa hiç zaman yoktur ve u2 yolu denenir.
+# Başarılı giriş çıktı yazmaz. "1${x#*.}": baştaki sıfır sekizlik sayılmasın.
+_BURST = """[ "$(getprop ro.build.version.sdk)" -ge 31 ] && [ -n "$EPOCHREALTIME" ] || exit 9
+i=0
+while [ $i -lt {count} ]; do
+t=$EPOCHREALTIME
+r=$(cmd input {gesture} 2>&1) && [ -z "$r" ] || exit 8
+echo T$t
+i=$((i+1))
+n=$EPOCHREALTIME
+w=$(({interval_ms} - (${{n%.*}}-${{t%.*}})*1000 - (1${{n#*.}}-1${{t#*.}})/1000))
+[ $w -gt 0 ] && usleep $((w*1000))
+done
+exit 0"""
+_BURST_STAMP = re.compile(r"^T(\d+\.\d+)\s*$", re.MULTILINE)
+BURST_TIMEOUT_S = 30.0  # aralıkların toplamına eklenir
 _TOTAL_TIME = re.compile(r"^TotalTime:\s*(\d+)", re.MULTILINE)
 _KEYS = {
     "enter": "enter",
@@ -275,23 +293,35 @@ class InputPerformer:
         found = self._resolve(action, screen)
         x, y = found.bounds.center
         count = int(action.params.get("count", 20))
-        interval_s = float(action.params.get("interval_ms", 50)) / 1000
-        stamps: list[float] = []
-        for _ in range(count):
-            stamps.append(time.perf_counter())
-            self.d.click(x, y)
-            remaining = interval_s - (time.perf_counter() - stamps[-1])
-            if remaining > 0:
-                time.sleep(remaining)
+        interval_ms = int(action.params.get("interval_ms", 50))
+        achieved = self._burst(f"tap {x} {y}", count, interval_ms, lambda: self.d.click(x, y))
+        return {**self._resolved(found), "achieved": achieved}
+
+    def _burst(
+        self, gesture: str, count: int, interval_ms: int, fallback: Callable[[], object]
+    ) -> dict[str, Any]:
+        """Aynı girişi art arda yapar; önce cihazın kabuğunda, olmazsa u2 ile tek tek."""
+        script = _BURST.format(count=count, gesture=gesture, interval_ms=interval_ms)
+        timeout_s = BURST_TIMEOUT_S + count * interval_ms / 1000
+        out = self.adb.shell("sh", "-c", script, timeout_s=timeout_s, check=False)
+        stamps = [float(t) for t in _BURST_STAMP.findall(out.stdout)]
+        method = "device_shell"
+        if not stamps:
+            method = "u2_loop"
+            for _ in range(count):
+                stamps.append(time.perf_counter())
+                fallback()
+                remaining = interval_ms / 1000 - (time.perf_counter() - stamps[-1])
+                if remaining > 0:
+                    time.sleep(remaining)
         intervals = [round((b - a) * 1000) for a, b in itertools.pairwise(stamps)]
-        achieved = {
-            "count": count,
-            "target_interval_ms": round(interval_s * 1000),
+        return {
+            "count": len(stamps),
+            "target_interval_ms": interval_ms,
             "intervals_ms": intervals,
             "mean_interval_ms": round(sum(intervals) / len(intervals), 1) if intervals else None,
-            "method": "u2_click_loop",
+            "method": method,
         }
-        return {**self._resolved(found), "achieved": achieved}
 
     # ------------------------------------------------------------ metin
     def _text_target(self, found: Resolution, screen: ScreenState) -> Any | None:
@@ -426,23 +456,9 @@ class InputPerformer:
         count = int(action.params.get("count", 1))
         if count <= 1:
             return self._key("back")
-        interval_s = float(action.params.get("interval_ms", 100)) / 1000
-        stamps: list[float] = []
-        for _ in range(count):
-            stamps.append(time.perf_counter())
-            self._key("back")
-            remaining = interval_s - (time.perf_counter() - stamps[-1])
-            if remaining > 0:
-                time.sleep(remaining)
-        intervals = [round((b - a) * 1000) for a, b in itertools.pairwise(stamps)]
-        return {
-            "achieved": {
-                "count": count,
-                "target_interval_ms": round(interval_s * 1000),
-                "intervals_ms": intervals,
-                "mean_interval_ms": round(sum(intervals) / len(intervals), 1) if intervals else None,
-            }
-        }
+        interval_ms = int(action.params.get("interval_ms", 100))
+        achieved = self._burst("keyevent KEYCODE_BACK", count, interval_ms, lambda: self._key("back"))
+        return {"achieved": achieved}
 
     def _background(self, action: Action, screen: ScreenState) -> dict[str, Any]:
         self._key("home")
@@ -579,18 +595,12 @@ class InputPerformer:
         LAUNCHER taşır: eylemsiz intent'te `getIntent().getAction()` null döner ve bunu karşılaştıran
         uygulamalar açılışta çöker (A17: iki uygulamada sahte çökme döngüsü)."""
         if self.app.launcher:
-            out = self.adb.shell(
-                "am",
-                "start",
-                "-W",
-                *LAUNCHER_INTENT,
-                "-n",
-                f"{self.app.package}/{self.app.launcher}",
-                timeout_s=60,
-            )
-            if "Error" in out.stdout:
-                raise DriverError(f"başlatılamadı: {out.stdout.strip()[-300:]}")
-            return {"achieved": {"total_time_ms": parse_total_time(out.stdout)}}
+            output = self._start_launcher()
+            if "Error" in output and self._launcher_moved():
+                output = self._start_launcher()
+            if "Error" in output:
+                raise DriverError(f"başlatılamadı: {output.strip()[-300:]}")
+            return {"achieved": {"total_time_ms": parse_total_time(output)}}
         result = self.adb.shell(
             "monkey", "-p", self.app.package, "-c", "android.intent.category.LAUNCHER", "1", check=False
         )
@@ -599,6 +609,27 @@ class InputPerformer:
         if result.rc != 0:
             raise DriverError(f"başlatılamadı: {result.output.strip()[-300:]}")
         return {}
+
+    def _start_launcher(self) -> str:
+        """`am start` hatayı bazı sürümlerde stderr'e ve hata koduyla yazar: çıktının tamamı okunur."""
+        component = f"{self.app.package}/{self.app.launcher}"
+        out = self.adb.shell(
+            "am", "start", "-W", *LAUNCHER_INTENT, "-n", component, timeout_s=60, check=False
+        )
+        return out.output if out.rc == 0 or "Error" in out.output else f"Error: rc {out.rc} {out.output}"
+
+    def _launcher_moved(self) -> bool:
+        """Uygulama kendi simgesini değiştirebilir: eski başlatıcı bileşeni kapanır, başkası açılır (A17 turu:
+        F-Droid'in "hesap makinesi olarak gizle" ayarı). Şimdiki bileşen sistemden sorulur."""
+        package = self.app.package
+        out = self.adb.query(
+            "cmd", "package", "query-activities", "--brief", *LAUNCHER_INTENT, package, check=False
+        )
+        found = re.findall(rf"^\s*{re.escape(package)}/(\S+)\s*$", out.stdout, re.MULTILINE)
+        if not found or self.app.launcher in found:
+            return False
+        self.app = AppTarget(package, found[0])
+        return True
 
     def _wait(self, action: Action, screen: ScreenState) -> dict[str, Any]:
         self.clock.sleep(float(action.params.get("ms", 1000)) / 1000)

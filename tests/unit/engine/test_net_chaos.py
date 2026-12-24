@@ -35,7 +35,7 @@ from aegis.core.network import ChaosPin, FlowChaos, FlowSummary
 from aegis.core.severity import SeverityRules
 from aegis.drivers.fake.app_model import FakeAppModel
 from aegis.drivers.fake.driver import FakeDriver
-from aegis.engine.net_chaos import MAX_FAILURES, ChaosDriver
+from aegis.engine.net_chaos import MAX_FAILURES, PENDING_S, ChaosDriver
 from aegis.engine.replay import ReplayPlan, load_script
 from aegis.engine.screen_graph import ScreenGraph
 from aegis.network.chaos import ChaosEngine, ChaosRules, Target, load_chaos_rules
@@ -399,6 +399,20 @@ def test_unreachable_source_is_given_up() -> None:
     assert driver.next_action(screen("far"), graph) is None
 
 
+def test_unreachable_source_does_not_take_every_turn() -> None:
+    """Cihazda görüldü (X13, tohum 91): her yeniden açılış başarısızlık sayacını sıfırlıyor, yolu olmayan
+    kaynak hiç kullanılmadığı için yine en öne geçiyordu; arama düğmesine hiç sıra gelmedi."""
+    driver = ChaosDriver(ChaosConfig())
+    driver.on_flow(flow(path="/far"), 1.0, 1, tap("far"), launched=False)
+    driver.on_flow(flow(path="/search"), 1.0, 1, tap("home"), launched=False)
+    graph, taps = ScreenGraph(), 0
+    for turn in range(20):
+        driver.on_flow(flow(path="/notes"), 2.0 + turn, 2, None, launched=True)
+        action = driver.next_action(screen("home"), graph)
+        taps += action is not None and action.type is ActionType.TAP
+    assert taps >= 3
+
+
 def test_source_is_reached_from_another_state_of_its_window() -> None:
     """Ana ekranın kimliği liste dolunca değişir; "Yenile" ikisinde de görünüyorsa ikisinde de kullanılır."""
     template = tap("home")
@@ -477,6 +491,39 @@ def test_loading_is_not_awaited_when_the_phase_ends_first() -> None:
     assert driver.watch(feed, 10.0, True, left_s=12.0) == (None, None)
     assert driver.watch(feed, 10.0, True, left_s=20.0)[0] is not None
     assert driver.watch(feed, 16.0, True, left_s=14.0)[0] is not None  # başlayan bekleme sürer
+
+
+def _asked() -> ChaosDriver:
+    """Arama düğmesine az önce dokunuldu; yanıt henüz gelmedi."""
+    driver = ChaosDriver(ChaosConfig(loading_timeout_s=15))
+    driver.on_flow(flow(path="/search"), 1.0, 1, tap("search"), launched=False)
+    assert driver.next_action(screen("search"), ScreenGraph()) is not None
+    return driver
+
+
+def test_late_answer_is_awaited_before_leaving_the_screen() -> None:
+    driver = _asked()
+    loading = screen("search", progress=True)
+    assert driver.watch(loading, 10.0, active=True)[0] is not None
+    assert driver.watch(loading, 14.0, active=True)[0] is not None
+    driver.on_flow(flow(path="/search", chaos=True), 15.0, 9, None, launched=False)  # 5 sn gecikti
+    now, found = 15.5, None
+    while found is None:
+        wait, found = driver.watch(loading, now, active=True)
+        assert wait is not None or found is not None
+        now += 1
+    assert found["chaos"][0]["seq"] == 9
+
+
+def test_answer_that_never_comes_is_not_awaited_forever() -> None:
+    driver = _asked()
+    loading = screen("search", progress=True)
+    assert driver.watch(loading, 10.0, active=True)[0] is not None
+    assert driver.watch(loading, 10.0 + PENDING_S, active=True) == (None, None)
+    # Göstergesi olmayan ekranda ya da istek yokken beklenmez
+    driver = _asked()
+    assert driver.watch(screen("search"), 10.0, active=True) == (None, None)
+    assert driver.watch(loading, 11.0, active=True) == (None, None)
 
 
 def test_endless_loading_is_reported_once() -> None:
