@@ -1,0 +1,145 @@
+# Kör oyun turu (Faz 22d): araçla daha önce hiç denenmemiş 19 oyun; internet izni istemezler. 2026-12-25'te F-Droid'den
+# mekanik seçildi (tohum 20261225, motor başına en çok 4, motorsuz en çok 6) ve koşudan önce incelenmedi. Turdan sonra
+# düzeltme yapılırsa ölçülen yanlış alarm oranı düzeltmeden önceki hâlidir.
+uygulamalar:
+  flutter-mcsweepy:
+    paket: de.justquitstudios.fluttermcsweepy
+    surum_kodu: 4
+    dosya: de.justquitstudios.fluttermcsweepy_4.apk
+    sha256: c701af040deb2d3ae73c0cdc01a2dacbe637056e68f37e40dd1570c115258fde
+    arayuz: "Flutter"
+    ag: false
+  block-night:
+    paket: pt.tiago.blocknight
+    surum_kodu: 13
+    dosya: pt.tiago.blocknight_13.apk
+    sha256: c8c5a3834a687c87ad3965921206e5e53b4c0b051cc9881a3c8f083843d38b3d
+    arayuz: "Android"
+    ag: false
+  impostor-mx:
+    paket: com.impostormx.org
+    surum_kodu: 43
+    dosya: com.impostormx.org_43.apk
+    sha256: 83562aab5e997a49204f90923603f4b54b988f82136c390fddd9603933f5a031
+    arayuz: "Flutter"
+    ag: false
+  tangram:
+    paket: com.xmission.trevin.android.tangram
+    surum_kodu: 90001
+    dosya: com.xmission.trevin.android.tangram_90001.apk
+    sha256: c678c6039229cfb51d4e6697318716933beed5753bc3393035d99712fddc5609
+    arayuz: "Android"
+    ag: false
+  wortmuehle:
+    paket: de.huepping.wortmuehle
+    surum_kodu: 5
+    dosya: de.huepping.wortmuehle_5.apk
+    sha256: 9b7616e8596511c5b37899983f50199c8595eda67764cb23c59ac09f7d1558df
+    arayuz: "Android"
+    ag: false
+  match-3:
+    paket: com.sidhant.match3
+    surum_kodu: 20193
+    dosya: com.sidhant.match3_20193.apk
+    sha256: 7f3ead84546609828606b9ad338be566b36b6dc907fc4a9ae6e49794ec1e8d30
+    arayuz: "Flutter"
+    ag: false
+  colorbook-drawing-for-kids:
+    paket: com.sidhant.colorbook
+    surum_kodu: 13
+    dosya: com.sidhant.colorbook_13.apk
+    sha256: 015a0d7c0b0847ebed1f3b27911358de600ed14a85fe7ba6c0c7926197d5a4d1
+    arayuz: "Flutter"
+    ag: false
+  astro-loop:
+    paket: com.astroloop.game
+    surum_kodu: 6
+    dosya: com.astroloop.game_6.apk
+    sha256: 79aa83482f64f7ae0bc245aa3550bc0e231fecdc046cb783b818917e418f6cf7
+    arayuz: "Android"
+    ag: false
+  calculate:
+    paket: com.rechnen.app
+    surum_kodu: 22
+    dosya: com.rechnen.app_22.apk
+    sha256: fbe87207c770a9df4fdf9231cea459287ca6fe4b38aaf580d08a8d3f7399c410
+    arayuz: "Android"
+    ag: false
+  flowit-block-puzzle:
+    paket: com.bytehamster.flowitgame
+    surum_kodu: 404
+    dosya: com.bytehamster.flowitgame_404.apk
+    sha256: 4b1375d066534ab6a08d36dd6661d556ee5812f9a363df78631471da821ef132
+    arayuz: "Android"
+    ag: false
+  rttt:
+    paket: org.kirkezz.rttt
+    surum_kodu: 3
+    dosya: org.kirkezz.rttt_3.apk
+    sha256: 704fa51869ad7ff441edb8831fad7044141d62c4ccce610cfe5117476770a8af
+    arayuz: "SDL"
+    ag: false
+    ekran_agaci: false
+  cube-run:
+    paket: cube.run
+    surum_kodu: 19
+    dosya: cube.run_19.apk
+    sha256: 14037200eb820b3e72f72d833507fa2a6187246cba334c471ff9d4bdd5deae1a
+    arayuz: "libGDX"
+    ag: false
+    ekran_agaci: false
+  paper-loop-2:
+    paket: paper.loop2
+    surum_kodu: 34
+    dosya: paper.loop2_34.apk
+    sha256: 52cd8d0db9f4d004bfadb8f952d96eced99af020ef6b7050ca01cecac7a90964
+    arayuz: "libGDX"
+    ag: false
+    ekran_agaci: false
+  anarch-re:
+    paket: dev.serwin.AnarchRE
+    surum_kodu: 4
+    dosya: dev.serwin.AnarchRE_4.apk
+    sha256: 55fd3ec1aeb953de7c933a835a96ed40ad9579a66ff65ba07f0279e283cb65cd
+    arayuz: "SDL"
+    ag: false
+    ekran_agaci: false
+  asteroids-revenge:
+    paket: com.game.asteroids_revenge
+    surum_kodu: 100242
+    dosya: com.game.asteroids_revenge_100242.apk
+    sha256: ca4575b2953d71002b32f0efee4deb5da567be3d390329a1dae53280f107ee00
+    arayuz: "Godot"
+    ag: false
+    ekran_agaci: false
+  dima-defense:
+    paket: org.xolatgames.dima.defense
+    surum_kodu: 21
+    dosya: org.xolatgames.dima.defense_21.apk
+    sha256: 17f0effe26c1bd879e9cd4617889c5c1e16c08f31764f536b26d1b4ec7cf16ee
+    arayuz: "libGDX"
+    ag: false
+    ekran_agaci: false
+  dragtree:
+    paket: com.flyboybyte.dragtree
+    surum_kodu: 184
+    dosya: com.flyboybyte.dragtree_184.apk
+    sha256: af8b59586d97dce92888ba65bb364dc68882b07904d66d3e04cbb14bbe9cc668
+    arayuz: "ReactNative"
+    ag: false
+  stack-tower-3d:
+    paket: stack.tower3d
+    surum_kodu: 1
+    dosya: stack.tower3d_1.apk
+    sha256: ba5b0a48d74e33483d9dcb04e2e22ec745ee8e9266188bf9c59f2d2b2883c233
+    arayuz: "libGDX"
+    ag: false
+    ekran_agaci: false
+  cat-a-shooter:
+    paket: org.xolatgames.catashoot
+    surum_kodu: 6
+    dosya: org.xolatgames.catashoot_6.apk
+    sha256: cd1e588e162f7eebe106b2f1c5aaddc77c3abb8e9b3dcca612aa1590aab393c9
+    arayuz: "SDL"
+    ag: false
+    ekran_agaci: false
