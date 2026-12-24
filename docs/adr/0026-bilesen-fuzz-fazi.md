@@ -65,3 +65,10 @@ Emülatörde (API 34) yapılan ölçümler TDD-2 §9.1'deki taslağı üç yerde
 - Bileşen çökmesinden sonra sistem uygulamayı kendiliğinden yeniden başlatır; bu geri yüklemede oluşan bir
   çökme de bileşene bağlanır (tetikleyen odur).
 - Şema: yalnızca `config.schema.json` değişti (üç yeni alan, hepsi varsayılanlı).
+
+## Ek (24 Aralık 2026): boş ekran beklemesi bütçeye dahildir
+
+Motor, açılan uygulama öğelerini çizmeden eylem yapmaz ve boş ekranı en çok 3 sn bekler. Bu bekleme bileşen
+fazının maliyet tahmininde yoktu. Öğe çizmeyen `PreviewActivity` fazın sonuna denk gelince vaka yaklaşık 5 sn
+sürdü ve 30 sn'lik faz iki cihaz koşusunda da 30,9 sn'de bitti. Artık bekleme, sondaki yeniden başlatmaya ayrılan
+süreye girmeden kesilir. Erken kesilen bekleme pencereyi "boş" diye işaretlemez.
