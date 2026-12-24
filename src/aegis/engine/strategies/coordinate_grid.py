@@ -12,8 +12,8 @@ Bir pencerede art arda en çok `VISIT_ACTIONS` karar verilir, sonra geri dönül
 ziyaretten sonra hak yarıya iner. Ölçüldü (koşu 51639354222): bu sınır yokken canlı kamera ekranı 63, tek bir
 sudoku tahtası 190 aksiyon aldı.
 
-(ADR 0059) Dokunmatik cihazda uygulamanın ağaçsız ekranında dört yöne sürükleme de denenir; bulunan bölgelere
-basılı tutma ise onlara bir kez dokunulduktan sonra gelir.
+(ADR 0059) Dokunmatik cihazda uygulamanın ağaçsız ekranında dört yöne sürükleme ve bulunan bölgelere basılı
+tutma da denenir. İkisi de görünen yerlere bir kez dokunulduktan ve geri dönüş denendikten sonra gelir.
 """
 
 from __future__ import annotations
@@ -36,6 +36,7 @@ from aegis.engine.strategies.candidates import ActionPolicy, build_candidates
 TOP_MARGIN = 0.08
 DEFAULT_SIZE = (1080, 2400)
 VISIT_ACTIONS = 16
+DRAG_COST = 0.75  # görünen yerlerden (0) ve geri dönüşten (0,5) sonra, yeniden dokunmaktan (1) önce
 GESTURES = ("left", "right", "up", "down")
 TOUCH_PLATFORMS = frozenset({"android", "ios"})  # Windows'ta fareyle sürüklemek pencereyi taşıyabilir
 VISIT_MIN = 6  # verimsiz pencerenin hakkı bunun altına inmez
@@ -119,6 +120,7 @@ class CoordinateGrid(ExplorationStrategy):
         if not actions:
             return None
 
+        drags = {action_signature(a) for a in swipes} if known else set()
         back = 0.5 if known else 1  # görünen yerler bir kez denendiyse körlemesine dokunmadan önce dön
 
         def score(action: Action) -> float:
@@ -128,6 +130,7 @@ class CoordinateGrid(ExplorationStrategy):
                 + 3 * graph.faulty_count(h, sig)
                 + (back if action.type is ActionType.BACK else 0)
                 + (1 if sig in late else 0)
+                + (DRAG_COST if sig in drags else 0)
             )
 
         best = min(score(a) for a in actions)

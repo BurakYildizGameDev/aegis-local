@@ -303,13 +303,14 @@ def _signatures(tmp_path: Path, platform: Platform, steps: int, target_app: bool
 
 def test_game_is_dragged_in_four_directions_and_held(tmp_path: Path) -> None:
     done = _signatures(tmp_path, Platform.ANDROID, 60)
-    assert {s for s in done[:9] if s.startswith("swipe")} == {
+    assert not any(s.startswith("swipe") for s in done[:6])  # önce görünen yerler ve geri dönüş
+    assert {s for s in done[:10] if s.startswith("swipe")} == {
         "swipe:left",
         "swipe:right",
         "swipe:up",
         "swipe:down",
     }
-    assert not any(s.startswith("long_press") for s in done[:9])  # önce bir kez dokunulur
+    assert not any(s.startswith("long_press") for s in done[:10])  # önce bir kez dokunulur
     assert "long_press:desc=Menu" in done
     assert not any("Delete" in s for s in done)
 
