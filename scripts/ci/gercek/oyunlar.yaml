@@ -1,0 +1,32 @@
+# Oyun turu (Faz 22d): genis.yaml'daki oyunlar; sürüm ve özetler orayla aynıdır.
+uygulamalar:
+  game2048:
+    paket: org.andstatus.game2048
+    surum_kodu: 47
+    dosya: org.andstatus.game2048_47.apk
+    sha256: 2d6707624623fe8857da271dcc19511ab52472ce1fee6ac23bc7f2ecf2e7eea9
+    arayuz: "Puzzle Game"
+    ag: false
+  sudoq:
+    paket: de.sudoq
+    surum_kodu: 65
+    dosya: de.sudoq_65.apk
+    sha256: a53f275455171208d308ba1baf1667011b18fc5ae7e167cb3a837d0317e5a218
+    arayuz: "Puzzle Game"
+    ag: false
+  pixeldungeon:
+    paket: com.shatteredpixel.shatteredpixeldungeon
+    surum_kodu: 932
+    dosya: com.shatteredpixel.shatteredpixeldungeon_932.apk
+    sha256: acfdc61aabd69ce02d75b21c5b07eb1519f6a001f1c65b13e876e6ce5ac2961d
+    arayuz: "Role-Playing Game"
+    ag: true
+    ekran_agaci: false
+  unciv:
+    paket: com.unciv.app
+    surum_kodu: 1291
+    dosya: com.unciv.app_1291.apk
+    sha256: fa1b429b5ac3c9698e32c3ab284670aab6ad5ded01e52d047a7fe05ebe1ba71f
+    arayuz: "Strategy Game"
+    ag: true
+    ekran_agaci: false
