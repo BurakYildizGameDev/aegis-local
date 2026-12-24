@@ -105,7 +105,7 @@ X13 (istek başarısız olunca kapanmayan gösterge) her cihaz koşusunda 6 tohu
 1–3 kez tetiklenmişti, ama göstergeyi açık bırakan `/search/page` isteği hiç başarısız olmamıştı: HTML yanıtlarda kural
 olasılıklarının toplamı 0,40'tır, isteklerin %60'ı bozulmadan geçer. Bir koşuda da yanıt gecikirken ekrandan çıkılmıştı.
 
-- **Uç noktanın ilk isteği zar atılmadan başarısız olur** (5xx ya da kopan bağlantı; eşleşen böyle bir kural varsa).
+- **Uç noktanın ilk isteği zar atılmadan başarısız olur** (5xx; öyle bir kural eşleşmiyorsa kopan bağlantı).
   Sonraki istekler eskisi gibi seçilir ve kullanılan kural sıradan düşer.
 - Araç bir istek tetikledi ve gösterge açıksa yanıt en çok 7 sn beklenir (en uzun kural gecikmesi 5 sn).
 
@@ -119,3 +119,10 @@ olasılıklarının toplamı 0,40'tır, isteklerin %60'ı bozulmadan geçer. Bir
 | T12, sonra | %0 | %18 | %34 | %60 | %80 | %91 |
 
 T12'nin payı biraz düşer; `/notes` uygulamanın her açılışında istendiği için koşu başına en çok denenen uç noktadır.
+
+İlk cihaz turunda (51503574364) X13 6 tohumun 4'ünde bulundu. Kaçan iki koşunun nedenleri düzeltildi:
+
+- **Tohum 93:** ilk istek bağlantı koparılarak bozulmuştu. Android'in HTTP istemcisi GET'i hemen yineledi, ikinci istek 200 aldı
+  ve uygulama hatayı görmedi. İlk istek bu yüzden sunucu hatasıyla başarısız olur; kopan bağlantı sonraki isteklerde denenir.
+- **Tohum 91:** arama düğmesine hiç basılmadı. En az kullanılan kaynak seçiliyordu, ama yolu bulunamayan kaynağın kullanım
+  sayısı artmıyor, başarısızlık sayacı da her yeniden açılışta sıfırlanıyordu. Ulaşılamayan denemeler de artık sayılır.

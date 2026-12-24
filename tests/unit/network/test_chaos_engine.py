@@ -90,7 +90,14 @@ def test_first_request_of_an_endpoint_always_fails(content_type: str) -> None:
             found = chaos.decide(target(path=path, content_type=content_type))
             assert found is not None
             seen.add(found.rule_id)
-    assert seen == {"chaos.http500", "chaos.reset"}
+    assert seen == {"chaos.http500"}  # kopan GET'i istemci sessizce yineler: hata uygulamaya ulaşmaz
+
+
+def test_first_request_is_cut_when_there_is_no_server_error_rule() -> None:
+    chaos = engine({"type": "truncate_body", "keep_ratio": 0.5}, {"type": "kill_connection"}, probability=0.2)
+    found = chaos.decide(target())
+    assert found is not None
+    assert found.effect.type == "kill_connection"
 
 
 def test_rules_without_a_failure_still_roll_the_dice() -> None:

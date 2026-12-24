@@ -41,6 +41,7 @@ class _Source:
     endpoints: set[str] = field(default_factory=set)
     used: int = 0
     failures: int = 0
+    missed: int = 0  # ulaşılamayan denemeler; `failures`'ın tersine yeniden açılışta sıfırlanmaz
 
 
 @dataclass(frozen=True)
@@ -112,7 +113,13 @@ class ChaosDriver:
             # Açılış istekleri her kullanıcıda, her açılışta gider: sıranın yarısı onlarındır.
             others = [(k, s) for k, s in live if k != REOPEN]
             reopen = len(others) < len(live) and (not others or self._last_goal != REOPEN)
-            least = min(others, key=lambda item: item[1].used / len(item[1].endpoints))[0] if others else ""
+            # Ulaşılamayan deneme de sayılır: yoksa hiç kullanılmamış ama yolu olmayan kaynak her turda
+            # yeniden seçiliyor, ötekilere sıra gelmiyordu (X13, tohum 91).
+            least = (
+                min(others, key=lambda i: (i[1].used + i[1].missed) / len(i[1].endpoints))[0]
+                if others
+                else ""
+            )
             self._goal = self._last_goal = REOPEN if reopen else least
             self._steps = 0
             self._returned = False
@@ -137,6 +144,7 @@ class ChaosDriver:
             return self._restart("return")
         if not path:
             source.failures += 1
+            source.missed += 1
             self._goal = None
             return None
         self._steps += 1

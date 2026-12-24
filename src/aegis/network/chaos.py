@@ -180,8 +180,9 @@ class ChaosEngine:
     def decide(self, target: Target) -> Disruption | None:
         """Bu yanıt bozulacak mı, nasıl? Uygulanamayan deneme (ör. listesi olmayan JSON'u büyütme) atlanır.
 
-        Uç noktanın ilk isteği zar atılmadan başarısız olur (sunucu hatası ya da kopan bağlantı): kısa fazda
-        bir uç noktaya 1–3 istek gidiyor, en sık yaşanan durum çoğu koşuda hiç denenmiyordu (X13)."""
+        Uç noktanın ilk isteği zar atılmadan başarısız olur: kısa fazda bir uç noktaya 1–3 istek gidiyor, en
+        sık yaşanan durum çoğu koşuda hiç denenmiyordu (X13). Sunucu hatası, kopan bağlantıdan önce gelir:
+        HTTP istemcileri kopan GET'i kendiliğinden yineler ve uygulama hatayı hiç görmez."""
         if self.pin is not None:
             return self._pinned(self.pin, target)
         matching = [rule for rule in self.rules if rule.match.accepts(target)]
@@ -196,7 +197,7 @@ class ChaosEngine:
         if not queue.started:
             queue.started = True
             queue.cases = _order(matching, document, queue.rng)
-            failure = next((c for c in queue.cases if _is_failure(c.rule.effect)), None)
+            failure = min(filter(_is_failure, queue.cases), key=_is_silent, default=None)
             if failure is not None and (disruption := _apply(failure, target, document)) is not None:
                 queue.cases.remove(failure)
                 return disruption
@@ -224,8 +225,14 @@ class ChaosEngine:
         return _apply(_Case(rule, path), target, document)
 
 
-def _is_failure(effect: Effect) -> bool:
+def _is_failure(case: _Case) -> bool:
+    effect = case.rule.effect
     return isinstance(effect, KillEffect) or (isinstance(effect, StatusEffect) and effect.code >= 500)
+
+
+def _is_silent(case: _Case) -> bool:
+    """HTTP istemcisinin uygulamaya bildirmeden yineleyebileceği başarısızlık."""
+    return isinstance(case.rule.effect, KillEffect)
 
 
 def _order(rules: list[ChaosRule], document: Any, rng: random.Random) -> list[_Case]:

@@ -399,6 +399,20 @@ def test_unreachable_source_is_given_up() -> None:
     assert driver.next_action(screen("far"), graph) is None
 
 
+def test_unreachable_source_does_not_take_every_turn() -> None:
+    """Cihazda görüldü (X13, tohum 91): her yeniden açılış başarısızlık sayacını sıfırlıyor, yolu olmayan
+    kaynak hiç kullanılmadığı için yine en öne geçiyordu; arama düğmesine hiç sıra gelmedi."""
+    driver = ChaosDriver(ChaosConfig())
+    driver.on_flow(flow(path="/far"), 1.0, 1, tap("far"), launched=False)
+    driver.on_flow(flow(path="/search"), 1.0, 1, tap("home"), launched=False)
+    graph, taps = ScreenGraph(), 0
+    for turn in range(20):
+        driver.on_flow(flow(path="/notes"), 2.0 + turn, 2, None, launched=True)
+        action = driver.next_action(screen("home"), graph)
+        taps += action is not None and action.type is ActionType.TAP
+    assert taps >= 3
+
+
 def test_source_is_reached_from_another_state_of_its_window() -> None:
     """Ana ekranın kimliği liste dolunca değişir; "Yenile" ikisinde de görünüyorsa ikisinde de kullanılır."""
     template = tap("home")
