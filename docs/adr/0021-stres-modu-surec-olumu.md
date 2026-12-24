@@ -110,7 +110,8 @@ o sırada süreç ölümü senaryosu metni yazmıştı. Süreç liste ekranında
 denenmedi.
 
 Metin yazıldıktan sonra ekranda düzenlenebilir alan kalmadıysa senaryo arka plana almadan bırakılır ve forma dönülüp bir
-kez baştan kurulur. İkincisinde form yine kapanırsa senaryo bulunduğu ekranda sürer.
+kez baştan kurulur. Form uygulama arka plandayken de kapanabilir (#71, tohum 93): geri yüklenen ekranda alan yoksa senaryo
+yine bir kez yinelenir. İkincisinde form yine kapanırsa yinelenmez.
 
 ## Ek (2026-12-24): uygulamadan çıkışların maliyeti
 
