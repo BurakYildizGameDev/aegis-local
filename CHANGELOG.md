@@ -6,6 +6,7 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 ## [Unreleased]
 
 ### Eklendi
+- Android ve iOS: oyunlarda dört yöne sürükleme ve bulunan düğmelere basılı tutma da denenir (ADR 0059).
 - Oyunlarda siyah ya da tek renk kalan ekran bulunur (`UX-BLANK-001`, ADR 0057).
 - Android: sürekli çizen oyunun görüntüsü donarsa bulunur (`UX-FREEZE-001`, ADR 0058).
 - Android emülatöründe sistemin dosya seçicisi geçilir: dosya kaydedilir, açılır ya da klasör verilir, her ikinci açılışta

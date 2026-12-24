@@ -9,9 +9,19 @@ from pathlib import Path
 from PIL import Image, ImageDraw
 
 from aegis.core.config import ExploreSection
-from aegis.core.models import ActionType, Bounds, Capability, ElementType, Locator, ScreenState, UIElement
+from aegis.core.models import (
+    ActionType,
+    Bounds,
+    Capability,
+    DeviceInfo,
+    ElementType,
+    Locator,
+    Platform,
+    ScreenState,
+    UIElement,
+)
 from aegis.engine.screen_abstraction import content_digest
-from aegis.engine.screen_graph import ScreenGraph
+from aegis.engine.screen_graph import ScreenGraph, action_signature
 from aegis.engine.strategies.base import BudgetView
 from aegis.engine.strategies.coordinate_grid import CoordinateGrid
 from aegis.engine.visual_regions import find_regions
@@ -264,3 +274,49 @@ def test_unproductive_window_gets_shorter_visits(tmp_path: Path) -> None:
 def test_window_that_ignores_back_is_not_pressed_forever(tmp_path: Path) -> None:
     lengths = _visits(tmp_path, lambda i: _tiles(0), 90, traps=True)
     assert len(lengths) <= 5
+
+
+def _signatures(tmp_path: Path, platform: Platform, steps: int, target_app: bool = True) -> list[str]:
+    menu = _button("Menu", Bounds(x1=900, y1=160, x2=980, y2=240))
+    danger = _button("Delete account", Bounds(x1=700, y1=160, x2=780, y2=240))
+    base = _screen(menu, danger).model_copy(update={"is_target_app": target_app})
+    screen = VisualScreens().apply(base, _picture(tmp_path / "m.png", _menu), SIZE)
+    grid = CoordinateGrid(frozenset(Capability), ExploreSection())
+    grid.on_device(
+        DeviceInfo(
+            platform=platform,
+            device_id="d",
+            os_version="1",
+            screen_width=SIZE[0],
+            screen_height=SIZE[1],
+            is_emulator=True,
+        )
+    )
+    graph, rng, out = ScreenGraph(), random.Random(3), []
+    for _ in range(steps):
+        action = grid.next_action(screen, graph, rng, _Budget())  # type: ignore[abstract]
+        assert action is not None
+        out.append(action_signature(action))
+        graph.record(screen.screen_hash, action, screen.screen_hash)
+    return out
+
+
+def test_game_is_dragged_in_four_directions_and_held(tmp_path: Path) -> None:
+    done = _signatures(tmp_path, Platform.ANDROID, 60)
+    assert {s for s in done[:9] if s.startswith("swipe")} == {
+        "swipe:left",
+        "swipe:right",
+        "swipe:up",
+        "swipe:down",
+    }
+    assert not any(s.startswith("long_press") for s in done[:9])  # önce bir kez dokunulur
+    assert "long_press:desc=Menu" in done
+    assert not any("Delete" in s for s in done)
+
+
+def test_no_gestures_on_windows_or_in_another_app(tmp_path: Path) -> None:
+    for done in (
+        _signatures(tmp_path, Platform.WINDOWS, 40),
+        _signatures(tmp_path, Platform.ANDROID, 40, target_app=False),
+    ):
+        assert not any(s.startswith(("swipe", "long_press")) for s in done)

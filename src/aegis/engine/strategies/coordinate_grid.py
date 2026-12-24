@@ -11,6 +11,9 @@ Hepsi denenince geri dönülür, sonra bölgesiz hücreler denenir. Ölçüldü 
 Bir pencerede art arda en çok `VISIT_ACTIONS` karar verilir, sonra geri dönülür. Yeni ekran çıkarmayan
 ziyaretten sonra hak yarıya iner. Ölçüldü (koşu 51639354222): bu sınır yokken canlı kamera ekranı 63, tek bir
 sudoku tahtası 190 aksiyon aldı.
+
+(ADR 0059) Dokunmatik cihazda uygulamanın ağaçsız ekranında dört yöne sürükleme de denenir; bulunan bölgelere
+basılı tutma ise onlara bir kez dokunulduktan sonra gelir.
 """
 
 from __future__ import annotations
@@ -33,6 +36,8 @@ from aegis.engine.strategies.candidates import ActionPolicy, build_candidates
 TOP_MARGIN = 0.08
 DEFAULT_SIZE = (1080, 2400)
 VISIT_ACTIONS = 16
+GESTURES = ("left", "right", "up", "down")
+TOUCH_PLATFORMS = frozenset({"android", "ios"})  # Windows'ta fareyle sürüklemek pencereyi taşıyabilir
 VISIT_MIN = 6  # verimsiz pencerenin hakkı bunun altına inmez
 
 
@@ -47,6 +52,7 @@ class CoordinateGrid(ExplorationStrategy):
         self._can_back = Capability.BACK in capabilities
         self._capabilities = capabilities
         self._policy = ActionPolicy.from_config(explore)
+        self._touch = False  # cihaz bildirilene kadar hareket yapılmaz
         self._place: tuple[str, str] | None = None  # bulunulan pencere
         self._streak = 0  # bu ziyarette verilen karar
         self._productive = False  # bu ziyarette ilk kez görülen ekran oldu mu
@@ -55,6 +61,7 @@ class CoordinateGrid(ExplorationStrategy):
 
     def on_device(self, device: DeviceInfo) -> None:
         self.size = (device.screen_width, device.screen_height)
+        self._touch = str(device.platform) in TOUCH_PLATFORMS
 
     def cells(self, viewport: Bounds | None = None) -> list[tuple[str, Bounds]]:
         if viewport is None:
@@ -99,8 +106,9 @@ class CoordinateGrid(ExplorationStrategy):
             for a in self.actions(screen.viewport)
             if a.target is not None and not any(_inside(point, a.target.bounds) for point in covered)
         ]
-        actions = known + cells
-        late = {action_signature(a) for a in cells} if known else set()
+        swipes, holds = self._gestures(screen, known)
+        actions = known + swipes + holds + cells
+        late = {action_signature(a) for a in holds + cells} if known else set()
         h = screen.screen_hash
         # (W9b) Bu ekranda BACK daha önce uygulamayı kapattıysa ızgara hücreleri varken seçilmez.
         if self._can_back and not (actions and leaves_app(graph, h, "back")):
@@ -124,6 +132,22 @@ class CoordinateGrid(ExplorationStrategy):
 
         best = min(score(a) for a in actions)
         return rng.choice([a for a in actions if score(a) == best])
+
+    def _gestures(self, screen: ScreenState, known: list[Action]) -> tuple[list[Action], list[Action]]:
+        """Sürüklemeler ve bulunan yerlere basılı tutmalar; yalnız test edilen uygulamanın ekranında."""
+        if not self._touch or not screen.is_target_app:
+            return [], []
+        swipes = [
+            Action(action_id="", type=ActionType.SWIPE, params={"direction": way}, origin="explorer")
+            for way in GESTURES
+            if Capability.SWIPE in self._capabilities
+        ]
+        holds = [
+            Action(action_id="", type=ActionType.LONG_PRESS, target=a.target, origin="explorer")
+            for a in known
+            if a.type is ActionType.TAP and Capability.LONG_PRESS in self._capabilities
+        ]
+        return swipes, holds
 
     def _visit_over(self, screen: ScreenState) -> bool:
         """Bu pencerede yeterince kalındı mı? Doğruysa ziyaret kapanır, sonrakinin hakkı belirlenir."""

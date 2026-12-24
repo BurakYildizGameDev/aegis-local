@@ -688,7 +688,8 @@ koruma aşma yapılmaz.
   - Kare hızı düşüşü için kural yazılmadı: emülatörde güvenilir ölçülemiyor (ADR 0058)
   - [ ] Arka plandan dönünce bozulma, kayıt dosyasının kaybolması
 - **22c — Oyun hareketleri**
-  - [ ] Sürükleme, basılı tutma, çoklu dokunma
+  - [x] Sürükleme ve basılı tutma (ADR 0059)
+  - [ ] Çoklu dokunma
 - **22d — Oyun turu**
   - [ ] Farklı motorlarla (ör. Godot, Unity, libGDX) yapılmış 5–10 açık kaynak Android oyunu
   - [ ] Yanlış alarm oranı ≤ %10
