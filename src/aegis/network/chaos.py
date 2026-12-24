@@ -167,6 +167,7 @@ class _Case:
 class _Queue:
     rng: random.Random
     cases: list[_Case] = field(default_factory=list)
+    started: bool = False
 
 
 class ChaosEngine:
@@ -177,7 +178,10 @@ class ChaosEngine:
         self._queues: dict[tuple[str, str, str], _Queue] = {}
 
     def decide(self, target: Target) -> Disruption | None:
-        """Bu yanıt bozulacak mı, nasıl? Uygulanamayan deneme (ör. listesi olmayan JSON'u büyütme) atlanır."""
+        """Bu yanıt bozulacak mı, nasıl? Uygulanamayan deneme (ör. listesi olmayan JSON'u büyütme) atlanır.
+
+        Uç noktanın ilk isteği zar atılmadan başarısız olur (sunucu hatası ya da kopan bağlantı): kısa fazda
+        bir uç noktaya 1–3 istek gidiyor, en sık yaşanan durum çoğu koşuda hiç denenmiyordu (X13)."""
         if self.pin is not None:
             return self._pinned(self.pin, target)
         matching = [rule for rule in self.rules if rule.match.accepts(target)]
@@ -188,9 +192,16 @@ class ChaosEngine:
         if queue is None:
             queue = _Queue(random.Random(derive_seed(self.seed, "chaos", *key)))
             self._queues[key] = queue
+        document = _json(target.body)
+        if not queue.started:
+            queue.started = True
+            queue.cases = _order(matching, document, queue.rng)
+            failure = next((c for c in queue.cases if _is_failure(c.rule.effect)), None)
+            if failure is not None and (disruption := _apply(failure, target, document)) is not None:
+                queue.cases.remove(failure)
+                return disruption
         if queue.rng.random() >= sum(rule.match.probability for rule in matching):
             return None
-        document = _json(target.body)
         allowed = {rule.id for rule in matching}
         for attempt in range(2):  # ikinci tur: denemeler tükendiyse baştan
             for case in [c for c in queue.cases if c.rule.id in allowed]:
@@ -211,6 +222,10 @@ class ChaosEngine:
         document = _json(target.body)
         path = next((p for p in field_paths(document) if format_path(p) == pin.field), None)
         return _apply(_Case(rule, path), target, document)
+
+
+def _is_failure(effect: Effect) -> bool:
+    return isinstance(effect, KillEffect) or (isinstance(effect, StatusEffect) and effect.code >= 500)
 
 
 def _order(rules: list[ChaosRule], document: Any, rng: random.Random) -> list[_Case]:

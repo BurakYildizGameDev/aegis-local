@@ -3,6 +3,7 @@
 # match:       host, method, path ve content_type joker kabul eder (*, ?). Verilmeyen alan her şeyle eşleşir.
 # probability: bir isteğin bu kuralla bozulma olasılığı. Aynı uç noktada bir kural, eşleşen öteki kurallar
 #              denenmeden yinelenmez. Eşleşen kuralların toplamı 1'den azsa kalan istekler bozulmaz.
+#              Uç noktanın ilk isteği hep başarısız olur: eşleşen 5xx ya da kill_connection kuralı varsa.
 # effect.type: delay | status | json_mutation | truncate_body | replace_body | kill_connection | inflate_json_array
 version: 1
 rules:

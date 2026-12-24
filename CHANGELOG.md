@@ -23,6 +23,8 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
   GitHub'ın Mac'inde saniyede 0,1–0,5 eylem (hedef 1).
 
 ### Düzeltildi
+- Ağ kaosu: her uç noktanın ilk isteği kesin başarısız olur (sunucu hatası ya da kopan bağlantı) ve geciken yanıt
+  beklenir. Kısa koşularda bu durum çoğu zaman hiç denenmiyordu.
 - Süreç ölümü senaryosu, metin yazdığı form bu arada kapandıysa forma dönüp baştan kurulur; geri yükleme çökmesi
   kaçabiliyordu.
 - Fuzz süresi formlar arasında paylaşılır: her form 8 denemeden sonra sırayı daha az denenmiş forma verir. Önceden
