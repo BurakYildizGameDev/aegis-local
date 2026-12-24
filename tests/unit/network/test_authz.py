@@ -195,6 +195,20 @@ def test_sessions_split_at_the_second_login() -> None:
     assert not sessions.user_b_ready()
 
 
+def test_cookie_of_an_out_of_scope_host_does_not_hide_the_second_user() -> None:
+    """Android'in bağlantı denetimi koşu sırasında www.google.com'dan çerez aldı."""
+    store = SessionStore()
+    store.add(credential(f"Bearer {TOKEN_A}", "N000001"))
+    store.add(Credential("response_cookie", "SEARCH_SAMESITE", "x", "www.google.com", 80, "N000002"))
+    sessions = UserSessions(scope(), store)
+    sessions.freeze_user_a()
+    assert sessions.user_a("www.google.com", 80)
+    sessions.start_user_b()
+    assert not sessions.user_b_ready()
+    store.add(credential(f"Bearer {TOKEN_B}", "N000003"))
+    assert sessions.user_b_ready()
+
+
 def test_shared_api_key_is_not_a_second_user() -> None:
     store = SessionStore()
     store.add(credential("ortak-anahtar", "N000001", name="x-api-key"))
