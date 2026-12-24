@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        uygulama: [calculate, wortmuehle, tangram, flutter-mcsweepy]
+        uygulama: [calculate, wortmuehle, tangram]
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: astral-sh/setup-uv@v10.4.2
@@ -35,17 +35,18 @@ jobs:
           adb shell cmd connectivity airplane-mode enable
           mkdir -p kosu dokum
           uv run python -X utf8 deney/dokum.py "${{ steps.apk.outputs.paket }}" dokum > dokum/izleme.txt 2>&1 &
-          uv run aegis run -p android -a "${{ steps.apk.outputs.apk }}" -c scripts/ci/gercek/cevrimici.yaml -d 600 --mode standard --seed 1 --fail-on none --format html --out kosu || true
+          uv run aegis run -p android -a "${{ steps.apk.outputs.apk }}" -c scripts/ci/gercek/cevrimici.yaml -d 240 --mode standard --seed 1 --fail-on none --format html --out kosu || true
           touch dokum/dur; wait
           for h in dokum/*.hprof; do
             [ -f "$h" ] && "$RUNNER_TEMP"/shark/*/bin/shark-cli --hprof "$h" analyze > "$h.txt" 2>&1 || true
           done
-          cat dokum/*.txt | head -400
+          gzip -k dokum/*.hprof
       - if: always()
         uses: actions/upload-artifact@v7.0.2
         with:
           name: sizinti-${{ matrix.uygulama }}
           path: |
             dokum/*.txt
+            dokum/*.hprof.gz
             kosu
           retention-days: 5

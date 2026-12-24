@@ -40,7 +40,7 @@ while not (dizin / "dur").exists():
         print("geçiciydi", o, flush=True)
         continue
     uzak = f"/data/local/tmp/d{alinan}.hprof"
-    print("döküm", o, sh("am", "dumpheap", "-g", pid[0], uzak), flush=True)
+    print("döküm", o, sh("am", "dumpheap", pid[0], uzak), flush=True)
     boy = -1
     for _ in range(20):
         time.sleep(1.5)
