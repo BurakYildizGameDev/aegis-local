@@ -4,6 +4,7 @@ En ucuz adımdan başlanır; her adım bir `recovery` olayıdır (`reason`, `ste
 
     1. Sistem diyaloğu            → sürücü `get_screen` içinde kapatır (A4)
     2. Hedef dışındaysak          → BACK (en fazla 2), sonra FOREGROUND        [left_target_app]
+                                  (BACK'in döndürmediği görülen uygulamada doğrudan FOREGROUND)
     3. Süreç ölü                  → LAUNCH                                     [app_died]
     4. Ekran N aksiyondur donuk   → BACK; etkisizse RESTART                    [ui_stuck]
     5. Başlatmada aynı çökme art arda `crash_loop_threshold` kez (çökme döngüsü)
@@ -96,6 +97,7 @@ class RecoveryLadder:
         self.threshold = crash_loop_threshold
         self._launch_crashes: list[str] = []  # art arda başlatma çökmeleri (başarılı başlatmada sıfırlanır)
         self.crash_loops = 0
+        self._back_useless: set[str] = set()  # BACK'le dönülmeyen, FOREGROUND'la dönülen uygulamalar
 
     def recover(self, problem: Problem, **detail: Any) -> RecoveryOutcome:
         if problem is Problem.LEFT_APP:
@@ -110,20 +112,31 @@ class RecoveryLadder:
     def _left_app(self, detail: dict[str, Any]) -> RecoveryOutcome:
         reason = Problem.LEFT_APP.value
         caps = self.host.capabilities()
+        app = str(detail.get("foreground_app") or "")
+        if app in self._back_useless:
+            if self._foreground(reason, detail):
+                return RecoveryOutcome(True)
+            self._back_useless.discard(app)
         if Capability.BACK in caps:
             for attempt in range(1, MAX_BACKS + 1):
                 self.host.rec_act(ActionType.BACK)
                 if self.host.rec_screen().is_target_app:
                     self.host.rec_event(reason, "back", attempt=attempt, **detail)
                     return RecoveryOutcome(True)
-        if Capability.BACKGROUND_FOREGROUND in caps:
-            result = self.host.rec_act(ActionType.FOREGROUND)
-            if result.ok and self.host.rec_screen().is_target_app:
-                self.host.rec_event(reason, "foreground", **detail)
-                return RecoveryOutcome(True)
+        if Capability.BACKGROUND_FOREGROUND in caps and self._foreground(reason, detail):
+            if app and Capability.BACK in caps:
+                self._back_useless.add(app)  # ör. ana ekran: BACK orada hiçbir şey yapmaz
+            return RecoveryOutcome(True)
         if not self.host.rec_alive():
             return self._relaunch(reason)
         return self._reset(reason, ResetLevel.RESTART)
+
+    def _foreground(self, reason: str, detail: dict[str, Any]) -> bool:
+        result = self.host.rec_act(ActionType.FOREGROUND)
+        if not (result.ok and self.host.rec_screen().is_target_app):
+            return False
+        self.host.rec_event(reason, "foreground", **detail)
+        return True
 
     def _stuck(self, detail: dict[str, Any]) -> RecoveryOutcome:
         reason = Problem.STUCK.value
