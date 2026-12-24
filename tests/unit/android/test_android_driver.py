@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import dataclasses
 import random
 import zipfile
 from pathlib import Path
@@ -791,3 +792,23 @@ def test_frames_are_counted_only_on_a_game_screen(tmp_path: Path) -> None:
     metrics = driver.collect_telemetry().metrics
     assert (metrics["surface_new_frames"], metrics["surface_fps"]) == (2.0, 10.0)
     assert driver.collect_telemetry().metrics["surface_new_frames"] == 0.0
+
+
+@pytest.mark.parametrize(
+    ("abis", "ceviri"), [(("arm64-v8a",), True), (("arm64-v8a", "x86_64"), False), ((), False)]
+)
+def test_arm_only_app_on_x86_marks_native_crashes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, abis: tuple[str, ...], ceviri: bool
+) -> None:
+    monkeypatch.setattr("aegis.drivers.android.driver.collect", lambda **_: _facts())
+    driver, adb, _hub = _setup(tmp_path)
+    driver.apk_meta = dataclasses.replace(META, abis=abis)
+    driver.preflight()
+    assert any(n["name"] == "translated_abi" for n in driver.drain_notices()) is ceviri
+    adb.pid = "4441"
+    driver.drain_events()
+    adb.pid = None
+    driver.clock.advance(5.0)
+    [event] = driver.drain_events()
+    assert event.type is DeviceEventType.CRASH_NATIVE
+    assert event.metadata.get("translated", False) is ceviri
