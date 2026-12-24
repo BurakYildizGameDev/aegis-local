@@ -209,7 +209,9 @@ def test_left_app_is_brought_to_foreground(tmp_path: Path) -> None:
         ) -> Action | None:
             return Action(action_id="", type=ActionType.BACK, origin="explorer")
 
-    result, events, _ = run_fake(tmp_path, CALM, strategy=AlwaysBack(), cfg=config(duration_s=5, phases=["explore"]))
+    result, events, _ = run_fake(
+        tmp_path, CALM, strategy=AlwaysBack(), cfg=config(duration_s=5, phases=["explore"])
+    )
     steps = [e.data["step"] for e in events if e.kind == "recovery"]
     assert steps
     assert set(steps) == {"foreground"}
