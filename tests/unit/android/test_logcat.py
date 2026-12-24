@@ -247,6 +247,36 @@ def test_am_crash_alone_when_crash_buffer_missed() -> None:
     assert events[2].pid is None
 
 
+def _am_anr(ts: float) -> str:
+    return f"  {ts:.3f}  543  600 I am_anr  : [0,4586,{PKG},1,Input dispatching timed out]"
+
+
+def _anr_block(ts: float) -> list[str]:
+    rows = (f"ANR in {PKG} ({PKG}/.HeavyActivity)", "PID: 4586", "Reason: Input dispatching timed out")
+    return [f"  {ts:.3f}  543  700 E ActivityManager: {row}" for row in rows]
+
+
+def test_late_anr_block_belongs_to_the_freeze_already_reported() -> None:
+    assembler = EventAssembler(PKG)
+    assembler.feed("events", _am_anr(100.0))
+    assert [e.type for e in assembler.poll(103.0)] == [DeviceEventType.ANR]
+    assembler.feed_many("main", _anr_block(118.0))
+    assert assembler.poll(120.0) == []
+    # Aynı süreçte sonraki donma, kendi am_anr satırıyla: yeni olay.
+    assembler.feed("events", _am_anr(135.0))
+    assembler.feed_many("main", _anr_block(136.0))
+    assert [e.metadata["confirmed_by"] for e in assembler.poll(140.0)] == [["am_anr"]]
+
+
+def test_second_freeze_is_kept_when_the_first_block_never_came() -> None:
+    assembler = EventAssembler(PKG)
+    assembler.feed("events", _am_anr(100.0))
+    assert len(assembler.poll(103.0)) == 1
+    assembler.feed("events", _am_anr(130.0))
+    assembler.feed_many("main", _anr_block(131.0))
+    assert [e.metadata["confirmed_by"] for e in assembler.poll(135.0)] == [["am_anr"]]
+
+
 def test_crash_block_after_am_crash_still_single() -> None:
     """am_crash erken gelir, crash bloğu bekleme süresi içinde: tek olay, doğrulamalı."""
     assembler = EventAssembler(PKG)

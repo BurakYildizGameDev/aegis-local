@@ -47,6 +47,9 @@ RAW_LIMIT = 64 * 1024
 CRASH_SILENCE_S = 0.5  # blok sonu: aynı kaynaktan 500 ms sessizlik
 DEDUP_WINDOW_S = 2.0  # çökme bloğu ↔ am_crash eşleme penceresi
 ANR_WINDOW_S = 10.0  # am_anr ↔ "ANR in" bloğu (trace dökümü saniyeler sürebilir)
+# Yüklü cihazda "ANR in" bloğu daha da geç gelebilir (cihaz testi 51643485021'deki çift kaydın açıklaması):
+# tek başına yayımlanmış am_anr'nin bloğu bu süre boyunca aynı donma sayılır.
+LATE_ANR_S = 60.0
 HOLD_S = 2.5  # am_* ve ölüm adayları eşleşme için bu kadar bekletilir
 LIBC_FALLBACK_S = 3.0  # DEBUG tombstone gelmezse libc "Fatal signal" satırı tek başına olay olur
 ANR_BLOCK_MAX_LINES = 60
@@ -277,6 +280,7 @@ class _Emitted:
     pid: int | None
     process: str
     ts: float
+    awaits_block: bool = False  # am_anr tek başına yayımlandı, ayrıntılı bloğu henüz gelmedi
 
 
 class EventAssembler:
@@ -597,7 +601,16 @@ class EventAssembler:
                 event.type is DeviceEventType.CRASH_NATIVE and emitted.process == process
             )
             window = ANR_WINDOW_S if event.type is DeviceEventType.ANR else DEDUP_WINDOW_S
-            if emitted.type is event.type and same_pid and abs(emitted.ts - ts) <= window:
+            if emitted.type is not event.type or not same_pid:
+                continue
+            # Kendi am_anr satırı olan blok yeni bir donmadır; geç kalmış blok sayılmaz.
+            late = (
+                emitted.awaits_block
+                and not event.metadata["confirmed_by"]
+                and 0 <= ts - emitted.ts <= LATE_ANR_S
+            )
+            if late or abs(emitted.ts - ts) <= window:
+                emitted.awaits_block = False
                 return True
         return False
 
@@ -610,7 +623,9 @@ class EventAssembler:
                 continue
             event = self._from_am(am)
             self._ready.append(event)
-            self._emitted.append(_Emitted(event.type, event.pid, am.process, am.ts))
+            self._emitted.append(
+                _Emitted(event.type, event.pid, am.process, am.ts, awaits_block=am.tag == "am_anr")
+            )
 
     def _from_am(self, am: AmEvent) -> DeviceEvent:
         """Crash buffer kaçırıldıysa (akış kopması) events buffer kaydı tek başına olay olur."""

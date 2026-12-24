@@ -61,6 +61,17 @@ def test_openings_alternate_between_completing_and_cancelling() -> None:
     assert choices == ["confirm", "cancel", "confirm", "cancel"]
 
 
+def test_an_opening_without_files_does_not_use_up_the_turn_to_complete() -> None:
+    """KeePassDX: boş "kasa aç" ile "yeni kasa" art arda açılınca yeni kasa hep iptal ediliyordu."""
+    empty, save = elements("ui_picker_empty_api30.xml"), elements("ui_picker_save_api36.xml")
+    state = PickerState()
+    assert [decide_picker(empty, state, True).choice for _ in range(3)] == ["wait", "wait", "cancel"]
+    state.closed()
+    assert decide_picker(save, state, True).choice == "confirm"
+    state.closed()
+    assert decide_picker(save, state, True).choice == "cancel"
+
+
 def test_a_picker_that_does_not_close_is_cancelled() -> None:
     save, state = elements("ui_picker_save_api36.xml"), PickerState()
     choices = [decide_picker(save, state, True).choice for _ in range(MAX_STEPS + 2)]

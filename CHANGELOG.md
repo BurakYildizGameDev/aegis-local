@@ -28,6 +28,11 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 ### Düzeltildi
 - Donan oyun, takılma kurtarması onu yeniden başlatmadan önce doğrulanır; `UX-FREEZE-001` önceden bu yüzden hiç çıkmıyordu.
 - Forma giden yol bir oyun ekranından geçiyorsa artık yarıda bırakılmaz; araç menüden aynı oyuna tekrar tekrar girmez.
+- Android: yavaş cihazda ayrıntısı geç yazılan tek bir donma iki kez sayılmaz.
+- Yetkilendirme testi: kapsam dışı bir adresin çerezi (ör. Android'in bağlantı denetimi) yüzünden rapor ikinci kullanıcıyı
+  yok sayabiliyor, giriş süresinin tamamı boşuna bekleniyordu.
+- Android: boş dosya listesi, dosya seçicideki "tamamla" sırasını harcamaz. "Yeni kasa" gibi kayıt ekranları hep iptale
+  düşebiliyordu.
 - Android 13 ve sonrasında oyunların üstünde açık kalan "tam ekrandasınız" sistem penceresi koşu boyunca gösterilmez.
 - Oyunlarda ve özel çizimli ekranlarda araç düğmeleri, menü satırlarını ve tahta karelerini görüntüden bulup önce onlara
   dokunur; tahtadaki her hamle yeni ekran sayılmaz (ADR 0056).
