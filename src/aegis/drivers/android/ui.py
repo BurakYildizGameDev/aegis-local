@@ -278,6 +278,7 @@ def parse_current_focus(dumpsys_window: str) -> tuple[str, str] | None:
 
 # ---------------------------------------------------------------- cihazdan okuma
 U2_CALL_TIMEOUT_S = 30.0
+APP_TIMEOUT_S = 25.0  # ön plan sorgusu: u2 kabuğu + `dumpsys window` yedeği (10 sn, bir yineleme)
 
 
 def connect_u2(serial: str) -> Any:
@@ -327,9 +328,12 @@ class UiReader:
         self.dump_timeout_s = dump_timeout_s
         self.fallback_cli = fallback_cli
         self._pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="aegis-ui")
+        self._app_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="aegis-app")
+        self._usual_mismatch: set[str] = set()  # ağacında kendi paketi hiç görünmeyen ön plan uygulamaları
 
     def close(self) -> None:
         self._pool.shutdown(wait=False, cancel_futures=True)
+        self._app_pool.shutdown(wait=False, cancel_futures=True)
 
     def _with_timeout(self, fn: Callable[[], str], what: str) -> str:
         """Watchdog: çağrı `dump_timeout_s`'yi aşarsa DriverTimeout (iş parçacığı arka planda kalır)."""
@@ -388,6 +392,28 @@ class UiReader:
         return found if found else ("", "")
 
     def read_raw(self) -> RawScreen:
-        package, activity = self.current_app()
+        """Ön plan uygulaması ve ağaç. İkisi tutmuyorsa ekran geçişinde okunmuştur: bir kez yinelenir."""
+        raw = self._read_once()
+        if _agrees(raw):
+            self._usual_mismatch.discard(raw.package)
+        elif raw.package not in self._usual_mismatch:
+            raw = self._read_once()
+            if not _agrees(raw):
+                self._usual_mismatch.add(raw.package)
+        return raw
+
+    def _read_once(self) -> RawScreen:
+        """Ön plan sorgusu (`dumpsys`) ağaç okumayı beklemez: ikisi ayrı kanaldan, aynı anda yapılır."""
+        app = self._app_pool.submit(self.current_app)
         xml, source = self.dump()
+        try:
+            package, activity = app.result(timeout=APP_TIMEOUT_S)
+        except FutureTimeout as exc:
+            self._app_pool.shutdown(wait=False, cancel_futures=True)
+            self._app_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="aegis-app")
+            raise DriverTimeout(f"ön plan uygulaması {APP_TIMEOUT_S:.0f} sn içinde okunamadı") from exc
         return RawScreen(xml=xml, package=package, activity=activity, source=source)
+
+
+def _agrees(raw: RawScreen) -> bool:
+    return not raw.package or f'package="{raw.package}"' in raw.xml or "package=" not in raw.xml
