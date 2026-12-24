@@ -35,7 +35,7 @@ Toplam **21 faz** (Faz 0 – Faz 20), **6 kilometre taşı**:
 | **M4 — v2.x Uzantılar** | 18–19 | Yerel LLM, iOS | 4–6 hafta |
 | **M5 — Topluluk** | 20 | Açık kaynak uygulamalarda bulunan ve düzeltilen gerçek hatalar | Sürekli |
 
-\* Tek geliştirici, Claude yardımıyla, haftada ~20–25 saat varsayımıyla kaba tahmin. Gerçek süre hedef uygulamanın karmaşıklığına ve ortam sorunlarına göre değişir. Süreler **taahhüt değil**, sıralama ve büyüklük fikri vermek içindir.
+\* Tek geliştirici, haftada ~20–25 saat varsayımıyla kaba tahmin. Gerçek süre hedef uygulamanın karmaşıklığına ve ortam sorunlarına göre değişir. Süreler **taahhüt değil**, sıralama ve büyüklük fikri vermek içindir.
 
 ### 0.2 Bağımlılık grafiği
 
@@ -82,9 +82,9 @@ Bir faz, kendi kabul kriterlerine ek olarak şunların **hepsi** sağlanmadan bi
 | K9 | Dış kütüphaneler adaptör modülü arkasında | Kütüphane güncellemesi her yeri kırar |
 | K10 | Her yeni yetenek önce Fake sürücüde bir senaryoyla test edilir | Cihaz testleri yavaş ve kırılgan kalır, hatalar geç bulunur |
 
-### 0.5 Claude ile faz faz çalışma şablonu
+### 0.5 Faz faz çalışma şablonu
 
-Her fazı Claude'a verirken şu yapı önerilir:
+Her faza başlarken şu yapı önerilir:
 
 ```text
 Bağlam: AegisLocal projesi. Ekli: Doküman 1 (TDD) ve Doküman 3 (bu plan).
