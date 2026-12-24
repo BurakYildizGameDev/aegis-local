@@ -9,10 +9,10 @@ on:
         description: "Kabul koşusunun süresi (sn)"
         default: "300"
       only:
-        description: "Yalnızca bu iş (docker, uzun, surum, apk, gercek, ajan); boş: cihaz testleri, kabul, docker"
+        description: "Yalnızca bu iş (docker, uzun, surum, apk, gercek, ajan, api); boş: cihaz testleri, kabul, docker"
         default: ""
       liste:
-        description: "gercek için uygulama listesi: uygulamalar (10), genis (50) ya da kor (50, körlemesine)"
+        description: "gercek için uygulama listesi: uygulamalar (10), genis (50) ya da kor (50, körlemesine); api için sürümler, ör. [30, 36]"
         default: "uygulamalar"
   pull_request:
     types: [labeled, synchronize, reopened]
@@ -113,6 +113,43 @@ jobs:
         with:
           name: cihaz-testi-kayitlari
           path: ${{ runner.temp }}/pytest
+          retention-days: 14
+
+  # Öteki Android sürümleri: aynı cihaz testleri ve bir kabul koşusu.
+  api:
+    name: Android API ${{ matrix.api }}
+    needs: build
+    if: ${{ inputs.only == 'api' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        api: ${{ fromJSON(startsWith(inputs.liste, '[') && inputs.liste || '[30, 31, 33, 35, 36]') }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: ./.github/actions/cihaz
+        with:
+          api: ${{ matrix.api }}
+      - name: kabul koşusu
+        run: |
+          (uv run python test-targets/backend/serve.py > "$RUNNER_TEMP/backend.log" 2>&1 &)
+          timeout 30 bash -c 'until curl -sf http://127.0.0.1:8000/health; do sleep 1; done'
+          uv run aegis run -p android -a test-targets/android/AegisTarget/app/build/outputs/apk/debug/app-debug.apk \
+            -c scripts/ci/kabul.yaml -d "$DURATION" --enable-proxy --seed 85 --fail-on none --out kosu
+          uv run python scripts/detection_matrix.py kosu --min-runs 1
+      - name: cihaz testleri
+        if: ${{ !cancelled() }}
+        run: |
+          pkill -f test-targets/backend/serve.py || true  # testler kendi temiz sunucusunu açar
+          uv run pytest -m device -vv -rs --basetemp="$RUNNER_TEMP/pytest"
+      - if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: api-${{ matrix.api }}
+          path: |
+            kosu
+            ${{ runner.temp }}/emulator.log
           retention-days: 14
 
   run:
