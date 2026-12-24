@@ -1,11 +1,12 @@
 from __future__ import annotations
 
+import threading
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from aegis.core.errors import DriverError
+from aegis.core.errors import DriverError, DriverTimeout
 from aegis.core.models import ElementType
 from aegis.drivers.android.ui import (
     UiReader,
@@ -210,6 +211,69 @@ def test_reader_compressed_retry_and_watchdog() -> None:
             return "<hierarchy/>"
 
     assert UiReader(CompressedOnly(), FakeAdb()).dump() == ("<hierarchy/>", "u2_compressed")
+
+
+TARGET_XML = '<hierarchy><node package="com.aegis.target" /></hierarchy>'
+OTHER_XML = '<hierarchy><node package="com.android.launcher" /></hierarchy>'
+
+
+def test_foreground_query_and_tree_are_read_at_the_same_time() -> None:
+    both = threading.Barrier(2, timeout=5)  # sırayla okunurlarsa ilki burada takılır ve test düşer
+
+    class Together(FakeU2):
+        def dump_hierarchy(self, *args: Any, **kw: Any) -> str:
+            both.wait()
+            return super().dump_hierarchy(*args, **kw)
+
+        def app_current(self) -> dict[str, Any]:
+            both.wait()
+            return super().app_current()
+
+    reader = UiReader(Together([TARGET_XML]), FakeAdb())
+    assert reader.read_raw().package == PKG
+    reader.close()
+
+
+def test_screen_read_during_a_transition_is_read_again() -> None:
+    """Ağaç eski ekrandan, ön plan sorgusu yenisinden gelebilir."""
+    device = FakeU2([OTHER_XML, TARGET_XML, TARGET_XML])
+    reader = UiReader(device, FakeAdb())
+    assert reader.read_raw().xml == TARGET_XML
+    assert len(device.log) == 2
+    reader.close()
+
+
+def test_app_that_never_shows_its_own_package_is_not_read_twice_forever() -> None:
+    device = FakeU2([OTHER_XML])
+    reader = UiReader(device, FakeAdb())
+    for _ in range(4):
+        reader.read_raw()
+    assert len(device.log) == 5  # yalnız ilk okuma yinelendi
+    device.screens = [TARGET_XML]
+    reader.read_raw()  # bir kez tutunca kural yeniden işler
+    device.screens = [OTHER_XML, TARGET_XML]
+    assert reader.read_raw().xml == TARGET_XML
+    reader.close()
+
+
+def test_stuck_foreground_query_does_not_block_the_next_read(monkeypatch: pytest.MonkeyPatch) -> None:
+    release = threading.Event()
+    stuck = iter([True])
+
+    class Stuck(FakeU2):
+        def app_current(self) -> dict[str, Any]:
+            if next(stuck, False):
+                release.wait(5)
+            return super().app_current()
+
+    monkeypatch.setattr("aegis.drivers.android.ui.APP_TIMEOUT_S", 0.05)
+    reader = UiReader(Stuck([TARGET_XML]), FakeAdb())
+    with pytest.raises(DriverTimeout, match="ön plan"):
+        reader.read_raw()
+    monkeypatch.setattr("aegis.drivers.android.ui.APP_TIMEOUT_S", 5)
+    assert reader.read_raw().package == PKG
+    release.set()
+    reader.close()
 
 
 def test_current_app_fallback() -> None:
