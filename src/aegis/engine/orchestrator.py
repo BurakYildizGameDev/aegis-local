@@ -88,7 +88,7 @@ from aegis.engine.setup_flows import SetupFlowRunner
 from aegis.engine.state_machine import TEST_PHASES, RunState, StateMachine
 from aegis.engine.static_phase import StaticRunner, emit_static, static_summary
 from aegis.engine.strategies.base import ExplorationStrategy
-from aegis.engine.strategies.candidates import ActionPolicy
+from aegis.engine.strategies.candidates import ActionPolicy, trap_exit
 from aegis.engine.stress import StressEngine
 from aegis.engine.win_surface import WinSurfaceFuzzer, WinSurfaceSetup
 from aegis.oracles.base import CanaryLookup, Oracle
@@ -258,6 +258,7 @@ class Orchestrator:
         self.budget = Budget(config, ctx.clock)
         self.findings = FindingsManager(writer, severity, ctx.master_seed, config.run.max_findings)
         self.graph = ScreenGraph()
+        self._action_policy = ActionPolicy.from_config(config.explore)
         explore = config.explore
         self.abstraction = ScreenAbstraction(explore.abstraction_level, explore.refine_threshold)
         self.flows = SetupFlowRunner(config.setup_flows, _FlowHost(self))
@@ -1120,8 +1121,11 @@ class Orchestrator:
         action = self._stress_action(screen) or self._fuzz_action(screen)
         if action is None and self.sm.state is RunState.NET_CHAOS:
             action = self.chaos.next_action(screen, self.graph)
-        if action is None and self.budget.allow_action(screen.screen_hash):
-            action = self.strategy.next_action(screen, self.graph, self._rng, self.budget)
+        if action is None:
+            if self.budget.allow_action(screen.screen_hash):
+                action = self.strategy.next_action(screen, self.graph, self._rng, self.budget)
+            else:
+                action = trap_exit(screen, self.graph, self.caps, self._action_policy, self._rng)
         if action is None:
             action = Action(action_id="", type=ActionType.BACK, origin="explorer")
         self._perform(action, screen)
@@ -1251,6 +1255,7 @@ class Orchestrator:
         else:
             self._no_effect = self._no_effect_other = self._undelivered = 0
             self._responsive.add(before.screen_hash)
+            self.graph.mark_changed(before.screen_hash, action)
 
     def _perform(self, planned: Action, screen: ScreenState, secret: bool = False) -> ActionResult:
         action = planned.model_copy(
