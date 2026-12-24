@@ -20,6 +20,10 @@ class BlankWatch:
         self._first_action = 0
         self._told = False
 
+    def restarted(self) -> None:
+        """Uygulama yeniden başlatıldı: açılıştaki siyah ekranlar tek bir boşluk gibi toplanmaz."""
+        self._window = None
+
     def observe(self, window: str, blank: bool | None, now: float, actions: int) -> dict[str, Any] | None:
         """`blank` None: görüntüye bakılmadı. Boşluk süresi dolduğunda bir kez bilgi döner."""
         if blank is False:

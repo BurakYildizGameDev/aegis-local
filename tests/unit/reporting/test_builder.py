@@ -4,6 +4,8 @@ import json
 from datetime import datetime
 from pathlib import Path
 
+import pytest
+
 from aegis.core.clock import FakeClock
 from aegis.core.events import EventWriter
 from aegis.core.findings import Severity
@@ -110,3 +112,30 @@ def test_not_launchable_is_explained(tmp_path: Path) -> None:
     report = build_report(run_dir)
     assert LIMITATION_NOT_LAUNCHABLE in report.limitations
     assert not any("erken bitti" in n for n in report.limitations)
+
+
+@pytest.mark.parametrize(
+    ("kapanis", "cokme", "not_var"),
+    [(10, False, True), (9, False, False), (10, True, False)],
+)
+def test_app_that_keeps_closing_itself_is_noted(
+    tmp_path: Path, kapanis: int, cokme: bool, not_var: bool
+) -> None:
+    run_dir = create_run_dir(tmp_path, "x", datetime(2026, 12, 9))
+    with EventWriter(run_dir.events_path, FakeClock()) as writer:
+        for _ in range(kapanis):
+            if cokme:
+                writer.write("device_event", {"event": {"type": "crash_native"}})
+            writer.write("recovery", {"reason": "app_died", "step": "launch"})
+        writer.write("recovery", {"reason": "stuck", "step": "back"})
+    run_dir.manifest_path.write_text("[]", encoding="utf-8")
+    notes = build_report(run_dir).limitations
+    assert any(f"{kapanis} kez çökme kaydı olmadan kapandı" in n for n in notes) is not_var
+
+
+def test_translated_app_is_noted(tmp_path: Path) -> None:
+    run_dir = create_run_dir(tmp_path, "x", datetime(2026, 12, 9))
+    with EventWriter(run_dir.events_path, FakeClock()) as writer:
+        writer.write("technical", {"name": "translated_abi", "built_for": ["arm64-v8a"], "device": "x86_64"})
+    run_dir.manifest_path.write_text("[]", encoding="utf-8")
+    assert any("arm64-v8a için derlenmiş, cihaz x86_64" in n for n in build_report(run_dir).limitations)

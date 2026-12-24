@@ -201,6 +201,11 @@ def _app_label(apk: Any) -> str | None:
     return str(name).strip() or None
 
 
+def runs_translated(meta: ApkMeta, abi: str) -> bool:
+    """APK'da cihaz işlemcisinin kendi çalıştırdığı kod yok: çalışıyorsa ARM çevirisiyle çalışıyordur."""
+    return bool(meta.abis and abi) and not set(meta.abis) & _COMPATIBLE.get(abi, frozenset({abi}))
+
+
 def check_compat(meta: ApkMeta, device: DeviceInfo) -> list[PreflightCheck]:
     checks: list[PreflightCheck] = []
     api = device.api_level
@@ -216,8 +221,7 @@ def check_compat(meta: ApkMeta, device: DeviceInfo) -> list[PreflightCheck]:
             )
         )
     if meta.abis and device.abi:
-        supported = _COMPATIBLE.get(device.abi, frozenset({device.abi}))
-        ok = bool(set(meta.abis) & supported)
+        ok = not runs_translated(meta, device.abi)
         checks.append(
             PreflightCheck(
                 name="apk_abi",

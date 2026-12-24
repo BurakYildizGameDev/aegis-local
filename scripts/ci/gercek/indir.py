@@ -36,7 +36,7 @@ def indir(uygulama: str, dizin: Path) -> tuple[Path, str]:
     if kayit is None:
         raise SystemExit(f"listede yok: {uygulama}")
     dosya = kayit.get("dosya") or f"{kayit['paket']}_{kayit['surum_kodu']}.apk"
-    adres = ADRES.format(dosya=dosya)
+    adres = kayit.get("adres") or ADRES.format(dosya=dosya)  # `adres`: F-Droid dışından (GitHub sürümü)
     hedef = dizin / dosya
     dizin.mkdir(parents=True, exist_ok=True)
     for deneme in range(1, 4):

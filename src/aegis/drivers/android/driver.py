@@ -80,6 +80,7 @@ from aegis.drivers.android.install import (
     check_compat,
     install,
     read_apk_meta,
+    runs_translated,
     select_splits,
     uninstall,
     verify_installed,
@@ -143,6 +144,12 @@ CRASH_FLUSH_POLL_S = 0.25
 CRASH_FLUSH_MAX_S = HOLD_S + 0.75  # ölüm sonrası crash bloğu/am_* gelsin diye en fazla bu kadar beklenir
 
 
+# ARM çevirisi altında uygulamanın değil çeviricinin hatası olabilecek olaylar (Java istisnası değil)
+_TRANSLATION_SUSPECTS = frozenset(
+    {DeviceEventType.CRASH_NATIVE, DeviceEventType.ANR, DeviceEventType.PROCESS_DIED}
+)
+
+
 class AndroidDriver(BaseDriver):
     platform = Platform.ANDROID
 
@@ -168,6 +175,7 @@ class AndroidDriver(BaseDriver):
         self.guard_path = guard_path
         self.run_id = run_id
         self.apk_meta = apk_meta
+        self._translated = False  # ARM uygulaması x86 emülatörde çeviriyle çalışıyor
         self.unrestored_runs = tuple(unrestored_runs)
         self._u2_connect = u2_connect
         self._u2: Any = None
@@ -244,6 +252,11 @@ class AndroidDriver(BaseDriver):
             info = self.device_info()
             if self.apk_meta is not None:
                 checks += check_compat(self.apk_meta, info)
+                self._translated = runs_translated(self.apk_meta, info.abi)
+                if self._translated:
+                    self._notices.append(
+                        {"name": "translated_abi", "built_for": list(self.apk_meta.abis), "device": info.abi}
+                    )
             checks.append(self._check_u2())
         return PreflightReport(checks=tuple(checks))
 
@@ -894,6 +907,18 @@ class AndroidDriver(BaseDriver):
             self._assembler.feed(stream, line)
 
     def _enrich(self, events: list[DeviceEvent]) -> list[DeviceEvent]:
+        """Çıkış sebebi eklenir; ARM çevirisiyle çalışan uygulamanın çökmesi, ANR'si ve ölümü işaretlenir."""
+        events = self._with_exit_info(events)
+        if not self._translated:
+            return events
+        return [
+            e.model_copy(update={"metadata": {**e.metadata, "translated": True}})
+            if e.type in _TRANSLATION_SUSPECTS
+            else e
+            for e in events
+        ]
+
+    def _with_exit_info(self, events: list[DeviceEvent]) -> list[DeviceEvent]:
         """Ölüm olaylarını exit-info sebebiyle zenginleştirir (API 30+); beklenen sebepler düşer."""
         deaths = [e for e in events if e.type in (DeviceEventType.PROCESS_DIED, DeviceEventType.OOM_KILL)]
         if not deaths or self._app is None:

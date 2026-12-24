@@ -335,3 +335,33 @@ def test_uiautomator_calls_do_not_wait_five_minutes(monkeypatch: pytest.MonkeyPa
     connected.jsonrpc.click(1, 2)
     connected.jsonrpc.deviceInfo(http_timeout=5)
     assert seen == [("click", 30.0), ("deviceInfo", 5)]
+
+
+@pytest.mark.parametrize(
+    ("alan", "agac"),
+    [
+        ("", False),  # Godot: motorun klavye için tuttuğu adsız alan
+        ('hint="Kullanıcı adı"', True),
+        ('resource-id="com.t:id/ad"', True),
+    ],
+)
+def test_nameless_engine_input_over_a_canvas_is_not_a_form(alan: str, agac: bool) -> None:
+    xml = (
+        '<hierarchy rotation="0">'
+        '<node class="android.widget.FrameLayout" package="com.t" bounds="[0,0][1080,2400]">'
+        '<node class="android.view.SurfaceView" package="com.t" bounds="[0,0][1080,2400]" />'
+        '<node class="android.widget.EditText" package="com.t" bounds="[0,0][1080,126]" '
+        f'focusable="true" {alan} />'
+        "</node></hierarchy>"
+    )
+    assert parse_screen(xml, "com.t", screen=(1080, 2400)).tree_available is agac
+
+
+def test_nameless_input_without_a_canvas_is_a_form() -> None:
+    xml = (
+        '<hierarchy rotation="0">'
+        '<node class="android.widget.FrameLayout" package="com.t" bounds="[0,0][1080,2400]">'
+        '<node class="android.widget.EditText" package="com.t" bounds="[0,0][1080,126]" focusable="true" />'
+        "</node></hierarchy>"
+    )
+    assert parse_screen(xml, "com.t", screen=(1080, 2400)).tree_available

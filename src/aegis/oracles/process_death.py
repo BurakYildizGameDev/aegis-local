@@ -18,6 +18,10 @@ from aegis.oracles.base import Oracle, OracleContext
 
 DEATH = "STAB-DEATH-001"
 OOM = "STAB-OOM-001"
+TRANSLATED = (
+    "Uygulama yalnızca ARM için derlenmiş, emülatör kodunu çevirerek çalıştırdı; ölüm çeviriciden gelmiş "
+    "olabilir. Gerçek bir telefonda doğrulayın."
+)
 EVIDENCE = ("log_window:-10s:+2s",)
 
 
@@ -64,7 +68,7 @@ class ProcessDeathOracle(Oracle):
                 rule_id=DEATH,
                 title=f"Uygulama süreci beklenmedik biçimde sonlandı ({label}, {self._window})",
                 category=FindingCategory.STABILITY,
-                confidence=Confidence.LIKELY,
+                confidence=Confidence.POSSIBLE if meta.get("translated") else Confidence.LIKELY,
                 fingerprint_key=f"{label}|{self._window}",
                 description=(
                     f"Çökme veya ANR kaydı olmadan süreç {device_event.get('pid')} kayboldu "
@@ -72,6 +76,7 @@ class ProcessDeathOracle(Oracle):
                     + (f", exit-info: {label}" if reason else ", exit-info yok")
                     + (f", {detail}" if detail else "")
                     + ")."
+                    + (f" {TRANSLATED}" if meta.get("translated") else "")
                 ),
                 related_seqs=(event.seq,),
                 evidence_requests=EVIDENCE,

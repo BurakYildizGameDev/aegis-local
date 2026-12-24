@@ -68,6 +68,8 @@ LIMITATION_COMPOSE_COVERAGE = (
     "Uygulama tek pencereli görünüyor: pencere kapsama oranı anlamsız; ana kapsam ölçüsü "
     "ekran (hash) sayısıdır."
 )
+SELF_CLOSED_MIN = 10  # birkaç kapanış olağandır (geri tuşu, "Çıkış" düğmesi)
+_DEATHS = frozenset({"crash_managed", "crash_native", "anr", "process_died", "oom_kill"})
 LIMITATION_NOT_LAUNCHABLE = (
     "Uygulamanın başlatılabilir ekranı yok (başlatıcı etkinliği tanımlı değil; ör. yalnızca hızlı ayar "
     "kutucuğu, duvar kâğıdı ya da klavye): uygulama kuruldu ama keşfedilemedi. Yalnızca statik analiz "
@@ -329,6 +331,12 @@ def _limitations(events: list[RunEvent], started: RunEvent | None, finished: Run
             notes += [f"Statik analiz: {note}" for note in event.data.get("limitations") or []]
         elif name == "static_failed":
             notes.append(f"Statik analiz başarısız oldu ({event.data.get('error')}); statik bulgular eksik.")
+        elif name == "translated_abi":
+            notes.append(
+                f"Uygulama {', '.join(event.data.get('built_for') or [])} için derlenmiş, cihaz "
+                f"{event.data.get('device')}: kodu emülatör çevirerek çalıştırdı. Yavaşlık, ANR ve yerel "
+                "çökmeler çeviriden gelebilir; bunları gerçek bir telefonda doğrulayın."
+            )
         elif name == "exit_info_unavailable":
             notes.append("Süreç çıkış sebepleri (exit-info) okunamadı; ölüm sebepleri eksik olabilir.")
         elif name == "proxy_died":
@@ -344,6 +352,12 @@ def _limitations(events: list[RunEvent], started: RunEvent | None, finished: Run
     capabilities = set(started.data.get("capabilities") or ()) if started else set()
     if started and started.data.get("platform") == "android" and "app_storage_read" not in capabilities:
         notes.append(LIMITATION_NO_STORAGE)
+    closed = _self_closed(events)
+    if closed >= SELF_CLOSED_MIN:
+        notes.append(
+            f"Uygulama {closed} kez çökme kaydı olmadan kapandı ve yeniden açıldı; keşif sığ kalmış "
+            "olabilir. Açılışta çıkışa götüren bir uyarı (ör. desteklenmeyen cihaz) gösteriyor olabilir."
+        )
     treeless = {
         e.data["screen_hash"]
         for e in events
@@ -379,6 +393,18 @@ def _limitations(events: list[RunEvent], started: RunEvent | None, finished: Run
     elif finished.data.get("reason") not in NORMAL_REASONS | {"not_launchable"}:  # o kendi notunu yazar
         notes.append(f"Koşu erken bitti: {finished.data.get('reason')}.")
     return list(dict.fromkeys(notes))  # aynı sınırlama (ör. tekrarlayan akış kopması) bir kez
+
+
+def _self_closed(events: list[RunEvent]) -> int:
+    """Çökme, donma ya da beklenmedik ölüm olayı olmadan kapanan uygulamanın yeniden açılma sayısı."""
+    closed, explained = 0, False
+    for event in events:
+        if event.kind == "device_event":
+            explained |= (event.data.get("event") or {}).get("type") in _DEATHS
+        elif event.kind == "recovery":
+            closed += event.data.get("reason") == "app_died" and not explained
+            explained = False
+    return closed
 
 
 def _windows_tree_notes(events: list[RunEvent], blind: bool) -> list[str]:

@@ -34,6 +34,10 @@ from aegis.oracles.base import Oracle, OracleContext
 
 MANAGED = "STAB-CRASH-001"
 NATIVE = "STAB-CRASH-002"
+TRANSLATED = (
+    "Uygulama yalnızca ARM için derlenmiş, emülatör kodunu çevirerek çalıştırdı: çökme uygulamadan değil "
+    "çeviriciden gelmiş olabilir. Gerçek bir telefonda doğrulayın."
+)
 ON_LAUNCH = "STAB-CRASH-003"
 COMPONENT = "CMP-CRASH-001"
 EVIDENCE = ("screenshot_now", "log_window:-5s:+2s")
@@ -63,8 +67,9 @@ def _component_text(name: str, component: dict[str, Any], summary: str) -> str:
         )
     return (
         f"`{name}` dışa açık: cihazdaki her uygulama onu istediği girdiyle başlatabilir. Şu girdiyle "
-        f"başlatılınca uygulama çöktü: {entered}. Girdi doğrulanmıyor; kötü niyetli bir uygulama bunu "
-        f"tekrarlayarak uygulamayı kullanılamaz hale getirebilir.\n{summary}"
+        f"başlatılınca uygulama çöktü: {entered}. Neden girdinin kendisi ya da ekranın "
+        "uygulama açıkken yeniden başlatılması olabilir; kötü niyetli bir uygulama bunu tekrarlayarak "
+        f"uygulamayı kullanılamaz hale getirebilir.\n{summary}"
     )
 
 
@@ -127,12 +132,14 @@ class CrashOracle(Oracle):
                 title = f"Komut satırı argümanı uygulamayı çökertti ({root})"
             else:
                 title = f"Dışa açık bileşen çöktü: {name.rsplit('.', 1)[-1]} ({root})"
+        if meta.get("translated"):
+            summary = f"{summary}\n{TRANSLATED}"
         return [
             FindingCandidate(
                 rule_id=rule,
                 title=title,
                 category=FindingCategory.STABILITY,
-                confidence=Confidence.CONFIRMED,
+                confidence=Confidence.POSSIBLE if meta.get("translated") else Confidence.CONFIRMED,
                 fingerprint_key=key,
                 description=summary,
                 message=message,
