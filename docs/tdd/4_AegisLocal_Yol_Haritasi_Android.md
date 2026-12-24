@@ -34,7 +34,7 @@
 | **M2 — v0.1 MVP** | A6–A9 | Keşif, fuzz, canary, stres, HTML rapor | 4–5 hafta |
 | **M3 — v1.0** | A10–A16 | Replay, statik, bileşen fuzz, ağ, kaos, IDOR, CI | 8–10 hafta |
 
-\* Tek geliştirici + Claude, haftada ~20–25 saat; kaba tahmin, taahhüt değil.
+\* Tek geliştirici, haftada ~20–25 saat; kaba tahmin, taahhüt değil.
 
 ### 0.2 Doküman 3 ile eşleme
 
@@ -96,7 +96,7 @@ Her faz kendi kabul kriterlerine ek olarak:
 | K9 | uiautomator2 yalnızca `ui.py`/`input.py`'den; androguard yalnızca `static/android_apk.py` ve `install.py`'den; mitmproxy yalnızca `network/`'ten |
 | K10 | Her yeni davranış önce Fake sürücü senaryosuyla, sonra cihazda |
 
-### 0.6 Claude ile çalışma şablonu
+### 0.6 Çalışma şablonu
 
 ```text
 Bağlam: AegisLocal Android sürümü. Ekli: Doküman 2 (Android TDD) ve Doküman 4 (bu plan).

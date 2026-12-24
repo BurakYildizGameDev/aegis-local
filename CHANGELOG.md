@@ -25,6 +25,7 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 ### Düzeltildi
 - Android 12 ve sonrasında hızlı dokunma yaklaşık 0,3 yerine 0,1 saniye aralıkla yapılır;
   art arda "geri" de cihazın içinde atılır. Yarış hataları daha dar zamanlamayla sınanır.
+- Bileşen fazı, öğe çizmeyen bir ekranı beklerken süre bütçesini aşmaz (30 saniyelik faz 30,9 saniye sürebiliyordu).
 - Android: bellek sızıntısı şüphesi doğan ekran keşifte iki kez daha açılıp kapatılır. Sızıntılı ekran bir kez
   açıldığında kanıt yetersiz kalıyor, hata kaçabiliyordu.
 - Süreç ölümü senaryosu, metin yazdığı form bu arada kapandıysa forma dönüp baştan kurulur; geri yükleme çökmesi
