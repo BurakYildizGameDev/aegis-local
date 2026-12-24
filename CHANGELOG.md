@@ -20,6 +20,8 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
   GitHub'ın Mac'inde saniyede 0,1–0,5 eylem (hedef 1).
 
 ### Düzeltildi
+- Keşif, "geri"yi yok sayan tanıtım sihirbazında takılmıyor: ilerleten düğme seçilir. Markor'da 10 dakikalık koşuların
+  neredeyse tamamı ilk açılıştaki sihirbazda geçiyordu.
 - Android'de yanıt vermeyen bir dokunuş koşuyu 5 dakika durdurmaz: 30 saniye sonra cihazdaki sunucu yeniden başlatılır.
   Sistem penceresini kapatan dokunuşun da `adb` yedeği var.
 - Sürenin son eylemi uygulamayı çökertirse çökme doğru nedenle raporlanır; sonraki aşama uygulamayı yeniden açtığı için
