@@ -61,3 +61,4 @@ hiçbir ADR değişmezse CI başarısız olur (`scripts/check_schema_adr.py`).
 | [0053](0053-parcali-paketler.md) | Parçalı Android paketleri: `.apks`/`.xapk`/`.apkm` açma, cihaza uyan parçaların seçimi, `.aab` için bundletool | Önerildi | A18 |
 | [0054](0054-dosya-secici.md) | Android dosya seçicisinden geçme: kaydet, dosya aç, klasör ver; sırayla tamamlama ve iptal, fiziksel cihazda hep iptal | Önerildi | A22 |
 | [0052](0052-ios-simulator-surucusu.md) | iOS simülatör sürücüsü: `simctl` + hazır WebDriverAgent, süreçten kapanma, hata çıktısı ve `.ips`, `sample` ile donma, `normalize_apple_stack` | Önerildi | 19b |
+| [0055](0055-parola-tekrari.md) | "Parola tekrarı" alanı eşinin değerini alır; uymayan tekrar form başına bir kez denenir | Önerildi | 21m |

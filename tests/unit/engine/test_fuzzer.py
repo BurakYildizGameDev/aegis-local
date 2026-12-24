@@ -8,6 +8,7 @@ from aegis.core.config import ExploreSection, FuzzSection
 from aegis.core.hints import InputConstant
 from aegis.core.models import (
     Action,
+    ActionResult,
     ActionType,
     Bounds,
     Capability,
@@ -653,3 +654,66 @@ def test_second_round_is_not_used_for_inline_cases_and_respects_a_closed_diction
         _drain_case(fuzzer, LOGIN)
     assert fuzzer.next_action(LOGIN, ScreenGraph(), inline=True) is None
     assert not [p for _, p in _payloads(fuzzer, LOGIN) if p and p.startswith("app.")]
+
+
+REGISTER = _screen(
+    "s:register",
+    _el("email", editable=True, hint="E-posta", y=100),
+    _el("old_password", editable=True, password=True, y=200),
+    _el("new_password", editable=True, password=True, y=300),
+    _el("password_confirmation", editable=True, password=True, y=400),
+    _el("register_button", text="Kayıt ol", y=500),
+)
+
+
+def _typed(steps: list[Action]) -> dict[str, str | None]:
+    return {
+        (s.target.resource_id or "").removeprefix("p:id/"): s.payload
+        for s in steps
+        if s.type is ActionType.INPUT_TEXT and s.target is not None
+    }
+
+
+def test_confirmation_field_gets_the_value_of_the_field_it_repeats() -> None:
+    """KeePassDX: her vakada "The passwords do not match" görüldü, kasa hiç oluşturulamadı."""
+    fuzzer = _fuzzer()
+    cases = []
+    while fuzzer.plans.get("s:register") is None or fuzzer.plans["s:register"].pending:
+        cases.append(_drain_case(fuzzer, REGISTER))
+    matching = [t for t in map(_typed, cases) if t["new_password"] == t["password_confirmation"]]
+    assert len(matching) == len(cases) - 1
+    assert all(t["old_password"] != t["new_password"] for t in matching)
+    # Uymayan tekrar yalnız bir kez, formun son vakası olarak denenir.
+    assert _typed(cases[-1])["new_password"] != _typed(cases[-1])["password_confirmation"]
+    assert cases[-1][0].target is not None
+    assert cases[-1][0].target.resource_id == "p:id/password_confirmation"
+
+
+def test_repeated_value_is_one_canary_and_one_payload() -> None:
+    fuzzer = _fuzzer()
+    first = _drain_case(fuzzer, REGISTER)
+    repeated = next(s for s in first if s.params.get("repeats"))
+    original = next(s for s in first if s.payload == repeated.payload and s is not repeated)
+    assert repeated.payload_id == original.payload_id  # kısaltılmış uzun değer replay'de yeniden üretilir
+    assert repeated.params.get("canary") == original.params.get("canary")
+    result = ActionResult(action_id="A1", ok=True, started_at=0, ended_at=0)
+    for step in (original, repeated):
+        fuzzer.on_result(step, result)
+    assert fuzzer.payloads_sent == {original.payload_id: 1}
+
+
+def test_confirmation_without_an_original_is_an_ordinary_field() -> None:
+    unlock = _screen("s:unlock", _el("verify_password", editable=True, password=True, y=100))
+    assert [f.repeats for f in _fuzzer().fields(unlock)] == [None]
+
+
+def test_confirmation_is_recognised_by_its_label_or_hint() -> None:
+    def repeats(second: UIElement, *more: UIElement) -> bool:
+        screen = _screen("s:x", _el("a", editable=True, password=True, y=100), second, *more)
+        return _fuzzer().fields(screen)[1].repeats is not None
+
+    assert repeats(_el("b", editable=True, password=True, hint="Şifre (Tekrar)", y=300))
+    assert repeats(_el("b", editable=True, password=True, hint="Re-enter password", y=300))
+    assert repeats(_el("b", editable=True, password=True, y=300), _el("l", text="Parolayı doğrulayın", y=215))
+    assert not repeats(_el("b", editable=True, password=True, hint="Yeni şifre", y=300))
+    assert not repeats(_el("confirm_code", editable=True, hint="Onay kodu", y=300))
