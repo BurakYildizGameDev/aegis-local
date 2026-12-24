@@ -49,3 +49,9 @@
 | Süreleri olaylara yazmak | Aynı tohumlu iki koşunun günlüğü farklı olur |
 | Bütçe aşımında çıkış kodu 1 | Yavaş bir CI makinesi "bulgu var" gibi görünür |
 | Açıklamaları `Field(description=…)`'a taşımak | Her ayarın tanımı uzar; yorumların çoğu zaten vardı |
+
+## Ek (2026-12-24): kaydırma süresi
+
+Kaydırma 0,3 sn istenerek 60 adımla yapılıyordu. uiautomator2 bir adımı 5 ms sayar, ama her adım ekranın çizilmesini
+bekler: GitHub'daki emülatörde ~35 ms. 281 kaydırmanın ortalaması 2,3 sn çıktı (koşu süresinin %5'i) ve hareket hızlı
+kaydırma değil yavaş sürükleme oldu. Adım sayısı artık bir önceki kaydırmada ölçülen adım süresinden hesaplanır (10–60).

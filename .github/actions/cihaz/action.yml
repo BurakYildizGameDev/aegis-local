@@ -1,5 +1,9 @@
 name: Cihaz hazırlığı
-description: Python ortamı, bu çalışmada derlenen APK'lar ve açık bir aegis34 emülatörü
+description: Python ortamı, bu çalışmada derlenen APK'lar ve açık bir emülatör (varsayılan aegis34)
+inputs:
+  api:
+    description: Android API seviyesi
+    default: "34"
 runs:
   using: composite
   steps:
@@ -17,7 +21,7 @@ runs:
         key: apk-${{ github.run_id }}
         fail-on-cache-miss: true
     - run: |
-        bash scripts/ci/emulator.sh
+        bash scripts/ci/emulator.sh "${{ inputs.api }}"
         echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
       shell: bash
     - run: bash scripts/ci/speed.sh

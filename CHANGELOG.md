@@ -8,6 +8,7 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 ### Eklendi
 - Birden çok APK taşıyan paketler (`.apks`, `.xapk`, `.apkm`) ve bundletool ile `.aab` doğrudan test edilebilir; cihaza uyan
   parçalar seçilir (ADR 0053).
+- Android 11, 12, 13, 15 ve 16 (API 30, 31, 33, 35, 36) da GitHub'daki emülatörlerde deneniyor.
 - Araç zorla kapatılınca makinede kalan MSI/MSIX uygulamasını `aegis doctor` bulur, `aegis doctor --restore` kaldırır.
 - **W-Faz 13**: Windows'ta ağ yakalama ve ağ kaosu (`aegis run --platform windows … --enable-proxy`). Proxy yalnız test
   edilen uygulamaya verilir; sistem proxy'si, kayıt defteri ve sertifika deposu değişmez, yönetici hakkı gerekmez
@@ -20,8 +21,15 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
   GitHub'ın Mac'inde saniyede 0,1–0,5 eylem (hedef 1).
 
 ### Düzeltildi
+- Android'de süre, uygulamadan çıkıp dönmekle daha az harcanır: stres aşaması dosya seçici gibi dış ekran açan düğmeyi
+  iki denemeden sonra bırakır, ana ekrandan doğrudan uygulamaya dönülür.
+- Android'de kaydırma yavaş cihazda da yaklaşık 0,3 saniye sürer (GitHub'daki emülatörde 2,1 saniyeydi); içeriği aynı
+  ekranın görüntüsü yeniden çekilmez.
 - Android'de yanıt vermeyen bir dokunuş koşuyu 5 dakika durdurmaz: 30 saniye sonra cihazdaki sunucu yeniden başlatılır.
   Sistem penceresini kapatan dokunuşun da `adb` yedeği var.
+- Sürenin son eylemi uygulamayı çökertirse çökme doğru nedenle raporlanır; sonraki aşama uygulamayı yeniden açtığı için
+  "başlatma sırasında" yazabiliyordu.
+- Android'de son görevlerden dönen uygulamanın yeniden başladığı nadiren fark edilmiyordu.
 - Uzun koşularda form denemeleri bitip süre kalırsa kitaplığın kalan değerleri de denenir. 2 saatlik bir koşuda denemeler
   40 dakikalık aşamanın 6. dakikasında bitiyor, kitaplığın yarısına yakını hiç denenmiyordu.
 - Keşif iki ekran arasında kilitlenmiyor: denenmemiş öğesi olan ekran, orada bir şey denenmeden kapatılmaz. 2 saatlik bir
@@ -31,6 +39,7 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 - Form alanına en uzun metin en geç ikinci denemede yazılır; kısa koşularda sırası gelmeden süre bitebiliyordu.
 - Bellek sızıntısı bulgusu sızıntılı ekranı gösterir; ölçülen raporların yarısından çoğunda ana ekran yazıyordu ve ad
   koşudan koşuya değişebiliyordu. Sürecin ilk ölçümünden önce başlayan sızıntı da sayılır.
+- Sık yeniden başlayan uygulamada, aynı ekranın iki ayrı süreçte gösterdiği bellek sızıntısı da bulunur.
 - Aynı kod noktasından farklı mesajla gelen çökmeler raporda birlikte listelenir; önceden yalnız ilki görünüyordu.
 - Koşu sonunda uygulama, kayıt defteri geri yüklendikten sonra kaldırılır; ters sıra uygulamanın dosya türü ve bağlantı
   kayıtlarını geri getirebiliyordu.

@@ -3,6 +3,8 @@
 Kanıt deposu (`evidence/`) ile sürücü ve olay günlüğü arasındaki köprü:
 
 - Her hedef ekran gözleminde politika uygunsa ekran görüntüsü → halka tampon (kalıcı değil).
+  İçeriği (UI ağacı) birebir aynı ekranın görüntüsü hâlâ diskteyse yeniden çekilmez,
+  o görüntü tamponun sonuna alınır.
 - Sürücünün log satırları MASKELENEREK `LogBuffer`'a.
 - Yeni bulguda oracle'ın kanıt istekleri karşılanır:
   - `screenshot_now` → ekran görüntüsü + halka tampondaki önceki `pin_preceding` görüntü kalıcı;
@@ -28,6 +30,7 @@ from aegis.core.findings import EvidenceKind, EvidenceRef, Finding
 from aegis.core.models import AppLogLine, Capability, ScreenState
 from aegis.drivers.base import BaseDriver
 from aegis.engine.authz_phase import put_check
+from aegis.engine.screen_abstraction import content_digest
 from aegis.evidence.log_window import LogBuffer, parse_window
 from aegis.evidence.screenshots import SECURE_NOTE, ScreenshotPolicy, looks_black
 from aegis.evidence.store import EvidenceStore
@@ -73,13 +76,23 @@ class EvidenceCollector:
         self.attached = 0
         self.log_lines = 0
         self.secure_screens = 0
+        self._shots: dict[str, str] = {}  # ekran içeriği → son görüntüsünün kanıt kimliği
+        self.reused_shots = 0
 
     # ------------------------------------------------------------ sürekli
     def on_screen(self, screen: ScreenState, new_screen: bool) -> None:
         if not self._can_shot or not screen.is_target_app:
             return
-        if self.policy.should_capture(new_screen):
-            self._screenshot(screen, pinned=False)
+        if not self.policy.should_capture(new_screen):
+            return
+        known = content_digest(screen) if screen.tree_available and screen.elements else None
+        # Aynı ekranda kalınırken yapılan düzenli çekim atlanmaz: ağaçta görünmeyen değişikliği o yakalar.
+        if known is not None and new_screen and self.store.reuse_screen(self._shots.get(known, "")):
+            self.reused_shots += 1
+            return
+        shot = self._screenshot(screen, pinned=False)
+        if known is not None and shot is not None:
+            self._shots[known] = shot.evidence_id
 
     def on_log_lines(self, lines: list[AppLogLine]) -> None:
         for line in lines:
@@ -235,4 +248,5 @@ class EvidenceCollector:
             "removed": self.store.removed,
             "log_lines": self.log_lines,
             "secure_screens": self.secure_screens,
+            "reused_shots": self.reused_shots,
         }
