@@ -207,6 +207,22 @@ def test_other_process_rejection_is_not_a_finding(tmp_path: Path) -> None:
     assert any("sahibi belirlenemedi (ads.test)" in n for n in notes)
 
 
+def test_app_without_network_permission_owns_no_traffic(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Kör oyun turunda ölçüldü: internet izni olmayan oyuna başka süreçlerin reddi yazılıyordu."""
+    setup = FakeDriver.setup
+    monkeypatch.setattr(
+        FakeDriver,
+        "setup",
+        lambda self, *a: setup(self, *a).model_copy(update={"network_access": False}),
+    )
+    result, events, _, notes = run(tmp_path, FakeCapture(([], []), ([], [rejection("c.tenor.com")])))
+    assert result.findings == ()
+    assert [e.data["owner"] for e in named(events, "tls_failed_client")] == ["system"]
+    assert not any("HTTPS içeriği" in n for n in notes)
+
+
 def test_verified_capture(tmp_path: Path) -> None:
     capture = FakeCapture(([], []), ([flow(), flow("www.google.com", "http")], [rejection("www.google.com")]))
     result, events, driver, notes = run(tmp_path, capture)

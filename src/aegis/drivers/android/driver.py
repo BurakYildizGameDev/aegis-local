@@ -382,6 +382,7 @@ class AndroidDriver(BaseDriver):
                 meta.activities, meta.package, meta.launcher, self.config.static.ignore_packages
             ),
             debuggable=meta.debuggable,
+            network_access=meta.internet,
         )
         return self._app
 

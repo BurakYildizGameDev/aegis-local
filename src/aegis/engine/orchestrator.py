@@ -475,6 +475,7 @@ class Orchestrator:
         self.device = self.driver.device_info()
         self._start_capture()
         self.app = self.driver.setup(self.target, self.network)
+        self.net_monitor.app_offline = self.app.network_access is False
         self._go(
             RunState.LAUNCH,
             app=self.app.model_dump(mode="json"),
