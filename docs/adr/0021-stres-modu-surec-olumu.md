@@ -102,3 +102,16 @@ sorular:
   (monkey) kullanılır ve rapora `launcher_fallback` olarak yazılır.
 - `am send-trim-memory` uygulamanın davranışını değiştirebilir; bellek trendi oracle'ı ölçüm öncesi bunu
   hâlâ göndermez (TDD-2 §6.9). Yalnızca stres senaryosu gönderir.
+
+## Ek (2026-12-24): uygulamadan çıkışların maliyeti
+
+18 gerçek uygulama koşusunun (10.800 sn) 1.384 saniyesi uygulamadan çıkıp dönmekle geçti. İlk çıkışlar keşfin doğal
+parçası; yinelenenlerin çoğu stres aşamasındaydı (253 sn, üç uygulamada toplanıyor). Üç kural eklendi:
+
+- **Stres hedefi.** Hızlı dokunma ya da döndürme sırasında aynı pencerede 2 kez (çökme olmadan) uygulamadan çıkaran düğme
+  bir daha hedef seçilmez. KeePassDX'te tek gönderim adayı dosya seçiciyi açıyordu: 135 saniyelik aşamanın 97 saniyesi.
+  47 kayıtlı AegisTarget koşusunun hiçbirinde kural devreye girmiyor.
+- **Kurtarma.** BACK'in döndürmediği, FOREGROUND'un döndürdüğü uygulamada (ana ekran) sonraki çıkışlarda BACK atlanır;
+  FOREGROUND işe yaramazsa eski sıraya dönülür. Kayıtlarda 22.252 saniyenin 247'si; öğrenildikten sonra BACK'in
+  işe yaradığı durum görülmedi.
+- **Yol.** Aynı pencerenin başka hâlinden ödünç alınan ilk adım (ör. BACK) bu ekranda uygulamadan çıkardıysa yol sayılmaz.

@@ -1402,6 +1402,10 @@ class Orchestrator:
             if problem is Problem.LEFT_APP:
                 self.fuzzer.requeue_interrupted()
             self.fuzzer.reset_plan()
+        if problem is Problem.LEFT_APP and self.action_log:
+            last = self.action_log[-1][1]
+            if not self.graph.faulty_count(last.screen_hash_before or "", action_signature(last)):
+                self.stress.note_left(last)
         self.stress.abort()
         self.chaos.abort()
         if not self.budget.record_recovery():
