@@ -51,6 +51,7 @@ SCENARIOS: tuple[str, ...] = (
 )
 _NEEDS_TARGET = frozenset({"rapid_tap", "tap_rotate"})
 MAX_NAV_FAILURES = 2
+MAX_LEAVES = 2  # stres altında bu kadar kez uygulamadan çıkaran düğme bir daha hedef olmaz
 FALLBACK_TAPS_MAX = 10  # RAPID_TAP yeteneği yoksa en fazla bu kadar ardışık TAP
 
 
@@ -125,6 +126,8 @@ class StressEngine:
         # her senaryo önce istek gönderen formda, sonra diğerlerinde denenir.
         self.done_on: Counter[tuple[str, str]] = Counter()
         self.nav_failures: Counter[str] = Counter()
+        self._window_of: dict[str, str] = {}
+        self._leaves: Counter[tuple[str, str, str]] = Counter()  # (pencere, düğme, metni) → uygulamadan çıkış
         self._nav: list[Action] = []
         self._goal: str | None = None
         self._want: str | None = None  # hedef ekran bekleyen senaryo
@@ -179,9 +182,13 @@ class StressEngine:
     # ------------------------------------------------------------ gözlem
     def observe(self, screen: ScreenState) -> None:
         """Her hedef ekran gözleminde çağrılır: gönderim adaylı ekranları öğrenir, geri yüklemeyi ölçer."""
-        if screen.is_target_app and self._submit(screen) is not None:
-            self.form_screens[screen.screen_hash] = any(e.editable and e.enabled for e in screen.elements)
-            self._form_of[screen.screen_hash] = form_identity(screen)
+        if screen.is_target_app:
+            self._window_of[screen.screen_hash] = screen.window_name
+            if self._submit(screen) is not None:
+                self.form_screens[screen.screen_hash] = any(e.editable and e.enabled for e in screen.elements)
+                self._form_of[screen.screen_hash] = form_identity(screen)
+            elif self._leaves:  # tek adayı uygulamadan çıkarıyordu
+                self.form_screens.pop(screen.screen_hash, None)
         restore = self._restore
         if restore is not None and restore.pending and not self.queue:
             self._restore = None
@@ -207,6 +214,18 @@ class StressEngine:
             return
         self.senders.setdefault(here, set()).add(_ident(action.target))
         self.form_screens.setdefault(here, False)
+
+    def note_left(self, action: Action) -> None:
+        """`action`'dan sonra (çökme olmadan) başka bir uygulama öne geçti: dosya seçici, tarayıcı…
+
+        Ölçüldü: KeePassDX'te tek gönderim adayı dosya seçiciyi açıyordu; 135 saniyelik fazın 97 saniyesi onu
+        yeniden açıp geri dönmekle geçti."""
+        if action.params.get("stress") not in _NEEDS_TARGET or action.target is None:
+            return
+        self._leaves[self._leave_key(action.screen_hash_before or "", action.target)] += 1
+
+    def _leave_key(self, screen_hash: str, locator: Locator) -> tuple[str, str, str]:
+        return self._window_of.get(screen_hash, screen_hash), _ident(locator), locator.text or ""
 
     def abort(self) -> None:
         """Kurtarma başladı: yarım senaryo bırakılır."""
@@ -338,23 +357,26 @@ class StressEngine:
     def _fresh(template: Action) -> Action:
         return template.model_copy(update={"action_id": "", "origin": "stress"})
 
-    def _submit(self, screen: ScreenState) -> UIElement | None:
-        buttons = [
+    def _buttons(self, screen: ScreenState) -> list[UIElement]:
+        return [
             e
             for e in screen.elements
-            if e.enabled and e.clickable and not e.editable and self.policy.classify(e) == "ok"
+            if e.enabled
+            and e.clickable
+            and not e.editable
+            and self.policy.classify(e) == "ok"
+            and self._leaves[self._leave_key(screen.screen_hash, e.locator)] < MAX_LEAVES
         ]
+
+    def _submit(self, screen: ScreenState) -> UIElement | None:
+        buttons = self._buttons(screen)
         known = self.senders.get(screen.screen_hash, set())
         sender = next((e for e in buttons if _ident(e.locator) in known), None)
         has_fields = any(e.editable and e.enabled for e in screen.elements)
         return sender or next((e for e in buttons if is_submit(e, has_fields)), None)
 
     def _any_button(self, screen: ScreenState) -> UIElement | None:
-        buttons = [
-            e
-            for e in screen.elements
-            if e.enabled and e.clickable and not e.editable and self.policy.classify(e) == "ok"
-        ]
+        buttons = self._buttons(screen)
         return self.rng.choice(buttons) if buttons else None
 
     # ------------------------------------------------------------ senaryolar
