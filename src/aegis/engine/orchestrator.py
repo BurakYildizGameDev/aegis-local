@@ -96,6 +96,8 @@ from aegis.oracles.base import CanaryLookup, Oracle
 
 RECENT_EVENTS = 500
 ANR_LOOKBACK_S = 10.0
+COOL_DOWN_AFTER = 3  # uygulamayı geri getirmeyen bu kadar kurtarmadan sonra denemeler arasında beklenir
+COOL_DOWN_MAX_S = 6.0
 ANR_INPUT_TIMEOUT_S = 5.0  # ANR, tetikleyen girdiden en az bu kadar sonra ilan edilir
 # Oracle'lara verilen olay türleri; `finding` gibi motorun kendi ürettikleri geri beslenmez.
 _ORACLE_KINDS = frozenset(
@@ -287,6 +289,7 @@ class Orchestrator:
         self._undelivered = 0  # bunlardan uygulamaya ulaşmayanlar
         self._responsive: set[str] = set()  # bir aksiyonun içeriği değiştirdiği ekranlar (donuk sayılmaz)
         self._foreign_actions = 0
+        self._futile_recoveries = 0  # uygulama en son görüldüğünden beri yapılan kurtarmalar
         self._rerun_flows = False
         # Sırlar: `${env:}` ile çözülen değerler + setup flow'da `secret: true` işaretli değerler (düz
         # yazılmış olsa bile). Aksiyonlarda, cihaz olaylarında ve depolama taramasında maskelenir.
@@ -1098,7 +1101,7 @@ class Orchestrator:
             )
             return
         self._was_target = True
-        self._foreign_actions = 0
+        self._foreign_actions = self._futile_recoveries = 0
         wait, stuck = self.chaos.watch(
             screen,
             self.ctx.clock.now(),
@@ -1434,6 +1437,7 @@ class Orchestrator:
             )
             self._stop_reason = "max_recoveries"
             return
+        self._cool_down()
         try:
             outcome = self.ladder.recover(
                 problem, **{**detail, "consecutive": self.budget.consecutive_recoveries}
@@ -1449,6 +1453,15 @@ class Orchestrator:
             return
         if resume is not None and self.sm.can(resume):
             self._go(resume)
+
+    def _cool_down(self) -> None:
+        """Kurtarmalar uygulamayı hiç geri getirmiyorsa giderek uzun beklenir. Ölçüldü: emülatörün sistemi
+        donunca 15 kurtarma 10 saniyede tükendi ve koşu erken bitti. Uygulama geri gelip yine çöküyorsa
+        beklenmez."""
+        self._futile_recoveries += 1
+        extra = self._futile_recoveries - COOL_DOWN_AFTER
+        if extra > 0:
+            self.ctx.clock.sleep(min(extra, COOL_DOWN_MAX_S, self.budget.remaining_s))
 
     def _emit_device(self, event: DeviceEvent, context: str | None = None) -> None:
         dumped = event.model_dump(mode="json")
