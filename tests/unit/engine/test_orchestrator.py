@@ -209,12 +209,17 @@ def test_left_app_is_brought_to_foreground(tmp_path: Path) -> None:
         ) -> Action | None:
             return Action(action_id="", type=ActionType.BACK, origin="explorer")
 
-    result, events, _ = run_fake(tmp_path, CALM, strategy=AlwaysBack(), cfg=config(duration_s=5))
+    result, events, _ = run_fake(
+        tmp_path, CALM, strategy=AlwaysBack(), cfg=config(duration_s=5, phases=["explore"])
+    )
     steps = [e.data["step"] for e in events if e.kind == "recovery"]
     assert steps
     assert set(steps) == {"foreground"}
     origins = {e.data["action"]["origin"] for e in events if e.kind == "action_planned"}
     assert origins == {"explorer", "recovery"}
+    acts = [e.data["action"] for e in events if e.kind == "action_planned"]
+    recovery = [a["type"] for a in acts if a["origin"] == "recovery"]
+    assert recovery[:4] == ["back", "back", "foreground", "foreground"]  # ana ekranda BACK bir kez denenir
     assert result.reason == "budget_exhausted"  # başarılı aksiyonlar ardışık sayacı sıfırlar
 
 
