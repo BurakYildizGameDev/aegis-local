@@ -683,7 +683,8 @@ koruma aşma yapılmaz.
   - [x] Tahtadaki hamleyi yeni ekran saymayan kimlik
   - [ ] Puzzles turunda açılan oyun sayısı artıyor
 - **22b — Oyuna özgü hatalar**
-  - [ ] Donmuş görüntü ve siyah ekran
+  - [x] Siyah ya da tek renk kalan ekran (ADR 0057)
+  - [ ] Donmuş görüntü
   - [ ] Kare hızı düşüşü
   - [ ] Arka plandan dönünce bozulma, kayıt dosyasının kaybolması
 - **22c — Oyun hareketleri**

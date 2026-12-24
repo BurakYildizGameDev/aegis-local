@@ -29,6 +29,7 @@ SAME_LAYOUT = 0.7  # ortak bölge oranı bu değerdeyse aynı ekran
 NEAR = 0.02  # iki bölgenin merkezi (uzun kenara oranla) bu kadar yakınsa aynı bölge
 FEW_REGIONS = 4  # daha az bölgede yerleşim ayırt etmez: görüntü hash'i karşılaştırılır
 SAME_IMAGE_BITS = 6
+BLANK_RANGE = 8  # en açık ve en koyu yer arasında (0-255) bu kadar fark yoksa ekran boştur
 RETAKES = 2  # yeni görünen ekrana en çok bu kadar kez daha bakılır
 PATH_CELLS = 50  # bölge adının koordinat çözünürlüğü
 
@@ -51,6 +52,7 @@ class _Shot:
     fingerprint: str
     landscape: bool
     side: int  # dokunma koordinatında uzun kenar
+    blank: bool
 
 
 class VisualScreens:
@@ -58,6 +60,7 @@ class VisualScreens:
 
     def __init__(self) -> None:
         self._known: dict[_Place, list[_Known]] = {}
+        self.blank: bool | None = None  # son bakılan görüntü tek renk mi; None: görüntü okunamadı
 
     def apply(
         self,
@@ -69,6 +72,7 @@ class VisualScreens:
         """Görüntü okunamazsa ekran olduğu gibi döner. `retake` ekranın görüntüsünü yeniden alır."""
         size = device_size if screen.viewport is None else None
         shot = _read(image, size)
+        self.blank = None
         if shot is None:
             return screen
         place = (screen.foreground_app, screen.window_name, shot.landscape)
@@ -93,6 +97,7 @@ class VisualScreens:
             known = self._known.setdefault(place, [])
             screen_id = _name(place, f"{len(known)}|{shot.digest}")
             known.append(_Known(screen_id, shot.points, shot.digest))
+        self.blank = shot.blank
         return screen.model_copy(
             update={
                 "screen_hash": screen_id,
@@ -127,7 +132,7 @@ def _read(image: Path, device_size: tuple[int, int] | None) -> _Shot | None:
         )
     side = max(device_size or size)
     points = tuple((r.center[0] / side, r.center[1] / side) for r in regions)
-    return _Shot(regions, points, digest, _fingerprint(data), size[0] > size[1], side)
+    return _Shot(regions, points, digest, _fingerprint(data), size[0] > size[1], side, _is_blank(data))
 
 
 def _steady(first: _Shot, second: _Shot) -> _Shot:
@@ -202,6 +207,16 @@ def _size(data: bytes) -> tuple[int, int] | None:
             return img.width, img.height
     except Exception:
         return None
+
+
+def _is_blank(data: bytes) -> bool:
+    from PIL import Image
+
+    with Image.open(io.BytesIO(data)) as img:
+        bar = round(img.height * SYSTEM_BAR)
+        body = img.convert("RGB").crop((0, bar, img.width, img.height - bar))
+        ranges = body.resize((128, 128), Image.Resampling.BOX).getextrema()
+    return all(isinstance(r, tuple) and r[1] - r[0] <= BLANK_RANGE for r in ranges)
 
 
 def _fingerprint(data: bytes) -> str:
