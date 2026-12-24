@@ -156,3 +156,17 @@ saklanır ve yalnızca daha güçlüsü çıkmazsa bildirilir: 2 saatlik koşuda
 
 18'i gerçek uygulama turundan 140 kayıt yeniden değerlendirildi: bulunan sızıntı 59'dan 60'a çıktı, eklenen bulgu bu
 kaçan T05'tir; gerçek uygulamalarda yeni bulgu yok.
+
+## Ek (2026-12-24): sızıntı şüphesi yeniden açılarak doğrulanır
+
+T05 iki kabul koşusunda daha kaçtı (#70 tohum 84, #71 tohum 82). Sızıntılı ekran her süreçte bir kez açılmış, tutulan
+Activity sayısı 1'de kalmıştı. Eşiği 1'e indirmek çözüm değil: sistem son kapatılan Activity'yi geçici olarak tutabilir.
+
+Keşifte sayı artınca şüpheli pencere (artıştan önce görülenlerin en seyrek görüleni) iki kez daha açılıp kapatılır
+(`engine/leak_probe.py`). Sızıntı varsa sayı birikir ve mevcut kural bulur; bulgu kuralı değişmez. Kayıtlarda sınandı:
+10 AegisTarget koşusunun hepsinde ilk şüpheli `LeakyActivity`; 20 gerçek uygulama koşusunda koşu başına 0–8 şüphe. Sınır
+koşu başına 3 doğrulama, doğrulama başına 12 eylem. Şüphe günlüğe `technical: leak_probe` olarak yazılır.
+
+İlk cihaz koşusunda tohum 82 yine kaçtı: sayı 1'den 3'e çıktı, ama ikinci ölçümden önce başka bir hata süreci öldürdü.
+Doğrulama bitince iki ölçüm artık hemen alınır. Yalnız ölçümde artmayan pencere elenir; sonucu ölçülemeyen pencere
+sonraki süreçte yeniden denenebilir.
