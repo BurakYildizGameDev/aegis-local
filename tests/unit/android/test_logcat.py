@@ -17,6 +17,7 @@ from aegis.drivers.android.logcat import (
     LogcatHub,
     PidTracker,
     belongs_to,
+    component_in,
     parse_am_event,
     parse_anr_main,
     parse_crash_buffer,
@@ -254,6 +255,17 @@ def _am_anr(ts: float) -> str:
 def _anr_block(ts: float) -> list[str]:
     rows = (f"ANR in {PKG} ({PKG}/.HeavyActivity)", "PID: 4586", "Reason: Input dispatching timed out")
     return [f"  {ts:.3f}  543  700 E ActivityManager: {row}" for row in rows]
+
+
+def test_anr_without_its_detailed_block_still_names_the_screen() -> None:
+    """Cihaz testi 51681243886: ayrıntılı blok 10 sn'den geç geldi, ekran adı boş kaldı."""
+    reason = f"Input dispatching timed out (5cbf56c {PKG}/{PKG}.HeavyActivity (server) is not responding)"
+    assembler = EventAssembler(PKG)
+    assembler.feed("events", _am_anr(100.0).replace("Input dispatching timed out", reason))
+    [event] = assembler.poll(200.0)
+    assert event.metadata["activity"] == f"{PKG}/.HeavyActivity"
+    assert component_in("executing service com.x/com.y.Sync") == "com.x/com.y.Sync"
+    assert component_in("Input dispatching timed out") == ""
 
 
 def test_late_anr_block_belongs_to_the_freeze_already_reported() -> None:

@@ -83,6 +83,7 @@ _LIBC_FATAL = re.compile(
 _SENT_SIGNAL = re.compile(r"^Sending signal\. PID: (?P<pid>\d+) SIG: 9$")
 # Yerel çökmede dökümü almak için süreç kendi kopyasını açar: birkaç saniye aynı adla `pidof`'ta görünür.
 CRASH_COPY_S = 10.0
+_COMPONENT = re.compile(r"\b(?P<pkg>[A-Za-z]\w*(?:\.\w+)+)/(?P<cls>[\w.$]+)")
 _ANR_IN = re.compile(r"^ANR in (?P<proc>\S+)(?: \((?P<component>[^)]+)\))?")
 # Hedef uygulamanın dış bir web adresini açması: `START u0 {act=… dat=https://host/... cmp=pkg/cls} … from
 # uid N`. Sistem adresin yolunu ve sorgusunu kendisi gizler; host yeterlidir.
@@ -648,13 +649,19 @@ class EventAssembler:
         }
         if am.tag == "am_anr":
             reason = am.fields.get("reason", "")
+            activity = component_in(reason)  # ayrıntılı blok gelmedi: ekran adı yalnız burada geçer
             return DeviceEvent(
                 type=DeviceEventType.ANR,
                 timestamp=self._to_host(am.ts),
                 pid=am.pid,
-                summary=f"ANR in {am.process}",
+                summary=f"ANR in {am.process}" + (f" ({activity})" if activity else ""),
                 raw=reason,
-                metadata={**base, "reason": reason[:500], "category": anr_category(reason), "activity": ""},
+                metadata={
+                    **base,
+                    "reason": reason[:500],
+                    "category": anr_category(reason),
+                    "activity": activity,
+                },
             )
         exception = am.fields.get("exception", "")
         native = exception == "Native crash"
@@ -775,6 +782,15 @@ def parse_events_buffer(text: str) -> list[AmEvent]:
         if line is not None and (event := parse_am_event(line)) is not None:
             events.append(event)
     return events
+
+
+def component_in(reason: str) -> str:
+    """ANR nedenindeki `paket/Sınıf`, sistemin kısa yazımıyla (`com.x/.Main`); yoksa boş."""
+    match = _COMPONENT.search(reason)
+    if match is None:
+        return ""
+    package, name = match["pkg"], match["cls"]
+    return f"{package}/{name.removeprefix(package) if name.startswith(package + '.') else name}"
 
 
 def parse_anr_main(text: str, package: str) -> list[DeviceEvent]:
