@@ -52,7 +52,7 @@ W2'de yapılır; sonraki fazlarda motor değişikliği gerekirse bu bir W2 kaça
 | **M1 — Windows çekirdeği → v1.1** | W3–W10 | Test uygulamaları, sürücü, çökme/donma/sızıntı, statik analiz, Windows saldırı yüzeyi, uygulama türleri, gerçek uygulama turu; izolasyonsuz ve uzak ajan modları | 7–9 hafta |
 | **M2 — İzolasyon, kurulum ve ağ → v2.0** | W11–W14 | Sandbox ve Hyper-V, kurucuların izole kurulumu, Windows ağı, sürüm | 4–6 hafta |
 
-\* Tek geliştirici + Claude; kaba tahmin, taahhüt değil.
+\* Tek geliştirici; kaba tahmin, taahhüt değil.
 
 ### 0.2 Doküman 3 ile eşleme
 
@@ -478,7 +478,7 @@ dahil `14 passed, 1 skipped` geçti. Kabul koşularında (`oracles_disabled=['St
 WT12 `STAB-CRASH-003` döngüsü tetiklendi). Uzak ajan duman testi (`1 rapor, 15 hedef ekran`) ve W5 teardown denetimi
 (`DontShowUI=__ABSENT__`, `LocalDumps` anahtarı yok, kalan süreç yok) geçti.
 
-**Düzeltmeler (17 Aralık 2026, koşu `49909984365`, üç makine yeşil):** Claude incelemesi sonrası: yarıda kalan
+**Düzeltmeler (17 Aralık 2026, koşu `49909984365`, üç makine yeşil):** İnceleme sonrası: yarıda kalan
 koşunun kayıt defteri ayarları için preflight engeli ve `aegis doctor --restore` (GitHub'da koşu ortasında
 öldürülüp geri yüklendi); Event Log `wevtutil /uni:true` ile UTF-16 (düz çıktı ANSI best-fit ile Türkçe harfleri
 bozuyordu: `çğıöşü` → `çgiösü`, koşu `49894324206`); başlangıç imleci okunamazsa okuyucu kapanır; donma yoklaması
