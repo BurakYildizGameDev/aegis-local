@@ -12,7 +12,7 @@ from pydantic import ValidationError
 
 from aegis.core.clock import FakeClock
 from aegis.core.config import RunConfig, StressSection
-from aegis.core.models import Action, ActionType, Capability, ScreenState
+from aegis.core.models import Action, ActionResult, ActionType, Capability, ScreenState
 from aegis.drivers.fake.app_model import FakeAppModel
 from aegis.drivers.fake.driver import FakeDriver
 from aegis.engine.navigation import find_path
@@ -132,6 +132,105 @@ def test_button_that_sent_a_request_becomes_the_target() -> None:
     assert engine._target_screens("rapid_tap")[0] == "s:fav"
     engine.done_on["rapid_tap", "s:fav"] = 2
     assert engine._target_screens("rapid_tap")[0] == "s:aaa"
+
+
+def test_process_death_is_retried_when_the_form_closed_after_typing() -> None:
+    """(T16, tohum 93) Önceki senaryonun geciken kaydı formu kapattı: listede öldürmek formu denemez."""
+    engine = StressEngine(StressSection(), 1, ANDROID_CAPS, marker=lambda _: "AGC-1")
+    engine._first_pass = ["process_death"]
+    save = _button()
+    title = save.model_copy(
+        update={
+            "element_id": "title",
+            "editable": True,
+            "clickable": False,
+            "locator": save.locator.model_copy(update={"resource_id": "p:id/title"}),
+        }
+    )
+    new = save.model_copy(
+        update={"text": "Yeni", "locator": save.locator.model_copy(update={"resource_id": "p:id/new"})}
+    )
+
+    def at(h: str, *elements: Any) -> ScreenState:
+        return ScreenState(
+            screen_hash=h,
+            abstraction_level=1,
+            foreground_app="p",
+            is_target_app=True,
+            elements=elements,
+            captured_at=0.0,
+        )
+
+    form, home = at("form", title, save), at("home", new)
+    graph = ScreenGraph()
+    for h in ("home", "form"):
+        graph.observe(h)
+    opened = Action(
+        action_id="A1",
+        type=ActionType.TAP,
+        target=new.locator,
+        origin="explorer",
+        screen_hash_before="home",
+    )
+    graph.record("home", opened, "form")
+    engine.observe(form)
+
+    def step(screen: ScreenState) -> Action:
+        action = engine.next_action(screen, graph)
+        assert action is not None
+        return action
+
+    assert step(form).type is ActionType.INPUT_TEXT
+    again = step(home)  # form kapandı: arka plana alınmaz, forma dönülür
+    assert again.target == new.locator
+    assert engine.stats.interrupted["process_death"] == 1
+    assert [step(form).type for _ in range(2)] == [ActionType.INPUT_TEXT, ActionType.BACKGROUND]
+    # Yalnız bir kez yinelenir: form hep kapanıyorsa senaryo bulunduğu ekranda sürer.
+    engine.abort()
+    engine._first_pass = ["process_death"]
+    assert step(form).type is ActionType.INPUT_TEXT
+    assert step(home).type is ActionType.BACKGROUND
+
+
+def test_process_death_is_retried_when_the_form_closed_in_the_background() -> None:
+    """(T16, #71 tohum 93) Geciken kayıt formu arka plandayken kapattı: geri yüklenen ekran listeydi."""
+    engine = StressEngine(StressSection(), 1, ANDROID_CAPS, marker=lambda _: "AGC-1")
+    engine._first_pass = ["process_death"]
+    save = _button()
+    title = save.model_copy(update={"element_id": "title", "editable": True, "clickable": False})
+
+    def at(h: str, *elements: Any) -> ScreenState:
+        return ScreenState(
+            screen_hash=h,
+            abstraction_level=1,
+            foreground_app="p",
+            is_target_app=True,
+            elements=elements,
+            captured_at=0.0,
+        )
+
+    form, home = at("form", title), at("home", save)
+    for expected in ("process_death", None):  # yalnız bir kez yinelenir
+        engine._first_pass = ["process_death"]
+        kinds = []
+        for _ in range(4):
+            action = engine.next_action(form, ScreenGraph())
+            assert action is not None
+            kinds.append(action.type)
+            engine.on_result(
+                action,
+                ActionResult(action_id="A", ok=True, achieved={"killed": True}, started_at=0, ended_at=1),
+            )
+        assert kinds == [
+            ActionType.INPUT_TEXT,
+            ActionType.BACKGROUND,
+            ActionType.SYSTEM,
+            ActionType.FOREGROUND,
+        ]
+        engine.observe(home)
+        assert engine._want == expected
+        engine._want = None
+    assert len(engine.stats.restores) == 2
 
 
 def test_unreachable_target_falls_through_to_the_next_one() -> None:

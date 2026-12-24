@@ -51,6 +51,7 @@ SUBMIT_WORDS = frozenset(
 _NEEDS_FIELD = frozenset({"search", "ara"})
 _WORD = re.compile(r"[a-z0-9]+")
 MAX_GOAL_FAILURES = 2
+FORM_SLICE = 8  # bir form art arda bu kadar vakadan sonra sırayı daha az denenmiş forma verir
 SECOND_ROUND_PATIENCE = 10  # yolu bilinmeyen form için bu kadar kez keşfe fırsat verilir
 DICTIONARY_STEP = 3  # her üçüncü vaka uygulamanın kendi sabitlerinden: ilk vakalar genel payload'lara kalır
 _CANARY_KINDS: frozenset[str] = frozenset(
@@ -272,6 +273,10 @@ class Fuzzer:
             self._queue = []
             self._queue_form = None
         plan = self._plan_for(screen)
+        if not inline and plan is not None and plan.pending and plan.done and plan.done % FORM_SLICE == 0:
+            action = self._navigate(screen, graph, below=plan.done)
+            if action is not None:
+                return action
         if plan is not None and plan.pending:
             self._nav = []
             self._goal = None
@@ -504,7 +509,12 @@ class Fuzzer:
         )
 
     # ------------------------------------------------------------ gezinme
-    def _navigate(self, screen: ScreenState, graph: ScreenGraphView) -> Action | None:
+    def _navigate(
+        self, screen: ScreenState, graph: ScreenGraphView, below: int | None = None
+    ) -> Action | None:
+        """Vakası kalan bir forma giden yolun sıradaki adımı. Önce az denenmiş formlar (`FORM_SLICE`'lık
+        dilimlerle), eşitlikte en yakını. Ölçüldü (tohum 92): yalnız yakınlığa bakınca fuzz evresinin 100
+        saniyesi tek forma gitti, çöken form hiç denenmedi. `below`: yalnız bundan az vakası olan formlar."""
         here = screen.screen_hash
         if self._nav:
             expected = self._nav[0].screen_hash_before
@@ -516,14 +526,15 @@ class Fuzzer:
             self._goal = None
         reachable = graph.reachable(here)
         options = sorted(
-            (dist, h)
+            (plan.done // FORM_SLICE, dist, h)
             for h, dist in reachable.items()
             if h != here
             and (plan := self.plans.get(h)) is not None
             and plan.pending
+            and (below is None or plan.done < below)
             and self.goal_failures.get(h, 0) < MAX_GOAL_FAILURES
         )
-        for _, goal in options:
+        for _, _, goal in options:
             path = graph.path_to(goal, here)
             if path:
                 path = path[self._skip(screen, goal, path) :]
