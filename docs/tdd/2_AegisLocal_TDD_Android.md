@@ -966,6 +966,7 @@ Her ayar değiştirilmeden önce mevcut değer okunup `device_state_guard.json`'
 | Geçiş animasyonu | `settings get global transition_animation_scale` | `0` | eski değer | |
 | Animatör süresi | `settings get global animator_duration_scale` | `0` | eski değer | |
 | Ekran zaman aşımı | `settings get system screen_off_timeout` | `1800000` | eski değer | Ekran kararmasın |
+| Tam ekran bilgi penceresi (oyunlar) | `settings get secure immersive_mode_confirmations` | `confirmed` | eski değer (yoksa silinir) | |
 | Şarjdayken açık kal | `settings get global stay_on_while_plugged_in` | `7` | eski değer | |
 | Otomatik döndürme | `settings get system accelerometer_rotation` | `0` | eski değer | Döndürme kontrolü araçta |
 | Kullanıcı döndürmesi | `settings get system user_rotation` | `0` | eski değer | |
