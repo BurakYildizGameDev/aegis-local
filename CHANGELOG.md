@@ -21,6 +21,9 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
   GitHub'ın Mac'inde saniyede 0,1–0,5 eylem (hedef 1).
 
 ### Düzeltildi
+- Fuzz süresi formlar arasında paylaşılır: her form 8 denemeden sonra sırayı daha az denenmiş forma verir. Önceden
+  ana ekrana dönen tek bir form bütün süreyi alabiliyordu.
+- Android: aracın ekranı okurken yazdığı günlük satırları artık "girdi başka sürecin logunda" bulgusu üretmez.
 - Android'de yanıt vermeyen bir dokunuş koşuyu 5 dakika durdurmaz: 30 saniye sonra cihazdaki sunucu yeniden başlatılır.
   Sistem penceresini kapatan dokunuşun da `adb` yedeği var.
 - Sürenin son eylemi uygulamayı çökertirse çökme doğru nedenle raporlanır; sonraki aşama uygulamayı yeniden açtığı için
