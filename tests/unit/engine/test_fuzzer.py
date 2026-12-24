@@ -18,7 +18,14 @@ from aegis.core.models import (
     UIElement,
 )
 from aegis.engine.canary import CanaryFactory, CanaryRegistry
-from aegis.engine.fuzzer import FORM_SLICE, SECOND_ROUND_PATIENCE, Fuzzer, form_identity, is_submit
+from aegis.engine.fuzzer import (
+    EXPLORE_SLICE,
+    FORM_SLICE,
+    SECOND_ROUND_PATIENCE,
+    Fuzzer,
+    form_identity,
+    is_submit,
+)
 from aegis.engine.payloads import PayloadSpec, dictionary, load_library
 from aegis.engine.screen_graph import ScreenGraph
 from aegis.engine.strategies.candidates import ActionPolicy
@@ -306,10 +313,14 @@ def test_form_keeps_its_plan_when_content_changes() -> None:
 
     fuzzer = _fuzzer()
     sent = []
-    for n in range(100):
+    idle = 0
+    for n in range(200):
         first = fuzzer.next_action(results(n), ScreenGraph())
-        if first is None:
+        idle = 0 if first is not None else idle + 1
+        if idle > EXPLORE_SLICE:
             break
+        if first is None:  # ikinci turun dilimleri arasında sıra keşifte
+            continue
         sent.append(first.payload_id)
         # sonuç, girdiyle gönderim arasında da gelebilir: vaka bölünmez
         submit = fuzzer.next_action(results(n + 1000), ScreenGraph())
@@ -602,9 +613,14 @@ def test_longest_text_is_among_the_first_two_cases_of_a_field() -> None:
 
 
 def _payloads(fuzzer: Fuzzer, screen: ScreenState) -> list[tuple[str | None, str | None]]:
-    """Fuzzer boşa düşene kadar gönderilen (alan, payload) çiftleri."""
-    out = []
-    while steps := _drain_case(fuzzer, screen):
+    """Fuzzer boşa düşene kadar gönderilen (alan, payload) çiftleri; keşfe bırakılan sıralar atlanır."""
+    out: list[tuple[str | None, str | None]] = []
+    idle = 0
+    while idle <= EXPLORE_SLICE:
+        steps = _drain_case(fuzzer, screen)
+        idle = 0 if steps else idle + 1
+        if not steps:
+            continue
         assert steps[0].target is not None
         out.append((steps[0].target.resource_id, steps[0].payload_id))
         assert len(out) < 500
@@ -623,6 +639,26 @@ def test_rest_of_the_library_is_tried_when_every_form_is_done() -> None:
     categories = FuzzSection().categories
     for rid, kind in (("p:id/email", "email"), ("p:id/password", "password")):
         assert {p for r, p in sent if r == rid} == {s.id for s in LIBRARY.ui_candidates(kind, categories)}
+
+
+def test_second_round_leaves_time_to_explore_between_its_slices() -> None:
+    fuzzer = _fuzzer()
+    while fuzzer.has_work(LOGIN):
+        _drain_case(fuzzer, LOGIN)
+    turns = [bool(_drain_case(fuzzer, LOGIN)) for _ in range(FORM_SLICE + EXPLORE_SLICE + 1)]
+    assert turns == [True] * FORM_SLICE + [False] * EXPLORE_SLICE + [True]
+
+
+def test_form_found_while_exploring_does_not_wait_for_the_next_slice() -> None:
+    fuzzer = _fuzzer()
+    while fuzzer.has_work(LOGIN):
+        _drain_case(fuzzer, LOGIN)
+    for _ in range(FORM_SLICE):
+        assert _drain_case(fuzzer, LOGIN)
+    assert _drain_case(fuzzer, LOGIN) == []
+    assert _drain_case(
+        fuzzer, _screen("s:note", _el("note", editable=True, y=100), _el("save", text="Kaydet", y=200))
+    )
 
 
 def test_second_round_waits_for_forms_that_still_have_cases() -> None:

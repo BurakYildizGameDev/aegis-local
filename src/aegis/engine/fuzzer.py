@@ -60,6 +60,7 @@ _NEEDS_FIELD = frozenset({"search", "ara"})
 _WORD = re.compile(r"[a-z0-9]+")
 MAX_GOAL_FAILURES = 2
 FORM_SLICE = 8  # bir form art arda bu kadar vakadan sonra sırayı daha az denenmiş forma verir
+EXPLORE_SLICE = 32  # ikinci turun iki dilimi arasında keşfe kalan aksiyon
 SECOND_ROUND_PATIENCE = 10  # yolu bilinmeyen form için bu kadar kez keşfe fırsat verilir
 DICTIONARY_STEP = 3  # her üçüncü vaka uygulamanın kendi sabitlerinden: ilk vakalar genel payload'lara kalır
 _CANARY_KINDS: frozenset[str] = frozenset(
@@ -214,6 +215,7 @@ class Fuzzer:
         self.goal_failures: dict[str, int] = {}
         self._shortcuts: set[tuple[str, str]] = set()  # denenen (ekran, hedef) kısa yolları
         self._option_defaults: dict[tuple[str, str], bool] = {}  # (form, seçenek imzası) → ilk görülen durum
+        self._explore_left = 0  # ikinci turun sıradaki diliminden önce keşfe kalan aksiyon
         self._idle = 0  # bekleyen form var ama yolu yok: art arda kaç kez
         self.cases = 0
         self.payloads_sent: dict[str, int] = {}
@@ -302,29 +304,48 @@ class Fuzzer:
         if action is not None:
             self._idle = 0
             return action
-        if not self._second_round():
+        if not self._second_round(screen, graph):
             return None
         plan = self._plan_for(screen)
         if plan is not None and plan.pending:
             return self._start_case(screen, plan)
         return self._navigate(screen, graph)
 
-    def _second_round(self) -> bool:
+    def _second_round(self, screen: ScreenState, graph: ScreenGraphView) -> bool:
         """Ulaşılabilen formların denemeleri bitince alan başına sınırı aşan payload'lar da sıraya girer.
         Ölçüldü (2 saatlik koşu): denemeler fuzz aşamasının 6. dakikasında bitti, kalan 34 dakikada kitaplığın
         yarısı hiç denenmeden yalnız gezildi. Yolu bilinmeyen form sonsuza kadar beklenmez (40 dakikalık koşu:
-        14 denemesi kalan böyle bir form ikinci turu hiç başlatmadı)."""
+        14 denemesi kalan böyle bir form ikinci turu hiç başlatmadı).
+
+        Tur, ulaşılabilen en az denenmiş formdan `FORM_SLICE` vakalık dilimlerle ilerler; aralarda
+        `EXPLORE_SLICE` aksiyon keşfe kalır. Ölçüldü (gerçek uygulama turu): 20 koşunun 11'inde ikinci tur
+        fuzz fazının 96-179 saniyesini birkaç alana harcadı ve keşfi durdurdu; başlamadığı iki uygulamada o
+        sürede 35-87 yeni ekran bulundu."""
+        if self._explore_left > 0:
+            self._explore_left -= 1
+            return False
         if any(p.pending and self.goal_failures.get(h, 0) < MAX_GOAL_FAILURES for h, p in self.plans.items()):
             self._idle += 1
             if self._idle < SECOND_ROUND_PATIENCE:
                 return False
         self._idle = 0
-        added = False
-        for plan in self._forms.values():
-            added = added or bool(plan.rest)
-            plan.pending.extend(plan.rest)
-            plan.rest = []
-        return added
+        here = screen.screen_hash
+        near = {here, *graph.reachable(here)}
+        plan = min(
+            (
+                p
+                for h, p in self.plans.items()
+                if p.rest and h in near and (h == here or self.goal_failures.get(h, 0) < MAX_GOAL_FAILURES)
+            ),
+            key=lambda p: p.done,
+            default=None,
+        )
+        if plan is None:
+            return False
+        plan.pending.extend(plan.rest[:FORM_SLICE])
+        plan.rest = plan.rest[FORM_SLICE:]
+        self._explore_left = EXPLORE_SLICE
+        return True
 
     def on_result(self, action: Action, result: ActionResult) -> None:
         if action.payload_id and action.origin == "fuzzer" and not action.params.get("repeats"):
