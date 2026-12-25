@@ -211,6 +211,25 @@ def test_known_buttons_and_regions_are_tapped_before_the_blind_grid(tmp_path: Pa
     assert "Delete account" not in order
 
 
+def test_blind_grid_covers_a_game_that_turned_the_screen(tmp_path: Path) -> None:
+    grid = CoordinateGrid(frozenset(Capability), ExploreSection())
+    grid.size = SIZE
+    wide = VisualScreens().apply(_screen(), _picture(tmp_path / "w.png", _menu, (2400, 1080)), SIZE)
+    points = [b.center for _, b in grid.cells(wide.viewport)]
+    assert all(0 <= x < 2400 and 0 <= y < 1080 for x, y in points)
+    assert {x > 1200 for x, _ in points} == {True, False}
+    assert max(y for _, y in points) > 900
+
+
+def test_upright_game_and_windows_area_keep_their_grid(tmp_path: Path) -> None:
+    upright = VisualScreens().apply(_screen(), _picture(tmp_path / "u.png", _menu), SIZE)
+    assert upright.viewport is None
+    area = Bounds(x1=100, y1=50, x2=900, y2=700)
+    window = _screen().model_copy(update={"viewport": area})
+    wide = _picture(tmp_path / "w.png", _menu, (2400, 1080))
+    assert VisualScreens().apply(window, wide, SIZE).viewport == area
+
+
 def test_blank_picture_is_recognised_without_the_system_bars(tmp_path: Path) -> None:
     def bars(d: ImageDraw.ImageDraw) -> None:
         d.text((40, 20), "12:45", fill=(255, 255, 255), font_size=50)
