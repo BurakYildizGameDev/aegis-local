@@ -7,6 +7,9 @@
   görüntü hash'iyle bir koşuda 81-148 "ekran" oluştu, her hamlede bütün ızgara yeniden denendi.
 - **Hareketli görüntü.** Yeni görünen ekrana yeniden bakılır; yalnız yerinde duran bölgeler kullanılır.
   Ölçüldü (F-Droid): canlı kamera ekranı hep yeni sanıldı ve 10 dakikalık koşunun 2-2,5 dakikasını aldı.
+- **Yön.** Cihazın boyutu koşunun başında, dik ölçülür. Oyun yatay açılınca dokunma ızgarasının alanı
+  görüntüden verilir. Ölçüldü (koşu 51856277130, 5 yatay oyun): kör dokunmaların %64'ü ekranın altına
+  düşüyor, sağ yarıya hiç dokunulmuyordu.
 - **Değişim.** Öğeler görüntünün parmak izini taşır; dokunuşun etkisi olup olmadığı buradan anlaşılır.
 """
 
@@ -20,6 +23,7 @@ from pathlib import Path
 
 from aegis.core.models import Bounds, ElementType, Locator, ScreenState, UIElement
 from aegis.engine.image_hash import average_hash, hamming
+from aegis.engine.strategies.coordinate_grid import TOP_MARGIN
 from aegis.engine.visual_regions import find_regions
 
 GRID_CLASS = "grid"
@@ -103,6 +107,7 @@ class VisualScreens:
                 "screen_hash": screen_id,
                 "abstraction_level": 0,
                 "elements": (*screen.elements, *_elements(shot, screen)),
+                "viewport": screen.viewport or _turned(shot, size),
             }
         )
 
@@ -133,6 +138,14 @@ def _read(image: Path, device_size: tuple[int, int] | None) -> _Shot | None:
     side = max(device_size or size)
     points = tuple((r.center[0] / side, r.center[1] / side) for r in regions)
     return _Shot(regions, points, digest, _fingerprint(data), size[0] > size[1], side, _is_blank(data))
+
+
+def _turned(shot: _Shot, device_size: tuple[int, int] | None) -> Bounds | None:
+    """Ekran cihazın bildirdiği yönde değilse dokunma ızgarasının alanı; aynı yöndeyse None (bütün ekran)."""
+    if device_size is None or shot.landscape == (device_size[0] > device_size[1]):
+        return None
+    height, width = device_size
+    return Bounds(x1=0, y1=int(height * TOP_MARGIN), x2=width, y2=height)
 
 
 def _steady(first: _Shot, second: _Shot) -> _Shot:

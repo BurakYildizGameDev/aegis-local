@@ -8,6 +8,8 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 ### Düzeltildi
 - Olay kaydının diske işlenmesi bir kez reddedilirse koşu artık düşmez; kayıt sürer, işleme sonra yeniden denenir.
 - Windows: kendini yeniden başlatan ya da başlatıcıyla açılan uygulama pencere açamadan çökerse bu çökme de bulunur.
+- Android ve iOS: yatay oyunlarda kör dokunmalar artık bütün ekrana dağılır; önceden sağ yarıya hiç dokunulmuyor, bir kısmı
+  ekranın dışına düşüyordu.
 
 ## [1.3.0] - 2026-12-25
 
