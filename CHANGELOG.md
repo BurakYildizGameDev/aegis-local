@@ -6,8 +6,7 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 ## [Unreleased]
 
 ### Eklendi
-- `network.read_only`: internete giden yazma istekleri (POST/PUT/PATCH/DELETE) sunucuya ulaşmaz; araç gerçek sunucuda kayıt
-  oluşturmaz.
+- `network.read_only`: internete yalnız okuma istekleri çıkar; aracın bastığı düğmeler gerçek sunucuda kayıt oluşturmaz.
 - Oyunlarda siyah ya da tek renk kalan ekran bulunur (`UX-BLANK-001`, ADR 0057).
 - Android: sürekli çizen oyunun görüntüsü donarsa bulunur (`UX-FREEZE-001`, ADR 0058).
 - Android: arka planda kapatılınca kayıt dosyası boş, bozuk ya da kayıp kalan uygulama bulunur (`STAB-SAVE-001`, ADR 0060).

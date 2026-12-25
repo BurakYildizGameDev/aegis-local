@@ -476,7 +476,7 @@ def _network_limitations(
     if blocked:
         notes.append(
             f"`network.read_only` açık: yazma istekleri sunucuya ulaşmadı ({', '.join(sorted(blocked))}); "
-            "uygulama 403 yanıtı gördü."
+            "uygulama 403 yanıtı gördü ya da yanıt alamadı. Gösterdiği hatalar bu yüzden olabilir."
         )
     if failed := technical.get("tunnel_failed"):
         notes.append(f"WireGuard tüneli yeniden açılamadı ({failed.get('error')}); sonraki trafik görülmedi.")

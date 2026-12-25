@@ -92,7 +92,7 @@ network:
     loading_timeout_s: 15        # yüklenme göstergesi bu kadar durursa NET-CHAOS-002
     reopen_app: true             # kaos fazında uygulama yeniden açılır: açılış istekleri de denenir
     min_duration_s: 60           # kısa koşuda kaos fazı buna uzatılır (koşunun en çok beşte biri)
-  read_only: false                # internete giden POST/PUT/PATCH/DELETE sunucuya ulaşmaz (403)
+  read_only: false                # internete yalnız okuma istekleri (GET/HEAD/OPTIONS) çıkar
   upstream_insecure: false        # sunucu sertifikasını doğrulama (yalnızca kendi imzalı geliştirme sunucusu)
   record_offline_mock: true      # ham kayıt (network/flows.mitm): sunucusuz yeniden oynatma için
   raw_log_max_mb: 200            # ham kayıt bu boyutta bölünür; en çok 2 eski parça saklanır

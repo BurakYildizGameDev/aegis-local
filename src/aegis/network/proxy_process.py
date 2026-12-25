@@ -168,6 +168,7 @@ async def _serve(
         health_token=spec.health_token,
         raw_log=raw_log,
         emulator=spec.emulator,
+        read_only=spec.read_only,
     )
     chaos = (
         ChaosAddon(ChaosEngine(spec.chaos_rules, spec.chaos_seed, spec.chaos_pin))

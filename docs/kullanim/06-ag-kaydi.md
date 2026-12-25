@@ -52,8 +52,11 @@ varsa dokunmaz, eklemeniz gereken bloğu gösterir. Sonra `app/src/debug/Android
 - Release build'de HTTPS içeriği görülemez (root'lu emülatörde görülebilir, aşağıda); uygulamanın ağı yine çalışır.
 
 Uygulama gerçek bir sunucuyla konuşuyorsa araç, bastığı düğmelerle orada kayıt oluşturabilir (form, geri bildirim,
-sipariş). Bunu önlemek için `network.read_only: true` yazın: internete giden POST, PUT, PATCH ve DELETE istekleri proxy'de
-403 ile yanıtlanır. Yerel sunucular etkilenmez. Proxy ayarını yok sayan uygulamaların (ör. Flutter) trafiği durdurulamaz.
+sipariş). Bunu önlemek için `network.read_only: true` yazın: internete yalnız GET, HEAD ve OPTIONS istekleri çıkar.
+Diğerleri ve WebSocket proxy'de 403 ile yanıtlanır, 1 MB'tan büyük gönderim kesilir. Proxy CA'sını reddeden
+uygulamanın bağlantısı da geçirilmez, çünkü içi görülemez. Yerel sunucular etkilenmez.
+
+İki şeyi durduramaz: proxy ayarını yok sayan uygulamaların (ör. Flutter) trafiği ve GET isteğiyle kayıt oluşturan sunucular.
 
 Geliştirme sunucunuzun sertifikası kendi imzalıysa yapılandırmaya `network.upstream_insecure: true` yazın.
 
