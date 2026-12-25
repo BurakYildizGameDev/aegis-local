@@ -190,6 +190,10 @@ def _kernel() -> Any:
     kernel.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
     kernel.OpenProcess.restype = wintypes.HANDLE
     kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+    kernel.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+    kernel.WaitForSingleObject.restype = wintypes.DWORD
+    kernel.GetExitCodeProcess.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
+    kernel.GetExitCodeProcess.restype = wintypes.BOOL
     kernel.QueryFullProcessImageNameW.argtypes = [
         wintypes.HANDLE,
         wintypes.DWORD,
@@ -868,6 +872,30 @@ def process_image_name(pid: int) -> str:
 
 
 PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+SYNCHRONIZE = 0x00100000
+WAIT_OBJECT_0 = 0
+
+
+def open_process(pid: int) -> int | None:
+    """Sürecin bittikten sonra da çıkış kodunu okutan tutamacı; açılamazsa None. `close_process` kapatır."""
+    require_windows("Süreç sorgusu yalnızca Windows'ta")
+    handle = _kernel().OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, False, pid)
+    return int(handle) if handle else None
+
+
+def process_exit_code(handle: int) -> int | None:
+    """Biten sürecin çıkış kodu (işaretsiz, `Popen.poll` gibi); süreç yaşıyorsa None."""
+    kernel = _kernel()
+    if kernel.WaitForSingleObject(handle, 0) != WAIT_OBJECT_0:
+        return None
+    code = wintypes.DWORD()
+    return int(code.value) if kernel.GetExitCodeProcess(handle, ctypes.byref(code)) else None
+
+
+def close_process(handle: int) -> None:
+    _kernel().CloseHandle(handle)
+
+
 GR_GDIOBJECTS = 0
 GR_USEROBJECTS = 1
 

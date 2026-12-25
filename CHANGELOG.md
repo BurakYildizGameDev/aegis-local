@@ -5,6 +5,10 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 
 ## [Unreleased]
 
+### Düzeltildi
+- Windows: kendini yeniden başlatan (ör. "Çıkış yap" sonrası) ya da işi başka sürece devreden uygulamanın çökmesi artık
+  bulunur. Araç ilk sürecin çıkış kodunu okuduğu için bu çökmeleri "temiz çıkış" sayıyordu.
+
 ### Eklendi
 - `network.read_only`: internete yalnız okuma istekleri çıkar; aracın bastığı düğmeler gerçek sunucuda kayıt oluşturmaz.
 - Oyunlarda siyah ya da tek renk kalan ekran bulunur (`UX-BLANK-001`, ADR 0057).

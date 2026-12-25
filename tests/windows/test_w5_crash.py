@@ -102,6 +102,33 @@ def test_wt02_native_crash_boom(target_dir: Path, tmp_path: Path) -> None:
         driver.teardown()
 
 
+def test_crash_after_app_restarts_itself(target_dir: Path, tmp_path: Path) -> None:
+    """Çıkış düğmesi uygulamayı yeni süreçte açar; çökme yeni sürecin koduyla bulunur."""
+    driver = launch(target_dir, tmp_path)
+    try:
+        main = login(driver)
+        first = driver.collect_telemetry().pid
+        tap(driver, main, "settingsButton")
+        tap(driver, wait_window(driver, "settingsForm"), "logoutButton")
+        wait_window(driver, "loginForm")
+        main = login(driver)
+        second = driver.collect_telemetry().pid
+        assert second != first
+        assert driver.drain_events() == []
+
+        tap(driver, main, "nativeButton")
+        native_form = wait_window(driver, "nativeForm")
+        input_text(driver, native_form, "nativeInput", "boom")
+        tap(driver, driver.get_screen(), "nativeRunButton")
+
+        events = poll_events(driver, {DeviceEventType.EXIT_INFO, DeviceEventType.CRASH_NATIVE})
+        crash = next(ev for ev in events if ev.type is DeviceEventType.CRASH_NATIVE)
+        assert crash.metadata["exit_code_hex"] == "0xC0000005"
+        assert crash.pid == second
+    finally:
+        driver.teardown()
+
+
 def test_wt03_hang_anr(target_dir: Path, tmp_path: Path) -> None:
     driver = launch(target_dir, tmp_path)
     try:
