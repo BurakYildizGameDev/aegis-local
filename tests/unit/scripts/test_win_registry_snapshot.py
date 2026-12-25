@@ -127,3 +127,26 @@ def test_added_under_limits_only_additions() -> None:
     assert list(diff.added) == ["HKCU\\Software\\Classes\\.aegisnote\\(Default)"]
     assert list(diff.removed) == ["HKCU\\Software\\Classes\\txtfile\\(Default)"]
     assert list(diff.changed) == ["HKCU\\Other\\v"]
+
+
+def test_removed_empty_clsid_is_reported_but_not_counted(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """GitHub makinelerindeki rastgele adlı boş anahtarlar; dolu anahtarın silinmesi yine hatadır."""
+    guid = "{25268BE1-FEE0-4CF2-BBE6-DC00C870768B}"
+    machine = rf"HKLM\Software\Classes\CLSID\{guid}"
+    user = rf"HKCU\Software\Classes\CLSID\{guid}"
+    key: list[Any] = ["KEY", None]
+
+    def compare(before: dict[str, Any]) -> int:
+        old, new = tmp_path / "once.json", tmp_path / "sonra.json"
+        old.write_text(json.dumps(before), encoding="utf-8")
+        new.write_text("{}", encoding="utf-8")
+        return int(snap_mod.main(["compare", str(old), str(new)]))
+
+    assert compare({rf"{machine}\(Key)": key}) == 0
+    assert guid in capsys.readouterr().out
+    assert compare({rf"{machine}\(Key)": key, rf"{machine}\(Default)": [1, "Uygulama"]}) == 1
+    assert compare({rf"{machine}\(Key)": key, rf"{machine}\InprocServer32\(Key)": key}) == 1
+    assert compare({rf"{user}\(Key)": key}) == 1
+    assert compare({r"HKLM\Software\Classes\aegisnotes\(Key)": key}) == 1

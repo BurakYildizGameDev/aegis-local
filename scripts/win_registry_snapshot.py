@@ -8,6 +8,11 @@ Kullanım:
 `--added-under` verilirse eklemeler yalnız bu öneklerin altında sayılır; silinen ve değişen girdiler her
 yerde sayılır. Koşu sırasında Windows kendi paketlerini (Store güncellemeleri) `Classes` altına kaydeder:
 bunlar aracın bıraktığı iz değildir, ama aracın bir girdiyi silmesi ya da değiştirmesi her yerde hatadır.
+
+Tek istisna: `HKLM\\Software\\Classes\\CLSID` altında varsayılan değeri ve alt anahtarı
+olmayan bir anahtarın silinmesi yazılır ama hata sayılmaz.
+Her GitHub makinesinde rastgele adlı iki boş anahtar var; Windows onları bazen koşu sırasında temizliyor
+(51839962854, 51842716581).
 """
 
 from __future__ import annotations
@@ -15,6 +20,7 @@ from __future__ import annotations
 import argparse
 import importlib
 import json
+import re
 import sys
 from collections.abc import Mapping, Sequence
 from contextlib import suppress
@@ -33,6 +39,9 @@ SNAPSHOT_TARGETS: tuple[tuple[str, str, int | None, bool], ...] = (
     ("HKCU", r"Control Panel\Desktop", None, False),
     ("HKCU", r"Software\Microsoft\Windows\Windows Error Reporting", None, False),
 )
+
+
+_CLSID_KEY = re.compile(r"(hklm\\software\\classes\\clsid\\\{[0-9a-f-]{36}\}\\)\(key\)")
 
 
 @dataclass(frozen=True)
@@ -137,6 +146,19 @@ def compare_snapshots(
         if b_map[k][1] != a_map[k][1]
     }
     return DiffResult(added=added, removed=removed, changed=changed)
+
+
+def split_empty_clsid(diff: DiffResult, before: Mapping[str, Any]) -> tuple[DiffResult, list[str]]:
+    """Silinenlerden, varsayılan değeri ve alt anahtarı olmayan `HKLM` CLSID anahtarlarını ayırır."""
+    keys = [k.casefold() for k in before]
+    empty = [
+        key
+        for key in diff.removed
+        if (match := _CLSID_KEY.fullmatch(key.casefold()))
+        and sum(other.startswith(match.group(1)) for other in keys) == 1
+    ]
+    removed = {key: value for key, value in diff.removed.items() if key not in empty}
+    return DiffResult(added=diff.added, removed=removed, changed=diff.changed), empty
 
 
 def format_diff(diff: DiffResult) -> str:
@@ -262,6 +284,9 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     diff = compare_snapshots(before, after, ignore=args.ignore, added_under=args.added_under)
+    diff, empty = split_empty_clsid(diff, before)
+    for key in empty:
+        print(f"  boş CLSID, Windows temizledi (sayılmadı): {key}")
     print(format_diff(diff))
     return 1 if diff.has_diff else 0
 
