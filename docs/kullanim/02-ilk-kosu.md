@@ -97,7 +97,7 @@ TEST_EMAIL=test@ornek.com TEST_PASSWORD='...' \
 |---|---|
 | 0 | `--fail-on` eşiğinin (varsayılan `high`) üstünde bulgu yok |
 | 1 | eşik üstü bulgu var |
-| 2 | araç hatası |
+| 2 | araç hatası ya da cihaz koşu sırasında koptu (eşik üstü bulgu varsa 1) |
 | 3 | geçersiz yapılandırma |
 | 4 | ortam hazır değil (`aegis doctor` blocker) |
 | 130 | Ctrl+C ile kesildi (rapor yine yazılır) |

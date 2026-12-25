@@ -390,6 +390,11 @@ def _limitations(events: list[RunEvent], started: RunEvent | None, finished: Run
         )
     if finished is None:
         notes.append("Koşu tamamlanmadı (run_finished olayı yok); rapor eksik olabilir.")
+    elif finished.data.get("reason") == "driver_unresponsive":
+        notes.append(
+            f"Koşu yarıda kaldı: cihaz {finished.data.get('actions')} eylemden sonra yanıt vermedi ve "
+            "yeniden bağlanılamadı. Bulgu çıkmaması uygulamanın sorunsuz olduğunu göstermez."
+        )
     elif finished.data.get("reason") not in NORMAL_REASONS | {"not_launchable"}:  # o kendi notunu yazar
         notes.append(f"Koşu erken bitti: {finished.data.get('reason')}.")
     return list(dict.fromkeys(notes))  # aynı sınırlama (ör. tekrarlayan akış kopması) bir kez

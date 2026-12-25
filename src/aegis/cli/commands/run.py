@@ -609,7 +609,10 @@ def _orchestrate(
     if result.reason == "error":
         return int(ExitCode.TOOL_ERROR)
     findings = report.findings if report is not None else result.findings
-    return int(ExitCode.FINDINGS) if over_threshold(findings, fail_on) else int(ExitCode.OK)
+    if over_threshold(findings, fail_on):
+        return int(ExitCode.FINDINGS)
+    # Cihaz koptuysa bulgu çıkmaması "temiz" demek değildir (dördüncü kör tur, Boop: 3 eylemde koptu).
+    return int(ExitCode.TOOL_ERROR if result.reason == "driver_unresponsive" else ExitCode.OK)
 
 
 def _adb_path() -> Path:
