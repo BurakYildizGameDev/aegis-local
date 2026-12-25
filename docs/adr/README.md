@@ -67,4 +67,5 @@ hiçbir ADR değişmezse CI başarısız olur (`scripts/check_schema_adr.py`).
 | [0058](0058-donmus-oyun-goruntusu.md) | Donmuş oyun görüntüsü (`UX-FREEZE-001`), kareler oyunun yüzeyinden sayılır; kare hızı kuralı yok | Önerildi | 22b |
 | [0059](0059-oyun-hareketleri.md) | Oyunlarda sürükleme ve basılı tutma: denendi, görülen ekranı artırmadı, eklenmedi | Reddedildi | 22c |
 | [0061](0061-sizintiyi-kim-tutuyor.md) | Activity sızıntısı bellek dökümüyle doğrulanır: ekranı uygulama mı, Android mi tutuyor | Önerildi | 22d |
+| [0062](0062-iki-parmak.md) | Oyunlarda iki parmakla dokunma: denendi, sırayla basmaya üstünlüğü görülmedi, eklenmedi | Reddedildi | 22c |
 | [0060](0060-kayit-dosyasi.md) | Arka planda kapatılınca bozulan kayıt dosyası (`STAB-SAVE-001`): önce, ölünce ve yeniden açılınca bakılır | Önerildi | 22b |
