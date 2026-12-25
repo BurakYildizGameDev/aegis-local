@@ -29,6 +29,7 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 ### Düzeltildi
 - Android: Activity sızıntısı (`PERF-MEM-002`) bellek dökümüyle doğrulanır ve bulguda ekranı tutan sınıf yazar. Android'in
   kendisinin tuttuğu ya da toplanmayı bekleyen ekranlar bildirilmez (ADR 0061).
+- Ağ kaosu yanıttaki listeleri ve nesneleri tek değerli alanlardan önce bozar; kısa koşuda eksik içerik daha sık denenir.
 - Cihaz koşu sırasında koparsa ve eşik üstü bulgu yoksa çıkış kodu 0 değil 2'dir; rapor koşunun yarıda kaldığını açıkça yazar.
 - Bellek artışı (`PERF-MEM-001`) yalnız sürekliyse bildirilir; bir kez sıçrayıp duran bellek sızıntı sayılmaz.
 - Aracın uydurduğu bağlantıya "bu sayfa yok" diyen ekran `UX-ERRDLG-001` sayılmaz.
