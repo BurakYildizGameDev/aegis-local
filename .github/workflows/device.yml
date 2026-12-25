@@ -12,7 +12,7 @@ on:
         description: "Yalnızca bu iş (docker, uzun, surum, apk, gercek, ajan, api); boş: cihaz testleri, kabul, docker"
         default: ""
       liste:
-        description: "gercek için uygulama listesi: uygulamalar (10), genis (50), kor (50, körlemesine), oyunlar (4), motorlar (10 oyun), unity (7 oyun), koroyun (19 oyun, körlemesine) koroyun2 (20 oyun, körlemesine), koroyun3 (16 oyun, körlemesine), koroyun4 (16 oyun, körlemesine) ya da kor2 (50, körlemesine); api için sürümler, ör. [30, 36]"
+        description: "gercek için uygulama listesi: uygulamalar (10), genis (50), kor (50, körlemesine), oyunlar (4), motorlar (10 oyun), unity (7 oyun), koroyun (19 oyun, körlemesine) koroyun2 (20 oyun, körlemesine), koroyun3 (16 oyun, körlemesine), koroyun4 (16 oyun, körlemesine) ya da kor2 (49, körlemesine); api için sürümler, ör. [30, 36]"
         default: "uygulamalar"
   pull_request:
     types: [labeled, synchronize, reopened]

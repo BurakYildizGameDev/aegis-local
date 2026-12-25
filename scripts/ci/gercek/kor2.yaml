@@ -1,9 +1,9 @@
-# İkinci 50'lik kör tur (Faz 22d sonrası): F-Droid'den, hiçbir listede olmayan, oyun olmayan 50 uygulama. 2026-12-25'te
+# İkinci 50'lik kör tur (Faz 22d sonrası): F-Droid'den, hiçbir listede olmayan, oyun olmayan 49 uygulama. 2026-12-25'te
 # mekanik seçildi (tohum 20261229, kategori başına en çok 3; istenmeyen özelliği işaretli olan, hedef API'si 29'dan
 # küçük, 110 MB'tan büyük ya da 3 yıldan eski olan alınmaz) ve koşudan önce incelenmedi. Turdan sonra düzeltme
 # yapılırsa ölçülen oran düzeltmeden önceki hâlidir. Dışarıda (kategori ve izinle): para, VPN, başlatıcı, klavye, SMS ve
-# arama, konum paylaşımı, mesajlaşma, sosyal ağ, dosya gönderme. Elle çıkarılan iki uygulama (Oshi, Padland) herkese açık
-# sunucuda içerik oluşturur.
+# arama, konum paylaşımı, mesajlaşma, sosyal ağ, dosya gönderme. Elle çıkarılanlardan ikisi (Oshi, Padland) herkese açık
+# sunucuda içerik oluşturur; üçüncüsü (Awake on LAN Mobile) ağ tarar, koşu başlarken fark edilip çıkarıldı.
 uygulamalar:
   paseo:
     paket: ca.chancehorizon.paseo
@@ -152,13 +152,6 @@ uygulamalar:
     sha256: d24c0d166c78bb928a0da3bf523d09676235fe7875da6f24175d5c7e7d7e2647
     arayuz: "Translation & Dictionary"
     ag: false
-  awakeonlanmobile:
-    paket: com.awakeonlanmobile
-    surum_kodu: 10000204
-    dosya: com.awakeonlanmobile_10000204.apk
-    sha256: 87ebd58c318e7d0c9d33fef5b9e7a3668600ca597e604482d49ecdec13cfd40a
-    arayuz: "Connectivity"
-    ag: true
   halachic-prayer-times:
     paket: net.sf.times
     surum_kodu: 1501
