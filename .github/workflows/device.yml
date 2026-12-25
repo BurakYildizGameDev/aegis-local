@@ -12,7 +12,7 @@ on:
         description: "Yalnızca bu iş (docker, uzun, surum, apk, gercek, ajan, api); boş: cihaz testleri, kabul, docker"
         default: ""
       liste:
-        description: "gercek için uygulama listesi: uygulamalar (10), genis (50), kor (50, körlemesine), oyunlar (4), motorlar (10 oyun), unity (7 oyun), koroyun (19 oyun, körlemesine) koroyun2 (20 oyun, körlemesine), koroyun3 (16 oyun, körlemesine) ya da koroyun4 (16 oyun, körlemesine); api için sürümler, ör. [30, 36]"
+        description: "gercek için uygulama listesi: uygulamalar (10), genis (50), kor (50, körlemesine), oyunlar (4), motorlar (10 oyun), unity (7 oyun), koroyun (19 oyun, körlemesine) koroyun2 (20 oyun, körlemesine), koroyun3 (16 oyun, körlemesine), koroyun4 (16 oyun, körlemesine) ya da kor2 (50, körlemesine); api için sürümler, ör. [30, 36]"
         default: "uygulamalar"
   pull_request:
     types: [labeled, synchronize, reopened]
@@ -331,7 +331,7 @@ jobs:
             --ids T01,T02,T03,T04,T05,T06,T07,T08,T09,T10,T11,T12,T13,T14,T15,T16,T17,T18
 
   # A-Faz 17: gerçek uygulama turu (Doküman 4). Listedeki açık kaynak uygulamalar × 2 biçim, elle (`only: gercek`,
-  # `liste: uygulamalar | genis | kor | oyunlar | motorlar | unity | koroyun | koroyun2 | koroyun3 | koroyun4`).
+  # `liste: uygulamalar | genis | kor | oyunlar | motorlar | unity | koroyun | koroyun2 | koroyun3 | koroyun4 | kor2`).
   # cevrimdisi: uçak modu, fuzz açık. cevrimici: ağ açık, proxy yalnızca kaydeder, fuzz kapalı (başkalarının
   # sunucularına fuzz yükü gitmez).
   gercek-liste:
@@ -346,7 +346,7 @@ jobs:
         env:
           LISTE: ${{ inputs.liste || 'uygulamalar' }}
         run: |
-          case "$LISTE" in uygulamalar|genis|kor|oyunlar|motorlar|unity|koroyun|koroyun2|koroyun3|koroyun4) ;; *) echo "bilinmeyen liste: $LISTE" >&2; exit 1;; esac
+          case "$LISTE" in uygulamalar|genis|kor|oyunlar|motorlar|unity|koroyun|koroyun2|koroyun3|koroyun4|kor2) ;; *) echo "bilinmeyen liste: $LISTE" >&2; exit 1;; esac
           # Liste dosyasında uygulama adları iki boşluk girintili anahtarlardır (PyYAML'a gerek yok).
           adlar=$(grep -E '^  [a-z0-9-]+:$' "scripts/ci/gercek/$LISTE.yaml" | sed 's/^  //; s/:$//' | jq -R . | jq -sc .)
           echo "$adlar"
