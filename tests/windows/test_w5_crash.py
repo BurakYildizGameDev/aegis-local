@@ -114,7 +114,14 @@ def test_crash_after_app_restarts_itself(target_dir: Path, tmp_path: Path) -> No
         main = login(driver)
         second = driver.collect_telemetry().pid
         assert second != first
-        assert driver.drain_events() == []
+        # Yeniden başlatma ölüm sayılmaz. Runner'ın terminali öne geçebilir (SYSTEM_DIALOG); konu dışı.
+        deaths = {
+            DeviceEventType.EXIT_INFO,
+            DeviceEventType.PROCESS_DIED,
+            DeviceEventType.CRASH_MANAGED,
+            DeviceEventType.CRASH_NATIVE,
+        }
+        assert [ev for ev in driver.drain_events() if ev.type in deaths] == []
 
         tap(driver, main, "nativeButton")
         native_form = wait_window(driver, "nativeForm")

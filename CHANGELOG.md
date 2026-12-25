@@ -5,9 +5,11 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 
 ## [Unreleased]
 
-### Düzeltildi
-- Windows: kendini yeniden başlatan (ör. "Çıkış yap" sonrası) ya da işi başka sürece devreden uygulamanın çökmesi artık
-  bulunur. Araç ilk sürecin çıkış kodunu okuduğu için bu çökmeleri "temiz çıkış" sayıyordu.
+## [1.3.0] - 2026-12-25
+
+Oyunlar, iOS ve Windows'ta ağ. Görülmemiş uygulamalarla yapılan son iki turda uyarıların %15'i ve %7'si yanlıştı (bilgi
+düzeyi hariç); ilkinde bulunanlar bu sürümde düzeltildi. Sınırlar: araç oyunu oynamaz, yalnız dokunur; iOS'ta gerçek
+iPhone ve ağ yakalama yoktur; `network.read_only` proxy ayarını yok sayan uygulamaların trafiğini durduramaz.
 
 ### Eklendi
 - `network.read_only`: internete yalnız okuma istekleri çıkar; aracın bastığı düğmeler gerçek sunucuda kayıt oluşturmaz.
@@ -32,6 +34,8 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
   GitHub'ın Mac'inde saniyede 0,1–0,5 eylem (hedef 1).
 
 ### Düzeltildi
+- Windows: kendini yeniden başlatan (ör. "Çıkış yap" sonrası) ya da işi başka sürece devreden uygulamanın çökmesi artık
+  bulunur. Araç ilk sürecin çıkış kodunu okuduğu için bu çökmeleri "temiz çıkış" sayıyordu.
 - Android: Activity sızıntısı (`PERF-MEM-002`) bellek dökümüyle doğrulanır ve bulguda ekranı tutan sınıf yazar. Android'in
   kendisinin tuttuğu ya da toplanmayı bekleyen ekranlar bildirilmez (ADR 0061).
 - Android: uygulamanın şart koştuğu donanım (ör. NFC) cihazda yoksa açılış çökmesi `possible` olur ve nedeni yazılır.

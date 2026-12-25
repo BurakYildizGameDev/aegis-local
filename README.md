@@ -4,14 +4,13 @@ Android, Windows ve iOS uygulamalarını kendi bilgisayarınızda otomatik deney
 gezer, alanlara beklenmedik girdiler yazar ve stres uygular. Bulduğu her hatayı kanıtı ve tekrar üretme komutuyla
 raporlar. Hiçbir veriyi dışarı göndermez.
 
-**Son sürüm:** v1.2.0 (Android ve Windows masaüstü).
+**Son sürüm:** v1.3.0 (Android ve Windows masaüstü; iOS'ta statik analiz ve simülatör). Yenilikler:
 
-**`main` dalında, henüz sürüme girmemiş olanlar** (aşağıdaki kurulum `main`'i indirir):
-
+- **Oyunlar:** düğmeler ekran görüntüsünden bulunur; siyah kalan ve donan ekran, bozulan kayıt dosyası yakalanır.
 - **iOS:** statik analiz ve simülatör koşusu.
 - **Windows:** ağ yakalama ve ağ kaosu.
-- **Android:** parçalı paketler (`.apks`, `.xapk`, `.apkm`, `.aab`), sistemin dosya seçicisi, daha hızlı ekran okuma ve daha dar
-  aralıklı hızlı dokunma. Cihaz bağlantısının kopması artık uygulama hatası sayılmaz.
+- **Android:** parçalı paketler (`.apks`, `.xapk`, `.apkm`, `.aab`), sistemin dosya seçicisi, kanıtlı sızıntı bulguları.
+- **Yalnız okuma kipi:** `network.read_only` açıkken aracın bastığı düğmeler gerçek sunucuda kayıt oluşturmaz.
 
 [5 dakikada demo](docs/kullanim/demo.md) · [Kullanım belgeleri](docs/kullanim/README.md) ·
 [Windows](docs/kullanim/12-windows.md) · [iOS](docs/kullanim/13-ios.md) · [Bilinen sınırlamalar](docs/yapilanlar.md#bilinen-sınırlamalar) ·
@@ -37,8 +36,7 @@ Rapor neyin **denenemediğini** de yazar. Her hata her koşuda bulunmaz; temiz b
 ## Neyle çalışır?
 
 - **Android:** Android 11–16 (API 30–36) emülatör; API 34 önerilir. API 32 denenmedi. Oyunlarda ve ekranını kendi çizen
-  uygulamalarda düğmeler okunamaz: 1.2.0 ekranı ızgaraya bölüp dokunarak dener, `main` önce görüntüde bulduğu düğmelere
-  dokunur.
+  uygulamalarda düğmeler okunamaz; araç önce görüntüde bulduğu düğmelere dokunur, bulamazsa ekranı ızgaraya bölüp dener.
 - **Windows:** Windows 11 25H2 ve 26H2, Windows Server 2022 ve 2025. Windows 10 22H2 en iyi çabayla. WPF, WinUI ve
   Win32 uygulamalarının ekranı iyi okunur; WinForms, Electron, Qt ve Java kısmen. Oyunlarda ekran okunamaz, araç
   rastgele noktalara dokunarak dener. Tam liste: [destek tablosu](docs/kullanim/12-windows.md#neler-destekleniyor).
@@ -118,10 +116,8 @@ Windows koşularında `replay` ve `minimize` de `--allow-unisolated` ister.
 
 ## Üzerinde çalışılanlar
 
-- **Oyunlar:** Düğmeleri ekran görüntüsünden bulmak, siyah kalan ve donan ekranı yakalamak `main`'de, sürümde
-  henüz yok. Araç oyunu oynamaz, yalnız dokunur. Farklı motorlarla yapılmış 17 oyunda
-  denendi; sırada hiç görülmemiş oyunlarda yanlış uyarı ölçümü var.
-- **Sonra:** Aracı daha önce hiç denenmemiş 50 gerçek uygulamada sınamak.
+- **Oyunlar:** Araç oyunu oynamaz, yalnız dokunur. Aynı anda birden çok parmakla dokunma henüz yok.
+- **Yanlış uyarılar:** Son kör turda uyarıların %7'si yanlıştı; oran yeni uygulamalarla ölçülmeye devam edecek.
 
 ## Etik kullanım
 
