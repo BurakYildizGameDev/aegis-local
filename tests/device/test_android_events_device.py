@@ -17,7 +17,7 @@ import pytest
 from aegis.core.clock import SystemClock
 from aegis.core.config import RunConfig
 from aegis.core.events import RunEvent
-from aegis.core.findings import FindingCandidate
+from aegis.core.findings import Confidence, FindingCandidate
 from aegis.core.models import (
     Action,
     ActionType,
@@ -234,6 +234,16 @@ def test_detect_T05_activity_leak(driver: AndroidDriver) -> None:
     ctx = Ctx()
     findings: list[FindingCandidate] = []
     seq = 0
+    answers: list[dict[str, Any]] = []  # bellek dökümünün yanıtları; motor da kurala böyle verir (ADR 0061)
+
+    def forward_answers() -> None:
+        nonlocal seq
+        for notice in driver.drain_notices():
+            if notice.get("name") == "activity_holders":
+                seq += 1
+                answers.append(notice)
+                oracle.on_event(ctx, RunEvent(seq=seq, ts=0, kind="technical", data=notice))
+
     for _ in range(4):
         tap(driver, "open_leaky")
         wait_for(driver, f"{PKG}:id/leaky_text")
@@ -262,11 +272,19 @@ def test_detect_T05_activity_leak(driver: AndroidDriver) -> None:
             ctx,
             RunEvent(seq=seq, ts=0, kind="telemetry", data={"snapshot": snapshot.model_dump(mode="json")}),
         )
+        forward_answers()
+    deadline = time.monotonic() + 90
+    while not any(a.get("confirmed") for a in answers) and time.monotonic() < deadline:
+        time.sleep(3)  # ikinci bakış en az 12 sn sonra
+        driver.collect_telemetry()
+        forward_answers()
     assert findings == []  # karar süreç bitince ya da koşu sonunda (ADR 0039)
     [finding] = oracle.finalize(ctx)
     assert finding.rule_id == "PERF-MEM-002"
     assert finding.fingerprint_key == "activity_leak|.MainActivity"
     assert finding.extra["held"] - finding.extra["base"] >= 2
+    assert finding.confidence is Confidence.CONFIRMED, answers
+    assert "LeakyActivity" in finding.description
 
 
 def test_tool_force_stop_is_not_death_but_kill9_is(driver: AndroidDriver, adb: AdbClient) -> None:
