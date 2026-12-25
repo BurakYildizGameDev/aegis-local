@@ -174,6 +174,7 @@ class InputPerformer:
         on_reset: Callable[[Action], None] | None = None,
         current_app: Callable[[], tuple[str, str]] | None = None,
         on_tool_kill: Callable[[], None] | None = None,
+        before_kill: Callable[[tuple[int, ...]], None] | None = None,
         save_watch: Callable[[], SaveWatch | None] | None = None,
     ) -> None:
         self.d = device
@@ -189,6 +190,7 @@ class InputPerformer:
         self._step_s = NOMINAL_STEP_S  # bir kaydırma adımının ölçülen süresi
         self.save_watch = save_watch  # süreç ölümünde bozulan kayıt dosyası (ADR 0060)
         self._saves: SaveWatch | None = None  # süren senaryonunki
+        self.before_kill = before_kill  # arka plandaki süreç öldürülmeden önce kanıt toplanır
         self.on_tool_kill = on_tool_kill  # süreç ölümü bulgu sayılmasın diye PID'ler önceden işaretlenir
         self.handlers: dict[ActionType, Callable[[Action, ScreenState], dict[str, Any]]] = {
             ActionType.TAP: self._tap,
@@ -503,6 +505,8 @@ class InputPerformer:
         pids = self._pids()
         if not pids:
             return {"achieved": {"killed": False, "reason": "not_running", "foreground": foreground}}
+        if self.before_kill is not None:
+            self.before_kill(pids)
         if self.on_tool_kill is not None:
             self.on_tool_kill()
         self.adb.shell("am", "kill", self.app.package, check=False)

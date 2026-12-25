@@ -447,6 +447,7 @@ class AndroidDriver(BaseDriver):
             on_reset=lambda action: self.reset_app_state(ResetLevel(action.params.get("level", "restart"))),
             current_app=self.reader.current_app,
             on_tool_kill=lambda: self._mark_tool_kill(package),
+            before_kill=self._before_kill,
             save_watch=lambda: self._save_watch(package),
         )
 
@@ -779,8 +780,7 @@ class AndroidDriver(BaseDriver):
                     )
                     if records is not None:
                         metrics["activity_records"] = float(records)
-                        if foreground:
-                            self._ask_holders(app, pid, metrics)
+                        self._ask_holders(app, pid, metrics, foreground)
             cpu_percent = self._sample_cpu(pid, metrics)
             if foreground and self._last_screen is not None and not self._last_screen.tree_available:
                 frames = self._frames.sample(app.app_id)
@@ -806,14 +806,19 @@ class AndroidDriver(BaseDriver):
         """`auto` → debuggable ise açık; `true` da run-as gerektirdiği için debuggable olmadan çalışmaz."""
         return bool(app.debuggable) and (setting == "auto" or setting is True)
 
-    def _ask_holders(self, app: AppInfo, pid: int, metrics: dict[str, float]) -> None:
+    def _ask_holders(self, app: AppInfo, pid: int, metrics: dict[str, float], foreground: bool) -> None:
         """Yığında olmayan Activity kalıcı görünüyorsa onu tutanı bellek dökümünden bulur (ADR 0061)."""
         if not self.cfg.telemetry.activity_holders:
             return
         if self._holders is None or self._holders.package != app.app_id:
             self._holders = HolderProbe(self.adb, app.app_id, self.clock.sleep, self.clock.now)
         excess = int(metrics.get("activities", 0) - metrics["activity_records"])
-        notice = self._holders.sample(pid, excess)
+        notice = self._holders.sample(pid, excess, foreground)
+        if notice is not None:
+            self._notices.append(notice)
+
+    def _before_kill(self, pids: tuple[int, ...]) -> None:
+        notice = self._holders.before_kill(pids) if self._holders is not None else None
         if notice is not None:
             self._notices.append(notice)
 

@@ -88,6 +88,36 @@ def test_short_timer_that_lets_go_is_not_confirmed() -> None:
     assert (second["confirmed"], second["held_by_app"]) == (False, 0)
 
 
+def test_last_look_before_the_tool_kills_the_process() -> None:
+    """Kör tur: Pocket Sense'in ekranları arka planda birikti, araç süreci 1 sn sonra öldürdü."""
+    phone = _Phone(leaking(by_app=True))
+    asked = probe(phone)
+    assert [asked.inner.sample(7, n, foreground=False) for n in (0, 3, 4)] == [None] * 3
+    assert phone.dumps == 0  # arka planda ölçüm sırasında döküm alınmaz
+    assert asked.inner.before_kill((8,)) is None  # başka süreç
+    notice = asked.inner.before_kill((7,))
+    assert notice is not None
+    assert (notice["pid"], notice["held_by_app"], notice["confirmed"]) == (7, 2, False)
+    assert asked.inner.before_kill((7,)) is None  # az önce bakıldı: aynı süreçte 12 sn dolmadan yinelenmez
+    asked.time += 12.0
+    later = asked.inner.before_kill((7,))
+    assert later is not None
+    assert later["confirmed"] is True
+    assert phone.dumps == 2
+
+
+def test_no_last_look_without_a_sign_of_a_leak() -> None:
+    phone = _Phone(leaking(by_app=False))
+    asked = probe(phone)
+    assert asked.inner.before_kill((7,)) is None  # henüz ölçüm yok
+    asked.sample(7, 1)
+    assert asked.inner.before_kill((7,)) is None
+    asked.sample(7, 2)
+    assert asked.inner.before_kill((7,)) is not None
+    assert asked.inner.before_kill((7,)) is None  # Android tutuyor: sayı artmadan yeniden sorulmaz
+    assert phone.dumps == 1
+
+
 def test_same_holder_in_the_next_process_does_not_confirm() -> None:
     """Her açılışta yeniden kurulan kısa sayaç, iki süreçte de görüldü diye kalıcı sayılmaz."""
     phone = _Phone(leaking(by_app=True))
