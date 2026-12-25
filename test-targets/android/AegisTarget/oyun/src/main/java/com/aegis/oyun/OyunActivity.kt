@@ -147,6 +147,10 @@ private class OyunView(context: Context) : SurfaceView(context), SurfaceHolder.C
 
     @Suppress("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked != MotionEvent.ACTION_MOVE) {
+            android.util.Log.i("OYUNPARMAK", "olay=${event.actionMasked} parmak=${event.pointerCount} yer=" +
+                (0 until event.pointerCount).joinToString { "${event.getX(it).toInt()},${event.getY(it).toInt()}" })
+        }
         if (event.action == MotionEvent.ACTION_DOWN) {
             Kayit.ilerle(context.filesDir)
             secili = (0 until DUGME).firstOrNull { event.y / height in (0.3f + 0.13f * it)..(0.38f + 0.13f * it) } ?: -1

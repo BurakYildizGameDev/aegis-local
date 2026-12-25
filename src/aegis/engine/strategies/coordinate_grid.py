@@ -15,6 +15,7 @@ sudoku tahtası 190 aksiyon aldı.
 
 from __future__ import annotations
 
+import os
 import random
 from typing import ClassVar
 
@@ -33,6 +34,15 @@ from aegis.engine.strategies.candidates import ActionPolicy, build_candidates
 TOP_MARGIN = 0.08
 DEFAULT_SIZE = (1080, 2400)
 VISIT_ACTIONS = 16
+# DENEY: iki parmak. Her parmak ekranın oranıyla (x1, y1, x2, y2); sürücü o anki ekran yönüne çevirir.
+TWO_FINGER_COST = 0.75  # görünen yerlerden (0) ve geri dönüşten (0,5) sonra, yeniden dokunmaktan (1) önce
+TWO_FINGERS = {
+    "sag-zipla": ((0.22, 0.85, 0.22, 0.85), (0.88, 0.85, 0.88, 0.85)),
+    "sol-zipla": ((0.08, 0.85, 0.08, 0.85), (0.88, 0.85, 0.88, 0.85)),
+    "iki-kenar": ((0.12, 0.5, 0.12, 0.5), (0.88, 0.5, 0.88, 0.5)),
+    "ac": ((0.45, 0.5, 0.2, 0.5), (0.55, 0.5, 0.8, 0.5)),
+    "kapat": ((0.2, 0.5, 0.45, 0.5), (0.8, 0.5, 0.55, 0.5)),
+}
 VISIT_MIN = 6  # verimsiz pencerenin hakkı bunun altına inmez
 
 
@@ -99,7 +109,21 @@ class CoordinateGrid(ExplorationStrategy):
             for a in self.actions(screen.viewport)
             if a.target is not None and not any(_inside(point, a.target.bounds) for point in covered)
         ]
-        actions = known + cells
+        two = (
+            [
+                Action(
+                    action_id="",
+                    type=ActionType.SWIPE,
+                    params={"direction": f"2p-{name}", "fingers": fingers},
+                    origin="explorer",
+                )
+                for name, fingers in TWO_FINGERS.items()
+            ]
+            if os.environ.get("AEGIS_DENEY_IKI_PARMAK") == "1" and screen.is_target_app
+            else []
+        )
+        two_signatures = {action_signature(a) for a in two}
+        actions = known + two + cells
         late = {action_signature(a) for a in cells} if known else set()
         h = screen.screen_hash
         # (W9b) Bu ekranda BACK daha önce uygulamayı kapattıysa ızgara hücreleri varken seçilmez.
@@ -120,6 +144,7 @@ class CoordinateGrid(ExplorationStrategy):
                 + 3 * graph.faulty_count(h, sig)
                 + (back if action.type is ActionType.BACK else 0)
                 + (1 if sig in late else 0)
+                + (TWO_FINGER_COST if sig in two_signatures else 0)
             )
 
         best = min(score(a) for a in actions)

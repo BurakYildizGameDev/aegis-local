@@ -1,0 +1,102 @@
+name: Deney çoklu dokunma
+on:
+  push:
+    branches: ['deney/coklu-dokunma']
+permissions:
+  contents: read
+jobs:
+  kanit:
+    name: iki parmak cihaza ulaşıyor mu
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - uses: actions/setup-java@v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v6.5.0
+      - run: uv sync --locked --extra dev --extra android --extra network
+      - run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+      - run: ./gradlew --no-daemon :oyun:assembleSaglamDebug
+        working-directory: test-targets/android/AegisTarget
+      - run: |
+          bash scripts/ci/emulator.sh 34
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+      - run: bash scripts/ci/speed.sh
+      - name: koşu
+        env:
+          AEGIS_DENEY_IKI_PARMAK: "1"
+        run: |
+          mkdir -p kosu/kanit
+          adb logcat -s OYUNPARMAK > kosu/kanit/parmak.txt &
+          apk=$(ls test-targets/android/AegisTarget/oyun/build/outputs/apk/saglam/debug/*.apk | head -1)
+          uv run aegis run -p android -a "$apk" -c scripts/ci/gercek/cevrimdisi.yaml -d 150 --seed 1 --fail-on none --out kosu/kanit
+          grep -h '"fingers"' $(find kosu -name events.jsonl) | grep action_performed | cut -c1-400 | head -8
+          echo "--- oyunun gördüğü"; grep -E "parmak=2" kosu/kanit/parmak.txt | head -12
+          test "$(grep -c 'olay=5 parmak=2\|olay=261 parmak=2' kosu/kanit/parmak.txt)" -gt 0
+      - if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: kanit
+          path: |
+            kosu/**/events.jsonl
+            kosu/**/report.json
+            kosu/**/parmak.txt
+          retention-days: 5
+
+  oyun:
+    name: ${{ matrix.oyun }} · parmak ${{ matrix.parmak }} · tohum ${{ matrix.tohum }}
+    needs: kanit
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      GERCEK_LISTE: coklu
+      AEGIS_DENEY_IKI_PARMAK: ${{ matrix.parmak == 2 && '1' || '0' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        oyun: [cavern-cravers, plutonic, pixel-wheels, alex-vs-bus, beast-hunter, the-prophecy, fase, asteroids-revenge, cat-a-shooter, quinb-4-players-reaction-game]
+        parmak: [1, 2]
+        tohum: [1, 2]
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - run: uv sync --locked --extra dev --extra android --extra network
+      - name: APK (SHA-256 denetimli)
+        id: apk
+        run: uv run python scripts/ci/gercek/indir.py "${{ matrix.oyun }}" "$RUNNER_TEMP/apk"
+      - run: |
+          bash scripts/ci/emulator.sh 34
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+      - run: bash scripts/ci/speed.sh
+      - name: ağı kapat
+        run: |
+          adb shell cmd connectivity airplane-mode enable
+          adb shell svc wifi disable || true
+          adb shell svc data disable || true
+          sleep 5
+          if adb shell ping -c 1 -W 3 1.1.1.1 >/dev/null 2>&1; then echo "ağ hâlâ açık" >&2; exit 1; fi
+          adb shell dumpsys connectivity | grep -qi "active default network: none"
+      - name: koşu
+        run: |
+          ad="${{ matrix.oyun }}-p${{ matrix.parmak }}-t${{ matrix.tohum }}"
+          mkdir -p "kosu/$ad"
+          uv run aegis run -p android -a "${{ steps.apk.outputs.apk }}" -c scripts/ci/gercek/cevrimdisi.yaml \
+            -d 600 --mode standard --seed ${{ matrix.tohum }} --fail-on none --out "kosu/$ad"
+      - if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: ${{ matrix.oyun }}-p${{ matrix.parmak }}-t${{ matrix.tohum }}
+          path: |
+            kosu/**/events.jsonl
+            kosu/**/report.json
+            kosu/**/run.json
+          retention-days: 5

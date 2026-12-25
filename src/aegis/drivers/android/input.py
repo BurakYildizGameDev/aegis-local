@@ -430,6 +430,22 @@ class InputPerformer:
     # ------------------------------------------------------------ kaydırma
     def _swipe(self, action: Action, screen: ScreenState) -> dict[str, Any]:
         params = action.params
+        if "fingers" in params:  # DENEY: iki parmak
+            width, height = self.d.window_size()  # type: ignore[attr-defined]
+            (a, b) = [
+                (round(f[0] * width), round(f[1] * height), round(f[2] * width), round(f[3] * height))
+                for f in params["fingers"]
+            ]
+            began = self.clock.now()
+            done = self.d().gesture(a[:2], b[:2], a[2:], b[2:], 60)
+            return {
+                "achieved": {
+                    "fingers": [list(a), list(b)],
+                    "size": [width, height],
+                    "done": bool(done),
+                    "took_s": round(self.clock.now() - began, 2),
+                }
+            }
         if all(k in params for k in ("x1", "y1", "x2", "y2")):
             points = (int(params["x1"]), int(params["y1"]), int(params["x2"]), int(params["y2"]))
         else:

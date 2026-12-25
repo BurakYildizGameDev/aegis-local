@@ -1,0 +1,81 @@
+# Deney: iki parmak. Gerçek zamanlı oyunlar; yalnız çevrimdışı koşulur.
+uygulamalar:
+  cavern-cravers:
+    paket: com.game.caverncravers
+    surum_kodu: 33
+    dosya: com.game.caverncravers_33.apk
+    sha256: 3e411037b7976f947afeefdc997c58b738c5b582abfa814c616f28e8ead507c8
+    arayuz: "Godot"
+    ag: false
+    ekran_agaci: false
+  plutonic:
+    paket: com.game.plutonic
+    surum_kodu: 73
+    dosya: com.game.plutonic_73.apk
+    sha256: cb082e7c6213b081438ba00bcd886e01482e11ac1f5e1f4230e65acbea46bc7c
+    arayuz: "Godot"
+    ag: false
+    ekran_agaci: false
+  pixel-wheels:
+    paket: com.agateau.tinywheels.android
+    surum_kodu: 33
+    dosya: com.agateau.tinywheels.android_33.apk
+    sha256: 61a50936e728518ce90e7191f8454a98ff24a80b866fa58292a0b474d2dabcd1
+    arayuz: "libGDX"
+    ag: false
+    ekran_agaci: false
+  alex-vs-bus:
+    paket: com.github.m374lx.alexvsbus
+    surum_kodu: 5
+    dosya: com.github.m374lx.alexvsbus_5.apk
+    sha256: ecec13afdae16e9f7c362673c74c2915839a95b48adc8c74e77fb8fb2d709e89
+    arayuz: "kendi motoru"
+    ag: false
+    ekran_agaci: false
+  beast-hunter:
+    paket: com.minh080705.beasthunter
+    surum_kodu: 200
+    adres: https://github.com/minh080705/BeastHunter/releases/download/v0.2.0/BeastHunter-v0.2.0.apk
+    sha256: cc021aea4beed9b9f48b97821adb957e924f78a68bd3d9c34d22a06e11602c11
+    arayuz: "Unity"
+    ag: true
+    ekran_agaci: false
+  the-prophecy:
+    paket: com.DefaultCompany.com.unity.template.mobile2D
+    surum_kodu: 1
+    adres: https://github.com/etopuz/The-Prophecy/releases/download/The_Prophecy_v0.2/theProphecy_v0.2.apk
+    sha256: 68f2f629b402e7f067984c5e528cb86a181363c0d53e517aeb90ff0a50552efa
+    arayuz: "Unity"
+    ag: true
+    ekran_agaci: false
+  fase:
+    paket: com.oscar07.fase
+    surum_kodu: 1
+    adres: https://github.com/0scar07/game-off-2026/releases/download/build-20261117-2/FASE-android.apk
+    sha256: 571636a04e2d9b5d1e4fce612e4d999294747acaec5f6efd425844e08cf51aa3
+    arayuz: "Unity"
+    ag: true
+    ekran_agaci: false
+  asteroids-revenge:
+    paket: com.game.asteroids_revenge
+    surum_kodu: 100242
+    dosya: com.game.asteroids_revenge_100242.apk
+    sha256: ca4575b2953d71002b32f0efee4deb5da567be3d390329a1dae53280f107ee00
+    arayuz: "Godot"
+    ag: false
+    ekran_agaci: false
+  cat-a-shooter:
+    paket: org.xolatgames.catashoot
+    surum_kodu: 6
+    dosya: org.xolatgames.catashoot_6.apk
+    sha256: cd1e588e162f7eebe106b2f1c5aaddc77c3abb8e9b3dcca612aa1590aab393c9
+    arayuz: "SDL"
+    ag: false
+    ekran_agaci: false
+  quinb-4-players-reaction-game:
+    paket: xyz.deepdaikon.quinb
+    surum_kodu: 10
+    dosya: xyz.deepdaikon.quinb_10.apk
+    sha256: bd720d019b85bac7aa08013bf2b50f331d76d736bfe681753a43c8215e002d69
+    arayuz: "Flutter"
+    ag: false
