@@ -5,6 +5,12 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-25
+
+Oyunlar, iOS ve Windows'ta ağ. Görülmemiş uygulamalarla yapılan son iki turda uyarıların %15'i ve %7'si yanlıştı (bilgi
+düzeyi hariç); ilkinde bulunanlar bu sürümde düzeltildi. Sınırlar: araç oyunu oynamaz, yalnız dokunur; iOS'ta gerçek
+iPhone ve ağ yakalama yoktur; `network.read_only` proxy ayarını yok sayan uygulamaların trafiğini durduramaz.
+
 ### Eklendi
 - `network.read_only`: internete yalnız okuma istekleri çıkar; aracın bastığı düğmeler gerçek sunucuda kayıt oluşturmaz.
 - Oyunlarda siyah ya da tek renk kalan ekran bulunur (`UX-BLANK-001`, ADR 0057).
