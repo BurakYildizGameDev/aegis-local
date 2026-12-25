@@ -291,7 +291,7 @@ def test_growth_from_screens_held_by_android_is_not_the_apps(
 
 @pytest.mark.parametrize(("kb_per_sample", "reported"), [(500, False), (3_000, True)])
 def test_growth_from_open_screens_in_the_back_stack_is_not_a_leak(kb_per_sample: int, reported: bool) -> None:
-    """VideLibri: araç her düğmede yeni ekran açtı, hiçbiri kapanmadı; sızıntı değil."""
+    """kör tur: araç her düğmede yeni ekran açtı, hiçbiri kapanmadı; sızıntı değil."""
     ctx = Ctx()
     oracle = MemoryTrendOracle()
     found = []

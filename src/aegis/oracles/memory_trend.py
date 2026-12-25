@@ -8,7 +8,7 @@
   üçte birinde, genel eğimin en az `STEADY` katıyla sürmelidir: bir kez sıçrayıp duran bellek sızıntı değildir
   (kör turlar: Word Tracer, Kakuro, AuraOrbit). Döküm kapatılmış ekranları yalnız Android'in tuttuğunu
   gösterdiyse ve artış o ekranlarla açıklanıyorsa da bulgu yoktur (Moonlight, SilentSuite). Geri yığınında
-  biriken açık ekranlar için de öyledir (VideLibri).
+  biriken açık ekranlar için de öyledir (kör tur).
 - **PERF-MEM-002** (Android): kapatıldığı halde bellekte tutulan Activity'ler. Yalnızca sürücü
   ölçümden önce GC zorladıysa (`metrics.gc_forced`) bakılır: sayı o zaman yalnızca erişilebilir
   nesneleri gösterir. Görev yığınındaki kayıt sayısı (`metrics.activity_records`) düşülür: yığındaki
@@ -194,7 +194,7 @@ class MemoryTrendOracle(Oracle):
         return screens >= ACTIVITY_MIN_GROWTH and last[1] - first[1] <= screens * SCREEN_KB
 
     def _open_screens(self) -> bool:
-        """Artış, geri yığınında biriken açık ekranlardan mı? Geri dönüldükçe kapanırlar (VideLibri:
+        """Artış, geri yığınında biriken açık ekranlardan mı? Geri dönüldükçe kapanırlar (kör tur:
         araç her düğmede yeni ekran açmıştı)."""
         first, last = self._samples[0], self._samples[-1]
         stack = [count for count, seq in self._stack if seq >= first[2]]

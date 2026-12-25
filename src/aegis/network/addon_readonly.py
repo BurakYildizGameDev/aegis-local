@@ -1,8 +1,8 @@
 """mitmproxy eklentisi: internete giden yazma isteklerini sunucuya ulaştırmaz (`network.read_only`).
 
-Araç düğmelere basar: "geri bildirim gönder" de bunlardan biridir. Kör turda bir uygulamanın geliştiricisine
-79 hata raporu gitti. Bu kipte POST, PUT, PATCH ve DELETE proxy'de 403 ile yanıtlanır; okuma istekleri geçer.
-Bu bilgisayar ve yerel ağdaki sunucular ile cihazın sistem servisleri kapsam dışıdır.
+Araç düğmelere basar: form ve geri bildirim gönderen düğmeler de bunlardandır. Bu kipte POST, PUT, PATCH ve
+DELETE proxy'de 403 ile yanıtlanır; okuma istekleri geçer. Bu bilgisayar ve yerel ağdaki sunucular ile cihazın
+sistem servisleri kapsam dışıdır.
 """
 
 from __future__ import annotations
