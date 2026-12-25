@@ -155,6 +155,7 @@ def _record(config: RunConfig, duration: float | None, ca_dir: Path | None) -> i
             epoch=time.time(),  # olay günlüğünün sıfırıyla aynı an
             keep_raw=config.network.record_offline_mock,
             upstream_insecure=config.network.upstream_insecure,
+            read_only=config.network.read_only,
             redaction_patterns=config.redaction.patterns,
             secret_values=config.secret_values(),
         )

@@ -985,6 +985,11 @@
           "title": "Raw Log Max Mb",
           "type": "integer"
         },
+        "read_only": {
+          "default": false,
+          "title": "Read Only",
+          "type": "boolean"
+        },
         "record_offline_mock": {
           "default": true,
           "title": "Record Offline Mock",

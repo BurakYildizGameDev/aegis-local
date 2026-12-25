@@ -289,6 +289,18 @@ def test_growth_from_screens_held_by_android_is_not_the_apps(
     assert [c.rule_id for c in found] == (["PERF-MEM-001"] if reported else [])
 
 
+@pytest.mark.parametrize(("kb_per_sample", "reported"), [(500, False), (3_000, True)])
+def test_growth_from_open_screens_in_the_back_stack_is_not_a_leak(kb_per_sample: int, reported: bool) -> None:
+    """VideLibri: araç her düğmede yeni ekran açtı, hiçbiri kapanmadı; sızıntı değil."""
+    ctx = Ctx()
+    oracle = MemoryTrendOracle()
+    found = []
+    for i in range(90):
+        stack = {"activities": 1 + i // 3, "activity_records": 1 + i // 3, "gc_forced": 1.0}
+        found += oracle.on_event(ctx, tele(i * 5.0, 50_000 + i * kb_per_sample, **stack))
+    assert [c.rule_id for c in found] == (["PERF-MEM-001"] if reported else [])
+
+
 def test_one_jump_in_memory_is_not_a_trend() -> None:
     """Üçüncü kör tur, Kakuro: 74 MB düz, bir dakikada 92, sonra yavaşça 96."""
     oracle, ctx = MemoryTrendOracle(), Ctx()

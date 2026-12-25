@@ -6,6 +6,8 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 ## [Unreleased]
 
 ### Eklendi
+- `network.read_only`: internete giden yazma istekleri (POST/PUT/PATCH/DELETE) sunucuya ulaşmaz; araç gerçek sunucuda kayıt
+  oluşturmaz.
 - Oyunlarda siyah ya da tek renk kalan ekran bulunur (`UX-BLANK-001`, ADR 0057).
 - Android: sürekli çizen oyunun görüntüsü donarsa bulunur (`UX-FREEZE-001`, ADR 0058).
 - Android: arka planda kapatılınca kayıt dosyası boş, bozuk ya da kayıp kalan uygulama bulunur (`STAB-SAVE-001`, ADR 0060).
@@ -29,6 +31,7 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 ### Düzeltildi
 - Android: Activity sızıntısı (`PERF-MEM-002`) bellek dökümüyle doğrulanır ve bulguda ekranı tutan sınıf yazar. Android'in
   kendisinin tuttuğu ya da toplanmayı bekleyen ekranlar bildirilmez (ADR 0061).
+- `PERF-MEM-001` geri yığınında biriken açık ekranlardan gelen artışı bildirmez.
 - Activity sızıntısı belirtisi varken araç süreci öldürecekse önce ekranı neyin tuttuğuna bakar; kanıt süreçle gitmez.
 - 49 uygulamalık kör turun yanlış uyarıları giderildi: Android'in izin değişince ya da kendi sağlayıcısı ölünce kapattığı
   süreç, uygulamanın kendi kayıt ekranı, yardım sayfasındaki soru başlığı, yalnız Android'in tuttuğu ekranlardan ya da

@@ -466,6 +466,12 @@ def _network_limitations(
         )
     elif summary.get("status") == CaptureStatus.NO_TRAFFIC.value:
         notes.append(LIMITATION_NO_TRAFFIC_WIREGUARD if wireguard else LIMITATION_NO_TRAFFIC)
+    blocked = {str(e.data.get("host")) for e in events if e.data.get("name") == "write_blocked"}
+    if blocked:
+        notes.append(
+            f"`network.read_only` açık: yazma istekleri sunucuya ulaşmadı ({', '.join(sorted(blocked))}); "
+            "uygulama 403 yanıtı gördü."
+        )
     if failed := technical.get("tunnel_failed"):
         notes.append(f"WireGuard tüneli yeniden açılamadı ({failed.get('error')}); sonraki trafik görülmedi.")
     if failed := technical.get("ca_injection_failed"):

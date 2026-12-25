@@ -284,6 +284,21 @@ def test_chaos_changes_responses_only_while_active(start: Callable[..., ProxyMan
     assert all(r.resp_schema == records[0].resp_schema for r in records)
 
 
+def test_read_only_answers_writes_without_the_server(
+    start: Callable[..., ProxyManager], backend: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    manager = start(read_only=True)
+    with client(manager, backend) as http:
+        assert http.get("/health").status_code == 200
+        assert http.post("/login", json={}).status_code != 403  # yerel sunucu etkilenmez
+        blocked = http.post("http://writes.example.com/feedback", content=b"x" * 200_000)
+        assert (blocked.status_code, blocked.headers["x-aegis-blocked"]) == (403, "read-only")
+    manager.stop()
+    record = next(r for r in read_records(manager.flows_path) if r.host == "writes.example.com")
+    assert (record.method, record.status) == ("POST", 403)
+    assert "write_blocked" in {n["name"] for n in manager.drain()[1]}
+
+
 def test_chaos_effects_reach_the_client(start: Callable[..., ProxyManager], backend: str) -> None:
     manager = start(
         **chaos(

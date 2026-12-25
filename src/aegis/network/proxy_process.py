@@ -46,6 +46,7 @@ class ProxySpec:
     raw_max_bytes: int = 200 * 1024 * 1024
     raw_keep: int = 2
     upstream_insecure: bool = False
+    read_only: bool = False
     wireguard_port: int | None = None  # doluysa WireGuard sunucusu da açılır (ADR 0032)
     chaos_rules: ChaosRules | None = None
     chaos_seed: int = 0
@@ -137,6 +138,7 @@ async def _serve(
     from mitmproxy.tools.dump import DumpMaster
 
     from aegis.network.addon_chaos import ChaosAddon
+    from aegis.network.addon_readonly import ReadOnlyAddon
     from aegis.network.addon_recorder import RawLog, RecorderAddon
     from aegis.network.addon_replay import ReplayAddon, load_recording
 
@@ -177,6 +179,8 @@ async def _serve(
     if spec.mock.file is not None:
         recording = load_recording(Path(spec.mock.file), spec.mock.match)
         master.addons.add(ReplayAddon(recording, spec.mock.on_missing))
+    if spec.read_only:
+        master.addons.add(ReadOnlyAddon(outbox.send))
     master.addons.add(recorder, _Lifecycle(master, masker, outbox, control, errors, chaos))
     await master.run()
 

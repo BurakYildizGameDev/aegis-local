@@ -62,6 +62,7 @@ class ProxyManager:
         keep_raw: bool = True,
         raw_max_bytes: int = RAW_MAX_BYTES,
         upstream_insecure: bool = False,
+        read_only: bool = False,
         emulator: bool = False,
         app_only: bool = False,
         wireguard_port: int | None = None,
@@ -83,6 +84,7 @@ class ProxyManager:
         self._keep_raw = keep_raw
         self._raw_max_bytes = raw_max_bytes
         self._upstream_insecure = upstream_insecure
+        self._read_only = read_only
         self._emulator = emulator
         self._app_only = app_only
         self._wireguard_port = wireguard_port
@@ -175,6 +177,7 @@ class ProxyManager:
             raw_flows_path=self.raw_flows_path.resolve() if self._keep_raw else None,
             raw_max_bytes=self._raw_max_bytes,
             upstream_insecure=self._upstream_insecure,
+            read_only=self._read_only,
             emulator=self._emulator,
             wireguard_port=self._wireguard_port,
             chaos_rules=self._chaos_rules,
