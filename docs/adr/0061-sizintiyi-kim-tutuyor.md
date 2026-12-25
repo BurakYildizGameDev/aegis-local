@@ -47,6 +47,9 @@ Sayı tek başına bu ayrımı yapamaz. Eşiği yükseltmek, yavaş biriken ger�
 11. `PERF-MEM-001` için pencerenin her üçte biri genel eğimin en az dörtte biri kadar artmalıdır (ölçüldü: AuraOrbit, artıp
     durmuş). Döküm ekranları yalnız Android'in tuttuğunu gösterdiyse ve artış ekran başına 4 MB'ı aşmıyorsa bulgu
     üretilmez (ölçüldü: Moonlight 1,0 MB, SilentSuite 2,8 MB). Daha büyük artış yine bildirilir.
+12. Araç "süreç ölümü" denemesinde süreci öldürmeden önce, sızıntı belirtisi varsa son bir kez döküm alır. Kör turda
+    jmdict, Pocket Sense ve Blood Pressure Monitor'ün sızıntıları süreç 1-7 sn sonra öldürüldüğü için kanıtsız kalmıştı.
+    Arka plandaki ölçümlerde sayı saklanır ama döküm alınmaz: Android oradaki süreci dondurabilir.
 
 ## Ölçüm
 

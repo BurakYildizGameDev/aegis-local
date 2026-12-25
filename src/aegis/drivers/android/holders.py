@@ -2,6 +2,7 @@
 
 Yığında olmayan Activity iki ölçüm üst üste görülünce bellek dökümü alınır. Uygulama tutuyor görünüyorsa bir
 süre sonra yeniden bakılır: birkaç saniyelik zamanlayıcı da kapatılmış ekranı tutar, ama sızıntı değildir.
+Araç süreci kendisi öldürecekse kanıt onunla gitmesin diye önce son bir kez bakılır.
 Döküm uygulamanın bütün belleğidir, kullanıcı verisi de içerebilir: bu bilgisayarın diskine yazılmaz,
 cihazdaki kopyası hemen silinir. Dışarı yalnız sınıf ve alan adları çıkar.
 """
@@ -42,19 +43,32 @@ class HolderProbe:
         self._first_seen: dict[tuple[str, tuple[str, ...]], tuple[float, int]] = {}
         self._dumps = 0
 
-    def sample(self, pid: int, excess: int) -> dict[str, Any] | None:
-        """Ölçümden sonra çağrılır; döküm alındıysa olay kaydına yazılacak bildirimi döndürür."""
+    def sample(self, pid: int, excess: int, foreground: bool = True) -> dict[str, Any] | None:
+        """Ölçümden sonra çağrılır; döküm alındıysa olay kaydına yazılacak bildirimi döndürür. Arka planda
+        yalnız sayı saklanır: Android oradaki süreci dondurabilir, döküm yanıtsız kalır."""
         if pid != self._pid:
             self._pid, self._before, self._asked_at = pid, 0, 0
             self._confirmed, self._recheck_at = False, None
             self._first_seen.clear()  # her açılışta yeniden kurulan sayaç kalıcı görünmesin
         lasting = min(excess, self._before)
         self._before = excess
-        due = self._recheck_at is not None and self._now() >= self._recheck_at
+        return self._look(pid, excess) if foreground and self._due(lasting) else None
+
+    def before_kill(self, pids: tuple[int, ...]) -> dict[str, Any] | None:
+        """Araç bu süreci öldürmek üzere. Kör turda üç uygulamanın sızıntısı tek ölçümden sonra böyle kanıtsız
+        kalmıştı."""
+        if self._pid not in pids or not self._due(self._before):
+            return None
+        return self._look(self._pid, self._before)
+
+    def _due(self, excess: int) -> bool:
         if self._confirmed or self._dumps >= MAX_DUMPS:
-            return None
-        if not due and (self._recheck_at is not None or lasting < self._asked_at + MIN_EXCESS):
-            return None
+            return False
+        if self._recheck_at is not None:
+            return self._now() >= self._recheck_at
+        return excess >= self._asked_at + MIN_EXCESS
+
+    def _look(self, pid: int, excess: int) -> dict[str, Any]:
         self._recheck_at = None
         self._dumps += 1
         self._asked_at = excess

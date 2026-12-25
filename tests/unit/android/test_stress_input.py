@@ -135,6 +135,23 @@ def test_process_death_sequence_home_mark_kill_recents() -> None:
     ]
 
 
+def test_leak_evidence_is_collected_before_the_process_is_killed() -> None:
+    performer, _d, _adb, world, _marked = make_world()
+    asked: list[tuple[int, ...]] = []
+
+    def look(pids: tuple[int, ...]) -> None:
+        asked.append(pids)
+        world.timeline.append("look")
+
+    performer.before_kill = look
+    assert performer.perform(kill(), screen()).error_code == "TARGET_IN_FOREGROUND"
+    assert asked == []  # öldürülmeyecek süreç için uygulama durdurulmaz
+    performer.perform(action(ActionType.BACKGROUND, duration_ms=1000), screen())
+    assert performer.perform(kill(), screen()).achieved["killed"] is True
+    assert asked == [(4397,)]
+    assert world.timeline[1:3] == ["look", "mark_tool_kill"]
+
+
 def test_recents_detects_new_process_when_event_buffer_is_full() -> None:
     """Uzun açık emülatörde events tamponu dolu: yeni am_proc_start satırı en eskisini iter, satır sayısı
     değişmez. Yeni süreç sayıyla değil PID ile tanınmalı."""
