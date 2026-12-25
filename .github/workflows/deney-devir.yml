@@ -1,0 +1,47 @@
+name: Deney devir izleyici
+on:
+  push:
+    branches: ['tur/devir-izleyici']
+permissions:
+  contents: read
+jobs:
+  tekrar:
+    name: ${{ matrix.surum }} · ${{ matrix.parca }}
+    runs-on: windows-2025
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        surum: [once, sonra]
+        parca: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-dotnet@v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+      - shell: pwsh
+        run: |
+          ./test-targets/windows/AegisTargetWin/build.ps1 -Rid win-x64 -Variant buggy
+          exit $LASTEXITCODE
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: '3.12'
+          enable-cache: true
+      - run: uv sync --locked --extra dev --extra windows
+      - name: önceki sürücü
+        if: matrix.surum == 'once'
+        shell: bash
+        run: |
+          git fetch -q --depth 1 origin 0464c01e8acee7ef8eba7a7804ec2370b02c0860
+          git checkout FETCH_HEAD -- src/aegis/drivers/windows/process.py
+      - name: 12 kez
+        shell: bash
+        env:
+          AEGIS_WIN_TARGET: ${{ github.workspace }}/test-targets/windows/AegisTargetWin/out/win-x64/buggy
+        run: |
+          gecti=0; kaldi=0
+          for i in $(seq 1 12); do
+            if uv run pytest -m windows tests/windows/test_w5_crash.py -k "restarts_itself" -q > "cikti$i.txt" 2>&1; then gecti=$((gecti+1)); else kaldi=$((kaldi+1)); fi
+            grep -E "^E  |^FAILED|passed|failed" "cikti$i.txt" | cut -c1-250
+          done
+          echo "SONUC ${{ matrix.surum }} gecti=$gecti kaldi=$kaldi"
