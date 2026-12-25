@@ -52,7 +52,7 @@ Son güncelleme: 25 Aralık 2026. Son sürüm **v1.3.0**: W13, 19a–19b, 21, 22
 | A25 | Kopan cihaz bağlantısı uygulama çökmesi sayılmaz | #79 | birleşti |
 | A26 | Ekran ağacı ve ön plan sorgusu aynı anda okunur | #80 | birleşti |
 | 22 | Oyunlar: düğmeleri görüntüden bulma, siyah kalan ve donan ekran, farklı motorlar, bozulan kayıt dosyası | #83, #86, #88, #89, #91–#94 | birleşti |
-| 22 | Kör uygulama turları: kopan cihaz, ağ kaosunun sırası, yanlış uyarılar, öldürmeden önce sızıntı kanıtı, yalnız okuma kipi → v1.3.0 | #95–#99 | birleşti |
+| 22 | Kör uygulama turları: kopan cihaz, ağ kaosunun sırası, yanlış uyarılar, öldürmeden önce sızıntı kanıtı, yalnız okuma kipi, Windows'ta yeniden başlayan uygulamanın çökmesi → v1.3.0 | #95–#99, #101 | birleşti |
 
 ## Şu an çalışanlar
 

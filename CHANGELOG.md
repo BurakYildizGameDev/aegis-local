@@ -34,6 +34,8 @@ iPhone ve ağ yakalama yoktur; `network.read_only` proxy ayarını yok sayan uyg
   GitHub'ın Mac'inde saniyede 0,1–0,5 eylem (hedef 1).
 
 ### Düzeltildi
+- Windows: kendini yeniden başlatan (ör. "Çıkış yap" sonrası) ya da işi başka sürece devreden uygulamanın çökmesi artık
+  bulunur. Araç ilk sürecin çıkış kodunu okuduğu için bu çökmeleri "temiz çıkış" sayıyordu.
 - Android: Activity sızıntısı (`PERF-MEM-002`) bellek dökümüyle doğrulanır ve bulguda ekranı tutan sınıf yazar. Android'in
   kendisinin tuttuğu ya da toplanmayı bekleyen ekranlar bildirilmez (ADR 0061).
 - Android: uygulamanın şart koştuğu donanım (ör. NFC) cihazda yoksa açılış çökmesi `possible` olur ve nedeni yazılır.

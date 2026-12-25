@@ -422,3 +422,88 @@ def test_prepare_rejects_windows_junction(tmp_path: Path) -> None:
     finally:
         with suppress(OSError):
             link.rmdir()
+
+
+def _handoff_proc(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, codes: dict[int, int | None]
+) -> tuple[AppProcess, list[int], list[int]]:
+    """Kök süreç 100; `codes` pid → çıkış kodu (None: yaşıyor). Yaşayan süreçlerin hepsinin penceresi var."""
+    exe = tmp_path / "demo.exe"
+    exe.touch()
+    proc = _installed_proc(exe, tmp_path / "work")
+    opened: list[int] = []
+    closed: list[int] = []
+
+    def alive() -> list[int]:
+        return [pid for pid, code in codes.items() if code is None]
+
+    def open_process(pid: int) -> int:
+        opened.append(pid)
+        return pid * 10
+
+    monkeypatch.setattr(proc_mod, "IS_WINDOWS", True)
+    monkeypatch.setattr(win32, "IS_WINDOWS", True)
+    monkeypatch.setattr(
+        proc_mod.psutil,
+        "process_iter",
+        lambda attrs: [_fake_entry(pid, 1, str(exe.resolve()), "demo.exe") for pid in alive()],
+    )
+    monkeypatch.setattr(
+        win32, "enum_top_windows", lambda: [SimpleNamespace(pid=pid) for pid in (999, *alive())]
+    )
+    monkeypatch.setattr(win32, "open_process", open_process)
+    monkeypatch.setattr(win32, "process_exit_code", lambda handle: codes[handle // 10])
+    monkeypatch.setattr(win32, "close_process", closed.append)
+    proc._popen = SimpleNamespace(pid=100, poll=lambda: codes[100])  # type: ignore[assignment]
+    proc._root_pids = {100}
+    return proc, opened, closed
+
+
+def test_exit_code_follows_app_that_restarts_itself(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    codes: dict[int, int | None] = {100: None, 200: None}
+    proc, opened, closed = _handoff_proc(tmp_path, monkeypatch, codes)
+    proc.pids()
+    assert (opened, proc.successor_pid) == ([], None)  # ilk süreç yaşıyor
+
+    codes[100] = 0
+    assert proc.pids() == {200}
+    proc.pids()
+    assert (opened, proc.successor_pid, proc.exit_code()) == ([200], 200, None)
+
+    codes |= {200: 0, 300: None}  # ikinci kez yeniden başladı
+    proc.pids()
+    assert (opened, closed, proc.successor_pid) == ([200, 300], [2000], 300)
+
+    codes[300] = 0xC0000005
+    assert proc.pids() == set()
+    assert proc.exit_code() == 0xC0000005
+
+    proc._set_root(400)  # yeni başlatma eskiyi unutur
+    assert (closed, proc.successor_pid) == ([2000, 3000], None)
+
+
+def test_crash_code_is_kept_when_crash_reporter_window_opens(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    codes: dict[int, int | None] = {100: 0xC0000005, 200: None}
+    proc, opened, _ = _handoff_proc(tmp_path, monkeypatch, codes)
+    proc.pids()
+    codes[200] = 0
+    assert proc.pids() == set()
+    assert (opened, proc.exit_code()) == ([], 0xC0000005)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="yalnızca Windows")
+def test_process_exit_code_is_read_after_the_process_is_gone() -> None:
+    child = subprocess.Popen(
+        [sys.executable, "-c", "import sys, os; sys.stdin.read(); os._exit(3221225477 - 2**32)"],
+        stdin=subprocess.PIPE,
+    )
+    handle = win32.open_process(child.pid)
+    assert handle is not None
+    try:
+        assert win32.process_exit_code(handle) is None
+        child.communicate(b"")
+        assert win32.process_exit_code(handle) == child.returncode == 0xC0000005
+    finally:
+        win32.close_process(handle)

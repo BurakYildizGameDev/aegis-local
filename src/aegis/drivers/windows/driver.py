@@ -865,6 +865,9 @@ class WindowsDriver(BaseDriver):
 
     def _started_pid(self) -> int | None:
         process = self.proc
+        successor: int | None = getattr(process, "successor_pid", None)
+        if successor is not None:
+            return successor
         return getattr(getattr(process, "_popen", None), "pid", None) if process else None
 
     def drain_events(self) -> list[DeviceEvent]:
