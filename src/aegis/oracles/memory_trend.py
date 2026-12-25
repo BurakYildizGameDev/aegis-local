@@ -5,7 +5,9 @@
   Süreç yeniden başlarsa (PID değişti) örnekler sıfırlanır. Sürecin ilk `WARMUP_S` saniyesi sayılmaz ve
   pencere en az `MIN_SPAN_S` kapsamalıdır: gerçek uygulama turunda (A17) bulguların çoğu açılıştan sonraki
   ilk dakikadaki 12 örnekten geliyordu (önbellekler dolarken PSS doğal olarak artar). Artış pencerenin her
-  üçte birinde sürmelidir: bir kez sıçrayıp duran bellek sızıntı değildir (kör turlar: Word Tracer, Kakuro).
+  üçte birinde, genel eğimin en az `STEADY` katıyla sürmelidir: bir kez sıçrayıp duran bellek sızıntı değildir
+  (kör turlar: Word Tracer, Kakuro, AuraOrbit). Döküm kapatılmış ekranları yalnız Android'in tuttuğunu
+  gösterdiyse ve artış o ekranlarla açıklanıyorsa da bulgu yoktur (Moonlight, SilentSuite).
 - **PERF-MEM-002** (Android): kapatıldığı halde bellekte tutulan Activity'ler. Yalnızca sürücü
   ölçümden önce GC zorladıysa (`metrics.gc_forced`) bakılır: sayı o zaman yalnızca erişilebilir
   nesneleri gösterir. Görev yığınındaki kayıt sayısı (`metrics.activity_records`) düşülür: yığındaki
@@ -41,6 +43,8 @@ WARMUP_S = 120.0
 MIN_SPAN_S = 300.0
 ACTIVITY_MIN_GROWTH = 2
 PERSIST_SAMPLES = 2
+STEADY = 0.25
+SCREEN_KB = 4096  # Android'in tuttuğu bir ekrana yazılabilecek en çok bellek (ölçüldü: 1,0 ve 2,8 MB)
 SERIES_SHOWN = 24
 
 
@@ -145,8 +149,11 @@ class MemoryTrendOracle(Oracle):
             return []
         third = max(3, len(points) // 3)
         parts = (points[:third], points[third:-third], points[-third:])
-        if any(linear_fit(part)[0] <= cfg.slope_kb_per_min for part in parts if len(part) >= 3):
+        needed = max(cfg.slope_kb_per_min, slope * STEADY)
+        if any(linear_fit(part)[0] <= needed for part in parts if len(part) >= 3):
             return []  # bir kez sıçramış ya da artmış ve durmuş
+        if self._android_holds():
+            return []
         self._reported.add(TREND)
         first, last = self._samples[0], self._samples[-1]
         return [
@@ -170,6 +177,16 @@ class MemoryTrendOracle(Oracle):
                 },
             )
         ]
+
+    def _android_holds(self) -> bool:
+        """Artış, yalnız Android'in tuttuğu kapatılmış ekranlardan mı geliyor? (ADR 0061)"""
+        dump = self._holders.get(self._pid)
+        if dump is None or dump["held_by_app"] or not dump["held_by_system"]:
+            return False
+        first, last = self._samples[0], self._samples[-1]
+        held = [count for count, seq in self._retained if seq >= first[2]]
+        screens = held[-1] - held[0] if held else 0
+        return screens >= ACTIVITY_MIN_GROWTH and last[1] - first[1] <= screens * SCREEN_KB
 
     def _judge_process(self) -> list[FindingCandidate]:
         """Bitmekte olan sürecin serisi: ömrünün sonunda kalıcı olarak tutulan Activity var mı?"""

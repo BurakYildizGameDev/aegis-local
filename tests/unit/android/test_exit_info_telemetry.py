@@ -139,6 +139,12 @@ def test_enrich_benign_and_low_memory() -> None:
     assert anr.type is DeviceEventType.ANR
     trimmed = ExitRecord(pid=4665, reason="OTHER", reason_code=13, description="too many empty")
     assert enrich_process_death(_death(4665), [trimmed]) is None
+    for code, reason in (
+        (8, "PERMISSION_CHANGE"),
+        (12, "DEPENDENCY_DIED"),
+    ):  # süreci Android bitirdi (kör tur)
+        by_system = ExitRecord(pid=4665, reason=reason, reason_code=code, description="")
+        assert enrich_process_death(_death(4665), [by_system]) is None
     other = ExitRecord(pid=4665, reason="OTHER", reason_code=13, description="depends on provider x")
     assert enrich_process_death(_death(4665), [other]) is not None
 

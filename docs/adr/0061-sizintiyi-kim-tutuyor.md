@@ -44,6 +44,9 @@ Sayı tek başına bu ayrımı yapamaz. Eşiği yükseltmek, yavaş biriken ger�
 9. Tutulan ekranların hepsi aynı süreçte sonradan bırakıldıysa, o ekran kısa süreçlerin son örneğine dayanarak bildirilmez
    (ölçüldü: Letterbox).
 10. Bulguda ekranın adı dökümden alınır; döküm yoksa sayının en çok arttığı ekran yazılır.
+11. `PERF-MEM-001` için pencerenin her üçte biri genel eğimin en az dörtte biri kadar artmalıdır (ölçüldü: AuraOrbit, artıp
+    durmuş). Döküm ekranları yalnız Android'in tuttuğunu gösterdiyse ve artış ekran başına 4 MB'ı aşmıyorsa bulgu
+    üretilmez (ölçüldü: Moonlight 1,0 MB, SilentSuite 2,8 MB). Daha büyük artış yine bildirilir.
 
 ## Ölçüm
 
@@ -52,6 +55,11 @@ Dökümlere göre uyarı verilen uygulamaların çoğunda ekranı Android tutuyo
 
 Üçüncü kör turda (16 yeni oyun, koşu 51694157549) 12 uyarının 2'si yanlıştı (ilk turda 8/16, ikincide en az 7/15). Dökümle
 kesinleşen iki sızıntı uyarısı da kaynak kodda doğrulandı. Yanlış olan ikisi 7. ve 9. kararla giderildi.
+
+Sürümden önceki kör turda (49 uygulama, 98 koşu, koşu 51706888674) bilgi düzeyi dışındaki 46 uyarının 7'si kesin yanlıştı,
+6'sı doğrulanamadı (beşi dökümü alınamayan ya da tek kez alınan sızıntı, biri yavaş açılışta ANR). Yanlışların üçü bellek
+artışıydı (11. karar), ikisi Android'in kapattığı süreç, ikisi hata metni sanılan yazı. 239 koşuluk arşiv yeni kurallarla
+yeniden oynatıldığında bellek ve hata metni uyarılarından yalnız bu yanlışlar kayboldu.
 
 ## Sonuçlar
 
