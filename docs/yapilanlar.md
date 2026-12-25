@@ -3,7 +3,7 @@
 AegisLocal'da bugüne kadar tamamlanan işler. Faz ayrıntıları Android sürümünü (A0–A17) anlatır. Plan: [Doküman 4 — Android yol haritası](tdd/4_AegisLocal_Yol_Haritasi_Android.md).
 Her faz tek bir PR olarak `main`'e birleşiyor. Ayrıntılı değişiklik listesi için [CHANGELOG](../CHANGELOG.md).
 
-Son güncelleme: 25 Aralık 2026. Etiketli son sürüm **v1.2.0**; W13, 19a–19b, 21, 22 ve A18–A26 `main`'de, henüz sürüme girmedi.
+Son güncelleme: 25 Aralık 2026. Son sürüm **v1.3.0**: W13, 19a–19b, 21, 22 ve A18–A26 bu sürümde.
 
 ## Durum özeti
 
@@ -52,7 +52,7 @@ Son güncelleme: 25 Aralık 2026. Etiketli son sürüm **v1.2.0**; W13, 19a–19
 | A25 | Kopan cihaz bağlantısı uygulama çökmesi sayılmaz | #79 | birleşti |
 | A26 | Ekran ağacı ve ön plan sorgusu aynı anda okunur | #80 | birleşti |
 | 22 | Oyunlar: düğmeleri görüntüden bulma, siyah kalan ve donan ekran, farklı motorlar, bozulan kayıt dosyası | #83, #86, #88, #89, #91–#94 | birleşti |
-| 22 | Kör uygulama turları: kopan cihaz, ağ kaosunun sırası, yanlış uyarılar, öldürmeden önce sızıntı kanıtı | #95–#98 | birleşti |
+| 22 | Kör uygulama turları: kopan cihaz, ağ kaosunun sırası, yanlış uyarılar, öldürmeden önce sızıntı kanıtı, yalnız okuma kipi, Windows'ta yeniden başlayan uygulamanın çökmesi → v1.3.0 | #95–#99, #101 | birleşti |
 
 ## Şu an çalışanlar
 
@@ -579,7 +579,7 @@ Yanlış pozitif oranı = yanlış / (gerçek + yanlış), `info` hariç; "örne
 | Tur | Uygulama | Uyarı | Yanlış | Kesinleşmeyen | Yanlış oranı |
 |---|---|---|---|---|---|
 | 51706888674 | 49 | 46 | 7 | 6 | %15 |
-| 51721076505 | 43 (3'ü denenemedi) | 28 | 2 | 2 | %7 (ikisi de yanlışsa %14) |
+| 51721076505 | 43 (3'ü denenemedi) | 28 | 2 | 0 | %7 |
 
 - **Sonuç: 3. turdan itibaren bütün ölçütler geçti.** Sağlamlık 20/20 (geniş turda 100/100), etik denetim temiz
   (çevrimiçi koşularda fuzz yükü ve bileşen vakası yok, çevrimdışı koşularda ağ akışı yok), ağaç veren her uygulamada
