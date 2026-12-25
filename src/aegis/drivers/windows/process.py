@@ -15,6 +15,7 @@ from typing import Literal, Protocol, cast
 import psutil
 
 from aegis.core.errors import ConfigError, DriverError, InstallFailed
+from aegis.drivers.windows import ntstatus
 from aegis.drivers.windows.shortcut import read_shortcut
 from aegis.drivers.windows.types import WindowInfo
 from aegis.drivers.windows.win32 import IS_WINDOWS, require_windows
@@ -23,6 +24,7 @@ from aegis.drivers.windows.win32 import IS_WINDOWS, require_windows
 LAUNCH_GRACE_S = 1.0  # başlatıcı devri için süreç bitince bekleme payı
 MAX_PORTABLE_COPY_BYTES = 2 * 1024 * 1024 * 1024
 RUNTIME_HELPER_EXES = frozenset({"createdump.exe"})
+CRASH_KINDS = frozenset({"managed_crash", "native_crash", "abort"})
 INSTALLER_SUFFIXES = frozenset({".msi", ".msix", ".msixbundle", ".appx", ".appxbundle"})
 
 
@@ -375,6 +377,8 @@ class AppProcess:
         self._root_pids: set[int] = set()
         self._root_created: dict[int, float] = {}
         self._popen: subprocess.Popen[bytes] | None = None
+        # Kendini yeniden başlatan ya da işi başka sürece devreden uygulamanın yaşayan süreci: (pid, tutamaç).
+        self._successor: tuple[int, int] | None = None
         # (W9b) Bu başlatmada uygulamanın kendi penceresi görüldü mü? Görüldüyse başlatıcı değildir.
         self._own_window_seen = False
         self._outside_pids: set[int] = set()  # son sorguda hedef sayılan klasör dışı süreçler (devir)
@@ -517,6 +521,7 @@ class AppProcess:
         return self._popen.pid
 
     def _set_root(self, pid: int) -> None:
+        self._drop_successor()
         self._root_pids = {pid}
         self._root_created = {}
         self._own_window_seen = False
@@ -555,7 +560,40 @@ class AppProcess:
             names = {proc.pid: proc.name for proc in procs}
             for pid in legacy - found:
                 self.identity_excluded.setdefault(pid, names.get(pid, ""))
+        self._follow_successor(found)
         return found
+
+    @property
+    def successor_pid(self) -> int | None:
+        return self._successor[0] if self._successor else None
+
+    def _drop_successor(self) -> None:
+        previous, self._successor = self._successor, None
+        if previous is not None:
+            from aegis.drivers.windows.win32 import close_process
+
+            close_process(previous[1])
+
+    def _follow_successor(self, found: set[int]) -> None:
+        """İzlenen süreç çökmeden bitti ama uygulama başka süreçte pencere gösteriyorsa o izlenir.
+
+        Çıkış düğmesinde kendini yeniden başlatan uygulamanın (`Application.Restart`) ilk süreci 0 ile biter;
+        izlenmezse sonraki sürecin çökmesi "temiz çıkış" sayılır. İlk süreç çöktüyse kodu korunur: sonradan
+        açılan pencere uygulamanın çökme bildirimidir."""
+        if not IS_WINDOWS or not found or self._popen is None:
+            return
+        code = self.exit_code()
+        if code is None or ntstatus.describe(code).kind in CRASH_KINDS:
+            return
+        from aegis.drivers.windows.win32 import enum_top_windows, open_process
+
+        pid = next((w.pid for w in enum_top_windows() if w.pid in found), None)
+        if pid is None or pid == self.successor_pid:
+            return
+        handle = open_process(pid)
+        if handle is not None:
+            self._drop_successor()
+            self._successor = (pid, handle)
 
     def windows(self) -> list[WindowInfo]:
         require_windows("Pencere sorgusu yalnızca Windows'ta")
@@ -584,6 +622,11 @@ class AppProcess:
         return bool(self.pids())
 
     def exit_code(self) -> int | None:
+        """İzlenen sürecin çıkış kodu; yaşıyorsa None. Devralan süreç varsa onunki."""
+        if self._successor is not None:
+            from aegis.drivers.windows.win32 import process_exit_code
+
+            return process_exit_code(self._successor[1])
         return self._popen.poll() if self._popen else None
 
     def kill(self, grace_s: float = 3.0) -> None:
