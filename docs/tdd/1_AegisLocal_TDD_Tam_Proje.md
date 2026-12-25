@@ -1174,6 +1174,7 @@ Canary'nin **görülmemesi gereken** yerler ve oracle'ları:
 | `STAB-ANR-001` | anr | `ANR` olayı veya "yanıt vermiyor" diyaloğu | MEDIUM | CONFIRMED |
 | `STAB-DEATH-001` | process_death | PID değişti/kayboldu, çökme olayı yok, sebep `EXIT_INFO`'dan | MEDIUM | LIKELY |
 | `STAB-OOM-001` | process_death | Çıkış sebebi düşük bellek / OOM | MEDIUM | CONFIRMED |
+| `STAB-SAVE-001` | save_file (Android) | Arka planda süreci öldürülen uygulamanın kayıt dosyası boş, bozuk ya da kayıp; yeniden açılınca da onarılmıyor (ADR 0060) | MEDIUM | LIKELY; dosya kayıpsa POSSIBLE |
 | `PERF-MEM-001` | memory_trend | Kayan pencerede doğrusal regresyon eğimi > eşik ve R² > 0.8, ≥ 12 örnek | MEDIUM | POSSIBLE |
 | `PERF-MEM-002` | memory_trend (Android) | Aynı ekrana dönüldüğü halde `Activities` nesne sayısı artmaya devam ediyor | MEDIUM | LIKELY |
 | `PERF-CPU-001` | cpu_hang | CPU > %90 ve UI ağacı 3 ardışık örnekte değişmiyor | MEDIUM | LIKELY |

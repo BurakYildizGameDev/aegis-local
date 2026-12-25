@@ -8,6 +8,8 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 ### Eklendi
 - Oyunlarda siyah ya da tek renk kalan ekran bulunur (`UX-BLANK-001`, ADR 0057).
 - Android: sürekli çizen oyunun görüntüsü donarsa bulunur (`UX-FREEZE-001`, ADR 0058).
+- Android: arka planda kapatılınca kayıt dosyası boş, bozuk ya da kayıp kalan uygulama bulunur (`STAB-SAVE-001`, ADR 0060).
+  Hata ayıklanabilir uygulama ya da root'lu emülatör gerekir.
 - Android emülatöründe sistemin dosya seçicisi geçilir: dosya kaydedilir, açılır ya da klasör verilir, her ikinci açılışta
   iptal denenir. Fiziksel cihazda seçim yapılmaz (ADR 0054).
 - Birden çok APK taşıyan paketler (`.apks`, `.xapk`, `.apkm`) ve bundletool ile `.aab` doğrudan test edilebilir; cihaza uyan
@@ -25,6 +27,7 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
   GitHub'ın Mac'inde saniyede 0,1–0,5 eylem (hedef 1).
 
 ### Düzeltildi
+- Android: ayrıntılı donma kaydı geç gelirse ANR bulgusunda ekran adı kısa kayıttan alınır.
 - Android: yalnızca ARM için derlenmiş uygulama x86 emülatörde çeviriyle çalışıyorsa raporda belirtilir; yerel çökmeleri,
   ANR'leri ve ölümleri "olası" sayılır. Kendini sürekli kapatan uygulama da raporun sınırlamalarına yazılır.
 - Android: kendi sürecini sonlandırarak kapanan uygulama (ör. geri tuşuyla çıkılan Godot oyunu) ve yerel çökmenin dökümü

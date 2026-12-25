@@ -584,6 +584,26 @@ def test_telemetry_forces_gc_with_root_on_emulator_for_release_app(tmp_path: Pat
     assert not any("kill" in c for c in _shells(adb_plain))
 
 
+def test_save_files_are_read_as_the_app_or_as_root(tmp_path: Path) -> None:
+    """ADR 0060: debuggable uygulamada `run-as`, değilse root'lu emülatörde `su 0`; yoksa bakılmaz."""
+    driver, adb, _hub = _setup(tmp_path)
+    assert driver._app is not None
+
+    def reader(debuggable: bool) -> str | None:
+        assert driver._app is not None
+        driver._app = driver._app.model_copy(update={"debuggable": debuggable})
+        watch = driver._save_watch("com.x")
+        return watch._prefix[0] if watch is not None else None
+
+    assert reader(debuggable=True) == "run-as"
+    assert reader(debuggable=False) is None
+    adb.su, driver._root_cache = True, None
+    assert reader(debuggable=False) == "su"
+    off = driver.cfg.stress.model_copy(update={"check_saves": False})
+    driver.cfg = driver.cfg.model_copy(update={"stress": off})
+    assert reader(debuggable=True) is None
+
+
 def test_drain_log_lines_keeps_only_target_pids_in_host_time(tmp_path: Path) -> None:
     driver, _adb, hub = _setup(tmp_path)
     assembler = driver._assembler
