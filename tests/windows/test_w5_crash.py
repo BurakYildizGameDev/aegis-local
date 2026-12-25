@@ -136,6 +136,35 @@ def test_crash_after_app_restarts_itself(target_dir: Path, tmp_path: Path) -> No
         driver.teardown()
 
 
+def test_crash_before_window_after_app_restarts_itself(target_dir: Path, tmp_path: Path) -> None:
+    """Yeniden başlayan uygulama aynı argümanı alır; dosya bu arada bozulduğu için pencere açamadan çöker."""
+    note = tmp_path / "not.aegisnote"
+    note.write_text('{"Id": 1, "Title": "a", "Content": "b"}', encoding="utf-8")
+    driver = WindowsDriver(RunConfig(), SystemClock(), tmp_path, allow_unisolated=True)
+    target = TargetSpec(
+        artifact_path=target_dir,
+        platform=Platform.WINDOWS,
+        app_id="AegisTargetWin.exe",
+        launch_args=(str(note),),
+    )
+    driver.setup(target, None)
+    try:
+        driver.launch()
+        main = login(driver)
+        first = driver.collect_telemetry().pid
+        note.write_text("{bozuk", encoding="utf-8")
+        tap(driver, main, "settingsButton")
+        tap(driver, wait_window(driver, "settingsForm"), "logoutButton")
+
+        events = poll_events(driver, {DeviceEventType.EXIT_INFO, DeviceEventType.CRASH_MANAGED})
+        crash = next(ev for ev in events if ev.type is DeviceEventType.CRASH_MANAGED)
+        assert crash.metadata["exit_code_hex"] == "0xE0434352"
+        assert "JsonException" in crash.raw or "JsonReaderException" in crash.raw, crash.raw
+        assert crash.pid != first
+    finally:
+        driver.teardown()
+
+
 def test_wt03_hang_anr(target_dir: Path, tmp_path: Path) -> None:
     driver = launch(target_dir, tmp_path)
     try:

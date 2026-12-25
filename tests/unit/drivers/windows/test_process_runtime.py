@@ -425,9 +425,13 @@ def test_prepare_rejects_windows_junction(tmp_path: Path) -> None:
 
 
 def _handoff_proc(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, codes: dict[int, int | None]
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    codes: dict[int, int | None],
+    windowless: tuple[int, ...] = (),
+    images: dict[int, str] | None = None,
 ) -> tuple[AppProcess, list[int], list[int]]:
-    """Kök süreç 100; `codes` pid → çıkış kodu (None: yaşıyor). Yaşayan süreçlerin hepsinin penceresi var."""
+    """Kök süreç 100; `codes` pid → çıkış kodu (None: yaşıyor). `windowless` dışındakilerin penceresi var."""
     exe = tmp_path / "demo.exe"
     exe.touch()
     proc = _installed_proc(exe, tmp_path / "work")
@@ -446,10 +450,15 @@ def _handoff_proc(
     monkeypatch.setattr(
         proc_mod.psutil,
         "process_iter",
-        lambda attrs: [_fake_entry(pid, 1, str(exe.resolve()), "demo.exe") for pid in alive()],
+        lambda attrs: [
+            _fake_entry(pid, 1, str(exe.resolve().with_name((images or {}).get(pid, exe.name))), "x")
+            for pid in alive()
+        ],
     )
     monkeypatch.setattr(
-        win32, "enum_top_windows", lambda: [SimpleNamespace(pid=pid) for pid in (999, *alive())]
+        win32,
+        "enum_top_windows",
+        lambda: [SimpleNamespace(pid=pid) for pid in (999, *alive()) if pid not in windowless],
     )
     monkeypatch.setattr(win32, "open_process", open_process)
     monkeypatch.setattr(win32, "process_exit_code", lambda handle: codes[handle // 10])
@@ -507,3 +516,47 @@ def test_process_exit_code_is_read_after_the_process_is_gone() -> None:
         assert win32.process_exit_code(handle) == child.returncode == 0xC0000005
     finally:
         win32.close_process(handle)
+
+
+def test_restarted_app_that_crashes_before_its_window_is_found(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    codes: dict[int, int | None] = {100: 0, 200: None}
+    proc, opened, closed = _handoff_proc(tmp_path, monkeypatch, codes, windowless=(200,))
+    proc._own_window_seen = True
+    proc.pids()
+    proc.pids()
+    assert (opened, proc.exit_code(), proc.successor_pid) == ([200], 0, None)
+    codes[200] = 0xE0434352
+    assert proc.pids() == set()
+    assert (proc.exit_code(), proc.successor_pid) == (0xE0434352, 200)
+    assert proc.exit_code() == 0xE0434352
+    proc._set_root(400)
+    assert closed == [2000]
+
+
+@pytest.mark.parametrize(
+    ("own_window_seen", "code", "expected"),
+    [(True, 0xC0000005, 0), (False, 0xC0000005, 0xC0000005), (False, 5, 0)],
+)
+def test_windowless_helper_counts_only_when_the_first_program_was_a_launcher(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, own_window_seen: bool, code: int, expected: int
+) -> None:
+    codes: dict[int, int | None] = {100: 0, 200: None}
+    proc, _, _ = _handoff_proc(tmp_path, monkeypatch, codes, windowless=(200,), images={200: "helper.exe"})
+    proc._own_window_seen = own_window_seen
+    proc.pids()
+    codes[200] = code
+    proc.pids()
+    assert proc.exit_code() == expected
+
+
+def test_windowless_handles_are_closed_when_a_window_appears(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    codes: dict[int, int | None] = {100: 0, 200: None}
+    proc, _, closed = _handoff_proc(tmp_path, monkeypatch, codes, windowless=(200,))
+    proc.pids()
+    monkeypatch.setattr(win32, "enum_top_windows", lambda: [SimpleNamespace(pid=200)])
+    proc.pids()
+    assert (closed, proc.successor_pid, proc._windowless) == ([2000], 200, {})
