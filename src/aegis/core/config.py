@@ -558,7 +558,7 @@ class AndroidTelemetryConfig(ConfigModel):
     gc_before_meminfo: bool | Literal["auto"] = "auto"  # auto → debuggable ya da root'lu emülatör
     # Çöp toplamadan sonra ölçüme kadar beklenen süre
     gc_settle_ms: int = Field(default=100, ge=0)
-    # Kapatılmış ekran bellekte kalıyorsa onu tutan nesne bellek dökümünden bulunur (koşu başına en çok 4 kez)
+    # Kapatılmış ekran bellekte kalıyorsa onu tutan nesne bellek dökümünden bulunur (koşu başına en çok 6 kez)
     activity_holders: bool = True
 
 

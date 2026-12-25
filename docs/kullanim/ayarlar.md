@@ -205,7 +205,7 @@ Giriş adımları (`setup_flows`) için: [İlk koşu](02-ilk-kosu.md).
 | `platform.android.telemetry.fd_metrics` | `auto` | `true`, `false` ya da `auto` | auto → debuggable ise açık |
 | `platform.android.telemetry.gc_before_meminfo` | `auto` | `true`, `false` ya da `auto` | meminfo'dan önce `run-as <paket> kill -10 <pid>` (ART: SIGUSR1 → GC). Toplanmamış Activity'ler "Activities" sayısını oynatır; GC sonrası sayı yalnızca tutulanları gösterir. auto → debuggable ya da root'lu emülatör |
 | `platform.android.telemetry.gc_settle_ms` | `100` | tamsayı (≥ 0) | Çöp toplamadan sonra ölçüme kadar beklenen süre |
-| `platform.android.telemetry.activity_holders` | `true` | `true`, `false` | Kapatılmış ekran bellekte kalıyorsa onu tutan nesne bellek dökümünden bulunur (koşu başına en çok 4 kez) |
+| `platform.android.telemetry.activity_holders` | `true` | `true`, `false` | Kapatılmış ekran bellekte kalıyorsa onu tutan nesne bellek dökümünden bulunur (koşu başına en çok 6 kez) |
 | `platform.android.storage.scan` | `auto` | `true`, `false` ya da `auto` | auto → debuggable ise açık (run-as) |
 | `platform.android.storage.max_file_kb` | `1024` | tamsayı (> 0) | prefs/files: daha büyük dosya atlanır |
 | `platform.android.storage.max_db_kb` | `51200` | tamsayı (> 0) | databases/*.db |

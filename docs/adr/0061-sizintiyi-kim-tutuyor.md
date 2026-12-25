@@ -29,12 +29,24 @@ Sayı tek başına bu ayrımı yapamaz. Eşiği yükseltmek, yavaş biriken ger�
    güçlü başvurular izlenir. Zayıf, yumuşak ve sonlandırma başvuruları sayılmaz.
 3. Yolda Android ve Java sınıfları dışında bir nesne varsa sızıntı uygulamanındır (içindeki kütüphaneler dahil). Kapatılmış
    ekranın kendi görünümleri bunun dışındadır: sistemin tuttuğu bir görünüm uygulamayı suçlu yapmaz.
-4. Uygulama tutuyorsa bulgu CONFIRMED olur ve tutan yol yazılır. Tutan yoksa ya da yalnız Android ise bulgu üretilmez. Döküm
+4. Uygulama tutuyorsa en az 12 sn sonra yeniden bakılır; aynı tutan sürüyorsa bulgu CONFIRMED olur ve yol yazılır. Tek
+   dökümde kaldıysa POSSIBLE'dır: 5 sn'lik bir zamanlayıcı da ekranı tutar (ölçüldü: No Thanks). Tutan yoksa ya da yalnız Android ise bulgu üretilmez. Döküm
    alınamadıysa bulgu POSSIBLE kalır ve bunu söyler.
 5. Döküm uygulamanın bütün belleğidir. Bilgisayarın diskine yazılmaz, cihazdaki kopyası hemen silinir; olay kaydına yalnız
    sınıf ve alan adları girer.
-6. Koşu başına en çok 4 döküm alınır. Aynı süreçte yeniden sormak için fazlalığın en az 2 artması gerekir.
+6. Koşu başına en çok 6 döküm alınır. Aynı süreçte yeniden sormak için fazlalığın en az 2 artması gerekir.
    `platform.android.telemetry.activity_holders: false` kapatır.
+
+7. `PERF-MEM-001`, artış pencerenin son üçte birinde de sürüyorsa bildirilir; artıp duran bellek sızıntı değildir (ölçüldü:
+   Word Tracer).
+
+8. İkinci bakış aynı süreçte yapılır: her açılışta yeniden kurulan sayaç kalıcı sayılmaz. Dökümü alınamayan süreçte, aynı
+   koşunun önceki dökümlerinde ekranları yalnız Android tutuyorsa uyarı verilmez.
+
+## Ölçüm
+
+İkinci kör turda (koşu 51688933918) dökümler alındı ama motor onları kurala iletmiyordu; uyarılar "doğrulanmadı" diye çıktı.
+Dökümlere göre uyarı verilen uygulamaların çoğunda ekranı Android tutuyordu. Bağlantı motorun içinden geçen bir testle korunur.
 
 ## Sonuçlar
 

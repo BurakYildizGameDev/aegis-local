@@ -42,13 +42,14 @@ class Dump:
         fields: list[str] | None = None,
         statics: dict[str, int] | None = None,
         booleans: list[str] | None = None,
+        loader: int = 0,
     ) -> int:
         identity = self.id()
         named = self.text(name)
         self.strings += struct.pack(">BIIIIII", 2, 0, 16, 1, identity, 0, named)
         own = [(f, 2) for f in fields or []] + [(b, 4) for b in booleans or []]
         self.parents[identity] = (parent, own)
-        self.body += struct.pack(">BIIIIIIIII", 0x20, identity, 0, parent, 0, 0, 0, 0, 0, 0)
+        self.body += struct.pack(">BIIIIIIIII", 0x20, identity, 0, parent, loader, 0, 0, 0, 0, 0)
         self.body += struct.pack(">HH", 0, len(statics or {}))
         for key, value in (statics or {}).items():
             self.body += struct.pack(">IBI", self.text(key), 2, value)
@@ -103,6 +104,18 @@ def test_android_itself_holds_the_screen() -> None:
     d.root(board, tag=0x01, extra=4)
     [held] = held_activities(d.bytes())
     assert (held.by_app, held.path) == (False, ("android.app.UiModeManager.mContext",))
+
+
+def test_generated_class_of_the_system_is_not_the_app() -> None:
+    """İkinci kör tur, ConnectFour: `$Proxy0` Android'in yükleyicisinden geliyordu, uygulamanın sayıldı."""
+    d = Dump()
+    screen = d.new(d.main, mDestroyed=1)
+    boot = d.new(d.klass("java.lang.BootClassLoader", d.object))
+    app = d.new(d.klass("dalvik.system.PathClassLoader", d.object))
+    d.root(d.klass("$Proxy0", d.object, statics={"x": screen}, loader=boot))
+    assert [h.by_app for h in held_activities(d.bytes())] == [False]
+    d.root(d.klass("$Proxy1", d.object, statics={"x": screen}, loader=app))
+    assert [h.by_app for h in held_activities(d.bytes())] == [True]
 
 
 def test_app_path_is_found_behind_a_shorter_android_path() -> None:

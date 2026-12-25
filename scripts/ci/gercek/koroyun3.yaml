@@ -1,0 +1,116 @@
+# Üçüncü kör oyun turu (Faz 22d): ikinci turdaki düzeltmelerden sonra, hiç denenmemiş 16 oyun; internet izni istemezler. 2026-12-25'te F-Droid'den
+# mekanik seçildi (tohum 20261227, motor başına en çok 6, motorsuz en çok 10) ve koşudan önce incelenmedi. Turdan sonra
+# düzeltme yapılırsa ölçülen yanlış alarm oranı düzeltmeden önceki hâlidir.
+uygulamalar:
+  slitherlink-logic-loop-puzzle:
+    paket: com.sidhant.slitherlink
+    surum_kodu: 13
+    dosya: com.sidhant.slitherlink_13.apk
+    sha256: 73921efa1b10aa79c221e3d41f340975ef6cc7bda177763cf7f51ff90ac1619c
+    arayuz: "Flutter"
+    ag: false
+  2048-privacy-friendly:
+    paket: org.secuso.privacyfriendly2048
+    surum_kodu: 100
+    dosya: org.secuso.privacyfriendly2048_100.apk
+    sha256: 02c799d3d582669daf2acf920093c68d2933f60aa937bb72fa2a805557233fe8
+    arayuz: "Android"
+    ag: false
+  sudoku-hand-drawn-puzzle:
+    paket: me.zakharenka.sudoku
+    surum_kodu: 1003002
+    dosya: me.zakharenka.sudoku_1003002.apk
+    sha256: 587d86e07c00208d0e9c4afba0a39ae2deb7a8c9555e4d4a3bcc15d74d77046f
+    arayuz: "Android"
+    ag: false
+  mines3d:
+    paket: cos.premy.mines
+    surum_kodu: 16
+    dosya: cos.premy.mines_16.apk
+    sha256: 18faef7028457f4d123ac8d781f3ecdbf9e29b451468d5d6a348df28e8842aa7
+    arayuz: "Android"
+    ag: false
+  jigsaw-solitaire:
+    paket: com.sidhant.jigsaw
+    surum_kodu: 33
+    dosya: com.sidhant.jigsaw_33.apk
+    sha256: 28621b936911b29c5982c2b4922ac7749461ca80968dc6a73e75274cb3071d17
+    arayuz: "Flutter"
+    ag: false
+  eve-game-tracker:
+    paket: eve.game.tracker
+    surum_kodu: 2
+    dosya: eve.game.tracker_2.apk
+    sha256: 38a6f7aa3874bdacd4e0f2a167386c338c34bf1fcc4d57eb70c222c2272f5250
+    arayuz: "Android"
+    ag: false
+  kakuro:
+    paket: com.sidhant.kakuro
+    surum_kodu: 13
+    dosya: com.sidhant.kakuro_13.apk
+    sha256: 637574e3694b183c19814083ff3011b876da28e69c22eec1574ba5daa7b13c23
+    arayuz: "Flutter"
+    ag: false
+  hexsweeper:
+    paket: app.hexodus.ios
+    surum_kodu: 47
+    dosya: app.hexodus.ios_47.apk
+    sha256: 389bea9f4997ba5d971acbf484887e9a7498dc3b230a3c34f3a8908a9a7195b4
+    arayuz: "Android"
+    ag: false
+  sudoku-privacy-friendly:
+    paket: org.secuso.privacyfriendlysudoku
+    surum_kodu: 101
+    dosya: org.secuso.privacyfriendlysudoku_101.apk
+    sha256: 1aff917f4ac9952bd956f2b19589787b015decc23b4c13268d19f1437c68b5b3
+    arayuz: "Android"
+    ag: false
+  naija-ludo:
+    paket: com.mshdabiola.ludo.foss
+    surum_kodu: 316
+    dosya: com.mshdabiola.ludo.foss_316.apk
+    sha256: 86eca8efb84c8f6af9694ba1bc425a6065673623219deeed3fe8a9679fa2f348
+    arayuz: "Android"
+    ag: false
+  lexica:
+    paket: com.serwylo.lexica
+    surum_kodu: 30018
+    dosya: com.serwylo.lexica_30018.apk
+    sha256: 255d26352ab1247c42736402af15e3ad4ec33951ac385817666a67dcc5c0f858
+    arayuz: "Android"
+    ag: false
+  minesweeper:
+    paket: com.joeld.minesweeper
+    surum_kodu: 7
+    dosya: com.joeld.minesweeper_7.apk
+    sha256: 46964d6438a76a990f10e1653401067aa4dc5927c3050f13c56d33096742ff24
+    arayuz: "Android"
+    ag: false
+  letterbox:
+    paket: ch.cryptobit.letterbox
+    surum_kodu: 11
+    dosya: ch.cryptobit.letterbox_11.apk
+    sha256: 73342298f163d1b8196bf015b22935e59194f0b6c743c79eac8d27ec6d040490
+    arayuz: "Android"
+    ag: false
+  ricochlime:
+    paket: com.adilhanney.ricochlime
+    surum_kodu: 1140003
+    dosya: com.adilhanney.ricochlime_1140003.apk
+    sha256: cadc45ac61c765d82216592667474e36d011c21facfc8e74ceac5affc38461ef
+    arayuz: "Flutter"
+    ag: false
+  arrow-escape-infinite-puzzle:
+    paket: com.sidhant.arrowescape
+    surum_kodu: 173
+    dosya: com.sidhant.arrowescape_173.apk
+    sha256: 7a35299eea9066d03bdce52dd26ac05064aac3d71cc9cc8a040b9aed6bca047b
+    arayuz: "Flutter"
+    ag: false
+  everest:
+    paket: io.github.mwageringel.everest
+    surum_kodu: 15
+    dosya: io.github.mwageringel.everest_15.apk
+    sha256: 861b30ee041e0b1c2233a86bdbd144d97bbe3536c5c0d6abde039f67dfb94759
+    arayuz: "Flutter"
+    ag: false

@@ -811,7 +811,7 @@ class AndroidDriver(BaseDriver):
         if not self.cfg.telemetry.activity_holders:
             return
         if self._holders is None or self._holders.package != app.app_id:
-            self._holders = HolderProbe(self.adb, app.app_id, self.clock.sleep)
+            self._holders = HolderProbe(self.adb, app.app_id, self.clock.sleep, self.clock.now)
         excess = int(metrics.get("activities", 0) - metrics["activity_records"])
         notice = self._holders.sample(pid, excess)
         if notice is not None:

@@ -250,14 +250,21 @@ def test_activity_leak_judged_at_end_of_process() -> None:
     assert oracle.finalize(ctx) == []  # bir kez
 
 
-def judged_with(app: int, system: int, pid: int = 7) -> list[FindingCandidate]:
+def test_memory_that_grew_and_stopped_is_not_a_trend() -> None:
+    """İkinci kör tur, Word Tracer: 63 → 73 MB, son iki dakikada değişmedi."""
+    oracle, ctx = MemoryTrendOracle(), Ctx()
+    grown = [min(60_000 + i * 700, 74_000) for i in range(60)]
+    assert not [c for i, kb in enumerate(grown) for c in oracle.on_event(ctx, tele(120.0 + i * 8, kb))]
+
+
+def judged_with(app: int, system: int, pid: int = 7, confirmed: bool = True) -> list[FindingCandidate]:
     """Sayı sızıntı gösteriyor (0 → 3); dökümde `app` ekranı uygulama, `system` ekranı Android tutuyor."""
     oracle, ctx = MemoryTrendOracle(), Ctx()
     path = ["com.t.Prefs.listeners", "com.t.Main$1.this$0"]
     held = [{"activity": ".Main", "by_app": True, "count": app, "path": path}] if app else []
     for retained in (0, 1, 3, 3):
         oracle.on_event(ctx, tele(1.0, pid=7, activities=retained, activity_records=0, gc_forced=1.0))
-    data = {"name": "activity_holders", "pid": pid, "excess": 3, "holders": held}
+    data = {"name": "activity_holders", "pid": pid, "holders": held, "confirmed": confirmed}
     counts = {"held_by_app": app, "held_by_system": system}
     oracle.on_event(ctx, RunEvent(seq=90, ts=1, kind="technical", data={**data, **counts}))
     return oracle.finalize(ctx)
@@ -269,10 +276,13 @@ def test_heap_dump_decides_whether_the_leak_belongs_to_the_app() -> None:
     assert c.confidence is Confidence.CONFIRMED
     assert "`com.t.Prefs.listeners → com.t.Main$1.this$0`" in c.description
     assert 90 in c.related_seqs
+    [once] = judged_with(app=3, system=0, confirmed=False)
+    assert once.confidence is Confidence.POSSIBLE
     assert judged_with(app=0, system=3) == []
     assert judged_with(app=0, system=0) == []
-    [other] = judged_with(app=0, system=0, pid=8)  # başka sürecin dökümü bunu aklamaz
+    [other] = judged_with(app=0, system=0, pid=8)  # başka süreçteki çöp bunu aklamaz
     assert other.confidence is Confidence.POSSIBLE
+    assert judged_with(app=0, system=3, pid=8) == []  # ama Android'in tuttuğu biliniyorsa neden aynıdır
 
 
 def test_activity_leak_reported_when_the_process_changes() -> None:

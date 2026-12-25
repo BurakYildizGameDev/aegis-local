@@ -45,6 +45,7 @@ class HeldActivity:
 class _Class:
     name: str
     parent: int
+    loader: int
     statics: list[tuple[str, int]]
     own_fields: list[tuple[str, int]]  # (ad, tür)
     refs: list[tuple[int, str]] = field(default_factory=list)  # üst sınıflarla birlikte (yer, ad)
@@ -123,7 +124,7 @@ class _Heap:
 
     def _class(self, at: int) -> int:
         data = self.data
-        identity, _, parent = struct.unpack_from(">III", data, at)
+        identity, _, parent, loader = struct.unpack_from(">IIII", data, at)
         at += 36
         (constants,) = struct.unpack_from(">H", data, at)
         at += 2
@@ -141,7 +142,7 @@ class _Heap:
         at += 2
         own = [struct.unpack_from(">IB", data, at + 5 * i) for i in range(count)]
         fields = [(self._text(name), kind) for name, kind in own]
-        self.classes[identity] = _Class(self._names.get(identity, "?"), parent, statics, fields)
+        self.classes[identity] = _Class(self._names.get(identity, "?"), parent, loader, statics, fields)
         return at + 5 * count
 
     def _complete(self, identity: int) -> None:
@@ -191,9 +192,15 @@ class _Heap:
         return (
             kind is not None
             and kind.name != "?"
+            and not self._of_system(kind.loader)
             and not kind.name.startswith(_PLATFORM)
             and _VIEW not in kind.lineage
         )
+
+    def _of_system(self, loader: int) -> bool:
+        """Sınıfı Android mi yükledi? Ad yetmez: `$Proxy0` hangi paketten, belli değil."""
+        kind = self.class_of(loader)
+        return kind is not None and kind.name == "java.lang.BootClassLoader"
 
     def label(self, identity: int, name: str) -> str:
         kind = self.classes.get(identity) or self.class_of(identity)

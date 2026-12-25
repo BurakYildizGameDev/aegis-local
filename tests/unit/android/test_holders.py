@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from aegis.drivers.android.adb import CompletedCommand
 from aegis.drivers.android.holders import MAX_DUMPS, REMOTE, HolderProbe
 
@@ -38,8 +40,20 @@ def leaking(by_app: bool) -> bytes:
     return d.bytes()
 
 
-def probe(phone: _Phone) -> HolderProbe:
-    return HolderProbe(phone, "com.x", lambda _s: None)
+class _Probe:
+    """Ölçümler 8 sn arayla."""
+
+    def __init__(self, phone: _Phone) -> None:
+        self.time = 0.0
+        self.inner = HolderProbe(phone, "com.x", lambda _s: None, lambda: self.time)
+
+    def sample(self, pid: int, excess: int) -> dict[str, Any] | None:
+        self.time += 8.0
+        return self.inner.sample(pid, excess)
+
+
+def probe(phone: _Phone) -> _Probe:
+    return _Probe(phone)
 
 
 def test_dump_is_taken_only_when_the_excess_lasts_and_is_deleted() -> None:
@@ -52,8 +66,34 @@ def test_dump_is_taken_only_when_the_excess_lasts_and_is_deleted() -> None:
     assert notice["holders"][0]["activity"] == ".MainActivity"
     assert notice["holders"][0]["path"][0] == "com.x.Keep.all"
     assert phone.calls[-1] == ("shell", f"rm -f {REMOTE}")
+    assert notice["confirmed"] is False
+    assert asked.sample(7, 2) is None  # 8 sn: kısa süreli bir zamanlayıcı hâlâ tutuyor olabilir
+    again = asked.sample(7, 2)
+    assert again is not None
+    assert again["confirmed"] is True
     assert asked.sample(7, 9) is None  # kanıtlandı: aynı süreçte yeniden sorulmaz
-    assert phone.dumps == 1
+    assert phone.dumps == 2
+
+
+def test_short_timer_that_lets_go_is_not_confirmed() -> None:
+    """No Thanks: açılış ekranını 5 sn'lik sayaç tutuyordu; ikinci bakışta yalnız Android tutuyor."""
+    phone = _Phone(leaking(by_app=True))
+    asked = probe(phone)
+    assert asked.sample(7, 2) is None
+    assert asked.sample(7, 2) is not None
+    phone.dump = leaking(by_app=False)
+    assert asked.sample(7, 2) is None
+    second = asked.sample(7, 2)
+    assert second is not None
+    assert (second["confirmed"], second["held_by_app"]) == (False, 0)
+
+
+def test_same_holder_in_the_next_process_does_not_confirm() -> None:
+    """Her açılışta yeniden kurulan kısa sayaç, iki süreçte de görüldü diye kalıcı sayılmaz."""
+    phone = _Phone(leaking(by_app=True))
+    asked = probe(phone)
+    notices = [asked.sample(pid, 2) for pid in (7, 7, 8, 8)]
+    assert [n["confirmed"] for n in notices if n is not None] == [False, False]
 
 
 def test_android_held_screens_are_asked_again_only_when_more_pile_up() -> None:

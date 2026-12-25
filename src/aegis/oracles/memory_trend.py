@@ -4,7 +4,8 @@
   regresyon eğimi > `slope_kb_per_min` ve R² > `r2`. Tek ölçüm değil trend: GC salınımı elenir.
   Süreç yeniden başlarsa (PID değişti) örnekler sıfırlanır. Sürecin ilk `WARMUP_S` saniyesi sayılmaz ve
   pencere en az `MIN_SPAN_S` kapsamalıdır: gerçek uygulama turunda (A17) bulguların çoğu açılıştan sonraki
-  ilk dakikadaki 12 örnekten geliyordu (önbellekler dolarken PSS doğal olarak artar).
+  ilk dakikadaki 12 örnekten geliyordu (önbellekler dolarken PSS doğal olarak artar). Artış pencerenin son
+  üçte birinde de sürmelidir: artıp duran bellek sızıntı değildir (ikinci kör tur: Word Tracer).
 - **PERF-MEM-002** (Android): kapatıldığı halde bellekte tutulan Activity'ler. Yalnızca sürücü
   ölçümden önce GC zorladıysa (`metrics.gc_forced`) bakılır: sayı o zaman yalnızca erişilebilir
   nesneleri gösterir. Görev yığınındaki kayıt sayısı (`metrics.activity_records`) düşülür: yığındaki
@@ -139,6 +140,9 @@ class MemoryTrendOracle(Oracle):
         slope, r2 = linear_fit(points)
         if slope <= cfg.slope_kb_per_min or r2 <= cfg.r2:
             return []
+        recent = points[-max(3, len(points) // 3) :]
+        if linear_fit(recent)[0] <= cfg.slope_kb_per_min:
+            return []  # artmış ve durmuş
         self._reported.add(TREND)
         first, last = self._samples[0], self._samples[-1]
         return [
@@ -181,6 +185,10 @@ class MemoryTrendOracle(Oracle):
         proven = int(dump["held_by_app"]) if dump is not None else 0
         if dump is not None and not proven:
             return []  # Android tutuyor ya da toplanmayı bekliyordu
+        others = self._holders.values()
+        system_only = any(d["held_by_system"] for d in others) and not any(d["held_by_app"] for d in others)
+        if dump is None and system_only:
+            return []  # bu sürecin dökümü yok; öncekilerde ekranları tutan yalnız Android'di
         held = min(values[-PERSIST_SAMPLES:])
         strong = len(series) > PERSIST_SAMPLES and held - base >= ACTIVITY_MIN_GROWTH
         if strong:
@@ -202,8 +210,10 @@ class MemoryTrendOracle(Oracle):
         else:
             series_text = " → ".join(map(str, shown))
         holder = next((h for h in (dump or {}).get("holders") or [] if h["by_app"]), None)
+        confirmed = holder is not None and bool((dump or {}).get("confirmed"))
         evidence = (
             f"Bellek dökümünde `{holder['activity']}` ekranını tutan: `{' → '.join(holder['path'])}`."
+            + ("" if confirmed else " Yalnız bir kez bakılabildi; kısa süreli olabilir.")
             if holder
             else "Bellek dökümü alınamadığı için ekranı neyin tuttuğu doğrulanmadı."
         )
@@ -211,7 +221,7 @@ class MemoryTrendOracle(Oracle):
             rule_id=ACTIVITY_LEAK,
             title=(f"Activity sızıntısı olası: kapatılan {held - base} Activity bellekte kalıyor ({window})"),
             category=FindingCategory.PERFORMANCE,
-            confidence=Confidence.CONFIRMED if holder else Confidence.POSSIBLE,
+            confidence=Confidence.CONFIRMED if confirmed else Confidence.POSSIBLE,
             fingerprint_key=f"activity_leak|{window}",
             description=(
                 "GC'den sonra, görev yığınında olmadığı halde bellekte tutulan Activity sayısı: "
