@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import hashlib
 import itertools
+import os
 import re
 import time
 from collections.abc import Callable
@@ -437,7 +438,14 @@ class InputPerformer:
                 for f in params["fingers"]
             ]
             began = self.clock.now()
-            done = self.d().gesture(a[:2], b[:2], a[2:], b[2:], 60)
+            if (
+                os.environ.get("AEGIS_DENEY_IKI_PARMAK") == "sirayla"
+            ):  # kontrol: aynı yerler, parmaklar sırayla
+                self.d.swipe(*a, steps=60)
+                self.d.swipe(*b, steps=60)
+                done = True
+            else:
+                done = self.d().gesture(a[:2], b[:2], a[2:], b[2:], 60)
             return {
                 "achieved": {
                     "fingers": [list(a), list(b)],

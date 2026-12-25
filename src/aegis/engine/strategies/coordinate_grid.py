@@ -119,7 +119,7 @@ class CoordinateGrid(ExplorationStrategy):
                 )
                 for name, fingers in TWO_FINGERS.items()
             ]
-            if os.environ.get("AEGIS_DENEY_IKI_PARMAK") == "1" and screen.is_target_app
+            if os.environ.get("AEGIS_DENEY_IKI_PARMAK") in {"1", "sirayla"} and screen.is_target_app
             else []
         )
         two_signatures = {action_signature(a) for a in two}

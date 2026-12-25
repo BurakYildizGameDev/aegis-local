@@ -11,12 +11,12 @@ jobs:
     timeout-minutes: 45
     env:
       GERCEK_LISTE: coklu
-      AEGIS_DENEY_IKI_PARMAK: ${{ matrix.parmak == 2 && '1' || '0' }}
+      AEGIS_DENEY_IKI_PARMAK: sirayla
     strategy:
       fail-fast: false
       matrix:
         oyun: [cavern-cravers, plutonic, pixel-wheels, alex-vs-bus, beast-hunter, the-prophecy, fase, asteroids-revenge, cat-a-shooter]
-        parmak: [1, 2]
+        parmak: [3]
         tohum: [1, 2, 3]
     steps:
       - uses: actions/checkout@v7.0.1
