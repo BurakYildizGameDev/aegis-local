@@ -64,3 +64,17 @@ def test_fsync_every_n(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
             writer.write("telemetry", {})
         assert len(calls) == 2
     assert len(calls) == 3  # kapanışta
+
+
+def test_fsync_failure_does_not_stop_the_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """GitHub koşusu 51839362958: disk işlemeyi reddetti (EBADF), yazma çalıştığı hâlde koşu düştü."""
+
+    def refuse(fd: int) -> None:
+        raise OSError(9, "Bad file descriptor")
+
+    monkeypatch.setattr("aegis.core.events.os.fsync", refuse)
+    path = tmp_path / "e.jsonl"
+    with EventWriter(path, FakeClock(), fsync_every=1) as writer:
+        writer.write("technical", {"name": "a"})
+        writer.write("technical", {"name": "b"})
+    assert len(path.read_text(encoding="utf-8").splitlines()) == 2

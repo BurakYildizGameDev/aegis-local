@@ -12,6 +12,7 @@ import json
 import os
 import warnings
 from collections.abc import Iterator, Mapping
+from contextlib import suppress
 from pathlib import Path
 from types import TracebackType
 from typing import Any, Self
@@ -115,7 +116,10 @@ class EventWriter:
         return event
 
     def _fsync(self) -> None:
-        os.fsync(self._fh.fileno())
+        # Satır zaten işletim sistemine yazıldı; diske işlenmesi yalnız elektrik kesintisine karşıdır. Disk
+        # geçici olarak reddederse koşu düşmez, sonraki turda yeniden denenir. (Windows hep EBADF der.)
+        with suppress(OSError):
+            os.fsync(self._fh.fileno())
         self._since_fsync = 0
 
     def close(self) -> None:

@@ -5,6 +5,9 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 
 ## [Unreleased]
 
+### Düzeltildi
+- Olay kaydının diske işlenmesi bir kez reddedilirse koşu artık düşmez; kayıt sürer, işleme sonra yeniden denenir.
+
 ## [1.3.0] - 2026-12-25
 
 Oyunlar, iOS ve Windows'ta ağ. Görülmemiş uygulamalarla yapılan son iki turda uyarıların %15'i ve %7'si yanlıştı (bilgi
