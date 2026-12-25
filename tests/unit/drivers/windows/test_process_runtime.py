@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+import threading
 from contextlib import suppress
 from pathlib import Path
 from types import SimpleNamespace
@@ -16,7 +17,7 @@ import pytest
 from aegis.core.errors import ConfigError, DriverError, InstallFailed
 from aegis.drivers.windows import process as proc_mod
 from aegis.drivers.windows import win32
-from aegis.drivers.windows.process import AppProcess, LaunchPlan
+from aegis.drivers.windows.process import AppProcess, LaunchPlan, ProcInfo
 from aegis.drivers.windows.types import WindowInfo
 
 
@@ -113,6 +114,9 @@ def test_launch_exe_requires_windows_sets_pid_and_handles_oserror(
 
     class FakePopen:
         pid = 4321
+
+        def wait(self) -> int:
+            return 0xC0000005  # çıkış izleyicisi hemen durur
 
         def __init__(self, cmd: list[str], cwd: Path | None = None, shell: bool = True) -> None:
             popen_calls.append((cmd, cwd, shell))
@@ -560,3 +564,29 @@ def test_windowless_handles_are_closed_when_a_window_appears(
     monkeypatch.setattr(win32, "enum_top_windows", lambda: [SimpleNamespace(pid=200)])
     proc.pids()
     assert (closed, proc.successor_pid, proc._windowless) == ([2000], 200, {})
+
+
+@pytest.mark.parametrize(("age_s", "expected"), [(0.5, 0xE0434352), (60.0, 0)])
+def test_exit_watch_catches_a_restart_that_crashes_between_two_polls(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, age_s: float, expected: int
+) -> None:
+    """Yoklama hiç yapılmadan açılıp çöken süreç bulunur; baştan beri çalışan yardımcı sayılmaz."""
+    codes: dict[int, int | None] = {100: 0, 200: None}
+    proc, opened, _ = _handoff_proc(tmp_path, monkeypatch, codes, windowless=(200,))
+    proc._own_window_seen = True
+    exe = proc.plan.exe
+    assert exe is not None
+    created = proc_mod.time.time() - age_s
+    monkeypatch.setattr(
+        proc_mod, "_processes", lambda *_: [ProcInfo(200, 100, str(exe.resolve()), "demo.exe", None, created)]
+    )
+    popen = SimpleNamespace(pid=100, poll=lambda: 0, wait=lambda: 0)
+    proc._popen = popen  # type: ignore[assignment]
+    proc._exit_watch = threading.Thread(target=proc._watch_exit, args=(popen,), daemon=True)
+    proc._exit_watch.start()
+    proc._exit_watch.join(5)
+    codes[200] = 0xE0434352
+    monkeypatch.setattr(proc_mod, "_processes", lambda *_: [])
+    assert proc.pids() == set()
+    assert proc.exit_code() == expected
+    assert opened == ([200] if expected else [])

@@ -203,6 +203,9 @@ def test_launch_records_root_creation_time(monkeypatch: pytest.MonkeyPatch, tmp_
     class _Popen:
         pid = 4321
 
+        def wait(self) -> int:
+            return 0xC0000005  # çıkış izleyicisi hemen durur
+
         def __init__(self, *args: object, **kwargs: object) -> None:
             del args, kwargs
 

@@ -189,7 +189,7 @@ def test_always_adds_flag_and_webview2_env_without_changing_os_environ(
 
     def fake_popen(cmd: list[str], **kwargs: Any) -> Any:
         popen_calls.append((list(cmd), dict(kwargs)))
-        return SimpleNamespace(pid=701, poll=lambda: None)
+        return SimpleNamespace(pid=701, poll=lambda: None, wait=lambda: 0xC0000005)
 
     monkeypatch.setattr(process_mod.subprocess, "Popen", fake_popen)
 
