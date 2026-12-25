@@ -32,6 +32,8 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 - 49 uygulamalık kör turun yanlış uyarıları giderildi: Android'in izin değişince ya da kendi sağlayıcısı ölünce kapattığı
   süreç, uygulamanın kendi kayıt ekranı, yardım sayfasındaki soru başlığı, yalnız Android'in tuttuğu ekranlardan ya da
   artıp duran bellekten gelen artış.
+- Ağ kaosu yanıttaki listeleri ve nesneleri tek değerli alanlardan önce bozar; kısa koşuda eksik içerik daha sık denenir.
+- Cihaz koşu sırasında koparsa ve eşik üstü bulgu yoksa çıkış kodu 0 değil 2'dir; rapor koşunun yarıda kaldığını açıkça yazar.
 - Bellek artışı (`PERF-MEM-001`) yalnız sürekliyse bildirilir; bir kez sıçrayıp duran bellek sızıntı sayılmaz.
 - Aracın uydurduğu bağlantıya "bu sayfa yok" diyen ekran `UX-ERRDLG-001` sayılmaz.
 - Android: internet izni olmayan uygulamaya, cihazdaki başka süreçlerin ağ trafiği ve sertifika reddi yazılmaz.

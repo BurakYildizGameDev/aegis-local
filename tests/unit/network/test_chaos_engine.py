@@ -15,6 +15,8 @@ from aegis.network.chaos import (
     ChaosRules,
     Disruption,
     Target,
+    _Case,
+    _content_first,
     field_paths,
     format_path,
     load_chaos_rules,
@@ -77,6 +79,36 @@ def test_missing_items_is_tried_within_a_few_requests_for_any_seed() -> None:
         )
         worst = max(worst, needed)
     assert worst <= 15
+
+
+def test_fields_with_content_are_broken_before_single_values() -> None:
+    """T12, tohum 85 ve 92: 4–6 istekte yalnız `total` denenmişti."""
+    body = {"page": 1, "next": "x", "total": 2, "data": [{"id": 1}], "meta": {"v": 1}, "empty": []}
+    chaos = engine({"type": "json_mutation", "op": "null_field"})
+    fields = [d.field for d in (chaos.decide(target(body)) for _ in range(6)) if d is not None]
+    assert set(fields[:2]) == {"data", "meta"}
+    assert set(fields[2:]) == {"page", "next", "total", "empty"}
+
+
+def test_order_of_other_rules_does_not_change() -> None:
+    """Yalnız alanların sırası değişir: gecikme, kesme gibi denemeler yerinde kalır."""
+    rule = ChaosRules.model_validate(
+        {
+            "version": 1,
+            "rules": [
+                {
+                    "id": "t.null",
+                    "match": {"probability": 0.5},
+                    "effect": {"type": "json_mutation", "op": "null_field"},
+                },
+                {"id": "t.kill", "match": {"probability": 0.5}, "effect": {"type": "kill_connection"}},
+            ],
+        }
+    ).rules
+    null, kill = rule
+    cases = [_Case(null, ("total",)), _Case(kill), _Case(null, ("items",)), _Case(null, ("page",))]
+    ordered = [case.path for case in _content_first(cases, {("items",)})]
+    assert ordered == [("items",), None, ("total",), ("page",)]
 
 
 @pytest.mark.parametrize("content_type", ["application/json", "text/html"])

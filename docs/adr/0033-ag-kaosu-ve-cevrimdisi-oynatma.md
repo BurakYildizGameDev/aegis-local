@@ -31,6 +31,10 @@ fazı) ve bunun yol açtığı çökmeyi nedeniyle birlikte raporlar. Cevaplanma
   kurallarında kural + alan) **ağırlıklı, yinelemesiz bir sırayla** yapılır; iç içe alanlar en sona kalır.
   Ölçüm (2000 tohum, `{"items": […], "total": 1}`): `items` alanı ortanca 4., %90 olasılıkla en geç 9., en kötü
   17. istekte silinir.
+- **Ek (Faz 22d):** aynı düzeydeki alanlardan liste ya da nesne taşıyanlar tek değerlilerden önce bozulur; öteki
+  denemelerin yeri değişmez. T12 tohum 85 ve 92'de üç sürümün ikisinde kaçıyordu: `GET /notes` 4–6 kez bozuluyor, `items`
+  7. isteğe kalıyordu. Ölçüm (2000 tohum): `items`'ın ilk 4 istekte bozulma olasılığı %73'ten %96'ya, çok alanlı bir
+  yanıtta %61'den %99'a çıktı.
 - TDD'deki olasılıklar bu yönteme göre yeniden ayarlandı (toplam 0,87; alan silme 0,25).
 
 ### Uygulama (`addon_chaos.py`)

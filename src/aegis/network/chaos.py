@@ -4,7 +4,8 @@ mitmproxy'den bağımsızdır; `addon_chaos` yalnızca kararı akışa uygular.
 
 Seçim uç nokta başınadır (yöntem + host + yol şablonu) ve tohumludur: kararlar başka uç noktaların
 trafiğine, yani isteklerin geliş sırasına bağlı değildir. Bir uç noktanın denemeleri (kural, JSON kurallarında
-kural + alan) ağırlıklı ve tohumlu bir sırayla birer kez yapılır; iç içe alanlar en sona kalır. Bağımsız zar
+kural + alan) ağırlıklı ve tohumlu bir sırayla birer kez yapılır; içerik taşıyan alanlar (liste, nesne) tek
+değerlilerden önce, iç içe alanlar en sonda gelir. Bağımsız zar
 atılsaydı kısa kaos fazında aynı kural yinelenir, zorunlu alanın silinmesi gibi asıl ilginç durumlar
 denenmeden kalırdı.
 """
@@ -247,7 +248,23 @@ def _order(rules: list[ChaosRule], document: Any, rng: random.Random) -> list[_C
                 (first if len(path) == top else nested).append(_Case(rule, path))
         else:
             first.append(_Case(rule))
-    return _weighted(first, rng) + _weighted(nested, rng)
+    filled = {
+        path for path in paths if any(_holds_content(p.get(path[-1])) for p in _parents(document, path[:-1]))
+    }
+    return _content_first(_weighted(first, rng), filled) + _weighted(nested, rng)
+
+
+def _holds_content(value: Any) -> bool:
+    return isinstance(value, dict | list) and bool(value)
+
+
+def _content_first(cases: list[_Case], filled: set[FieldPath]) -> list[_Case]:
+    """Alan bozan denemelerin yerleri değişmez, o yerlere önce liste ve nesne taşıyan alanlar konur.
+
+    Uygulamanın asıl okuduğu içerik oradadır. Ölçüldü (T12, tohum 85 ve 92): kısa fazın 4–6 isteği
+    `total` gibi tek değerli alanlara gidiyor, `items` 7. isteğe kalıyordu."""
+    fields = iter(sorted((c for c in cases if c.path is not None), key=lambda c: c.path not in filled))
+    return [case if case.path is None else next(fields) for case in cases]
 
 
 def _weighted(cases: list[_Case], rng: random.Random) -> list[_Case]:
