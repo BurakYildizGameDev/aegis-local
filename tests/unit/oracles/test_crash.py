@@ -153,6 +153,27 @@ def test_native_crash_under_arm_translation_is_only_possible() -> None:
     assert "Gerçek bir telefonda doğrulayın" in translated.description
 
 
+def test_launch_crash_without_required_hardware_is_only_possible() -> None:
+    """Kör tur: NFC'yi şart koşan uygulama NFC'siz emülatörde açılışta çöktü; hata uygulamanın değil."""
+    meta = {"missing_features": ["android.hardware.nfc"]}
+    oracle = CrashOracle()
+    loop = RunEvent(
+        seq=12,
+        ts=9.0,
+        kind="recovery",
+        data={"step": "crash_loop_detected", "fingerprint_key": "X|a", "launches": 3},
+    )
+    [plain] = oracle.on_event(Ctx(), loop)
+    [later] = oracle.on_event(Ctx(), device_event("crash_managed", JAVA, metadata=meta))
+    [launch] = oracle.on_event(Ctx(), device_event("crash_managed", JAVA, metadata=meta, context="launch"))
+    [marked] = oracle.on_event(Ctx(), loop)
+    assert (plain.confidence, later.confidence) == (Confidence.CONFIRMED, Confidence.CONFIRMED)
+    assert (launch.confidence, marked.confidence) == (Confidence.POSSIBLE, Confidence.POSSIBLE)
+    assert "android.hardware.nfc" in launch.description
+    assert "android.hardware.nfc" in marked.description
+    assert "bozuk veriyi" not in marked.description
+
+
 def test_anr_under_arm_translation_is_only_possible() -> None:
     meta = {"reason": "Input dispatching timed out"}
     [plain] = AnrOracle().on_event(Ctx(), device_event("anr", "", metadata=meta))

@@ -3,6 +3,7 @@ from __future__ import annotations
 import zipfile
 from dataclasses import replace
 from pathlib import Path
+from xml.etree import ElementTree
 
 import pytest
 
@@ -19,6 +20,7 @@ from aegis.drivers.android.install import (
     install,
     installed_version_code,
     read_apk_meta,
+    required_features,
     uninstall,
     verify_installed,
 )
@@ -264,3 +266,15 @@ def test_parse_app_uid() -> None:
     assert parse_app_uid("    uid=10999 gids=[]\n    appId=10207\n") == 10207  # API 34
     assert parse_app_uid("  Package [com.t]:\n    userId=10123\n") == 10123  # API 30
     assert parse_app_uid("bulunamadı") is None
+
+
+def test_required_features_skip_optional_ones() -> None:
+    manifest = ElementTree.fromstring(
+        '<manifest xmlns:android="http://schemas.android.com/apk/res/android">'
+        '<uses-feature android:name="android.hardware.nfc" android:required="true"/>'
+        '<uses-feature android:name="android.hardware.camera"/>'
+        '<uses-feature android:name="android.hardware.gps" android:required="false"/>'
+        '<uses-feature android:name="android.software.companion_device_setup"/>'
+        '<uses-feature android:glEsVersion="0x00030000"/></manifest>'
+    )
+    assert required_features(manifest) == ("android.hardware.nfc", "android.hardware.camera")

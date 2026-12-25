@@ -31,6 +31,7 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 ### Düzeltildi
 - Android: Activity sızıntısı (`PERF-MEM-002`) bellek dökümüyle doğrulanır ve bulguda ekranı tutan sınıf yazar. Android'in
   kendisinin tuttuğu ya da toplanmayı bekleyen ekranlar bildirilmez (ADR 0061).
+- Android: uygulamanın şart koştuğu donanım (ör. NFC) cihazda yoksa açılış çökmesi `possible` olur ve nedeni yazılır.
 - `PERF-MEM-001` geri yığınında biriken açık ekranlardan gelen artışı bildirmez.
 - Activity sızıntısı belirtisi varken araç süreci öldürecekse önce ekranı neyin tuttuğuna bakar; kanıt süreçle gitmez.
 - 49 uygulamalık kör turun yanlış uyarıları giderildi: Android'in izin değişince ya da kendi sağlayıcısı ölünce kapattığı

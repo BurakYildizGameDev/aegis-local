@@ -80,6 +80,7 @@ from aegis.drivers.android.install import (
     apk_paths,
     check_compat,
     install,
+    missing_features,
     read_apk_meta,
     runs_translated,
     select_splits,
@@ -177,6 +178,7 @@ class AndroidDriver(BaseDriver):
         self.guard_path = guard_path
         self.run_id = run_id
         self.apk_meta = apk_meta
+        self._missing_features: list[str] = []  # uygulamanın şart koştuğu, cihazda olmayan donanım
         self._translated = False  # ARM uygulaması x86 emülatörde çeviriyle çalışıyor
         self.unrestored_runs = tuple(unrestored_runs)
         self._u2_connect = u2_connect
@@ -260,6 +262,11 @@ class AndroidDriver(BaseDriver):
                     self._notices.append(
                         {"name": "translated_abi", "built_for": list(self.apk_meta.abis), "device": info.abi}
                     )
+                if self.apk_meta.required_features:
+                    listing = self.adb.query("pm", "list", "features", check=False).stdout
+                    self._missing_features = missing_features(self.apk_meta.required_features, listing)
+                if self._missing_features:
+                    self._notices.append({"name": "missing_features", "features": self._missing_features})
             checks.append(self._check_u2())
         return PreflightReport(checks=tuple(checks))
 
@@ -938,8 +945,16 @@ class AndroidDriver(BaseDriver):
             self._assembler.feed(stream, line)
 
     def _enrich(self, events: list[DeviceEvent]) -> list[DeviceEvent]:
-        """Çıkış sebebi eklenir; ARM çevirisiyle çalışan uygulamanın çökmesi, ANR'si ve ölümü işaretlenir."""
+        """Çıkış sebebi eklenir; ARM çevirisiyle çalışan uygulamanın çökmesi, ANR'si ve ölümü işaretlenir;
+        çökmelere cihazda olmayan zorunlu donanım yazılır."""
         events = self._with_exit_info(events)
+        if self._missing_features:
+            events = [
+                e.model_copy(update={"metadata": {**e.metadata, "missing_features": self._missing_features}})
+                if e.type in (DeviceEventType.CRASH_MANAGED, DeviceEventType.CRASH_NATIVE)
+                else e
+                for e in events
+            ]
         if not self._translated:
             return events
         return [

@@ -337,6 +337,12 @@ def _limitations(events: list[RunEvent], started: RunEvent | None, finished: Run
                 f"{event.data.get('device')}: kodu emülatör çevirerek çalıştırdı. Yavaşlık, ANR ve yerel "
                 "çökmeler çeviriden gelebilir; bunları gerçek bir telefonda doğrulayın."
             )
+        elif name == "missing_features":
+            features = ", ".join(event.data.get("features") or [])
+            notes.append(
+                f"Uygulama bu cihazda olmayan donanımı şart koşuyor ({features}): mağaza onu böyle cihaza "
+                "kurmaz. Açılış çökmeleri bundan olabilir; o donanımı olan bir telefonda doğrulayın."
+            )
         elif name == "exit_info_unavailable":
             notes.append("Süreç çıkış sebepleri (exit-info) okunamadı; ölüm sebepleri eksik olabilir.")
         elif name == "proxy_died":
