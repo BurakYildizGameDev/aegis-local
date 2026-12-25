@@ -129,6 +129,7 @@ Giriş adımları (`setup_flows`) için: [İlk koşu](02-ilk-kosu.md).
 | `network.ca_strategy` | `auto` | `auto`, `debug_overrides`, `system_store_root`, `none` | system_store_root: root'lu emülatörde CA yalnızca hedef uygulamaya sistem CA'sı gibi görünür |
 | `network.verify_window_s` | `30.0` | sayı (> 0) | HTTPS'in yakalanabildiğine karar vermek için beklenen süre |
 | `network.upstream_insecure` | `false` | `true`, `false` | Sunucu sertifikasını doğrulama: yalnızca kendi imzalı geliştirme sunucuları için |
+| `network.read_only` | `false` | `true`, `false` | İnternete yalnız okuma istekleri (GET/HEAD/OPTIONS) çıkar; yalnızca proxy'den geçen trafikte |
 | `network.chaos.enabled` | `false` | `true`, `false` | Sunucu yanıtları bilerek bozulur (`--enable-proxy-chaos`) |
 | `network.chaos.rules_file` | `payloads/chaos_rules.yaml` | metin | Bozma kuralları |
 | `network.chaos.window_s` | `8.0` | sayı (> 0) | bozuk yanıttan sonra bu sürede olan çökme ona bağlanır |

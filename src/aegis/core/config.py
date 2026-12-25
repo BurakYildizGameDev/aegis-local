@@ -429,6 +429,8 @@ class NetworkSection(ConfigModel):
     verify_window_s: float = Field(default=30.0, gt=0)
     # Sunucu sertifikasını doğrulama: yalnızca kendi imzalı geliştirme sunucuları için.
     upstream_insecure: bool = False
+    # İnternete yalnız okuma istekleri (GET/HEAD/OPTIONS) çıkar; yalnızca proxy'den geçen trafikte
+    read_only: bool = False
     chaos: ChaosConfig = Field(default_factory=ChaosConfig)
     record_offline_mock: bool = True  # ham kayıt (network/flows.mitm): sunucusuz yeniden oynatma için
     # (A16) Ham kayıt bu boyutu aşacakken yeni dosyaya geçilir; en çok 2 eski parça saklanır (toplam 3 katı)

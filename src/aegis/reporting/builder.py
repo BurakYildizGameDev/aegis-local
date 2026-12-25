@@ -337,6 +337,12 @@ def _limitations(events: list[RunEvent], started: RunEvent | None, finished: Run
                 f"{event.data.get('device')}: kodu emülatör çevirerek çalıştırdı. Yavaşlık, ANR ve yerel "
                 "çökmeler çeviriden gelebilir; bunları gerçek bir telefonda doğrulayın."
             )
+        elif name == "missing_features":
+            features = ", ".join(event.data.get("features") or [])
+            notes.append(
+                f"Uygulama bu cihazda olmayan donanımı şart koşuyor ({features}): mağaza onu böyle cihaza "
+                "kurmaz. Açılış çökmeleri bundan olabilir; o donanımı olan bir telefonda doğrulayın."
+            )
         elif name == "exit_info_unavailable":
             notes.append("Süreç çıkış sebepleri (exit-info) okunamadı; ölüm sebepleri eksik olabilir.")
         elif name == "proxy_died":
@@ -466,6 +472,12 @@ def _network_limitations(
         )
     elif summary.get("status") == CaptureStatus.NO_TRAFFIC.value:
         notes.append(LIMITATION_NO_TRAFFIC_WIREGUARD if wireguard else LIMITATION_NO_TRAFFIC)
+    blocked = {str(e.data.get("host")) for e in events if e.data.get("name") == "write_blocked"}
+    if blocked:
+        notes.append(
+            f"`network.read_only` açık: yazma istekleri sunucuya ulaşmadı ({', '.join(sorted(blocked))}); "
+            "uygulama 403 yanıtı gördü ya da yanıt alamadı. Gösterdiği hatalar bu yüzden olabilir."
+        )
     if failed := technical.get("tunnel_failed"):
         notes.append(f"WireGuard tüneli yeniden açılamadı ({failed.get('error')}); sonraki trafik görülmedi.")
     if failed := technical.get("ca_injection_failed"):

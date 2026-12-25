@@ -24,6 +24,7 @@ from mitmproxy import connection, http, tls
 from mitmproxy.io import FlowWriter
 from mitmproxy.proxy import server_hooks
 
+from aegis.network.addon_readonly import is_outside
 from aegis.network.addon_replay import MOCK_KEY
 from aegis.network.chaos import CHAOS_KEY
 from aegis.network.flow_model import FlowRecord, RawChaos, RawFlow, RawMessage, build_record
@@ -97,8 +98,10 @@ class RecorderAddon:
         health_token: str,
         raw_log: RawLog | None = None,
         emulator: bool = False,
+        read_only: bool = False,
     ) -> None:
         self.emulator = emulator
+        self.read_only = read_only
         self.masker = masker
         self.send = send
         self.epoch = epoch
@@ -222,7 +225,8 @@ class RecorderAddon:
         # Kopan bağlantının iletisi de "may indicate that the client does not trust …" diye biter.
         certain = (data.conn.error or "").startswith("The client does not trust")
         confirmed = certain or (self._rejections[key] >= 2 and not trusted)
-        if confirmed and not trusted:
+        # Yalnız okuma kipinde içi görülemeyen bağlantı geçirilmez: yazma isteği taşıyabilir.
+        if confirmed and not trusted and not (self.read_only and is_outside(key[0])):
             self._passthrough.add(key)
         self._tls_notice("tls_failed_client", data, confirmed=confirmed, passthrough=key in self._passthrough)
 

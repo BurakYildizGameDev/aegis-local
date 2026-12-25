@@ -238,6 +238,16 @@ def test_rejecting_host_is_passed_through_afterwards(harness: Harness) -> None:
     assert not passed_through(harness, "diger.test")
 
 
+def test_read_only_never_passes_unseen_traffic_to_the_internet(harness: Harness) -> None:
+    """Çözülemeyen bağlantı yazma isteği taşıyabilir; yerel sunucununki geçer."""
+    harness.addon.read_only = True
+    for host in ("api.example.com", "10.0.0.7"):
+        harness.addon.tls_failed_client(tls("c", UNTRUSTED, host))
+    assert not passed_through(harness, "api.example.com")
+    assert passed_through(harness, "10.0.0.7")
+    assert [n["passthrough"] for n in harness.notices()] == [False, True]
+
+
 def test_broken_handshake_counts_only_when_repeated(harness: Harness) -> None:
     """El sıkışırken durdurulan uygulama CA'yı reddetmiş sayılmaz."""
     harness.addon.tls_failed_client(tls("c1", HUNG_UP, "api.test"))

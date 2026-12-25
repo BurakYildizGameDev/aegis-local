@@ -7,7 +7,8 @@
   ilk dakikadaki 12 örnekten geliyordu (önbellekler dolarken PSS doğal olarak artar). Artış pencerenin her
   üçte birinde, genel eğimin en az `STEADY` katıyla sürmelidir: bir kez sıçrayıp duran bellek sızıntı değildir
   (kör turlar: Word Tracer, Kakuro, AuraOrbit). Döküm kapatılmış ekranları yalnız Android'in tuttuğunu
-  gösterdiyse ve artış o ekranlarla açıklanıyorsa da bulgu yoktur (Moonlight, SilentSuite).
+  gösterdiyse ve artış o ekranlarla açıklanıyorsa da bulgu yoktur (Moonlight, SilentSuite). Geri yığınında
+  biriken açık ekranlar için de öyledir (kör tur).
 - **PERF-MEM-002** (Android): kapatıldığı halde bellekte tutulan Activity'ler. Yalnızca sürücü
   ölçümden önce GC zorladıysa (`metrics.gc_forced`) bakılır: sayı o zaman yalnızca erişilebilir
   nesneleri gösterir. Görev yığınındaki kayıt sayısı (`metrics.activity_records`) düşülür: yığındaki
@@ -72,6 +73,7 @@ class MemoryTrendOracle(Oracle):
         self._pid: int | None = None
         self._started: float | None = None  # sürecin ilk örneğinin zamanı
         self._window = "?"
+        self._stack: list[tuple[int, int]] = []  # (görev yığınındaki Activity, seq)
         self._retained: list[tuple[int, int]] = []  # bu süreçte (tutulan Activity, seq)
         self._floor: int | None = None  # önceki süreçlerde görülen en düşük tutulan Activity sayısı
         self._visited: set[str] = set()  # son örnekten beri görülen pencereler
@@ -108,10 +110,13 @@ class MemoryTrendOracle(Oracle):
             self._pid = pid
             self._started = ts
             self._samples.clear()
+            self._stack.clear()
+        metrics = snapshot.get("metrics") or {}
+        if metrics.get("activity_records") is not None:
+            self._stack.append((int(metrics["activity_records"]), event.seq))
         memory = snapshot.get("memory_kb")
         if memory is not None:
             out += self._trend(ctx, ts, float(memory), event.seq)
-        metrics = snapshot.get("metrics") or {}
         activities = metrics.get("activities")
         if activities is not None and metrics.get("gc_forced"):
             # GC'siz sayı kapatılmış ama toplanmamış Activity'leri de sayar: bulgu üretilmez (ADR 0038).
@@ -152,7 +157,7 @@ class MemoryTrendOracle(Oracle):
         needed = max(cfg.slope_kb_per_min, slope * STEADY)
         if any(linear_fit(part)[0] <= needed for part in parts if len(part) >= 3):
             return []  # bir kez sıçramış ya da artmış ve durmuş
-        if self._android_holds():
+        if self._android_holds() or self._open_screens():
             return []
         self._reported.add(TREND)
         first, last = self._samples[0], self._samples[-1]
@@ -186,6 +191,14 @@ class MemoryTrendOracle(Oracle):
         first, last = self._samples[0], self._samples[-1]
         held = [count for count, seq in self._retained if seq >= first[2]]
         screens = held[-1] - held[0] if held else 0
+        return screens >= ACTIVITY_MIN_GROWTH and last[1] - first[1] <= screens * SCREEN_KB
+
+    def _open_screens(self) -> bool:
+        """Artış, geri yığınında biriken açık ekranlardan mı? Geri dönüldükçe kapanırlar (kör tur:
+        araç her düğmede yeni ekran açmıştı)."""
+        first, last = self._samples[0], self._samples[-1]
+        stack = [count for count, seq in self._stack if seq >= first[2]]
+        screens = stack[-1] - stack[0] if stack else 0
         return screens >= ACTIVITY_MIN_GROWTH and last[1] - first[1] <= screens * SCREEN_KB
 
     def _judge_process(self) -> list[FindingCandidate]:

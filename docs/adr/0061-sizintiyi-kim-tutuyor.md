@@ -50,6 +50,8 @@ Sayı tek başına bu ayrımı yapamaz. Eşiği yükseltmek, yavaş biriken ger�
 12. Araç "süreç ölümü" denemesinde süreci öldürmeden önce, sızıntı belirtisi varsa son bir kez döküm alır. Kör turda
     jmdict, Pocket Sense ve Blood Pressure Monitor'ün sızıntıları süreç 1-7 sn sonra öldürüldüğü için kanıtsız kalmıştı.
     Arka plandaki ölçümlerde sayı saklanır ama döküm alınmaz: Android oradaki süreci dondurabilir.
+13. `PERF-MEM-001`, geri yığınındaki açık ekranların artışıyla açıklanıyorsa (ekran başına en çok 4 MB) bildirilmez
+    (ölçüldü: kör tur, 9 dakikada 80'den çok açık ekran).
 
 ## Ölçüm
 

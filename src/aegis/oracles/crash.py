@@ -38,6 +38,10 @@ TRANSLATED = (
     "Uygulama yalnızca ARM için derlenmiş, emülatör kodunu çevirerek çalıştırdı: çökme uygulamadan değil "
     "çeviriciden gelmiş olabilir. Gerçek bir telefonda doğrulayın."
 )
+MISSING_FEATURES = (
+    "Uygulama bu cihazda olmayan donanımı şart koşuyor ({}); çökme bundan olabilir. O donanımı olan bir "
+    "telefonda doğrulayın."
+)
 ON_LAUNCH = "STAB-CRASH-003"
 COMPONENT = "CMP-CRASH-001"
 EVIDENCE = ("screenshot_now", "log_window:-5s:+2s")
@@ -76,6 +80,8 @@ def _component_text(name: str, component: dict[str, Any], summary: str) -> str:
 class CrashOracle(Oracle):
     rule_ids: ClassVar[tuple[str, ...]] = (MANAGED, NATIVE, ON_LAUNCH, COMPONENT)
     required_capabilities: ClassVar[frozenset[Capability]] = frozenset({Capability.CRASH_EVENTS})
+
+    _missing: tuple[str, ...] = ()  # açılış çökmesinde cihazda olmayan zorunlu donanım
 
     def on_event(self, ctx: OracleContext, event: RunEvent) -> list[FindingCandidate]:
         if event.kind == "recovery":
@@ -134,12 +140,17 @@ class CrashOracle(Oracle):
                 title = f"Dışa açık bileşen çöktü: {name.rsplit('.', 1)[-1]} ({root})"
         if meta.get("translated"):
             summary = f"{summary}\n{TRANSLATED}"
+        # Yalnızca açılış: uygulama açılabildiyse donanımın yokluğuna dayanabiliyordur.
+        missing = tuple(meta.get("missing_features") or ()) if on_launch else ()
+        if missing:
+            self._missing = missing
+            summary = f"{summary}\n{MISSING_FEATURES.format(', '.join(missing))}"
         return [
             FindingCandidate(
                 rule_id=rule,
                 title=title,
                 category=FindingCategory.STABILITY,
-                confidence=Confidence.POSSIBLE if meta.get("translated") else Confidence.CONFIRMED,
+                confidence=Confidence.POSSIBLE if meta.get("translated") or missing else Confidence.CONFIRMED,
                 fingerprint_key=key,
                 description=summary,
                 message=message,
@@ -161,22 +172,26 @@ class CrashOracle(Oracle):
             )
         ]
 
-    @staticmethod
-    def _crash_loop(event: RunEvent) -> list[FindingCandidate]:
+    def _crash_loop(self, event: RunEvent) -> list[FindingCandidate]:
         if event.data.get("step") == "crash_loop_detected":
             key = str(event.data.get("fingerprint_key") or "unknown")
             launches = event.data.get("launches")
+            cause = (
+                MISSING_FEATURES.format(", ".join(self._missing))
+                if self._missing
+                else "Uygulama büyük olasılıkla bozuk veriyi diske yazdı ve her açılışta okuyor; "
+                "kullanıcı uygulamayı ancak verisini silerek kullanabilir."
+            )
             return [
                 FindingCandidate(
                     rule_id=ON_LAUNCH,
                     title=f"Çökme döngüsü: her başlatmada aynı çökme ({key.split('|', 1)[0]})",
                     category=FindingCategory.STABILITY,
-                    confidence=Confidence.CONFIRMED,
+                    confidence=Confidence.POSSIBLE if self._missing else Confidence.CONFIRMED,
                     fingerprint_key=f"crash_loop|{key}",
                     description=(
-                        f"Uygulama art arda {launches} başlatmada aynı şekilde çöktü: kalıcı bozuk durum. "
-                        "Uygulama büyük olasılıkla bozuk veriyi diske yazdı ve her açılışta okuyor; "
-                        "kullanıcı uygulamayı ancak verisini silerek kullanabilir."
+                        f"Uygulama art arda {launches} başlatmada aynı şekilde çöktü"
+                        f"{'.' if self._missing else ': kalıcı bozuk durum.'} {cause}"
                     ),
                     related_seqs=(event.seq,),
                     evidence_requests=EVIDENCE,

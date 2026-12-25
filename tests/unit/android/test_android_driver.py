@@ -832,3 +832,31 @@ def test_arm_only_app_on_x86_marks_native_crashes(
     [event] = driver.drain_events()
     assert event.type is DeviceEventType.CRASH_NATIVE
     assert event.metadata.get("translated", False) is ceviri
+
+
+@pytest.mark.parametrize(
+    ("listing", "missing"),
+    [
+        ("feature:reqGlEsVersion=0x30000\nfeature:android.hardware.camera\n", ["android.hardware.nfc"]),
+        ("feature:android.hardware.nfc\n", None),
+        ("", None),  # liste okunamadı
+    ],
+)
+def test_required_hardware_the_device_lacks_marks_crashes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, listing: str, missing: list[str] | None
+) -> None:
+    monkeypatch.setattr("aegis.drivers.android.driver.collect", lambda **_: _facts())
+    driver, adb, _hub = _setup(tmp_path)
+    driver.apk_meta = dataclasses.replace(META, required_features=("android.hardware.nfc",))
+    answer = adb.shell_handler or adb._answer
+    adb.shell_handler = lambda argv: done(listing) if argv[:3] == ["pm", "list", "features"] else answer(argv)
+    driver.preflight()
+    notes = [n["features"] for n in driver.drain_notices() if n["name"] == "missing_features"]
+    assert notes == ([missing] if missing else [])
+    adb.pid = "4441"
+    driver.drain_events()
+    adb.pid = None
+    driver.clock.advance(5.0)
+    [event] = driver.drain_events()
+    assert event.type is DeviceEventType.CRASH_NATIVE
+    assert event.metadata.get("missing_features") == missing

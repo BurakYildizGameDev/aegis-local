@@ -26,6 +26,7 @@ from aegis.core.models import DeviceInfo, PreflightCheck
 from aegis.drivers.android.adb import AdbClient, install_failure_code
 
 _VERSION_CODE = re.compile(r"versionCode=(\d+)")
+_NS = "{http://schemas.android.com/apk/res/android}"
 _ABI_DIR = re.compile(r"^lib/([^/]+)/[^/]+\.so$")
 # Cihaz ABI'si → çalıştırabildiği ABI'ler (emülatörler arm çevirisi yapabilir, ama burada garanti etmiyoruz)
 _COMPATIBLE: dict[str, frozenset[str]] = {
@@ -59,6 +60,7 @@ class ApkMeta:
     activities: tuple[str, ...]
     obb: bool = False  # pakette kurulmayan OBB verisi var
     internet: bool | None = None  # INTERNET izni isteniyor mu; None: bilinmiyor
+    required_features: tuple[str, ...] = ()  # manifestin şart koştuğu donanım (ör. android.hardware.nfc)
     label: str | None = None  # uygulama adı: sistem diyaloğunun hangi uygulamaya ait olduğunu ayırt eder
 
 
@@ -182,6 +184,7 @@ def read_apk_meta(path: Path) -> ApkMeta:
         activities=tuple(apk.get_activities()),
         obb=has_obb(parts[0].parent),
         internet="android.permission.INTERNET" in apk.get_permissions(),
+        required_features=required_features(apk.get_android_manifest_xml()),
         label=_app_label(apk),
     )
 
@@ -201,6 +204,26 @@ def _app_label(apk: Any) -> str | None:
     except Exception:  # androguard kaynak tablosunu okuyamadı
         return None
     return str(name).strip() or None
+
+
+def required_features(manifest: Any) -> tuple[str, ...]:
+    """`uses-feature` satırlarından şart koşulan donanım; `required` yazılmamışsa Android şart sayar."""
+    return tuple(
+        name
+        for tag in manifest.iter("uses-feature")
+        if (name := str(tag.get(f"{_NS}name") or "")).startswith("android.hardware.")
+        and str(tag.get(f"{_NS}required")).lower() != "false"
+    )
+
+
+def missing_features(required: tuple[str, ...], listing: str) -> list[str]:
+    """`pm list features` çıktısında olmayanlar. Çıktı okunamadıysa eksik var denmez."""
+    present = {
+        line.removeprefix("feature:").split("=", 1)[0].strip()
+        for line in listing.splitlines()
+        if line.startswith("feature:")
+    }
+    return sorted(set(required) - present) if present else []
 
 
 def runs_translated(meta: ApkMeta, abi: str) -> bool:
