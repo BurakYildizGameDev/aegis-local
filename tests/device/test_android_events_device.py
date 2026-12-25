@@ -281,7 +281,7 @@ def test_detect_T05_activity_leak(driver: AndroidDriver) -> None:
     assert findings == []  # karar süreç bitince ya da koşu sonunda (ADR 0039)
     [finding] = oracle.finalize(ctx)
     assert finding.rule_id == "PERF-MEM-002"
-    assert finding.fingerprint_key == "activity_leak|.MainActivity"
+    assert finding.fingerprint_key == "activity_leak|.LeakyActivity"
     assert finding.extra["held"] - finding.extra["base"] >= 2
     assert finding.confidence is Confidence.CONFIRMED, answers
     assert "LeakyActivity" in finding.description

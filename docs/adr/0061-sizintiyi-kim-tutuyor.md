@@ -37,16 +37,21 @@ Sayı tek başına bu ayrımı yapamaz. Eşiği yükseltmek, yavaş biriken ger�
 6. Koşu başına en çok 6 döküm alınır. Aynı süreçte yeniden sormak için fazlalığın en az 2 artması gerekir.
    `platform.android.telemetry.activity_holders: false` kapatır.
 
-7. `PERF-MEM-001`, artış pencerenin son üçte birinde de sürüyorsa bildirilir; artıp duran bellek sızıntı değildir (ölçüldü:
-   Word Tracer).
-
+7. `PERF-MEM-001`, artış pencerenin her üçte birinde sürüyorsa bildirilir; bir kez sıçrayıp duran bellek sızıntı değildir
+   (ölçüldü: Word Tracer, Kakuro).
 8. İkinci bakış aynı süreçte yapılır: her açılışta yeniden kurulan sayaç kalıcı sayılmaz. Dökümü alınamayan süreçte, aynı
    koşunun önceki dökümlerinde ekranları yalnız Android tutuyorsa uyarı verilmez.
+9. Tutulan ekranların hepsi aynı süreçte sonradan bırakıldıysa, o ekran kısa süreçlerin son örneğine dayanarak bildirilmez
+   (ölçüldü: Letterbox).
+10. Bulguda ekranın adı dökümden alınır; döküm yoksa sayının en çok arttığı ekran yazılır.
 
 ## Ölçüm
 
 İkinci kör turda (koşu 51688933918) dökümler alındı ama motor onları kurala iletmiyordu; uyarılar "doğrulanmadı" diye çıktı.
 Dökümlere göre uyarı verilen uygulamaların çoğunda ekranı Android tutuyordu. Bağlantı motorun içinden geçen bir testle korunur.
+
+Üçüncü kör turda (16 yeni oyun, koşu 51694157549) 12 uyarının 2'si yanlıştı (ilk turda 8/16, ikincide en az 7/15). Dökümle
+kesinleşen iki sızıntı uyarısı da kaynak kodda doğrulandı. Yanlış olan ikisi 7. ve 9. kararla giderildi.
 
 ## Sonuçlar
 

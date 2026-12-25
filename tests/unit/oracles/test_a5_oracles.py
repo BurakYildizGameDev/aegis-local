@@ -257,6 +257,29 @@ def test_memory_that_grew_and_stopped_is_not_a_trend() -> None:
     assert not [c for i, kb in enumerate(grown) for c in oracle.on_event(ctx, tele(120.0 + i * 8, kb))]
 
 
+def test_one_jump_in_memory_is_not_a_trend() -> None:
+    """Üçüncü kör tur, Kakuro: 74 MB düz, bir dakikada 92, sonra yavaşça 96."""
+    oracle, ctx = MemoryTrendOracle(), Ctx()
+    jump = [74_000 + min(max(i - 20, 0) * 1800, 18_000) + max(i - 30, 0) * 300 for i in range(60)]
+    assert not [c for i, kb in enumerate(jump) for c in oracle.on_event(ctx, tele(120.0 + i * 5, kb))]
+
+
+def test_screens_released_later_are_not_a_leak_in_the_next_process() -> None:
+    """Üçüncü kör tur, Letterbox: 3 ekran bir süre tutulup bırakıldı; sonra iki kısa süreç 2 ile bitti."""
+
+    def judged(first: list[int]) -> list[FindingCandidate]:
+        oracle, ctx = MemoryTrendOracle(), Ctx()
+        for pid, series in enumerate((first, [0, 1, 2], [0, 1, 2]), start=1):
+            for count in series:
+                oracle.on_event(ctx, screen(".Animals"))
+                metrics = {"activities": count, "activity_records": 0, "gc_forced": 1.0}
+                oracle.on_event(ctx, tele(1.0, pid=pid, **metrics))
+        return oracle.finalize(ctx)
+
+    assert len(judged([0, 0])) == 1
+    assert judged([0, 2, 3, 3, 0, 0]) == []
+
+
 def judged_with(app: int, system: int, pid: int = 7, confirmed: bool = True) -> list[FindingCandidate]:
     """Sayı sızıntı gösteriyor (0 → 3); dökümde `app` ekranı uygulama, `system` ekranı Android tutuyor."""
     oracle, ctx = MemoryTrendOracle(), Ctx()
@@ -276,6 +299,7 @@ def test_heap_dump_decides_whether_the_leak_belongs_to_the_app() -> None:
     assert c.confidence is Confidence.CONFIRMED
     assert "`com.t.Prefs.listeners → com.t.Main$1.this$0`" in c.description
     assert 90 in c.related_seqs
+    assert c.fingerprint_key == "activity_leak|.Main"  # ekranın adı dökümden
     [once] = judged_with(app=3, system=0, confirmed=False)
     assert once.confidence is Confidence.POSSIBLE
     assert judged_with(app=0, system=3) == []
