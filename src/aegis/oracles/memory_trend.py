@@ -4,8 +4,9 @@
   regresyon eğimi > `slope_kb_per_min` ve R² > `r2`. Tek ölçüm değil trend: GC salınımı elenir.
   Süreç yeniden başlarsa (PID değişti) örnekler sıfırlanır. Sürecin ilk `WARMUP_S` saniyesi sayılmaz ve
   pencere en az `MIN_SPAN_S` kapsamalıdır: gerçek uygulama turunda (A17) bulguların çoğu açılıştan sonraki
-  ilk dakikadaki 12 örnekten geliyordu (önbellekler dolarken PSS doğal olarak artar).
-- **PERF-MEM-002** (LIKELY, Android): kapatıldığı halde bellekte tutulan Activity'ler. Yalnızca sürücü
+  ilk dakikadaki 12 örnekten geliyordu (önbellekler dolarken PSS doğal olarak artar). Artış pencerenin her
+  üçte birinde sürmelidir: bir kez sıçrayıp duran bellek sızıntı değildir (kör turlar: Word Tracer, Kakuro).
+- **PERF-MEM-002** (Android): kapatıldığı halde bellekte tutulan Activity'ler. Yalnızca sürücü
   ölçümden önce GC zorladıysa (`metrics.gc_forced`) bakılır: sayı o zaman yalnızca erişilebilir
   nesneleri gösterir. Görev yığınındaki kayıt sayısı (`metrics.activity_records`) düşülür: yığındaki
   Activity meşrudur, kalanı kapatılmış ama toplanmamıştır. Karar süreç başına ve süreç ömrünün sonunda
@@ -17,6 +18,9 @@
   Son örnek tek başına yetmez (geçici olabilir), ama aynı pencere iki ayrı sürecin son örneğinde de sızıntı
   gösterirse yeter: sık yeniden başlayan uygulamada süreç ikinci ölçüme kadar yaşamıyor (ölçüldü: API 30).
   GC'siz ham sayıyla bulgu üretilmez (ADR 0038).
+  Sürücü bellek dökümüne baktıysa (`activity_holders`, ADR 0061) son söz onundur: ekranı uygulama tutuyorsa
+  bulgu CONFIRMED olur ve tutanı yazar; yalnız Android tutuyorsa ya da tutan yoksa bulgu üretilmez. Döküm
+  alınamadıysa sayı tek başına POSSIBLE'dır: kör oyun turunda böyle dört uyarının ikisi yanlıştı.
 Her kural koşu başına bir kez bildirilir (trend sürekli yeniden tetiklenmez).
 """
 
@@ -70,7 +74,11 @@ class MemoryTrendOracle(Oracle):
         self._credit: Counter[str] = Counter()  # tutulan sayı artarken görülen pencereler
         self._seen: Counter[str] = Counter()  # pencerenin görüldüğü örnek sayısı
         self._last_seen: set[str] = set()  # bir sürecin son örneğinde sızıntı gösteren pencereler
+        self._let_go: set[str] = (
+            set()
+        )  # bir süreçte tutulan ekranların hepsinin sonradan bırakıldığı pencereler
         self._weak: FindingCandidate | None = None  # iki sürecin son örneği: güçlüsü çıkmazsa koşu sonunda
+        self._holders: dict[Any, dict[str, Any]] = {}  # süreç → son bellek dökümü
         self._reported: set[str] = set()
 
     def on_event(self, ctx: OracleContext, event: RunEvent) -> list[FindingCandidate]:
@@ -78,6 +86,10 @@ class MemoryTrendOracle(Oracle):
             if event.data.get("is_target_app"):
                 self._window = str(event.data.get("window_name") or "?")
                 self._visited.add(self._window)
+            return []
+        if event.kind == "technical" and event.data.get("name") == "activity_holders":
+            if "holders" in event.data:
+                self._holders[event.data.get("pid")] = {**event.data, "seq": event.seq}
             return []
         if event.kind != "telemetry":
             return []
@@ -131,6 +143,10 @@ class MemoryTrendOracle(Oracle):
         slope, r2 = linear_fit(points)
         if slope <= cfg.slope_kb_per_min or r2 <= cfg.r2:
             return []
+        third = max(3, len(points) // 3)
+        parts = (points[:third], points[third:-third], points[-third:])
+        if any(linear_fit(part)[0] <= cfg.slope_kb_per_min for part in parts if len(part) >= 3):
+            return []  # bir kez sıçramış ya da artmış ve durmuş
         self._reported.add(TREND)
         first, last = self._samples[0], self._samples[-1]
         return [
@@ -159,22 +175,33 @@ class MemoryTrendOracle(Oracle):
         """Bitmekte olan sürecin serisi: ömrünün sonunda kalıcı olarak tutulan Activity var mı?"""
         series, credit, seen = self._retained, self._credit, self._seen
         self._retained, self._credit, self._seen, self._visited = [], Counter(), Counter(), set()
+        dump = self._holders.get(self._pid)
         if not series:
             return []
         values = [c for c, _ in series]
         base = min(values) if self._floor is None else min(*values, self._floor)
         self._floor = base
-        if ACTIVITY_LEAK in self._reported or values[-1] - base < ACTIVITY_MIN_GROWTH:
-            return []
         # Ana ekran her örnekte görülür, artışların hepsinde de: artışa oranı düşük olan geri düşer. Eşitlikte
         # ad belirler; küme sırası her çalıştırmada değişir ve pencere parmak izine girer.
         window = min(credit, key=lambda w: (-(credit[w] ** 2) / seen[w], w)) if credit else self._window
+        peak = values.index(max(values))
+        if values[peak] - base >= ACTIVITY_MIN_GROWTH and min(values[peak:]) <= base:
+            self._let_go.add(window)
+        if ACTIVITY_LEAK in self._reported or values[-1] - base < ACTIVITY_MIN_GROWTH:
+            return []
+        proven = int(dump["held_by_app"]) if dump is not None else 0
+        if dump is not None and not proven:
+            return []  # Android tutuyor ya da toplanmayı bekliyordu
+        others = self._holders.values()
+        system_only = any(d["held_by_system"] for d in others) and not any(d["held_by_app"] for d in others)
+        if dump is None and system_only:
+            return []  # bu sürecin dökümü yok; öncekilerde ekranları tutan yalnız Android'di
         held = min(values[-PERSIST_SAMPLES:])
         strong = len(series) > PERSIST_SAMPLES and held - base >= ACTIVITY_MIN_GROWTH
         if strong:
             self._reported.add(ACTIVITY_LEAK)
             proof = f"Son {PERSIST_SAMPLES} ölçümde en az {held}"
-        elif credit and window in self._last_seen:
+        elif credit and window in self._last_seen and window not in self._let_go:
             held = values[-1]
             proof = f"Son ölçümde {held}, aynı ekran önceki bir süreçte de aynı sonucu verdi"
         else:
@@ -189,20 +216,35 @@ class MemoryTrendOracle(Oracle):
             series_text += " → ".join(map(str, shown[SERIES_SHOWN // 2 :]))
         else:
             series_text = " → ".join(map(str, shown))
+        holder = next((h for h in (dump or {}).get("holders") or [] if h["by_app"]), None)
+        blamed = str(holder["activity"]) if holder else window  # döküm biliyorsa tahmine gerek yok
+        confirmed = holder is not None and bool((dump or {}).get("confirmed"))
+        evidence = (
+            f"Bellek dökümünde `{holder['activity']}` ekranını tutan: `{' → '.join(holder['path'])}`."
+            + ("" if confirmed else " Yalnız bir kez bakılabildi; kısa süreli olabilir.")
+            if holder
+            else "Bellek dökümü alınamadığı için ekranı neyin tuttuğu doğrulanmadı."
+        )
         found = FindingCandidate(
             rule_id=ACTIVITY_LEAK,
-            title=(f"Activity sızıntısı olası: kapatılan {held - base} Activity bellekte kalıyor ({window})"),
+            title=(f"Activity sızıntısı olası: kapatılan {held - base} Activity bellekte kalıyor ({blamed})"),
             category=FindingCategory.PERFORMANCE,
-            confidence=Confidence.LIKELY,
-            fingerprint_key=f"activity_leak|{window}",
+            confidence=Confidence.CONFIRMED if confirmed else Confidence.POSSIBLE,
+            fingerprint_key=f"activity_leak|{blamed}",
             description=(
                 "GC'den sonra, görev yığınında olmadığı halde bellekte tutulan Activity sayısı: "
                 f"{series_text}. {proof}: kapatılan Activity'ler "
                 "toplanmıyor (statik referans, kaydı silinmeyen dinleyici, Handler). Sayı en çok "
-                f"`{window}` ekranından sonra arttı."
+                f"`{window}` ekranından sonra arttı. {evidence}"
             ),
-            related_seqs=tuple(s for _, s in series[start:]),
-            extra={"retained": values[start:], "window": window, "held": held, "base": base},
+            related_seqs=(*(s for _, s in series[start:]), *((dump["seq"],) if dump is not None else ())),
+            extra={
+                "retained": values[start:],
+                "window": window,
+                "held": held,
+                "base": base,
+                **({"holder": holder} if holder else {}),
+            },
         )
         if not strong:
             self._weak = self._weak or found

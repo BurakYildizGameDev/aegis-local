@@ -9,7 +9,8 @@ Parmak izi: pencere adı + eşleşen desenin kimliği: aynı ekrandaki aynı tü
 
 (W9) Araç son başlatmada komut satırı argümanı denediyse (`start_component`, `kind: argv`) ve hata metni o
 argümanı adıyla anıyorsa ("Unknown flag: -x") bulgu üretilmez: uygulama geçersiz girdiyi açıkça reddetmiştir,
-mesaj genel değildir.
+mesaj genel değildir. Aynı biçimde, aracın uydurduğu bağlantıdan sonra "Oops! This screen doesn't exist"
+diyen ekran doğru davranıştır (kör oyun turu).
 """
 
 from __future__ import annotations
@@ -69,6 +70,13 @@ LOG_TEXT = re.compile(
 )
 
 
+# Uygulama, açılmak istenen sayfanın olmadığını kullanıcıya söylüyor.
+NOT_FOUND = re.compile(
+    r"(?i)(does(n['’]t| not) exist|not found|no longer exists?|(can['’]?t|could(n['’]t| not)) find|"
+    r"\b404\b|bulunamadı|mevcut değil)"
+)
+
+
 def match_error(text: str) -> str | None:
     if LOG_TEXT.search(text):
         return None
@@ -88,9 +96,13 @@ class ErrorDialogOracle(Oracle):
         out: list[FindingCandidate] = []
         seen: set[str] = set()
         injected = _injected_args(ctx)
-        for text in event.data.get("texts") or []:
+        texts = [str(t) for t in event.data.get("texts") or []]
+        refused = any(NOT_FOUND.search(t) for t in texts) and _opened_made_up_link(ctx)
+        for text in texts:
             ident = match_error(str(text))
             if ident is None or ident in seen:
+                continue
+            if refused and ident.startswith("generic"):
                 continue
             if any(arg in str(text) for arg in injected):
                 continue
@@ -124,6 +136,10 @@ class ErrorDialogOracle(Oracle):
                 )
             )
         return out
+
+
+def _opened_made_up_link(ctx: OracleContext) -> bool:
+    return any(action.type is ActionType.OPEN_DEEP_LINK for action in ctx.recent_actions(3))
 
 
 def _injected_args(ctx: OracleContext) -> tuple[str, ...]:

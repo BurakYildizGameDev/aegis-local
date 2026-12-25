@@ -73,6 +73,7 @@ from aegis.drivers.android.emulator import (
 from aegis.drivers.android.exit_info import enrich_process_death
 from aegis.drivers.android.exit_info import fetch as fetch_exit_info
 from aegis.drivers.android.frames import FrameCounter
+from aegis.drivers.android.holders import HolderProbe
 from aegis.drivers.android.input import AppTarget, InputPerformer
 from aegis.drivers.android.install import (
     ApkMeta,
@@ -206,6 +207,7 @@ class AndroidDriver(BaseDriver):
         self._cpu = CpuSampler()
         self._cpu_main = CpuSampler()
         self._notices: list[dict[str, Any]] = []
+        self._holders: HolderProbe | None = None
         self._system_ca: SystemCa | None = None
         self._tunnel: WireGuardTunnel | None = None
         self._exit_info_warned = False
@@ -382,6 +384,7 @@ class AndroidDriver(BaseDriver):
                 meta.activities, meta.package, meta.launcher, self.config.static.ignore_packages
             ),
             debuggable=meta.debuggable,
+            network_access=meta.internet,
         )
         return self._app
 
@@ -776,6 +779,8 @@ class AndroidDriver(BaseDriver):
                     )
                     if records is not None:
                         metrics["activity_records"] = float(records)
+                        if foreground:
+                            self._ask_holders(app, pid, metrics)
             cpu_percent = self._sample_cpu(pid, metrics)
             if foreground and self._last_screen is not None and not self._last_screen.tree_available:
                 frames = self._frames.sample(app.app_id)
@@ -800,6 +805,17 @@ class AndroidDriver(BaseDriver):
     def _auto(setting: bool | str, app: AppInfo) -> bool:
         """`auto` → debuggable ise açık; `true` da run-as gerektirdiği için debuggable olmadan çalışmaz."""
         return bool(app.debuggable) and (setting == "auto" or setting is True)
+
+    def _ask_holders(self, app: AppInfo, pid: int, metrics: dict[str, float]) -> None:
+        """Yığında olmayan Activity kalıcı görünüyorsa onu tutanı bellek dökümünden bulur (ADR 0061)."""
+        if not self.cfg.telemetry.activity_holders:
+            return
+        if self._holders is None or self._holders.package != app.app_id:
+            self._holders = HolderProbe(self.adb, app.app_id, self.clock.sleep, self.clock.now)
+        excess = int(metrics.get("activities", 0) - metrics["activity_records"])
+        notice = self._holders.sample(pid, excess)
+        if notice is not None:
+            self._notices.append(notice)
 
     def _force_gc(self, app: AppInfo, pid: int) -> bool:
         """ART'ta SIGUSR1 GC tetikler (ADR 0023). Debuggable uygulamada `run-as`; değilse root'lu

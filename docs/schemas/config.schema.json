@@ -207,6 +207,11 @@
     "AndroidTelemetryConfig": {
       "additionalProperties": false,
       "properties": {
+        "activity_holders": {
+          "default": true,
+          "title": "Activity Holders",
+          "type": "boolean"
+        },
         "fd_metrics": {
           "anyOf": [
             {

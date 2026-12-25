@@ -87,3 +87,9 @@ güvenip güvenmediği henüz belli değilken gelen ret, doğrulama penceresi do
   (`static.depth: manifest` kod dizelerine bakmaz) bulgu değil, sınırlama olarak görünür.
 - Sınırlama: geçirilen adresin içeriği koşunun kalanında hiç denenmez.
 - `wireguard`, `system_store_root` ve `apex_inject` A13.4'tedir; seçilirse koşu başlamaz.
+
+## Ek (2026-12-25): internet izni olmayan uygulama
+
+Kör oyun turunda (koşu 51681437425) internet izni istemeyen oyunlara `c.tenor.com` ve `www.youtube.com` gibi adreslerin reddi
+yazıldı. Proxy ayarı cihazın tamamı için geçerli olduğundan bunlar başka süreçlerindi. Artık `AppInfo.network_access` alanı
+(Android: `INTERNET` izni) `false` ise gelen trafiğin hiçbiri uygulamaya yazılmaz. Bilinmiyorsa (`null`) eski kurallar geçerlidir.

@@ -294,6 +294,7 @@ class AppInfo(ContractModel):
     launcher_entry: str | None = None  # Android launcher Activity
     declared_screens: tuple[str, ...] = ()  # Android: manifest Activity listesi (kapsama ölçümü)
     debuggable: bool | None = None
+    network_access: bool | None = None  # False: sistem uygulamaya ağ izni vermiyor (Android: INTERNET yok)
 
 
 class EntryPoints(ContractModel):

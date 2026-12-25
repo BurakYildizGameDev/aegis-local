@@ -1,0 +1,60 @@
+# 0061 — Activity sızıntısı bellek dökümüyle doğrulanır
+
+| Alan | Değer |
+|---|---|
+| **Durum** | Önerildi |
+| **Tarih** | 2026-12-25 |
+| **Faz** | 22d |
+| **İlgili** | ADR 0023 (GC), ADR 0038 ve 0039 (`PERF-MEM-002`), ADR 0010 (gizlilik) |
+
+## Bağlam
+
+`PERF-MEM-002`, temizlikten sonra bellekte kalan kapatılmış Activity'leri sayar. Kör oyun turunda (koşu 51681437425) dört
+uygulamada uyarı verdi. Aynı uygulamaların bellek dökümü LeakCanary'nin çözücüsüyle incelendi (koşu 51685091135):
+
+| Uygulama | Tutan | Sonuç |
+|---|---|---|
+| Tangram | uygulamanın statik dinleyici listesi | gerçek |
+| McSweepy | uygulamadaki statik yaşam döngüsü nesnesi | gerçek |
+| Wortmühle | `android.app.UiModeManager` (Android 14'ün bilinen hatası) | yanlış |
+| Calculate | hiçbir şey; tam temizlikte silindi | yanlış |
+
+Sayı tek başına bu ayrımı yapamaz. Eşiği yükseltmek, yavaş biriken gerçek sızıntıları da gizlerdi.
+
+## Karar
+
+1. Yığında olmayan en az 2 Activity iki ölçüm üst üste görülürse ve uygulama öndeyse `am dumpheap -g` ile döküm alınır.
+   `-g`, dökümden önce tam temizlik yaptırır.
+2. Dökümü araç kendisi çözer (`drivers/android/heap.py`); Java ya da ek paket gerekmez. Kökten kapatılmış Activity'ye giden
+   güçlü başvurular izlenir. Zayıf, yumuşak ve sonlandırma başvuruları sayılmaz.
+3. Yolda Android ve Java sınıfları dışında bir nesne varsa sızıntı uygulamanındır (içindeki kütüphaneler dahil). Kapatılmış
+   ekranın kendi görünümleri bunun dışındadır: sistemin tuttuğu bir görünüm uygulamayı suçlu yapmaz.
+4. Uygulama tutuyorsa en az 12 sn sonra yeniden bakılır; aynı tutan sürüyorsa bulgu CONFIRMED olur ve yol yazılır. Tek
+   dökümde kaldıysa POSSIBLE'dır: 5 sn'lik bir zamanlayıcı da ekranı tutar (ölçüldü: No Thanks). Tutan yoksa ya da yalnız Android ise bulgu üretilmez. Döküm
+   alınamadıysa bulgu POSSIBLE kalır ve bunu söyler.
+5. Döküm uygulamanın bütün belleğidir. Bilgisayarın diskine yazılmaz, cihazdaki kopyası hemen silinir; olay kaydına yalnız
+   sınıf ve alan adları girer.
+6. Koşu başına en çok 6 döküm alınır. Aynı süreçte yeniden sormak için fazlalığın en az 2 artması gerekir.
+   `platform.android.telemetry.activity_holders: false` kapatır.
+
+7. `PERF-MEM-001`, artış pencerenin her üçte birinde sürüyorsa bildirilir; bir kez sıçrayıp duran bellek sızıntı değildir
+   (ölçüldü: Word Tracer, Kakuro).
+8. İkinci bakış aynı süreçte yapılır: her açılışta yeniden kurulan sayaç kalıcı sayılmaz. Dökümü alınamayan süreçte, aynı
+   koşunun önceki dökümlerinde ekranları yalnız Android tutuyorsa uyarı verilmez.
+9. Tutulan ekranların hepsi aynı süreçte sonradan bırakıldıysa, o ekran kısa süreçlerin son örneğine dayanarak bildirilmez
+   (ölçüldü: Letterbox).
+10. Bulguda ekranın adı dökümden alınır; döküm yoksa sayının en çok arttığı ekran yazılır.
+
+## Ölçüm
+
+İkinci kör turda (koşu 51688933918) dökümler alındı ama motor onları kurala iletmiyordu; uyarılar "doğrulanmadı" diye çıktı.
+Dökümlere göre uyarı verilen uygulamaların çoğunda ekranı Android tutuyordu. Bağlantı motorun içinden geçen bir testle korunur.
+
+Üçüncü kör turda (16 yeni oyun, koşu 51694157549) 12 uyarının 2'si yanlıştı (ilk turda 8/16, ikincide en az 7/15). Dökümle
+kesinleşen iki sızıntı uyarısı da kaynak kodda doğrulandı. Yanlış olan ikisi 7. ve 9. kararla giderildi.
+
+## Sonuçlar
+
+- Döküm sırasında uygulama birkaç saniye durur.
+- Kodu küçültülmüş uygulamada sınıf adları da kısadır (`d.a.f`); yol yine de geliştiricinin eşleme dosyasıyla çözülebilir.
+- Android'in tuttuğu ekranın yanında uygulamanın da kısa süreli tuttuğu bir ekran varsa bulgu üretilebilir.

@@ -27,6 +27,11 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
   GitHub'ın Mac'inde saniyede 0,1–0,5 eylem (hedef 1).
 
 ### Düzeltildi
+- Android: Activity sızıntısı (`PERF-MEM-002`) bellek dökümüyle doğrulanır ve bulguda ekranı tutan sınıf yazar. Android'in
+  kendisinin tuttuğu ya da toplanmayı bekleyen ekranlar bildirilmez (ADR 0061).
+- Bellek artışı (`PERF-MEM-001`) yalnız sürekliyse bildirilir; bir kez sıçrayıp duran bellek sızıntı sayılmaz.
+- Aracın uydurduğu bağlantıya "bu sayfa yok" diyen ekran `UX-ERRDLG-001` sayılmaz.
+- Android: internet izni olmayan uygulamaya, cihazdaki başka süreçlerin ağ trafiği ve sertifika reddi yazılmaz.
 - Android: ayrıntılı donma kaydı geç gelirse ANR bulgusunda ekran adı kısa kayıttan alınır.
 - Android: yalnızca ARM için derlenmiş uygulama x86 emülatörde çeviriyle çalışıyorsa raporda belirtilir; yerel çökmeleri,
   ANR'leri ve ölümleri "olası" sayılır. Kendini sürekli kapatan uygulama da raporun sınırlamalarına yazılır.

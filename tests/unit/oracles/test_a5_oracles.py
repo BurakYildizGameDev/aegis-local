@@ -7,7 +7,7 @@ from typing import Any
 import pytest
 
 from aegis.core.events import RunEvent
-from aegis.core.findings import Confidence
+from aegis.core.findings import Confidence, FindingCandidate
 from aegis.oracles.anr import DIALOG_GRACE_S, AnrOracle
 from aegis.oracles.cpu_hang import CpuHangOracle
 from aegis.oracles.crash import CrashOracle
@@ -243,11 +243,70 @@ def test_activity_leak_judged_at_end_of_process() -> None:
     out += held(oracle, ctx, [3])
     assert out == []  # karar süreç bitince
     [c] = oracle.finalize(ctx)
-    assert (c.rule_id, c.confidence) == ("PERF-MEM-002", Confidence.LIKELY)
+    assert (c.rule_id, c.confidence) == ("PERF-MEM-002", Confidence.POSSIBLE)  # döküm yok
     assert c.fingerprint_key == "activity_leak|.Leaky"  # sayı en çok bu ekrandan sonra arttı
     assert (c.extra["retained"], c.extra["held"], c.extra["base"]) == ([1, 1, 2, 3, 3], 3, 1)
     assert "kapatılan 2 Activity" in c.title
     assert oracle.finalize(ctx) == []  # bir kez
+
+
+def test_memory_that_grew_and_stopped_is_not_a_trend() -> None:
+    """İkinci kör tur, Word Tracer: 63 → 73 MB, son iki dakikada değişmedi."""
+    oracle, ctx = MemoryTrendOracle(), Ctx()
+    grown = [min(60_000 + i * 700, 74_000) for i in range(60)]
+    assert not [c for i, kb in enumerate(grown) for c in oracle.on_event(ctx, tele(120.0 + i * 8, kb))]
+
+
+def test_one_jump_in_memory_is_not_a_trend() -> None:
+    """Üçüncü kör tur, Kakuro: 74 MB düz, bir dakikada 92, sonra yavaşça 96."""
+    oracle, ctx = MemoryTrendOracle(), Ctx()
+    jump = [74_000 + min(max(i - 20, 0) * 1800, 18_000) + max(i - 30, 0) * 300 for i in range(60)]
+    assert not [c for i, kb in enumerate(jump) for c in oracle.on_event(ctx, tele(120.0 + i * 5, kb))]
+
+
+def test_screens_released_later_are_not_a_leak_in_the_next_process() -> None:
+    """Üçüncü kör tur, Letterbox: 3 ekran bir süre tutulup bırakıldı; sonra iki kısa süreç 2 ile bitti."""
+
+    def judged(first: list[int]) -> list[FindingCandidate]:
+        oracle, ctx = MemoryTrendOracle(), Ctx()
+        for pid, series in enumerate((first, [0, 1, 2], [0, 1, 2]), start=1):
+            for count in series:
+                oracle.on_event(ctx, screen(".Animals"))
+                metrics = {"activities": count, "activity_records": 0, "gc_forced": 1.0}
+                oracle.on_event(ctx, tele(1.0, pid=pid, **metrics))
+        return oracle.finalize(ctx)
+
+    assert len(judged([0, 0])) == 1
+    assert judged([0, 2, 3, 3, 0, 0]) == []
+
+
+def judged_with(app: int, system: int, pid: int = 7, confirmed: bool = True) -> list[FindingCandidate]:
+    """Sayı sızıntı gösteriyor (0 → 3); dökümde `app` ekranı uygulama, `system` ekranı Android tutuyor."""
+    oracle, ctx = MemoryTrendOracle(), Ctx()
+    path = ["com.t.Prefs.listeners", "com.t.Main$1.this$0"]
+    held = [{"activity": ".Main", "by_app": True, "count": app, "path": path}] if app else []
+    for retained in (0, 1, 3, 3):
+        oracle.on_event(ctx, tele(1.0, pid=7, activities=retained, activity_records=0, gc_forced=1.0))
+    data = {"name": "activity_holders", "pid": pid, "holders": held, "confirmed": confirmed}
+    counts = {"held_by_app": app, "held_by_system": system}
+    oracle.on_event(ctx, RunEvent(seq=90, ts=1, kind="technical", data={**data, **counts}))
+    return oracle.finalize(ctx)
+
+
+def test_heap_dump_decides_whether_the_leak_belongs_to_the_app() -> None:
+    """Kör turda birini Android tutuyordu, biri çöptü, ikisi gerçekti (ADR 0061)."""
+    [c] = judged_with(app=3, system=0)
+    assert c.confidence is Confidence.CONFIRMED
+    assert "`com.t.Prefs.listeners → com.t.Main$1.this$0`" in c.description
+    assert 90 in c.related_seqs
+    assert c.fingerprint_key == "activity_leak|.Main"  # ekranın adı dökümden
+    [once] = judged_with(app=3, system=0, confirmed=False)
+    assert once.confidence is Confidence.POSSIBLE
+    assert judged_with(app=0, system=3) == []
+    assert judged_with(app=0, system=0) == []
+    [other] = judged_with(app=0, system=0, pid=8)  # başka süreçteki çöp bunu aklamaz
+    assert other.confidence is Confidence.POSSIBLE
+    assert judged_with(app=0, system=3, pid=8) == []  # ama Android'in tuttuğu biliniyorsa neden aynıdır
 
 
 def test_activity_leak_reported_when_the_process_changes() -> None:

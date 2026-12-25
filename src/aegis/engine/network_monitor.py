@@ -25,6 +25,7 @@ class NetworkMonitor:
     def __init__(self, declared_hosts: Iterable[str] = (), exclusive: bool = False) -> None:
         self._exclusive = exclusive  # WireGuard tüneli: yalnızca hedef uygulamanın trafiği gelir (ADR 0032)
         self._declared = {h.lower() for h in declared_hosts}  # statik analizin APK'da bulduğu adresler
+        self.app_offline = False  # uygulamanın ağ izni yok: gelen trafik cihazdaki başka süreçlerindir
         self.flows = 0
         self.decrypted: set[str] = set()
         self.rejected: set[str] = set()
@@ -38,6 +39,8 @@ class NetworkMonitor:
         """`foreign`: bu sırada önde başka bir uygulama vardı."""
         if is_tool_host(host):
             return TrafficOwner.TOOL
+        if self.app_offline:
+            return TrafficOwner.SYSTEM
         if decrypted or self._certain(host):
             return TrafficOwner.APP  # proxy CA'sına yalnızca hedef uygulama güvenir
         if is_system_host(host):

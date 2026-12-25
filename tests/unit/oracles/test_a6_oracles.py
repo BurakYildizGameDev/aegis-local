@@ -7,6 +7,7 @@ from typing import Any
 import pytest
 
 from aegis.core.events import RunEvent
+from aegis.core.models import Action, ActionType
 from aegis.oracles.crash import CrashOracle
 from aegis.oracles.error_dialog import ErrorDialogOracle, match_error
 from aegis.oracles.ui_stuck import UiStuckOracle
@@ -146,6 +147,26 @@ def test_error_dialog_one_finding_per_pattern_and_target_only() -> None:
         "screen_observed", window_name=".Browser", is_target_app=False, texts=["Something went wrong"]
     )
     assert oracle.on_event(ctx, foreign) == []
+
+
+def test_page_not_found_after_a_made_up_link_is_correct_behaviour() -> None:
+    """Kör oyun turu: aracın uydurduğu bağlantıya "Oops! This screen doesn't exist" yanıtı bulgu oldu."""
+
+    class LinkCtx(Ctx):
+        def recent_actions(self, n: int) -> list[Action]:
+            return [
+                Action(action_id="A1", type=ActionType.OPEN_DEEP_LINK, payload="x://y/1", origin="static")
+            ]
+
+    def found(ctx: Ctx, *texts: str) -> int:
+        shown = ev("screen_observed", window_name=".Main", is_target_app=True, texts=list(texts))
+        return len(ErrorDialogOracle().on_event(ctx, shown))
+
+    page = ("Oops!", "This screen doesn't exist.")
+    assert found(LinkCtx(), *page) == 0
+    assert found(Ctx(), *page) == 1  # bağlantı denenmedi: uygulama kendi sayfasını bulamıyor
+    assert found(LinkCtx(), "Oops!") == 1  # ne olduğunu söylemiyor
+    assert found(LinkCtx(), "null", "Page not found") == 1  # ham metin yine de hata
 
 
 def test_error_dialog_marks_network_and_tls_text() -> None:

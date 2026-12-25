@@ -1,0 +1,116 @@
+# Dördüncü kör oyun turu (Faz 22d): üçüncü turdaki düzeltmelerden sonra, hiç denenmemiş 16 oyun; internet izni istemezler. 2026-12-25'te F-Droid'den
+# mekanik seçildi (tohum 20261228, motor başına en çok 6, motorsuz en çok 10) ve koşudan önce incelenmedi. Turdan sonra
+# düzeltme yapılırsa ölçülen yanlış alarm oranı düzeltmeden önceki hâlidir.
+uygulamalar:
+  quinb-4-players-reaction-game:
+    paket: xyz.deepdaikon.quinb
+    surum_kodu: 10
+    dosya: xyz.deepdaikon.quinb_10.apk
+    sha256: bd720d019b85bac7aa08013bf2b50f331d76d736bfe681753a43c8215e002d69
+    arayuz: "Flutter"
+    ag: false
+  cards-with-cats:
+    paket: com.dozingcatsoftware.cardswithcats
+    surum_kodu: 14
+    dosya: com.dozingcatsoftware.cardswithcats_14.apk
+    sha256: 177c36dae6c23468ab1674389f9f39d304ab62e33b18dfa298227ccdf0ced17e
+    arayuz: "Flutter"
+    ag: false
+  echo-tiles-play-your-music:
+    paket: com.sidhant.echotiles
+    surum_kodu: 33
+    dosya: com.sidhant.echotiles_33.apk
+    sha256: eacfb2e267316d9f8c89d190bb858b14c96c3d6c5195b5a43fd28565c30b6691
+    arayuz: "Flutter"
+    ag: false
+  anuto-td:
+    paket: ch.logixisland.anuto
+    surum_kodu: 34
+    dosya: ch.logixisland.anuto_34.apk
+    sha256: 3b57a70201d631d081ff480e8b958a6a7dd6fdc116d611bd1b66e76e3f06ccd9
+    arayuz: "Android"
+    ag: false
+  xeonjia-ice-adventures:
+    paket: xyz.deepdaikon.xeonjia
+    surum_kodu: 21
+    dosya: xyz.deepdaikon.xeonjia_21.apk
+    sha256: 166ebdca75a1d171717ce1aa12571b0b627ebde7c3006058a704288cbe1aa413
+    arayuz: "Flutter"
+    ag: false
+  matrix-puzzle:
+    paket: com.sidhant.matrixpuzzle
+    surum_kodu: 53
+    dosya: com.sidhant.matrixpuzzle_53.apk
+    sha256: 5708e0ed0d7c77264a687bf5a31ff49cd330ae8330a9468b843de687bb108676
+    arayuz: "Flutter"
+    ag: false
+  daily-crossword:
+    paket: com.sidhant.dailycrossword
+    surum_kodu: 33
+    dosya: com.sidhant.dailycrossword_33.apk
+    sha256: 0a5ce442dcd50d2949b30b4a83d8731fce479bba093850caa501e1aeb6a3e26f
+    arayuz: "Flutter"
+    ag: false
+  space-trader-classic:
+    paket: io.github.lunchwine.spacetraderclassic
+    surum_kodu: 905
+    dosya: io.github.lunchwine.spacetraderclassic_905.apk
+    sha256: 87cbbb0a085e035b4d0f2883683541738a0ac484c088d4987ba4e6679a742ac6
+    arayuz: "Android"
+    ag: false
+  pianoli:
+    paket: com.nicobrailo.pianoli
+    surum_kodu: 27
+    dosya: com.nicobrailo.pianoli_27.apk
+    sha256: 45ae187fffe912503f2af1afa5d891f256bf091627bc587b72b0ef547c165da2
+    arayuz: "Android"
+    ag: false
+  digits:
+    paket: eu.mokrzycki.learndigits
+    surum_kodu: 8
+    dosya: eu.mokrzycki.learndigits_8.apk
+    sha256: edbd8a37fbcd03e5293bceea04acbff2c1a828e591f4e7de1b9ef1ef6a44ba8c
+    arayuz: "Android"
+    ag: false
+  reckoning-skills-privacy-friendly:
+    paket: org.secuso.privacyfriendlyrecknoningskills
+    surum_kodu: 6
+    dosya: org.secuso.privacyfriendlyrecknoningskills_6.apk
+    sha256: b4d80291d6172604699f10002745831fc41fc3dde924a2da948f7767ae0a42ab
+    arayuz: "Android"
+    ag: false
+  solitairecg:
+    paket: net.sourceforge.solitaire_cg
+    surum_kodu: 4010
+    dosya: net.sourceforge.solitaire_cg_4010.apk
+    sha256: 39411dd82b0f2b274ef803f48d501fc102ab10bcb19bb7894433d17454765825
+    arayuz: "Android"
+    ag: false
+  sopa-de-letras:
+    paket: app.sopadeletras
+    surum_kodu: 24
+    dosya: app.sopadeletras_24.apk
+    sha256: f6d08daf6d030372d10b2fa6d2ace4c1f9ede337edc2b395282d1cfd90c2e0e4
+    arayuz: "Android"
+    ag: false
+  minesweeper-privacy-friendly:
+    paket: org.secuso.privacyfriendlyminesweeper
+    surum_kodu: 100
+    dosya: org.secuso.privacyfriendlyminesweeper_100.apk
+    sha256: cfd5aa57b5dafdf688a6ff2ef2e580b0ab636a47d71bd0e51db2ca21ce7cadff
+    arayuz: "Android"
+    ag: false
+  boop:
+    paket: com.derpbiscuit.boop
+    surum_kodu: 8
+    dosya: com.derpbiscuit.boop_8.apk
+    sha256: 2f4889bc8f23b7d0f65a3e472db96b4924ac535369252765c2993af56eab75cb
+    arayuz: "Android"
+    ag: false
+  battleship-game-privacy-friendly:
+    paket: org.secuso.privacyfriendlybattleship
+    surum_kodu: 101
+    dosya: org.secuso.privacyfriendlybattleship_101.apk
+    sha256: beeedcbbefc3b013242926f11f51194900d00f0578def44c8d2a3cf924d800e0
+    arayuz: "Android"
+    ag: false

@@ -58,6 +58,7 @@ class ApkMeta:
     launcher: str | None
     activities: tuple[str, ...]
     obb: bool = False  # pakette kurulmayan OBB verisi var
+    internet: bool | None = None  # INTERNET izni isteniyor mu; None: bilinmiyor
     label: str | None = None  # uygulama adı: sistem diyaloğunun hangi uygulamaya ait olduğunu ayırt eder
 
 
@@ -180,6 +181,7 @@ def read_apk_meta(path: Path) -> ApkMeta:
         launcher=apk.get_main_activity(),
         activities=tuple(apk.get_activities()),
         obb=has_obb(parts[0].parent),
+        internet="android.permission.INTERNET" in apk.get_permissions(),
         label=_app_label(apk),
     )
 
