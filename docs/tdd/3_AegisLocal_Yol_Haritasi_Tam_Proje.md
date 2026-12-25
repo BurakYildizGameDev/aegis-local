@@ -690,7 +690,7 @@ koruma aşma yapılmaz.
   - [x] Arka planda kapatılınca bozulan ya da kaybolan kayıt dosyası (ADR 0060)
 - **22c — Oyun hareketleri**
   - Sürükleme ve basılı tutma denendi, yararı görülmediği için eklenmedi (ADR 0059)
-  - [ ] Çoklu dokunma: önce, oyunun hamleye tepki verip vermediğini ayırt eden bir ölçü gerekiyor
+  - İki parmakla dokunma denendi, sırayla basmaya üstünlüğü görülmediği için eklenmedi (ADR 0062)
 - **22d — Oyun turu**
   - [x] Farklı motorlarla yapılmış 17 açık kaynak Android oyunu (Godot, libGDX, SDL, Unity; #92)
   - [ ] Yanlış alarm oranı ≤ %10
