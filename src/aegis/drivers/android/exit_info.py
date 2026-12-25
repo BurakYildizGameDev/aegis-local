@@ -44,7 +44,19 @@ _TEXT_REASONS = {
     "EXIT SELF": "EXIT_SELF",
 }
 # Araç dışında da olabilen ama çökme sayılmayan "beklenen" sebepler.
-BENIGN = frozenset({"USER_REQUESTED", "USER_STOPPED", "EXIT_SELF", "PACKAGE_UPDATED", "PACKAGE_STATE_CHANGE"})
+# İzin geri alınınca ve bağlı olunan sistem sağlayıcısı ölünce süreci Android bitirir: hata onun değil
+# (kör tur: Etar'da kesin alarm izni, Anti-Vocale'de indirme sağlayıcısı).
+BENIGN = frozenset(
+    {
+        "USER_REQUESTED",
+        "USER_STOPPED",
+        "EXIT_SELF",
+        "PACKAGE_UPDATED",
+        "PACKAGE_STATE_CHANGE",
+        "PERMISSION_CHANGE",
+        "DEPENDENCY_DIED",
+    }
+)
 
 _RECORD = re.compile(r"^\s*ApplicationExitInfo #\d+:\s*$", re.MULTILINE)
 _REASON = re.compile(r"\breason=(?P<code>-?\d+)?\s*(?:\((?P<text>[^)]*)\))?")

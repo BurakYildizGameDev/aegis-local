@@ -128,11 +128,26 @@ def test_ui_stuck_suppressed_by_recent_anr() -> None:
         ("2026-12-15 16:21:14.112 ERROR: java.net.UnknownHostException: Unable to resolve host", None),
         ("12-15 16:21:14.112 E/Sync: An error occurred", None),
         ("16:21:28 [main] WARN Something went wrong", None),
+        (
+            "12-25 02:15:12:617 E/l(55) : Error loading bookmarks java.io.IOException: baseUrl is not set",
+            None,
+        ),
         ("Error at 16:21: Something went wrong", "generic_en"),
     ],
 )
 def test_error_patterns(text: str, ident: str | None) -> None:
     assert match_error(text) == ident
+
+
+@pytest.mark.parametrize("heading", ["Frequently asked questions", "FAQ", "Sıkça Sorulan Sorular"])
+def test_question_title_on_a_help_page_is_not_an_error(heading: str) -> None:
+    texts = [heading, "Which model should I use?", "Something went wrong"]
+    seen = ev("screen_observed", window_name=".Help", is_target_app=True, texts=texts)
+    assert ErrorDialogOracle().on_event(Ctx(), seen) == []
+    raw = ev("screen_observed", window_name=".Help", is_target_app=True, texts=[heading, "null"])
+    assert len(ErrorDialogOracle().on_event(Ctx(), raw)) == 1  # ham değer yardım sayfasında da hatadır
+    link = ev("screen_observed", window_name=".Main", is_target_app=True, texts=["Read the FAQ", texts[-1]])
+    assert len(ErrorDialogOracle().on_event(Ctx(), link)) == 1  # yalnız bağlantı: yardım sayfası değil
 
 
 def test_error_dialog_one_finding_per_pattern_and_target_only() -> None:

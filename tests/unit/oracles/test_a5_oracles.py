@@ -257,6 +257,38 @@ def test_memory_that_grew_and_stopped_is_not_a_trend() -> None:
     assert not [c for i, kb in enumerate(grown) for c in oracle.on_event(ctx, tele(120.0 + i * 8, kb))]
 
 
+def test_growth_that_almost_stopped_is_not_a_trend() -> None:
+    """AuraOrbit: iki sıçramadan sonra duran bellek, çöp toplama dalgasıyla eşiği kıl payı geçiyordu."""
+    ctx = Ctx()
+    oracle = MemoryTrendOracle()
+    series = [50_000 + min(i, 40) * 2_200 + max(i - 40, 0) * 200 for i in range(61)]
+    assert not [c for i, kb in enumerate(series) for c in oracle.on_event(ctx, tele(120.0 + i * 5, kb))]
+
+
+@pytest.mark.parametrize(
+    ("by_app", "screen_every", "kb_per_sample", "reported"),
+    [
+        (0, 3, 500, False),  # Moonlight: artış Android'in tuttuğu ekranlar kadar
+        (0, 3, 3_000, True),  # ekranların açıklayamayacağı kadar büyük
+        (0, 1000, 500, True),  # ekran sayısı artmıyor
+        (1, 3, 500, True),  # ekranı uygulama tutuyor
+    ],
+)
+def test_growth_from_screens_held_by_android_is_not_the_apps(
+    by_app: int, screen_every: int, kb_per_sample: int, reported: bool
+) -> None:
+    ctx = Ctx()
+    oracle = MemoryTrendOracle()
+    found = []
+    for i in range(90):
+        if i == 5:
+            dump = {"name": "activity_holders", "pid": 1, "confirmed": False, "holders": []}
+            oracle.on_event(ctx, ev("technical", **dump, held_by_app=by_app, held_by_system=2))
+        kept = {"activities": 1 + i // screen_every, "activity_records": 1, "gc_forced": 1.0}
+        found += oracle.on_event(ctx, tele(i * 5.0, 50_000 + i * kb_per_sample, **kept))
+    assert [c.rule_id for c in found] == (["PERF-MEM-001"] if reported else [])
+
+
 def test_one_jump_in_memory_is_not_a_trend() -> None:
     """Üçüncü kör tur, Kakuro: 74 MB düz, bir dakikada 92, sonra yavaşça 96."""
     oracle, ctx = MemoryTrendOracle(), Ctx()

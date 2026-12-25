@@ -65,9 +65,13 @@ NETWORK_TEXT = re.compile(
 # Uygulamanın kendi log görüntüleyicisi: zaman damgası + düzey taşıyan satırlar hata mesajı değil, kaydın
 # kendisidir (A17 körlemesine tur: bildirim uygulamasının "Logs" ekranı). `16:21:14.112 ERROR:`, `E/Tag:`.
 LOG_TEXT = re.compile(
-    r"\d{1,2}:\d{2}:\d{2}(?:[.,]\d+)?\s*(?:\[[^\]]*\]\s*)?"
+    r"\d{1,2}:\d{2}:\d{2}(?:[.,:]\d+)?\s*(?:\[[^\]]*\]\s*)?"
     r"(?:[VDIWEF]/|\b(?:TRACE|DEBUG|INFO|WARN(?:ING)?|ERRO(?:R)?|FATAL|VERBOSE)\b)"
 )
+
+
+# Yardım sayfası: "Something went wrong" burada bir sorunun başlığıdır (kör tur: Anti-Vocale).
+HELP_PAGE = re.compile(r"(?i)^\s*(frequently asked questions|faqs?|s[ıi]k(ça)? sorulan(lar| sorular))\s*$")
 
 
 # Uygulama, açılmak istenen sayfanın olmadığını kullanıcıya söylüyor.
@@ -98,11 +102,12 @@ class ErrorDialogOracle(Oracle):
         injected = _injected_args(ctx)
         texts = [str(t) for t in event.data.get("texts") or []]
         refused = any(NOT_FOUND.search(t) for t in texts) and _opened_made_up_link(ctx)
+        help_page = any(HELP_PAGE.search(t) for t in texts)
         for text in texts:
             ident = match_error(str(text))
             if ident is None or ident in seen:
                 continue
-            if refused and ident.startswith("generic"):
+            if (refused or help_page) and ident.startswith("generic"):
                 continue
             if any(arg in str(text) for arg in injected):
                 continue

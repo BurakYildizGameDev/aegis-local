@@ -29,6 +29,9 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 ### Düzeltildi
 - Android: Activity sızıntısı (`PERF-MEM-002`) bellek dökümüyle doğrulanır ve bulguda ekranı tutan sınıf yazar. Android'in
   kendisinin tuttuğu ya da toplanmayı bekleyen ekranlar bildirilmez (ADR 0061).
+- 49 uygulamalık kör turun yanlış uyarıları giderildi: Android'in izin değişince ya da kendi sağlayıcısı ölünce kapattığı
+  süreç, uygulamanın kendi kayıt ekranı, yardım sayfasındaki soru başlığı, yalnız Android'in tuttuğu ekranlardan ya da
+  artıp duran bellekten gelen artış.
 - Bellek artışı (`PERF-MEM-001`) yalnız sürekliyse bildirilir; bir kez sıçrayıp duran bellek sızıntı sayılmaz.
 - Aracın uydurduğu bağlantıya "bu sayfa yok" diyen ekran `UX-ERRDLG-001` sayılmaz.
 - Android: internet izni olmayan uygulamaya, cihazdaki başka süreçlerin ağ trafiği ve sertifika reddi yazılmaz.
