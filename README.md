@@ -4,7 +4,8 @@ Android, Windows ve iOS uygulamalarını kendi bilgisayarınızda otomatik deney
 gezer, alanlara beklenmedik girdiler yazar ve stres uygular. Bulduğu her hatayı kanıtı ve tekrar üretme komutuyla
 raporlar. Hiçbir veriyi dışarı göndermez.
 
-**Son sürüm:** v1.3.0 (Android ve Windows masaüstü; iOS'ta statik analiz ve simülatör). Yenilikler:
+**Son sürüm:** v1.3.1 (Android ve Windows masaüstü; iOS'ta statik analiz ve simülatör). 1.3.1 bir düzeltme sürümüdür
+([değişiklikler](CHANGELOG.md)). 1.3 ile gelenler:
 
 - **Oyunlar:** düğmeler ekran görüntüsünden bulunur; siyah kalan ve donan ekran, bozulan kayıt dosyası yakalanır.
 - **iOS:** statik analiz ve simülatör koşusu.
@@ -116,7 +117,7 @@ Windows koşularında `replay` ve `minimize` de `--allow-unisolated` ister.
 
 ## Üzerinde çalışılanlar
 
-- **Oyunlar:** Araç oyunu oynamaz, yalnız dokunur. Aynı anda birden çok parmakla dokunma henüz yok.
+- **Oyunlar:** Araç oyunu oynamaz, yalnız dokunur. İki parmakla dokunma ölçüldü, yararı görülmediği için eklenmedi.
 - **Yanlış uyarılar:** Son kör turda uyarıların %7'si yanlıştı; oran yeni uygulamalarla ölçülmeye devam edecek.
 
 ## Etik kullanım
