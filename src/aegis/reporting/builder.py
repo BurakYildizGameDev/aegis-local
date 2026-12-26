@@ -8,12 +8,13 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import re
 from collections import Counter
 from statistics import median
 from typing import Any
 
 from aegis.core.events import EventReader, RunEvent
-from aegis.core.findings import EvidenceRef, Finding, Severity
+from aegis.core.findings import Confidence, EvidenceRef, Finding, Severity
 from aegis.core.models import AppInfo, DeviceInfo, NetworkMode
 from aegis.core.network import CaptureStatus, netloc
 from aegis.core.report import Report, ReportRun, ReportSummary
@@ -35,6 +36,17 @@ NORMAL_REASONS = {
     "stopped",
     "authz_complete",
 }
+HANG_WINDOW_S = 300.0  # cihazın kendi donması ile uygulamanınki arasında en çok bu kadar süre
+# Android'in kendi süreci ya da arayüzü donmuş ("Process system isn't responding").
+_DEVICE_HANG = re.compile(
+    r"\b(process system|system ui)\b|\bsystem (işlemi|süreci)|sistem arayüzü", re.IGNORECASE
+)
+DEVICE_HANG_NOTE = (
+    " Aynı sıralarda Android'in kendisi de yanıt vermiyordu; donma uygulamadan değil, yavaş ya da aşırı "
+    "yüklü cihazdan gelmiş olabilir. Daha hızlı bir cihazda doğrulayın."
+)
+LOW_ACTIVITY_MIN_S = 120.0
+LOW_ACTIVITY_PER_MIN = 10.0
 _MERGE_FIELDS = ("origins", "merged", "severity", "linked", "other_messages")
 LIMITATION_FAKE = (
     "Sahte (fake) platform: bulgular modeldeki enjekte hatalardır, gerçek cihaz davranışı değildir."
@@ -121,7 +133,7 @@ def build_report(run_dir: RunDir) -> Report:
     finished = _first(events, "run_finished")
     app, device = _app_device(events)
 
-    found = _findings(events, run_dir)
+    found = _doubt_anrs(_findings(events, run_dir), events)
     started_at = str(manifest.get("started_at", ""))
     findings, suppressed, expired = split(found, _suppressions(run_dir), _run_day(started_at))
     by_severity = Counter(f.severity for f in findings)
@@ -201,6 +213,54 @@ def build_report(run_dir: RunDir) -> Report:
             + ([LIMITATION_COMPOSE_COVERAGE] if len(windows - {""}) == 1 and len(screens) >= 3 else [])
         ),
     )
+
+
+def _device_hangs(events: list[RunEvent]) -> list[float]:
+    """Cihazın kendisinin donduğu anlar: sistem diyaloğu ya da ortadan kaybolan sistem servisi."""
+    times = []
+    for event in events:
+        if event.kind == "device_event":
+            meta = (event.data.get("event") or {}).get("metadata") or {}
+            other = meta.get("dialog") == "app_anr" and meta.get("other_app")
+            if other and _DEVICE_HANG.search(str(meta.get("message") or "")):
+                times.append(event.ts)
+        elif event.kind == "recovery" and "Can't find service: " in str(event.data.get("error") or ""):
+            times.append(event.ts)
+    return times
+
+
+def _doubt_anrs(findings: list[Finding], events: list[RunEvent]) -> list[Finding]:
+    """Uygulamanın bütün donmaları cihazın donmasına yakınsa bulgu kalır, güveni `possible` olur (ADR 0063).
+    Rapor kurulurken bakılır: cihazın donması çoğu kez uygulamanınkinden sonra görülür."""
+    hangs = _device_hangs(events)
+    anrs = [
+        e.ts for e in events if e.kind == "device_event" and (e.data.get("event") or {}).get("type") == "anr"
+    ]
+    if not hangs or not anrs or any(min(abs(ts - h) for h in hangs) > HANG_WINDOW_S for ts in anrs):
+        return findings
+    return [
+        f.model_copy(
+            update={"confidence": Confidence.POSSIBLE, "description": f.description + DEVICE_HANG_NOTE}
+        )
+        if f.rule_id == "STAB-ANR-001"
+        else f
+        for f in findings
+    ]
+
+
+def _low_activity(events: list[RunEvent], finished: RunEvent | None) -> list[str]:
+    if finished is None or finished.data.get("reason") != "budget_exhausted":
+        return []
+    actions = sum(1 for e in events if e.kind == "action_performed")
+    if actions == 0 or finished.ts < LOW_ACTIVITY_MIN_S:
+        return []
+    if actions * 60 / finished.ts >= LOW_ACTIVITY_PER_MIN:
+        return []
+    return [
+        f"Araç {finished.ts / 60:.0f} dakikada yalnızca {actions} eylem yapabildi (cihaz ya da uygulama "
+        "yavaş): hata çıkmaması uygulamanın sağlam olduğunu göstermez. Daha hızlı bir cihazda ya da "
+        "daha uzun koşun."
+    ]
 
 
 def _order(finding: Finding) -> tuple[int, str]:
@@ -358,6 +418,12 @@ def _limitations(events: list[RunEvent], started: RunEvent | None, finished: Run
     capabilities = set(started.data.get("capabilities") or ()) if started else set()
     if started and started.data.get("platform") == "android" and "app_storage_read" not in capabilities:
         notes.append(LIMITATION_NO_STORAGE)
+    notes += _low_activity(events, finished)
+    if _device_hangs(events):
+        notes.append(
+            "Koşu sırasında Android'in kendisi yanıt vermedi (yavaş ya da aşırı yüklü cihaz): donma, "
+            "yavaşlık ve boş ekran bulgularını başka bir cihazda doğrulayın."
+        )
     closed = _self_closed(events)
     if closed >= SELF_CLOSED_MIN:
         notes.append(

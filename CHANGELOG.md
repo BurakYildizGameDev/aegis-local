@@ -5,6 +5,13 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 
 ## [Unreleased]
 
+### Eklendi
+- Android: internet izni olmayan uygulama ödüllü reklam ya da reklam izleme sunuyorsa bulunur (`UX-ADS-001`, ADR 0063).
+- Rapor, araç çok az eylem yapabildiyse bunu yazar: böyle bir koşuda hata çıkmaması uygulamanın sağlam olduğunu göstermez.
+
+### Düzeltildi
+- Android'in kendisi de donduysa uygulamanın donması artık "kesin" değil "olası" sayılır; rapor nedenini yazar.
+
 ## [1.3.1] - 2026-12-26
 
 Düzeltme sürümü: Windows'ta kaçan bir çökme, yatay oyunlarda ekran dışına düşen dokunmalar ve iki küçük dayanıklılık

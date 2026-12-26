@@ -69,3 +69,4 @@ hiçbir ADR değişmezse CI başarısız olur (`scripts/check_schema_adr.py`).
 | [0061](0061-sizintiyi-kim-tutuyor.md) | Activity sızıntısı bellek dökümüyle doğrulanır: ekranı uygulama mı, Android mi tutuyor | Önerildi | 22d |
 | [0062](0062-iki-parmak.md) | Oyunlarda iki parmakla dokunma: denendi, sırayla basmaya üstünlüğü görülmedi, eklenmedi | Reddedildi | 22c |
 | [0060](0060-kayit-dosyasi.md) | Arka planda kapatılınca bozulan kayıt dosyası (`STAB-SAVE-001`): önce, ölünce ve yeniden açılınca bakılır | Önerildi | 22b |
+| [0063](0063-yavas-cihaz-ve-reklam-teklifi.md) | Cihazın kendisi donduysa uygulama donması `possible`; az eylemli koşu uyarısı; internetsiz uygulamada reklam teklifi (`UX-ADS-001`) | Önerildi | 23a |
