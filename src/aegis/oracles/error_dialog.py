@@ -11,6 +11,9 @@ Parmak izi: pencere adı + eşleşen desenin kimliği: aynı ekrandaki aynı tü
 argümanı adıyla anıyorsa ("Unknown flag: -x") bulgu üretilmez: uygulama geçersiz girdiyi açıkça reddetmiştir,
 mesaj genel değildir. Aynı biçimde, aracın uydurduğu bağlantıdan sonra "Oops! This screen doesn't exist"
 diyen ekran doğru davranıştır (kör oyun turu).
+
+(ADR 0064) Genel başlığın yanında neden açıkça yazıyorsa ("An error occurred during a Git operation" +
+"Git URL is not set.") bulgu üretilmez. Ham istisna metni yanında neden yazsa da bildirilir.
 """
 
 from __future__ import annotations
@@ -81,6 +84,14 @@ NOT_FOUND = re.compile(
 )
 
 
+# Kullanıcının düzeltebileceği neden: kısa, nokta ile biten tek cümle.
+CAUSE_LEN = 80
+CAUSE = re.compile(
+    r"(?i)^[^.!?]*\b(is|are) (not (set|configured|valid)|missing|required|empty|invalid)\.$|"
+    r"^[^.!?]*\b(ayarlanmamış|belirtilmemiş|girilmemiş|eksik|geçersiz|boş olamaz)\.$"
+)
+
+
 def match_error(text: str) -> str | None:
     if LOG_TEXT.search(text):
         return None
@@ -103,11 +114,12 @@ class ErrorDialogOracle(Oracle):
         texts = [str(t) for t in event.data.get("texts") or []]
         refused = any(NOT_FOUND.search(t) for t in texts) and _opened_made_up_link(ctx)
         help_page = any(HELP_PAGE.search(t) for t in texts)
+        explained = any(len(t) <= CAUSE_LEN and CAUSE.search(t.strip()) for t in texts)
         for text in texts:
             ident = match_error(str(text))
             if ident is None or ident in seen:
                 continue
-            if (refused or help_page) and ident.startswith("generic"):
+            if (refused or help_page or explained) and ident.startswith("generic"):
                 continue
             if any(arg in str(text) for arg in injected):
                 continue

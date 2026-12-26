@@ -9,6 +9,7 @@ from typing import Any
 
 import pytest
 
+from aegis.core.clock import FakeClock
 from aegis.core.models import (
     Action,
     ActionType,
@@ -20,6 +21,7 @@ from aegis.core.models import (
     UIElement,
 )
 from aegis.drivers.fake.app_model import FakeAppModel
+from aegis.drivers.fake.driver import FakeDriver
 from aegis.engine.screen_graph import ScreenGraph, action_signature
 from aegis.engine.strategies.candidates import ActionPolicy, trap_exit
 from aegis.engine.strategies.unvisited_first import UnvisitedFirst
@@ -146,3 +148,47 @@ def test_faulty_and_dangerous_candidates_are_left_out() -> None:
     graph.mark_faulty("s1:a", action_signature(tap("next", 0)))
     policy = ActionPolicy(dangerous=["logout"])
     assert trap_exit(screen("next", "logout"), graph, frozenset(), policy, random.Random(1)) is None
+
+
+def test_back_that_closes_the_app_is_not_repeated() -> None:
+    graph = ScreenGraph()
+    graph.observe("s:foreign", is_target_app=False)
+    graph.record("s1:a", BACK, "s:foreign")
+    chosen = pick(graph, "next")
+    assert chosen is not None
+    assert chosen.type is not ActionType.BACK
+
+
+class DesktopDriver(FakeDriver):
+    """Masaüstü gibi: ana pencerede BACK süreci bitirir (Android'de uygulama arka planda kalır)."""
+
+    def _back_once(self) -> dict[str, Any]:
+        if self._running and self._in_foreground and len(self._nav) == 1:
+            self._running = self._in_foreground = False
+            self._pid = None
+            return {}
+        return super()._back_once()
+
+
+def test_full_main_screen_does_not_close_the_app_again_and_again(tmp_path: Path) -> None:
+    """2 saatlik Windows koşusunda dolan ana pencere BACK ile 1327 kez kapatılıp yeniden açıldı."""
+    model = FakeAppModel.model_validate(
+        {
+            "app_id": "com.fake.single",
+            "start": "main",
+            "screens": {
+                "main": {"window": "Main", "elements": [{"id": f"b{i}", "text": f"D{i}"} for i in range(4)]}
+            },
+        }
+    )
+    _, events, _ = run_fake(
+        tmp_path,
+        model,
+        cfg=explore_config(12),
+        strategy=UnvisitedFirst(frozenset(Capability)),
+        driver=DesktopDriver(model, FakeClock()),
+    )
+    planned = [e.data["action"] for e in events if e.kind == "action_planned"]
+    backs = [a for a in planned if a["type"] == "back" and a["origin"] == "explorer"]
+    assert len(planned) > 100
+    assert len(backs) <= 3

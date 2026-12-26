@@ -184,6 +184,19 @@ def test_page_not_found_after_a_made_up_link_is_correct_behaviour() -> None:
     assert found(LinkCtx(), "null", "Page not found") == 1  # ham metin yine de hata
 
 
+def test_error_that_states_its_cause_is_not_reported() -> None:
+    def found(*texts: str) -> int:
+        shown = ev("screen_observed", window_name=".Main", is_target_app=True, texts=list(texts))
+        return len(ErrorDialogOracle().on_event(Ctx(), shown))
+
+    title = "An error occurred during a Git operation"
+    assert found(title, "Git URL is not set.", "OK") == 0
+    assert found("Bir hata oluştu", "Sunucu adresi ayarlanmamış.") == 0
+    assert found(title, "OK") == 1
+    assert found("An Error Occurred!", "You can continue using the app, but some features may not work.") == 1
+    assert found("FormatException: Server URL is required.") == 1  # ham istisna adı
+
+
 def test_error_dialog_marks_network_and_tls_text() -> None:
     """A17: proxy sertifikası reddi ya da kapalı ağ ham metin gösterdi; bulgu kalır, bağlam eklenir."""
     tls = "java.security.cert.CertPathValidatorException: Trust anchor for certification path not found."
