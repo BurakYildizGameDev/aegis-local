@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from aegis.oracles.offline_ads import OfflineAdsOracle, is_ad_offer
+from aegis.core.adtext import ad_claim, is_ad_offer
+from aegis.oracles.offline_ads import OfflineAdsOracle
 
 from .test_a6_oracles import RecentCtx, ev
 
@@ -58,3 +59,48 @@ def test_offers(text: str) -> None:
 )
 def test_other_texts_are_not_offers(text: str) -> None:
     assert not is_ad_offer(text)
+
+
+NOTICE = (
+    "Your photos never leave the device. "
+    + "Settings stay here. " * 12
+    + "The app shows ads: Google AdMob may "
+    "AdMob may process your advertising ID to serve them. The connection is used only for ads."
+)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        NOTICE,
+        "Uygulama reklam gösterir: Google AdMob kimliğinizi işleyebilir.",
+        "Die App zeigt Werbung: Google AdMob kann dafür Ihre Werbe-ID verarbeiten.",
+        "This app contains ads.",
+        "Google AdMob이 광고 게재를 위해 광고 ID를 처리할 수 있습니다.",
+    ],
+)
+def test_claims(text: str) -> None:
+    assert ad_claim(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "We do not use Google AdMob or any tracker.",
+        "This app doesn't show ads. No AdMob, no analytics.",
+        "Uygulama reklam göstermez, AdMob kullanmaz.",
+        "Google AdMob",
+        "This app shows additional tips",
+        "Blocks AdMob and other ad networks",
+    ],
+)
+def test_denials_are_not_claims(text: str) -> None:
+    assert ad_claim(text) is None
+
+
+def test_offer_and_claim_are_reported_once_each() -> None:
+    oracle, ctx = OfflineAdsOracle(), RecentCtx([])
+    oracle.on_event(ctx, ev("phase_changed", app={"network_access": False}))
+    data = {"window_name": ".Main", "is_target_app": True, "texts": [MENU], "ad_claim": "The app shows ads"}
+    found = [f for _ in range(4) for f in oracle.on_event(ctx, ev("screen_observed", **data))]
+    assert [f.fingerprint_key for f in found] == ["offline_ads", "offline_ads|claim"]

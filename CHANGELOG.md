@@ -6,7 +6,8 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 ## [Unreleased]
 
 ### Eklendi
-- Android: internet izni olmayan uygulama ödüllü reklam ya da reklam izleme sunuyorsa bulunur (`UX-ADS-001`, ADR 0063).
+- Android: internet izni olmayan uygulama ödüllü reklam ya da reklam izleme sunuyorsa bulunur (`UX-ADS-001`, ADR 0063). Gizlilik
+  metninde reklam gösterdiğini söylemesi de bulunur.
 - Rapor, araç çok az eylem yapabildiyse bunu yazar: böyle bir koşuda hata çıkmaması uygulamanın sağlam olduğunu göstermez.
 
 ### Düzeltildi
