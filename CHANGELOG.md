@@ -5,6 +5,10 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 
 ## [Unreleased]
 
+### Düzeltildi
+- Araç, çıkışı olmayan bir ekranda (ör. geri tuşuyla kapanmayan diyalog) koşunun kalanını geçirmez; uygulamayı yeniden
+  başlatıp keşfe devam eder (ADR 0065).
+
 ## [1.4.0] - 2026-12-26
 
 Yeni bir reklam kuralı, daha dürüst bir rapor ve daha az yanlış uyarı. Görülmemiş 47 uygulamalık kör turda koşu sırasında

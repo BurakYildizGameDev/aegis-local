@@ -17,6 +17,7 @@ from aegis.core.clock import Clock
 from aegis.core.config import RunConfig
 from aegis.engine.state_machine import RunState
 
+TRAP_CAPS = 3  # çıkışsız ekranda ekran sınırının bu katı kadar art arda aksiyon: uygulama yeniden başlar
 PHASE_ORDER: tuple[RunState, ...] = (RunState.EXPLORE, RunState.FUZZ, RunState.STRESS, RunState.NET_CHAOS)
 
 
@@ -135,6 +136,14 @@ class Budget:
         if screen_hash != self._streak_screen:
             return True
         return self._streak < self._config.explore.max_actions_per_screen
+
+    def trapped(self, screen_hash: str) -> bool:
+        """Ekran sınırının `TRAP_CAPS` katı kadar aksiyon art arda bu ekranda mı geçti (ADR 0065)?"""
+        limit = TRAP_CAPS * self._config.explore.max_actions_per_screen
+        return screen_hash == self._streak_screen and self._streak >= limit
+
+    def forget_streak(self) -> None:
+        self._streak_screen, self._streak = None, 0
 
     def record_action(self, screen_hash: str) -> None:
         self.actions_done += 1
