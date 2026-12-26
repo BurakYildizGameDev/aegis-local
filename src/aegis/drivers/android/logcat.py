@@ -302,7 +302,7 @@ class EventAssembler:
         self._am_pending: list[AmEvent] = []
         self._deaths: list[_Death] = []
         self._trimmed: set[int] = set()  # sistemin budadığı boş süreçler (CACHED_TRIM)
-        self._self_killed: set[int] = set()  # kendini kapatan süreçler (_SENT_SIGNAL)
+        self._kills: list[tuple[int, int]] = []  # (gönderen, hedef) PID, _SENT_SIGNAL
         self._libc: list[tuple[LogLine, re.Match[str]]] = []
         self._emitted: list[_Emitted] = []
         self._ready: list[DeviceEvent] = []
@@ -431,11 +431,19 @@ class EventAssembler:
             self._blocks[key] = _Block(start, line.pid, line.tid, line.tag, line.ts, [line])
             return
         sent = _SENT_SIGNAL.match(line.msg) if line.tag == "Process" else None
-        if sent and int(sent["pid"]) == line.pid:
-            self._self_killed.add(line.pid)
+        if sent:
+            self._kills.append((line.pid, int(sent["pid"])))
         fatal = _LIBC_FATAL.search(line.msg) if line.tag == "libc" else None
         if fatal:
             self._libc.append((line, fatal))
+
+    def _killed_by_app(self, pid: int) -> bool:
+        """Süreci kendisi ya da uygulamanın başka bir süreci mi kapattı? Yeniden başlatma kitaplığı
+        (ProcessPhoenix) ana süreci `:phoenix` sürecinden kapatır. Gönderenin kime ait olduğu ölüm işlenirken
+        bakılır: `am_proc_start` ayrı akıştan, daha geç gelebilir."""
+        return any(
+            target == pid and (sender == pid or sender in self.pids.known) for sender, target in self._kills
+        )
 
     @staticmethod
     def _block_start(line: LogLine) -> str | None:
@@ -712,7 +720,7 @@ class EventAssembler:
             if death.pid in handled or self._explained(death.pid):
                 continue
             handled.add(death.pid)
-            if death.pid in self.pids.tool_killed | self._trimmed | self._self_killed:
+            if death.pid in self.pids.tool_killed | self._trimmed or self._killed_by_app(death.pid):
                 continue
             if self._crash_copy(death):
                 continue

@@ -12,6 +12,9 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 
 ### Düzeltildi
 - Android'in kendisi de donduysa uygulamanın donması artık "kesin" değil "olası" sayılır; rapor nedenini yazar.
+- Uzun koşuda araç, "geri" uygulamayı kapattığı hâlde ana ekranda tekrar tekrar geri basmaz (ADR 0064).
+- Android: kendini bilerek yeniden başlatan uygulama "süreç öldü" diye bildirilmez.
+- Nedenini açıkça yazan hata iletisi genel hata metni sayılmaz.
 
 ## [1.3.1] - 2026-12-26
 

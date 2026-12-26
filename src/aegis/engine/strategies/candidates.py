@@ -30,7 +30,7 @@ from dataclasses import dataclass
 from aegis.core.config import ExploreSection
 from aegis.core.models import Action, ActionType, Capability, ElementType, ScreenState, UIElement
 from aegis.engine.screen_graph import action_signature
-from aegis.engine.strategies.base import ScreenGraphView, traps_back
+from aegis.engine.strategies.base import ScreenGraphView, leaves_app, traps_back
 
 TEXT_VALUES = ("Aegis", "test 123", "Merhaba dünya", "")
 
@@ -168,13 +168,20 @@ def trap_exit(
     policy: ActionPolicy,
     rng: random.Random,
 ) -> Action | None:
-    """Ekran sınırı doldu ama BACK ekrandan çıkarmıyor: ilerleten adayı seçer (ADR 0039 eki).
+    """Ekran sınırı doldu ama BACK işe yaramıyor: ilerleten adayı seçer (ADR 0039 eki).
 
     Sayfaları aynı ekran kimliğini taşıyan tanıtım sihirbazında keşfin kalanı BACK ile geçiyordu. Önce hiç
     denenmemiş aday (son sayfadaki "Bitti"), yoksa ekranın içeriğini en sık değiştiren ("İleri") ağırlıklı
-    rastgele seçilir. None: tuzak değil ya da aday yok; çağıran BACK yapar."""
+    rastgele seçilir.
+
+    BACK uygulamayı kapatıyorsa da aynısı yapılır (ADR 0064): uygulama aynı ekranda yeniden açıldığından sayaç
+    sıfırlanmıyor, 2 saatlik Windows koşusunda ana pencere 1327 kez kapatılıyordu. None: tuzak değil
+    ya da aday yok; çağıran BACK yapar."""
     here = screen.screen_hash
-    if Capability.BACK in capabilities and not traps_back(graph, here, action_signature(_BACK)):
+    back = action_signature(_BACK)
+    if Capability.BACK in capabilities and not (
+        traps_back(graph, here, back) or leaves_app(graph, here, back)
+    ):
         return None
     candidates = [
         c

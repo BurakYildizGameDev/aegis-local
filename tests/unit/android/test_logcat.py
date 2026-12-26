@@ -670,6 +670,21 @@ def test_app_that_kills_itself_has_quit() -> None:
     assert assembler.poll(30.0) == []
 
 
+@pytest.mark.parametrize("start_first", [True, False])
+def test_restart_library_kills_the_main_process_on_purpose(start_first: bool) -> None:
+    """ProcessPhoenix ana süreci `:phoenix` sürecinden kapatır (kör tur 51891151545): çökme değildir."""
+    assembler = EventAssembler(PKG)
+    assembler.feed("events", f"10.000   553   583 I am_proc_start: [0,7223,10192,{PKG},top-activity,{{}}]")
+    helper = f"14.900   553   583 I am_proc_start: [0,8325,10192,{PKG}:phoenix,activity,{{}}]"
+    if start_first:
+        assembler.feed("events", helper)
+    assembler.feed("main", "15.000  8325  8325 I Process : Sending signal. PID: 7223 SIG: 9")
+    if not start_first:  # akışlar ayrı okunur
+        assembler.feed("events", helper)
+    assembler.feed("events", f"15.050   553  2122 I am_proc_died: [0,7223,{PKG},0,2]")
+    assert assembler.poll(30.0) == []
+
+
 @pytest.mark.parametrize(
     "satir",
     [
