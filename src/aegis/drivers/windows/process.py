@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+import threading
 import time
 from collections.abc import Mapping, Sequence
 from contextlib import suppress
@@ -21,6 +22,9 @@ from aegis.drivers.windows.types import WindowInfo
 from aegis.drivers.windows.win32 import IS_WINDOWS, require_windows
 
 # Uygulama olmayan, çalışma zamanının bıraktığı yardımcılar (.NET tek klasör yayını createdump.exe içerir).
+# Kendini yeniden başlatan uygulamanın yeni süreci, eskisi bitmeden en çok bu kadar önce açılmıştır.
+RESTART_OVERLAP_S = 5.0
+EXIT_WATCH_JOIN_S = 3.0
 LAUNCH_GRACE_S = 1.0  # başlatıcı devri için süreç bitince bekleme payı
 MAX_PORTABLE_COPY_BYTES = 2 * 1024 * 1024 * 1024
 RUNTIME_HELPER_EXES = frozenset({"createdump.exe"})
@@ -381,6 +385,10 @@ class AppProcess:
         self._successor: tuple[int, int] | None = None
         # İzlenen süreç temiz bittikten sonra yaşayan, henüz penceresi olmayan süreçler: pid → tutamaç.
         self._windowless: dict[int, int] = {}
+        # İlk süreç bittiği anda uyanan izleyici: yeni süreç iki yoklama arasında açılıp çökebilir.
+        self._lock = threading.RLock()
+        self._exit_watch: threading.Thread | None = None
+        self._root_exit: float | None = None  # ilk sürecin bittiği an (epoch sn)
         # (W9b) Bu başlatmada uygulamanın kendi penceresi görüldü mü? Görüldüyse başlatıcı değildir.
         self._own_window_seen = False
         self._outside_pids: set[int] = set()  # son sorguda hedef sayılan klasör dışı süreçler (devir)
@@ -520,11 +528,16 @@ class AppProcess:
         except OSError as exc:
             raise InstallFailed(f"Uygulama başlatılamadı: {exc}") from exc
         self._set_root(self._popen.pid)
+        self._exit_watch = threading.Thread(target=self._watch_exit, args=(self._popen,), daemon=True)
+        self._exit_watch.start()
         return self._popen.pid
 
     def _set_root(self, pid: int) -> None:
-        self._drop_successor()
-        self._drop_windowless()
+        with self._lock:
+            self._drop_successor()
+            self._drop_windowless()
+            self._exit_watch = None
+            self._root_exit = None
         self._root_pids = {pid}
         self._root_created = {}
         self._own_window_seen = False
@@ -585,6 +598,53 @@ class AppProcess:
             for handle in handles:
                 close_process(handle)
 
+    def _watch_exit(self, popen: subprocess.Popen[bytes]) -> None:
+        """Süreç bitince ondan sonra yaşayan süreçlerin tutamacını hemen alır."""
+        code = popen.wait()
+        ended = time.time()
+        if ntstatus.describe(code).kind in CRASH_KINDS:
+            return
+        with suppress(psutil.Error, OSError):
+            procs = _processes(self.plan.package_family, self.plan.app_name)
+            found = target_pids(
+                procs,
+                root_pids={popen.pid},
+                root_created=dict(self._root_created),
+                app_dir=str(self.plan.exe.parent) if self.plan.exe else None,
+                package_family=self.plan.package_family,
+                allow_handoff=not self._own_window_seen,
+            )
+            with self._lock:
+                if self._popen is popen and self._exit_watch is threading.current_thread():
+                    self._root_exit = ended
+                    self._note_windowless(procs, found)
+
+    def _join_exit_watch(self) -> None:
+        """İlk süreç bittiyse izleyicinin işi bitirmesi beklenir; yaşıyorsa beklenmez."""
+        if self._exit_watch is not None and self._popen is not None and self._popen.poll() is not None:
+            self._exit_watch.join(EXIT_WATCH_JOIN_S)
+
+    def _note_windowless(self, procs: Sequence[ProcInfo], found: set[int]) -> None:
+        """Pencere açamadan çökebilecek adaylar. Kendi penceresini göstermiş uygulamada aday, ilk süreç
+        biterken açılmış aynı programdır: baştan beri çalışan yardımcılar (Electron) kapanırken çökebilir."""
+        from aegis.drivers.windows.win32 import open_process
+
+        exe = _exe_key(str(self.plan.exe)) if self.plan.exe else ""
+        for proc in procs:
+            if proc.pid not in found or proc.pid in self._windowless or proc.pid == self.successor_pid:
+                continue
+            if self._own_window_seen:
+                old = (
+                    self._root_exit is not None
+                    and proc.created is not None
+                    and proc.created < self._root_exit - RESTART_OVERLAP_S
+                )
+                if old or _exe_key(proc.exe) != exe:
+                    continue
+            handle = open_process(proc.pid)
+            if handle is not None:
+                self._windowless[proc.pid] = handle
+
     def _follow_successor(self, procs: Sequence[ProcInfo], found: set[int]) -> None:
         """İzlenen süreç çökmeden bitti ama uygulama başka süreçte pencere gösteriyorsa o izlenir.
 
@@ -599,27 +659,22 @@ class AppProcess:
         code = self._tracked_exit_code()
         if code is None or ntstatus.describe(code).kind in CRASH_KINDS:
             return
+        self._join_exit_watch()
         from aegis.drivers.windows.win32 import enum_top_windows, open_process
 
         pid = next((w.pid for w in enum_top_windows() if w.pid in found), None)
         if pid is None:
-            exe = _exe_key(str(self.plan.exe)) if self.plan.exe else ""
-            for proc in procs:
-                if proc.pid not in found or proc.pid in self._windowless or proc.pid == self.successor_pid:
-                    continue
-                if self._own_window_seen and _exe_key(proc.exe) != exe:
-                    continue
-                handle = open_process(proc.pid)
-                if handle is not None:
-                    self._windowless[proc.pid] = handle
+            with self._lock:
+                self._note_windowless(procs, found)
             return
         if pid == self.successor_pid:
             return
         handle = open_process(pid)
         if handle is not None:
-            self._drop_successor()
-            self._drop_windowless()
-            self._successor = (pid, handle)
+            with self._lock:
+                self._drop_successor()
+                self._drop_windowless()
+                self._successor = (pid, handle)
 
     def windows(self) -> list[WindowInfo]:
         require_windows("Pencere sorgusu yalnızca Windows'ta")
@@ -652,18 +707,20 @@ class AppProcess:
 
         İzlenen süreç temiz bittiyse ve ardından gelen süreç pencere açamadan çöktüyse artık o izlenir."""
         code = self._tracked_exit_code()
-        if code is None or not self._windowless or ntstatus.describe(code).kind in CRASH_KINDS:
+        if code is None or ntstatus.describe(code).kind in CRASH_KINDS:
             return code
+        self._join_exit_watch()
         from aegis.drivers.windows.win32 import process_exit_code
 
-        for pid, handle in self._windowless.items():
-            later = process_exit_code(handle)
-            if later is not None and ntstatus.describe(later).kind in CRASH_KINDS:
-                del self._windowless[pid]
-                self._drop_successor()
-                self._drop_windowless()
-                self._successor = (pid, handle)
-                return later
+        with self._lock:
+            for pid, handle in self._windowless.items():
+                later = process_exit_code(handle)
+                if later is not None and ntstatus.describe(later).kind in CRASH_KINDS:
+                    del self._windowless[pid]
+                    self._drop_successor()
+                    self._drop_windowless()
+                    self._successor = (pid, handle)
+                    return later
         return code
 
     def _tracked_exit_code(self) -> int | None:
