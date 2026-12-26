@@ -4,7 +4,15 @@ Android, Windows ve iOS uygulamalarını kendi bilgisayarınızda otomatik deney
 gezer, alanlara beklenmedik girdiler yazar ve stres uygular. Bulduğu her hatayı kanıtı ve tekrar üretme komutuyla
 raporlar. Hiçbir veriyi dışarı göndermez.
 
-**Son sürüm:** v1.3.0 (Android ve Windows masaüstü; iOS'ta statik analiz ve simülatör). Yenilikler:
+**Son sürüm:** v1.3.1 (Android ve Windows masaüstü; iOS'ta statik analiz ve simülatör).
+
+1.3.1'de düzelenler:
+
+- **Windows:** kendini yeniden başlatan ya da başlatıcıyla açılan uygulama pencere açamadan çökerse bulunur.
+- **Yatay oyunlar:** dokunmalar bütün ekrana dağılır; önceden bir kısmı ekranın dışına düşüyordu.
+- **Dayanıklılık:** disk bir kaydı reddederse koşu durmaz; uzak ajanın port dosyası yarım okunmaz.
+
+1.3 ile gelenler:
 
 - **Oyunlar:** düğmeler ekran görüntüsünden bulunur; siyah kalan ve donan ekran, bozulan kayıt dosyası yakalanır.
 - **iOS:** statik analiz ve simülatör koşusu.
@@ -116,8 +124,14 @@ Windows koşularında `replay` ve `minimize` de `--allow-unisolated` ister.
 
 ## Üzerinde çalışılanlar
 
-- **Oyunlar:** Araç oyunu oynamaz, yalnız dokunur. Aynı anda birden çok parmakla dokunma henüz yok.
-- **Yanlış uyarılar:** Son kör turda uyarıların %7'si yanlıştı; oran yeni uygulamalarla ölçülmeye devam edecek.
+Geliştirme sürüyor. Bugünkü sınırlar ve iyileştirilecek yerler:
+
+- **Yanlış uyarılar:** Hiç denenmemiş 43 uygulamalık son turda uyarıların %7'si yanlıştı (bilgi düzeyi hariç). Oran yeni
+  uygulamalarla yeniden ölçülecek.
+- **Oyunlar:** Araç oyunu oynamaz, yalnız dokunur. İki parmakla dokunma ölçüldü, sırayla dokunmaya üstünlüğü görülmediği
+  için eklenmedi ([ADR 0062](docs/adr/0062-iki-parmak.md)).
+- **iOS:** Gerçek iPhone ve ağ yakalama yok, keşif yavaş.
+- **Windows:** WinForms, Electron, Qt ve Java ekranları kısmen okunuyor; yetkilendirme testi yok.
 
 ## Etik kullanım
 

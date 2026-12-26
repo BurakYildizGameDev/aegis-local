@@ -5,6 +5,11 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-26
+
+Düzeltme sürümü: Windows'ta kaçan bir çökme, yatay oyunlarda ekran dışına düşen dokunmalar ve iki küçük dayanıklılık
+hatası. Oyunlarda iki parmakla dokunma ölçüldü, yararı görülmediği için eklenmedi (ADR 0062).
+
 ### Düzeltildi
 - Olay kaydının diske işlenmesi bir kez reddedilirse koşu artık düşmez; kayıt sürer, işleme sonra yeniden denenir.
 - Windows: kendini yeniden başlatan ya da başlatıcıyla açılan uygulama pencere açamadan çökerse bu çökme de bulunur.
