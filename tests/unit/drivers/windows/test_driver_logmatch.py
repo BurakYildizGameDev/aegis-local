@@ -202,6 +202,40 @@ def test_dbwin_log_match_own_foreign_and_log_lines_window(
     assert driver.drain_log_lines() == []
 
 
+@pytest.mark.parametrize(
+    ("image_now", "own"),
+    [("", True), ("AegisTargetWin.exe", True), ("other.exe", False)],
+    ids=["kapandi", "hala-kapaniyor", "pid-baskasina-gecti"],
+)
+def test_line_of_restarted_process_is_still_own(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, image_now: str, own: bool
+) -> None:
+    """Uygulama yeniden başlatıldıktan sonra okunan satır eski sürecindir (51891176090: parola satırı
+    PRIV-LOG-003 olmuştu). Eski PID'i alan başka program hedef sayılmaz."""
+    images = {101: "AegisTargetWin.exe"}
+    _patch_win32_for_drain(monkeypatch)
+    monkeypatch.setattr(driver_mod.win32, "process_image_name", lambda pid: images.get(pid, ""))
+    monkeypatch.setattr(driver_mod.time, "monotonic", lambda: 10.0)
+    capture = _FakeDbwinCapture(batches=[[], [(101, "login Agc!x"), (999, "yabanci Agc!x")]])
+    reader = _FakeEventLogTextReader(batches=[[], [(1, "CustomSvc", 101, "olay Agc!x", "Agc!x")]])
+    plan = _portable_plan(tmp_path)
+    driver = WindowsDriver(RunConfig(), FakeClock(), tmp_path, allow_unisolated=True)
+    driver.plan = plan
+    driver.proc = _FakeProc(pids={101}, plan=plan)  # type: ignore[assignment]
+    driver._dbwin = capture  # type: ignore[assignment]
+    driver._eventlog = reader  # type: ignore[assignment]
+    driver.watch_strings(("Agc!x",))
+    assert driver.drain_events() == []
+
+    images[101] = image_now
+    driver.proc = _FakeProc(pids={202}, plan=plan)  # type: ignore[assignment]
+    driver._next_eventlog_text_poll = 0.0
+
+    matches = [(ev.pid, ev.metadata["channel"], ev.metadata["own"]) for ev in driver.drain_events()]
+    assert matches == [(101, "debug_output", own), (999, "debug_output", False), (101, "eventlog", own)]
+    assert [line.text for line in driver.drain_log_lines()] == (["login Agc!x"] if own else [])
+
+
 def test_eventlog_log_match_own_pid_provider_name_and_foreign(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
