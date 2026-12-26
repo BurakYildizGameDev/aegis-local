@@ -44,9 +44,11 @@ Sayı tek başına bu ayrımı yapamaz. Eşiği yükseltmek, yavaş biriken ger�
 9. Tutulan ekranların hepsi aynı süreçte sonradan bırakıldıysa, o ekran kısa süreçlerin son örneğine dayanarak bildirilmez
    (ölçüldü: Letterbox).
 10. Bulguda ekranın adı dökümden alınır; döküm yoksa sayının en çok arttığı ekran yazılır.
-11. `PERF-MEM-001` için pencerenin her üçte biri genel eğimin en az dörtte biri kadar artmalıdır (ölçüldü: AuraOrbit, artıp
-    durmuş). Döküm ekranları yalnız Android'in tuttuğunu gösterdiyse ve artış ekran başına 4 MB'ı aşmıyorsa bulgu
-    üretilmez (ölçüldü: Moonlight 1,0 MB, SilentSuite 2,8 MB). Daha büyük artış yine bildirilir.
+11. `PERF-MEM-001` için pencerenin her üçte biri hem eşikten hem genel eğimin dörtte birinden hızlı artmalıdır (ölçüldü:
+    AuraOrbit, artıp durmuş). Eşik koşulu kaldırılınca 146 kayıtta gerçek uygulama uyarısı 3'ten 9'a çıktı; 10 dakikalık
+    koşular fazladan altısının sızıntı olduğunu göstermeye yetmiyor. Döküm ekranları yalnız Android'in tuttuğunu
+    gösterdiyse ve artış ekran başına 4 MB'ı aşmıyorsa bulgu üretilmez (ölçüldü: Moonlight 1,0 MB, SilentSuite 2,8 MB).
+    Daha büyük artış yine bildirilir.
 12. Araç "süreç ölümü" denemesinde süreci öldürmeden önce, sızıntı belirtisi varsa son bir kez döküm alır. Kör turda
     jmdict, Pocket Sense ve Blood Pressure Monitor'ün sızıntıları süreç 1-7 sn sonra öldürüldüğü için kanıtsız kalmıştı.
     Arka plandaki ölçümlerde sayı saklanır ama döküm alınmaz: Android oradaki süreci dondurabilir.

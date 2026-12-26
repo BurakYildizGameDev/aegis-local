@@ -5,6 +5,11 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-26
+
+Yeni bir reklam kuralı, daha dürüst bir rapor ve daha az yanlış uyarı. Görülmemiş 47 uygulamalık kör turda koşu sırasında
+çıkan uyarıların %9'u yanlıştı (22'de 2); ikisi de bu sürümde düzeltildi.
+
 ### Eklendi
 - Android: internet izni olmayan uygulama ödüllü reklam ya da reklam izleme sunuyorsa bulunur (`UX-ADS-001`, ADR 0063). Gizlilik
   metninde reklam gösterdiğini söylemesi de bulunur.
