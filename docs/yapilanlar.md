@@ -575,12 +575,17 @@ Yanlış pozitif oranı = yanlış / (gerçek + yanlış), `info` hariç; "örne
 | 4 | 49563201497 | ADR 0039 (`3997e6e`) | 10 × 2 | 20/20 | 117 / 1 / 44 | %0,8 / %1,5 |
 | **Körlemesine** | 49579162499 | v1.0.1 adayı (`d947df7`) | 50 × 2 | 98/100 | 294 / 15 / 81 | **%4,9 / %5,6** |
 
-25 Aralık 2026'da görülmemiş uygulamalarla iki kör tur daha yapıldı. Oranlar tekil uygulama + kural üzerindendir, `info` hariç:
+25 Aralık 2026'da görülmemiş uygulamalarla iki, 26 Aralık'ta bir kör tur daha yapıldı. Oranlar tekil uygulama + kural üzerindendir, `info` hariç:
 
 | Tur | Uygulama | Uyarı | Yanlış | Kesinleşmeyen | Yanlış oranı |
 |---|---|---|---|---|---|
 | 51706888674 | 49 | 46 | 7 | 6 | %15 |
 | 51721076505 | 43 (3'ü denenemedi) | 28 | 2 | 0 | %7 |
+| 51891151545 (yalnız uçak modu) | 47 (2'si denenemedi) | 22 | 2 | 1 | %9 |
+
+Son turda sayılan uyarılar koşu sırasında bulunanlardır; statik uyarılar sayılmadı. İki yanlış: yedeği geri yükledikten sonra
+kendini bilerek yeniden başlatan uygulama (STAB-DEATH-001) ve nedenini açıkça yazan bir hata iletisi (UX-ERRDLG-001).
+Denenemeyenlerin birinin başlatıcı simgesi yok, birinde emülatör koptu.
 
 - **Sonuç: 3. turdan itibaren bütün ölçütler geçti.** Sağlamlık 20/20 (geniş turda 100/100), etik denetim temiz
   (çevrimiçi koşularda fuzz yükü ve bileşen vakası yok, çevrimdışı koşularda ağ akışı yok), ağaç veren her uygulamada
