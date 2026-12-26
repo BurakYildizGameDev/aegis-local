@@ -55,6 +55,16 @@ def rules(*items: dict[str, Any]) -> SuppressionFile:
     return SuppressionFile.model_validate({"suppressions": items})
 
 
+@pytest.mark.parametrize("reason", ["replay_complete", "replay_reproduced"])
+def test_finished_replay_is_no_error_but_claims_no_category(reason: str) -> None:
+    """Yeniden oynatma planlandığı gibi bitti: hata değil. Ama kategoriler taranmadı: "geçti" de denmez."""
+    suite = ET.fromstring(build_junit(report(reason=reason), Severity.HIGH))
+    assert not suite.findall(".//error")
+    cases = [c for c in suite.iter("testcase") if c.get("classname") != "aegis.run"]
+    assert cases
+    assert all(c.find("skipped") is not None for c in cases)
+
+
 # ---------------------------------------------------------------- bastırma
 def test_suppression_by_rule_text_and_fingerprint() -> None:
     found = [finding(1), finding(2, "STATIC-AND-011"), finding(3, "STATIC-AND-CODE-004"), finding(4)]

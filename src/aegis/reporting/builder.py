@@ -28,6 +28,7 @@ NAMED_RATIO_NOTE = 0.5  # (W9) Windows'ta adı olan etkileşimli öğe oranı bu
 
 # budget_exhausted: `aegis run`; static_*: `aegis static` (eksiği kendi sınırlamasında yazar);
 # duration_elapsed / stopped: `aegis net record`; authz_complete: `aegis authz`.
+REPLAY_REASONS = {"replay_complete", "replay_reproduced"}  # planlandığı gibi biten yeniden oynatma
 NORMAL_REASONS = {
     "budget_exhausted",
     "static_complete",
@@ -467,7 +468,8 @@ def _limitations(events: list[RunEvent], started: RunEvent | None, finished: Run
             f"Koşu yarıda kaldı: cihaz {finished.data.get('actions')} eylemden sonra yanıt vermedi ve "
             "yeniden bağlanılamadı. Bulgu çıkmaması uygulamanın sorunsuz olduğunu göstermez."
         )
-    elif finished.data.get("reason") not in NORMAL_REASONS | {"not_launchable"}:  # o kendi notunu yazar
+    # not_launchable kendi notunu yazar
+    elif finished.data.get("reason") not in NORMAL_REASONS | REPLAY_REASONS | {"not_launchable"}:
         notes.append(f"Koşu erken bitti: {finished.data.get('reason')}.")
     return list(dict.fromkeys(notes))  # aynı sınırlama (ör. tekrarlayan akış kopması) bir kez
 

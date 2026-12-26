@@ -41,6 +41,8 @@ RESTORE_WAIT_S = 4.0
 KILL_WAIT_S = 2.0
 # Başlatıcının gönderdiği intent: eylem + kategori (-n ile birlikte bileşen yine açıkça seçilir).
 LAUNCHER_INTENT = ("-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER")
+# `am start` yalnızca görevi öne getirdi: üstünde başka uygulamanın ekranı varsa ölü hedef açılmaz (ADR 0066).
+_TASK_ONLY = "brought to the front"
 _PROC_START = re.compile(
     r"am_proc_start: \[\d+,(?P<pid>\d+),\d+,(?P<pkg>[^,]+),(?P<why>[^,]*),\{(?P<comp>[^}]*)\}"
 )
@@ -109,6 +111,12 @@ _ORIENTATIONS = {
 
 
 # ---------------------------------------------------------------- locator çözümleme (drivers/locator.py)
+
+
+def _reason(output: str) -> str:
+    """Hatanın nedeni: varsa istisna satırı (çıktının sonu yalnızca çağrı yığınıdır)."""
+    lines = [line.strip() for line in output.splitlines() if line.strip()]
+    return next((line for line in lines if "Exception" in line), " ".join(lines)[-200:])[:300]
 
 
 def parse_total_time(am_start_output: str) -> int | None:
@@ -488,7 +496,7 @@ class InputPerformer:
             level = str(action.params.get("level") or "RUNNING_CRITICAL").upper()
             out = self.adb.shell("am", "send-trim-memory", self.app.package, level, check=False)
             if out.rc != 0 or "Error" in out.output:
-                raise DriverError(f"send-trim-memory başarısız: {out.output.strip()[-200:]}")
+                raise DriverError(f"send-trim-memory başarısız: {_reason(out.output)}")
             return {"achieved": {"level": level}}
         if command == "kill_background":
             return self._kill_background()
@@ -629,6 +637,10 @@ class InputPerformer:
                 output = self._start_launcher()
             if "Error" in output:
                 raise DriverError(f"başlatılamadı: {output.strip()[-300:]}")
+            if _TASK_ONLY in output and not self._running():
+                output = self._start_launcher("--activity-clear-task")
+                if "Error" in output:
+                    raise DriverError(f"başlatılamadı: {output.strip()[-300:]}")
             return {"achieved": {"total_time_ms": parse_total_time(output)}}
         result = self.adb.shell(
             "monkey", "-p", self.app.package, "-c", "android.intent.category.LAUNCHER", "1", check=False
@@ -639,11 +651,14 @@ class InputPerformer:
             raise DriverError(f"başlatılamadı: {result.output.strip()[-300:]}")
         return {}
 
-    def _start_launcher(self) -> str:
+    def _running(self) -> bool:
+        return bool(self.adb.query("pidof", self.app.package, check=False).stdout.strip())
+
+    def _start_launcher(self, *flags: str) -> str:
         """`am start` hatayı bazı sürümlerde stderr'e ve hata koduyla yazar: çıktının tamamı okunur."""
         component = f"{self.app.package}/{self.app.launcher}"
         out = self.adb.shell(
-            "am", "start", "-W", *LAUNCHER_INTENT, "-n", component, timeout_s=60, check=False
+            "am", "start", "-W", *flags, *LAUNCHER_INTENT, "-n", component, timeout_s=60, check=False
         )
         return out.output if out.rc == 0 or "Error" in out.output else f"Error: rc {out.rc} {out.output}"
 

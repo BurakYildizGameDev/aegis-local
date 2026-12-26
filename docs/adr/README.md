@@ -72,3 +72,4 @@ hiçbir ADR değişmezse CI başarısız olur (`scripts/check_schema_adr.py`).
 | [0063](0063-yavas-cihaz-ve-reklam-teklifi.md) | Cihazın kendisi donduysa uygulama donması `possible`; az eylemli koşu uyarısı; internetsiz uygulamada reklam teklifi (`UX-ADS-001`) | Önerildi | 23a |
 | [0064](0064-geri-dongusu-ve-yanlis-uyarilar.md) | Uygulamayı kapatan BACK ekran sınırında yinelenmez; kendini yeniden başlatan uygulama ve nedenini yazan hata iletisi bildirilmez | Önerildi | 23d |
 | [0065](0065-cikissiz-ekran.md) | Çıkışı olmayan ekranda uygulama yeniden başlatılır | Önerildi | 24a |
+| [0066](0066-acilmayan-uygulama.md) | Açılmayan uygulama için aynı komut tekrarlanmaz | Önerildi | 24b |

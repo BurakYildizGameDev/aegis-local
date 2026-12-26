@@ -5,7 +5,7 @@ En ucuz adımdan başlanır; her adım bir `recovery` olayıdır (`reason`, `ste
     1. Sistem diyaloğu            → sürücü `get_screen` içinde kapatır (A4)
     2. Hedef dışındaysak          → BACK (en fazla 2), sonra FOREGROUND        [left_target_app]
                                   (BACK'in döndürmediği görülen uygulamada doğrudan FOREGROUND)
-    3. Süreç ölü                  → LAUNCH                                     [app_died]
+    3. Süreç ölü                  → LAUNCH; uygulamayı geri getirmiyorsa RESTART [app_died]
     4. Ekran N aksiyondur donuk   → BACK; etkisizse RESTART                    [ui_stuck]
     4b. Hiç çıkışı görülmemiş ekranda çok uzun kalındı → RESTART               [trapped_screen]
     5. Başlatmada aynı çökme art arda `crash_loop_threshold` kez (çökme döngüsü)
@@ -28,6 +28,7 @@ from aegis.core.fingerprint import normalize_java_stack, normalize_native_backtr
 from aegis.core.models import ActionResult, ActionType, Capability, ResetLevel, ScreenState
 
 MAX_BACKS = 2
+MAX_FUTILE_LAUNCHES = 3  # uygulamayı ekrana getirmeyen bu kadar kurtarmadan sonra LAUNCH yerine RESTART
 
 
 class Problem(StrEnum):
@@ -105,6 +106,9 @@ class RecoveryLadder:
         if problem is Problem.LEFT_APP:
             return self._left_app(detail)
         if problem is Problem.APP_DIED:
+            stubborn = int(detail.get("futile", 0) or 0) > MAX_FUTILE_LAUNCHES
+            if stubborn and Capability.RESET_RESTART in self.host.capabilities():
+                return self._reset(problem.value, ResetLevel.RESTART)
             return self._relaunch(problem.value)
         if problem is Problem.STUCK:
             return self._stuck(detail)

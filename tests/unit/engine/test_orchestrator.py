@@ -20,6 +20,7 @@ from aegis.core.models import (
     DeviceEventType,
     PreflightCheck,
     PreflightReport,
+    ResetLevel,
     ScreenState,
 )
 from aegis.drivers.fake.app_model import FakeAppModel
@@ -135,6 +136,33 @@ def test_app_that_comes_back_and_crashes_again_is_not_waited_for(tmp_path: Path)
     gaps = _recovery_gaps(events)
     assert gaps
     assert max(gaps) < COOL_DOWN_MAX_S
+
+
+class StubbornLaunch(FakeDriver):
+    """İlk açılıştan sonra süreç ölür; LAUNCH yalnızca eski görevi öne getirir, yeniden başlatma işe yarar."""
+
+    starts = 0
+
+    def launch(self) -> None:
+        self.starts += 1
+        super().launch()
+        if self.starts > 1:
+            self._kill()
+
+    def reset_app_state(self, level: ResetLevel) -> None:
+        self.starts = 0
+        super().reset_app_state(level)
+
+
+def test_app_that_launch_cannot_bring_back_is_restarted(tmp_path: Path) -> None:
+    """Kör tur (Cairn): 15 kurtarmanın hepsi aynı etkisiz LAUNCH'tı ve koşu 2. dakikada bitti."""
+    driver = StubbornLaunch(FakeAppModel.model_validate(ALWAYS_CRASH), FakeClock())
+    result, events, _ = run_fake(
+        tmp_path, ALWAYS_CRASH, strategy=TapFirst(), cfg=config(max_recoveries=14), driver=driver
+    )
+    steps = [e.data["step"] for e in events if e.kind == "recovery" and e.data["reason"] == "app_died"]
+    assert steps[:4] == ["launch", "launch", "launch", "restart"]
+    assert result.reason != "max_recoveries" or steps.count("restart") > 1
 
 
 def test_max_recoveries_stops_run(tmp_path: Path) -> None:

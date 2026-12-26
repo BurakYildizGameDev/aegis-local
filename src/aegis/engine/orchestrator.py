@@ -1527,6 +1527,8 @@ class Orchestrator:
             self._stop_reason = "max_recoveries"
             return
         self._cool_down()
+        if problem is Problem.APP_DIED:
+            detail["futile"] = self._futile_recoveries
         try:
             outcome = self.ladder.recover(
                 problem, **{**detail, "consecutive": self.budget.consecutive_recoveries}

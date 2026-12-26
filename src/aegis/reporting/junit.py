@@ -17,7 +17,7 @@ from pathlib import Path
 from aegis.core.findings import Finding, FindingCategory, Severity
 from aegis.core.report import Report
 from aegis.core.rundir import RunDir
-from aegis.reporting.builder import NORMAL_REASONS, SEVERITY_ORDER
+from aegis.reporting.builder import NORMAL_REASONS, REPLAY_REASONS, SEVERITY_ORDER
 
 # XML 1.0'da bulunamayan karakterler: uygulama metinleri ve payload'lar bunları taşıyabilir.
 _ILLEGAL = re.compile("[^\t\n\r\u0020-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]")
@@ -47,7 +47,7 @@ def build_junit(report: Report, fail_on: Severity | None) -> str:
 
     run = case("run", "koşu tamamlandı")
     run.set("time", f"{report.run.duration_s:.1f}")
-    if report.run.reason not in NORMAL_REASONS:
+    if report.run.reason not in NORMAL_REASONS | REPLAY_REASONS:
         counts["errors"] += 1
         _child(
             run,
@@ -100,6 +100,8 @@ def _untested(report: Report, category: FindingCategory) -> str | None:
         return "yalnızca statik analiz yapıldı"
     if report.run.mode == "authz" and category is not FindingCategory.AUTHZ:
         return "yalnızca yetkilendirme testi yapıldı"
+    if report.run.reason in REPLAY_REASONS:
+        return "yalnızca kaydedilmiş adımlar yeniden oynatıldı"
     if report.run.reason not in NORMAL_REASONS:
         return "koşu yarıda kaldı"
     if category is FindingCategory.STATIC_SECURITY and not report.static:
