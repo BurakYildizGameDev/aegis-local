@@ -37,3 +37,6 @@ Raporlar elle okununca üç eksik görüldü:
   Güveni düşen donma yalnızca bu denemenin iki koşusundaydı.
 - Sistemi donduran gerçekten uygulamanın kendisiyse bulgu yine raporda durur, yalnızca güveni düşer.
 - Reklam metni İngilizce ve Türkçe aranır; `AdMob` adı her dilde yakalanır.
+- (23b) Kural ilk hâlinde gerçek koşuda hiç çalışmıyordu: internet iznini `phase_changed` olayından okur, motor bu türü
+  oracle'lara vermiyordu. Yukarıdaki ölçüm kayıtlar kurala doğrudan verilerek yapıldığı için bunu göstermedi. Motor artık
+  olayı iletir; `test_oracle_dispatch.py` her oracle'ın beklediği olay türünün iletildiğini denetler.

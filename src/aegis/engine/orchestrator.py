@@ -107,6 +107,7 @@ ANR_INPUT_TIMEOUT_S = 5.0  # ANR, tetikleyen girdiden en az bu kadar sonra ilan 
 # Oracle'lara verilen olay türleri; `finding` gibi motorun kendi ürettikleri geri beslenmez.
 _ORACLE_KINDS = frozenset(
     {
+        "phase_changed",  # uygulama bilgisi (ör. internet izni) launch geçişiyle gelir
         "device_event",
         "telemetry",
         "action_performed",
