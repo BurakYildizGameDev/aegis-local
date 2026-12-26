@@ -10,6 +10,7 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 - Windows: kendini yeniden başlatan ya da başlatıcıyla açılan uygulama pencere açamadan çökerse bu çökme de bulunur.
 - Android ve iOS: yatay oyunlarda kör dokunmalar artık bütün ekrana dağılır; önceden sağ yarıya hiç dokunulmuyor, bir kısmı
   ekranın dışına düşüyordu.
+- `aegis agent serve --port-file`: port dosyası artık yazılırken boş görünmez.
 
 ## [1.3.0] - 2026-12-25
 

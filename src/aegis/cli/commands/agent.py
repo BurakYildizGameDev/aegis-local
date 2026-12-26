@@ -31,6 +31,14 @@ INSTALL_HELP = "MSI/MSIX kurucularını çalıştırmaya izin ver (yalnız tek k
 REMOTE_HELP = "Yerel olmayan adreste dinle (TLS yok: güvenilir ağ ya da SSH tüneli)."
 
 
+def _write_port(path: Path, port: int) -> None:
+    """Dosya göründüğünde doludur: ajanı bekleyen betik onu yarım okumaz."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(str(port), encoding="ascii")
+    os.replace(tmp, path)
+
+
 def _token(path: Path) -> str:
     """Dosya varsa token oradan okunur; yoksa rastgele üretilir ve yalnızca sahibinin okuyabileceği
     dosyaya yazılır."""
@@ -119,8 +127,7 @@ def serve(
     try:
         actual_port = server.start()
         if port_file:
-            port_file.parent.mkdir(parents=True, exist_ok=True)
-            port_file.write_text(str(actual_port), encoding="ascii")
+            _write_port(port_file, actual_port)
         typer.echo(f"RPC ajanı {host}:{actual_port} üzerinde hazır (token: {token_file})")
         with contextlib.suppress(KeyboardInterrupt):
             server.serve_forever()
