@@ -126,8 +126,8 @@ Windows koşularında `replay` ve `minimize` de `--allow-unisolated` ister.
 
 Geliştirme sürüyor. Bugünkü sınırlar ve iyileştirilecek yerler:
 
-- **Yanlış uyarılar:** Hiç denenmemiş 43 uygulamalık son turda uyarıların %7'si yanlıştı (bilgi düzeyi hariç). Oran yeni
-  uygulamalarla yeniden ölçülecek.
+- **Yanlış uyarılar:** Hiç denenmemiş 47 uygulamalık son turda, koşu sırasında bulunan 22 uyarının 2'si (%9) yanlıştı
+  (bilgi düzeyi ve statik uyarılar hariç).
 - **Oyunlar:** Araç oyunu oynamaz, yalnız dokunur. İki parmakla dokunma ölçüldü, sırayla dokunmaya üstünlüğü görülmediği
   için eklenmedi ([ADR 0062](docs/adr/0062-iki-parmak.md)).
 - **iOS:** Gerçek iPhone ve ağ yakalama yok, keşif yavaş.
