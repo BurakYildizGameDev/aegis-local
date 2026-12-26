@@ -40,6 +40,7 @@ from pathlib import Path
 from typing import Any
 
 from aegis import __version__
+from aegis.core.adtext import ad_claim
 from aegis.core.authz import USER_B_TRIGGER, AuthzRunner
 from aegis.core.clock import Clock
 from aegis.core.config import RunConfig, config_sha256
@@ -106,6 +107,7 @@ ANR_INPUT_TIMEOUT_S = 5.0  # ANR, tetikleyen girdiden en az bu kadar sonra ilan 
 # Oracle'lara verilen olay türleri; `finding` gibi motorun kendi ürettikleri geri beslenmez.
 _ORACLE_KINDS = frozenset(
     {
+        "phase_changed",  # uygulama bilgisi (ör. internet izni) launch geçişiyle gelir
         "device_event",
         "telemetry",
         "action_performed",
@@ -1299,6 +1301,12 @@ class Orchestrator:
             )
         if texts:
             data["texts"] = list(texts)
+        if screen.is_target_app and self.app is not None and self.app.network_access is False:
+            # Gizlilik metni uzundur, `texts` başını tutar: reklam cümlesi ayrıca yazılır (ADR 0063).
+            claims = (ad_claim(e.text) for e in screen.elements if not e.editable and not e.password)
+            claim = next((c for c in claims if c), None)
+            if claim:
+                data["ad_claim"] = claim
         if self.action_log and _opens_screen(self.action_log[-1][1]):
             component = self._component_at(self.ctx.clock.now())
             if component is not None:

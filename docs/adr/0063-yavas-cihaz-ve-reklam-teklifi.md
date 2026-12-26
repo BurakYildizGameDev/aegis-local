@@ -25,6 +25,9 @@ Raporlar elle okununca üç eksik görüldü:
 2. En az 2 dakikalık koşuda dakikada 10'dan az eylem yapıldıysa rapora sınırlama yazılır.
 3. `UX-ADS-001` (LOW, LIKELY): uygulamanın internet izni yokken ekranda kısa bir reklam teklifi ("Rewarded Video",
    "Watch an ad", "Reklam izle") görülürse koşu başına bir kez bildirilir. "Reklamsız" gibi metinler sayılmaz.
+4. (23b) Aynı kural, internet izni olmayan uygulamanın kendi metninde reklam gösterdiğini söylemesini de bildirir ("Google
+   AdMob may process your advertising ID"). Olumsuz cümleler ve lisans listesindeki tek başına adlar sayılmaz. Gizlilik
+   metni uzun olduğundan motor yalnızca reklam cümlesini `screen_observed.ad_claim` alanına yazar.
 
 ## Sonuçlar
 
@@ -33,4 +36,7 @@ Raporlar elle okununca üç eksik görüldü:
   vermedi. Az eylem notu 1183 Android koşusunun 4'ünde, 24 iOS koşusunun 3'ünde, 464 Windows koşusunun hiçbirinde çıktı.
   Güveni düşen donma yalnızca bu denemenin iki koşusundaydı.
 - Sistemi donduran gerçekten uygulamanın kendisiyse bulgu yine raporda durur, yalnızca güveni düşer.
-- Reklam metni yalnızca İngilizce ve Türkçe aranır.
+- Reklam metni İngilizce ve Türkçe aranır; `AdMob` adı her dilde yakalanır.
+- (23b) Kural ilk hâlinde gerçek koşuda hiç çalışmıyordu: internet iznini `phase_changed` olayından okur, motor bu türü
+  oracle'lara vermiyordu. Yukarıdaki ölçüm kayıtlar kurala doğrudan verilerek yapıldığı için bunu göstermedi. Motor artık
+  olayı iletir; `test_oracle_dispatch.py` her oracle'ın beklediği olay türünün iletildiğini denetler.
