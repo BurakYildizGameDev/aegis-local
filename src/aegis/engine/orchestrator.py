@@ -101,6 +101,7 @@ from aegis.oracles.base import CanaryLookup, Oracle
 
 RECENT_EVENTS = 500
 ANR_LOOKBACK_S = 10.0
+MAX_TRAP_RESTARTS = 2  # çıkışsız aynı ekran için en çok bu kadar yeniden başlatma (ADR 0065)
 COOL_DOWN_AFTER = 3  # uygulamayı geri getirmeyen bu kadar kurtarmadan sonra denemeler arasında beklenir
 COOL_DOWN_MAX_S = 6.0
 ANR_INPUT_TIMEOUT_S = 5.0  # ANR, tetikleyen girdiden en az bu kadar sonra ilan edilir
@@ -304,6 +305,7 @@ class Orchestrator:
         self._undelivered = 0  # bunlardan uygulamaya ulaşmayanlar
         self._responsive: set[str] = set()  # bir aksiyonun içeriği değiştirdiği ekranlar (donuk sayılmaz)
         self._foreign_actions = 0
+        self._trap_restarts: Counter[str] = Counter()  # çıkışsız ekran → yeniden başlatma
         self._futile_recoveries = 0  # uygulama en son görüldüğünden beri yapılan kurtarmalar
         self._rerun_flows = False
         # Sırlar: `${env:}` ile çözülen değerler + setup flow'da `secret: true` işaretli değerler (düz
@@ -1151,11 +1153,26 @@ class Orchestrator:
         if action is None:
             if self.budget.allow_action(screen.screen_hash):
                 action = self.strategy.next_action(screen, self.graph, self._rng, self.budget)
+            elif self._trapped(screen.screen_hash):
+                self._trap_restarts[screen.screen_hash] += 1
+                self.budget.forget_streak()
+                self._recover(Problem.TRAPPED, screen_hash=screen.screen_hash)
+                return
             else:
                 action = trap_exit(screen, self.graph, self.caps, self._action_policy, self._rng)
         if action is None:
             action = Action(action_id="", type=ActionType.BACK, origin="explorer")
         self._perform(action, screen)
+
+    def _trapped(self, screen_hash: str) -> bool:
+        """Çıkışı hiç görülmemiş ekranda çok uzun kalındı mı (ADR 0065)? Ekran başına en çok
+        `MAX_TRAP_RESTARTS` kez: tek ekranlı uygulama boşuna yeniden başlatılmaz."""
+        return (
+            self.budget.trapped(screen_hash)
+            and self._trap_restarts[screen_hash] < MAX_TRAP_RESTARTS
+            and Capability.RESET_RESTART in self.caps
+            and not self.graph.has_exit(screen_hash)
+        )
 
     def _sample_telemetry(self) -> tuple[TelemetrySnapshot, int | None]:
         """Ölçümü olay günlüğüne yazar; ikinci değer oyun yüzeyinin yeni kare sayısıdır."""

@@ -7,6 +7,7 @@ En ucuz adımdan başlanır; her adım bir `recovery` olayıdır (`reason`, `ste
                                   (BACK'in döndürmediği görülen uygulamada doğrudan FOREGROUND)
     3. Süreç ölü                  → LAUNCH                                     [app_died]
     4. Ekran N aksiyondur donuk   → BACK; etkisizse RESTART                    [ui_stuck]
+    4b. Hiç çıkışı görülmemiş ekranda çok uzun kalındı → RESTART               [trapped_screen]
     5. Başlatmada aynı çökme art arda `crash_loop_threshold` kez (çökme döngüsü)
                                   → CLEAR_DATA + setup flow'lar
     6. Hâlâ                       → SNAPSHOT (yetenek varsa) ya da REINSTALL
@@ -33,6 +34,7 @@ class Problem(StrEnum):
     LEFT_APP = "left_target_app"
     APP_DIED = "app_died"
     STUCK = "ui_stuck"
+    TRAPPED = "trapped_screen"
     DRIVER = "driver_error"
 
 
@@ -106,6 +108,8 @@ class RecoveryLadder:
             return self._relaunch(problem.value)
         if problem is Problem.STUCK:
             return self._stuck(detail)
+        if problem is Problem.TRAPPED:
+            return self._reset(problem.value, ResetLevel.RESTART, **detail)
         return self._driver(detail)
 
     # ------------------------------------------------------------ basamaklar

@@ -192,3 +192,57 @@ def test_full_main_screen_does_not_close_the_app_again_and_again(tmp_path: Path)
     backs = [a for a in planned if a["type"] == "back" and a["origin"] == "explorer"]
     assert len(planned) > 100
     assert len(backs) <= 3
+
+
+def switches(closable: bool) -> FakeAppModel:
+    """Ayar ekranı: anahtarlar içeriği değiştirir (donuk değil) ama ekran kimliği aynı kalır."""
+    pages = {
+        f"set{i}": {
+            "window": "Set",
+            "back_blocked": True,
+            "elements": [
+                *([{"id": "done", "text": "Kapat", "goto": "main"}] if closable else []),
+                {"id": "s1", "text": f"Bir {i}", "goto": f"set{1 - i}"},
+                {"id": "s2", "text": f"İki {i}", "goto": f"set{1 - i}"},
+            ],
+        }
+        for i in range(2)
+    }
+    main = {"window": "Main", "elements": [{"id": "open", "text": "Ayarlar", "goto": "set0"}]}
+    return FakeAppModel.model_validate(
+        {"app_id": "com.fake.settings", "start": "main", "screens": {"main": main, **pages}}
+    )
+
+
+def trap_run(tmp_path: Path, model: FakeAppModel, seed: int) -> tuple[list[str], int]:
+    """Kurtarma nedenleri ve ayar ekranında art arda geçen en çok aksiyon."""
+    _, events, _ = run_fake(
+        tmp_path, model, seed=seed, cfg=explore_config(12), strategy=UnvisitedFirst(frozenset(Capability))
+    )
+    observed = [e.data for e in events if e.kind == "screen_observed"]
+    here = {d["screen_hash"] for d in observed if d["window_name"] == "Set"}
+    assert len(here) == 1
+    longest = streak = 0
+    for e in events:
+        if e.kind == "recovery" and e.data["reason"] == "trapped_screen":
+            streak = 0
+        if e.kind == "action_planned" and e.data["action"]["origin"] == "explorer":
+            streak = streak + 1 if e.data["action"].get("screen_hash_before") in here else 0
+            longest = max(longest, streak)
+    return [
+        e.data["step"] for e in events if e.kind == "recovery" and e.data["reason"] == "trapped_screen"
+    ], longest
+
+
+@pytest.mark.parametrize("seed", [1, 2, 3])
+def test_app_is_restarted_when_a_screen_has_no_exit(tmp_path: Path, seed: int) -> None:
+    """Kör tur (Cryptomator): kapanmayan diyalog yüzünden 505 aksiyon aynı ayar ekranında geçti."""
+    steps, _ = trap_run(tmp_path, switches(closable=False), seed)
+    assert steps == ["restart", "restart"]  # ekran başına en çok iki kez
+
+
+@pytest.mark.parametrize("seed", [1, 2, 3])
+def test_screen_with_a_known_exit_is_not_restarted(tmp_path: Path, seed: int) -> None:
+    steps, longest = trap_run(tmp_path, switches(closable=True), seed)
+    assert steps == []
+    assert longest < 36

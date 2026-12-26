@@ -138,6 +138,15 @@ class ScreenGraph:
     def targets(self, screen_hash: str, signature: str) -> dict[str, int]:
         return dict(self.edges.get((screen_hash, signature), {}))
 
+    def has_exit(self, screen_hash: str) -> bool:
+        """Bu ekrandan başka bir ekrana (uygulama dışı dahil) geçildiği hiç görüldü mü?"""
+        return any(
+            target != screen_hash
+            for (source, _), targets in self.edges.items()
+            if source == screen_hash
+            for target in targets
+        )
+
     def is_target(self, screen_hash: str) -> bool:
         node = self.nodes.get(screen_hash)
         return node.is_target_app if node else True
