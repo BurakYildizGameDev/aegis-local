@@ -4,13 +4,16 @@ Android, Windows ve iOS uygulamalarını kendi bilgisayarınızda otomatik deney
 gezer, alanlara beklenmedik girdiler yazar ve stres uygular. Bulduğu her hatayı kanıtı ve tekrar üretme komutuyla
 raporlar. Hiçbir veriyi dışarı göndermez.
 
-**Son sürüm:** v1.3.1 (Android ve Windows masaüstü; iOS'ta statik analiz ve simülatör).
+**Son sürüm:** v1.4.0 (Android ve Windows masaüstü; iOS'ta statik analiz ve simülatör).
 
-1.3.1'de düzelenler:
+1.4 ile gelenler:
 
-- **Windows:** kendini yeniden başlatan ya da başlatıcıyla açılan uygulama pencere açamadan çökerse bulunur.
-- **Yatay oyunlar:** dokunmalar bütün ekrana dağılır; önceden bir kısmı ekranın dışına düşüyordu.
-- **Dayanıklılık:** disk bir kaydı reddederse koşu durmaz; uzak ajanın port dosyası yarım okunmaz.
+- **Reklam kuralı (Android):** internet izni olmayan uygulama reklam izlemeyi teklif ediyor ya da gizlilik metninde reklam
+  gösterdiğini söylüyorsa bulunur.
+- **Rapor:** araç çok az eylem yapabildiyse rapor bunu yazar; donmada cihazın kendisi de donduysa bulgu "olası" sayılır.
+- **Uzun koşu:** araç, "geri" uygulamayı kapattığı hâlde tekrar tekrar geri basmaz.
+- **Windows:** yeniden başlatılan uygulamanın loga yazdığı parola başka programın sanılmaz.
+- **Daha az yanlış uyarı:** kendini bilerek yeniden başlatan uygulama ve nedenini açıkça yazan hata iletisi bildirilmez.
 
 1.3 ile gelenler:
 
