@@ -15,6 +15,8 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 - Uzun koşuda araç, "geri" uygulamayı kapattığı hâlde ana ekranda tekrar tekrar geri basmaz (ADR 0064).
 - Android: kendini bilerek yeniden başlatan uygulama "süreç öldü" diye bildirilmez.
 - Nedenini açıkça yazan hata iletisi genel hata metni sayılmaz.
+- Windows: yeniden başlatılan uygulamanın son log satırları başka programın sanılmaz; oraya yazılan parola artık
+  "bilgi" değil yüksek önemli bulgu olur.
 
 ## [1.3.1] - 2026-12-26
 

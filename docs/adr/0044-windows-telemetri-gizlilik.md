@@ -88,3 +88,12 @@ bulunamıyor. Negatif kontroller: DPAPI ile şifrelenmiş `secure.bin` ve Kimlik
 - Olay şeması değişir (`StoreKind` += `registry`); ayar şeması iki yeni alan alır (`privacy_scan_paths`,
   `privacy_registry_keys`).
 - `OutputDebugString` ANSI'dir: Türkçe/Unicode olmayan karakterler `?` olabilir; ASCII canary'ler etkilenmez.
+
+## Ek (2026-12-26): kapanan sürecin satırı
+
+2 saatlik koşuda (51891176090) hedefin parolayı yazdığı satır `PRIV-LOG-003` (başka süreç, bilgi) oldu. Araç girişten
+hemen sonra uygulamayı yeniden başlatmıştı; satır okunduğunda yazan süreç artık yoktu.
+
+- `own`, koşu boyunca hedefin olmuş süreçleri de kapsar. Satırlar kanıt log penceresine de girer.
+- Eski PID'i bu arada başka bir program aldıysa (görüntü adı farklıysa) satır yabancı sayılır. O program da satır okunmadan
+  kapandıysa ayırt edilemez.

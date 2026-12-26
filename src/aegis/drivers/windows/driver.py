@@ -244,6 +244,7 @@ class WindowsDriver(BaseDriver):
         self._partial_key: tuple[str | None, bool] | None = None
         self._secure_windows: set[str] = set()
         self._known_pids: set[int] = set()
+        self._past_pids: set[int] = set()  # koşu boyunca hedefin olmuş bütün süreçler
         self._cpu_previous: tuple[float, float] | None = None
         self._ui_cpu_previous: tuple[int, float, float] | None = None  # (W9b) (tid, zaman, cpu sn)
         self._closing = False
@@ -545,6 +546,7 @@ class WindowsDriver(BaseDriver):
         args = self.target.launch_args if self.target else ()
         pid = self._launch_proc(proc, args)
         self._known_pids = {pid}
+        self._past_pids.add(pid)
         window = proc.wait_window(LAUNCH_WINDOW_TIMEOUT_S)
         if window is None:
             code = proc.exit_code()
@@ -606,6 +608,7 @@ class WindowsDriver(BaseDriver):
         proc = self._require_proc()
         pids = proc.pids()
         self._known_pids.update(pids)
+        self._past_pids.update(pids)
         if info and window_owned(info, pids) and not target_on_screen(info, proc):
             info = self._wait_visible(proc)
         if info and window_owned(info, pids):
@@ -773,6 +776,7 @@ class WindowsDriver(BaseDriver):
         proc = self._require_proc()
         pids = proc.pids()
         self._known_pids.update(pids)
+        self._past_pids.update(pids)
         rows: list[psutil.Process] = []
         cpu = 0.0
         memory = 0
@@ -928,10 +932,11 @@ class WindowsDriver(BaseDriver):
         """DBWIN ve Event Log metinlerinde izlenen değerler → `LOG_MATCH` (ADR 0044 §4)."""
         out: list[DeviceEvent] = []
         pids = set(self.proc.pids()) if self.proc is not None else set()
+        self._past_pids |= pids
         if self._dbwin is not None:
             images: dict[int, str] = {}
             for pid, line in self._dbwin.drain():
-                own = pid in pids
+                own = self._own_pid(pid, pids)
                 if own and line:
                     self._log_lines.append(AppLogLine(timestamp=self.clock.now(), text=line[:LOG_LINE_MAX]))
                 for value in (v for v in self._watch_values if v in line):
@@ -944,9 +949,16 @@ class WindowsDriver(BaseDriver):
             self._next_eventlog_text_poll = now + EVENTLOG_TEXT_POLL_S
             names = self._own_names()
             for _record_id, provider, ev_pid, text, value in self._eventlog.poll_text(self._watch_values):
-                own = (ev_pid is not None and ev_pid in pids) or any(n in provider.casefold() for n in names)
+                own = self._own_pid(ev_pid, pids) or any(n in provider.casefold() for n in names)
                 out.append(self._log_match(value, text, ev_pid, provider, own, "eventlog"))
         return out
+
+    def _own_pid(self, pid: int | None, pids: set[int]) -> bool:
+        """Süreç hedefin mi? Satır, yazan süreç kapandıktan sonra da okunabilir (yeniden başlatma): hedefin
+        eski süreci sayılır, PID'i bu arada başka bir programa geçmediyse."""
+        if pid is None or pid in pids:
+            return pid is not None
+        return pid in self._past_pids and self._image_name(pid).casefold() in {"", *self._own_names()}
 
     def _log_match(
         self, value: str, line: str, pid: int | None, tag: str, own: bool, channel: str
@@ -1387,6 +1399,7 @@ class WindowsDriver(BaseDriver):
                 raise exc.__cause__ from exc
             raise OSError(str(exc)) from exc
         self._known_pids = {pid}
+        self._past_pids.add(pid)
 
         deadline = self.clock.now() + max(0, settle_ms) / 1000.0
         exited = False
@@ -1394,6 +1407,7 @@ class WindowsDriver(BaseDriver):
         while True:
             pids = proc.pids()
             self._known_pids.update(pids)
+            self._past_pids.update(pids)
             if not pids:
                 exited = True
                 exit_code = proc.exit_code()
