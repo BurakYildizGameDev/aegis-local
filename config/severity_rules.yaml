@@ -22,6 +22,7 @@ rules:
   UX-BLANK-001: low
   UX-FREEZE-001: medium
   UX-ERRDLG-001: low
+  UX-ADS-001: low
   INP-LEN-001: info
   # ---- gizlilik
   PRIV-LOG-001: high            # parola canary'si logda

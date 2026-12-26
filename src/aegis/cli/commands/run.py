@@ -84,6 +84,7 @@ from aegis.oracles.frozen_picture import FrozenPictureOracle
 from aegis.oracles.handle_trend import HandleTrendOracle
 from aegis.oracles.input_length import InputLengthOracle
 from aegis.oracles.memory_trend import MemoryTrendOracle
+from aegis.oracles.offline_ads import OfflineAdsOracle
 from aegis.oracles.process_death import ProcessDeathOracle
 from aegis.oracles.provider import ProviderLeakOracle
 from aegis.oracles.save_file import SaveFileOracle
@@ -138,6 +139,7 @@ def default_oracles(network: bool = False, first_party: Sequence[str] = ()) -> l
         CpuHangOracle(),
         UiStuckOracle(),
         BlankScreenOracle(),
+        OfflineAdsOracle(),
         FrozenPictureOracle(),
         SaveFileOracle(),
         ErrorDialogOracle(),
