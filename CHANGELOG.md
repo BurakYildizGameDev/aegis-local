@@ -9,6 +9,8 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 - Araç, çıkışı olmayan bir ekranda (ör. geri tuşuyla kapanmayan diyalog) koşunun kalanını geçirmez; uygulamayı yeniden
   başlatıp keşfe devam eder (ADR 0065).
 - Süreci ölen uygulama "başlat" ile geri gelmiyorsa araç aynı komutu tekrarlamaz; uygulamayı durdurup baştan açar (ADR 0066).
+- Android: uygulamanın açtığı VPN izin penceresi "İptal" ile kapatılır, keşif uygulamada sürer (ADR 0067). İzin hiçbir zaman
+  verilmez.
 - Koşunun son eyleminde oluşan ve loga biraz geç düşen çökme artık kaçırılmaz.
 - Planlandığı gibi biten yeniden oynatma "koşu erken bitti" diye raporlanmaz; JUnit'te hata sayılmaz.
 - Android: ekranı okuyan UiAutomator'ın kendi log satırları (`uidumper`, `ByMatcher`) uygulamanın sızıntısı sayılmaz (`PRIV-LOG-003`).
