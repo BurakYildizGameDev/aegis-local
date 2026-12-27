@@ -83,7 +83,7 @@ def test_surface_layer_on_api_36() -> None:
     view = "SurfaceView[com.aegis.oyun/com.aegis.oyun.OyunActivity]"
     listing = "\n".join(
         [
-            f"RequestedLayerState{{Background for 487a77 {view}#141 parentId=139 relativeParentId=134 z=-2147}}",
+            f"RequestedLayerState{{Background for 487a77 {view}#141 parentId=139 z=-2147483648}}",
             f"RequestedLayerState{{487a77 {view}(BLAST)#140 parentId=139}}",
             f"RequestedLayerState{{487a77 {view}#139 parentId=138 relativeParentId=134 z=-2}}",
             "RequestedLayerState{5e63270 com.aegis.oyun/com.aegis.oyun.OyunActivity#133 parentId=125}",
