@@ -419,7 +419,7 @@ def test_text_is_typed_when_the_provider_rejects_the_value(monkeypatch: pytest.M
 
 
 def test_flutter_field_is_driven_by_keyboard_only(monkeypatch: pytest.MonkeyPatch) -> None:
-    """AppFlowy: tıklamadan sonraki UIA nokta sorgusunda uygulama 8 kez çöktü; boş metin alanı temizlemedi."""
+    """AppFlowy: `SetValue` hep reddedildi, hemen okunan değer yarımdı; boş metin alanı temizlemedi."""
 
     class Forbidden(FakeUia):
         def set_value(self, x: int, y: int, text: str, allowed_pids: frozenset[int]) -> str | None:

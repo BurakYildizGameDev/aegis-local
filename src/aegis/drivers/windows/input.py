@@ -330,7 +330,7 @@ class WinInputPerformer:
         win32.mouse_click(x, y)
         method = "value"
         used_value = False
-        # (ADR 0068) Flutter'da tıklamanın hemen ardından gelen UIA nokta sorgusunda uygulama çöküyordu:
+        # (ADR 0068) Flutter UIA'dan yazmayı hep reddediyor, hemen okunan değer de yarım kalıyor:
         # yalnız klavye kullanılır, alan geri okunmaz.
         keys_only = found.element is not None and bool(found.element.attributes.get("flutter"))
         limit: int | None = None

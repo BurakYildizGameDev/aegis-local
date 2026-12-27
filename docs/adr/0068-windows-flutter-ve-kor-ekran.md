@@ -22,9 +22,12 @@ için metinler üst üste ekleniyordu, giriş ekranındaki düğmeler de UIA'da 
 
 İkinci turda (52086411602) üst üste ekleme bitti ve düz yazı düğmeler denendi, ama simgeli düğmeler ("Anonymous", "Settings")
 adlı görüntü olarak bildirildiği için yine denenmedi. Üçüncü turda (52088370300) bunlar da denenince giriş aşıldı, görülen ekran 4'ten
-47'ye çıktı. İki yeni sorun göründü: uygulama 8 kez metin yazılırken tıklamanın hemen ardından çöktü (en olası neden aracın
-UIA nokta sorgusu; kesin kanıtlanmadı), ve bazı açılışlarda dolu ekrandan yalnız işlevsiz bir yazı bildirildiği için araç ona 233 kez
-dokundu.
+47'ye çıktı. Bazı açılışlarda dolu ekrandan yalnız işlevsiz bir yazı bildirildiği için araç ona 233 kez dokundu.
+
+Dördüncü turda (52090284629, yalnız AppFlowy) başarılı metin yazma 7/15'ten 71/73'e çıktı, yeniden başlatma 47'den 33'e indi; ekran sayısı 47'de
+kaldı. Uygulama üçüncü turda 8, dördüncüde 5 kez `STATUS_FATAL_USER_CALLBACK_EXCEPTION` ile çöktü. Kayıtta süreç yazmadan önce, bir
+önceki dokunuştan ya da ondan sonraki ekran okumasından sonra ölüyor. Nedeni bilinmiyor; Flutter'ın yalnız erişilebilirlik açıkken
+görülen bir hatası olabilir.
 
 ## Karar
 
@@ -34,7 +37,7 @@ dokundu.
 4. Tuşlar gerçek klavyedeki gibi tarama koduyla gönderilir (bütün Windows uygulamaları). Klavyeye düşülen yolda "tümünü seç"ten
    sonra 0,15 saniye beklenir.
 5. Flutter penceresinde en çok 40 karakterlik adı olan yazı, grup ve görüntüler dokunulabilir sayılır.
-6. Flutter alanlarına yalnız klavyeyle yazılır: UIA'ya yazılmaz, nokta sorgusu yapılmaz, alan geri okunmaz. Bu yüzden Flutter'da
+6. Flutter alanlarına yalnız klavyeyle yazılır ve alan geri okunmaz (hemen okunan değer yarımdı). Bu yüzden Flutter'da
    metin uzunluğu kuralı (INP-LEN-001) çalışmaz. Klavye yolunda boş metin alanı temizler.
 7. Ekranda yalnız tahmini dokunma yerleri varsa ve hepsi denendiyse ekran ızgarayla sürülür.
 
@@ -49,3 +52,5 @@ dokundu.
 
 - Ağacını hiç vermeyen Flutter uygulaması pencere başına 2 saniye kaybeder, sonra eskisi gibi kör modda sürer.
 - Flutter'da düğme olmayan kısa yazılara da dokunulur; bu dokunuşlar boşa gider.
+- AppFlowy'de kalan 33 yeniden başlatmanın çoğu, ağacı eksik gelen ekranda dokunuşların etkisi görülmediği için gönderilen BACK'tendir.
+- AppFlowy'deki çökme bulgusu gerçek bir çökmedir, ama ekran okuyucu kullanmayan birinin de yaşayıp yaşamadığı bilinmiyor.
