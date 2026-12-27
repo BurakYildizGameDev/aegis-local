@@ -563,6 +563,15 @@ class InputPerformer:
                     return {"method": "recents", "process_started": False}
                 # Süreç, günlük okunduktan sonra başladı (API 30'da görüldü): satırı sonraki turda okunur.
                 if pids and self.clock.now() >= deadline:
+                    fresh = [s for s in self._proc_starts() if s["pid"] not in seen]
+                    if fresh:
+                        start = fresh[-1]
+                        return {
+                            "method": "recents",
+                            "process_started": True,
+                            "component": start["comp"],
+                            "start_reason": start["why"],
+                        }
                     return {"method": "recents", "process_started": True}
             if self.clock.now() >= deadline:
                 return None

@@ -489,6 +489,7 @@ def test_missed_native_crash_recovered_from_exit_info(tmp_path: Path) -> None:
 def test_system_restart_is_not_an_app_death(tmp_path: Path, system_pid: str, dead: bool) -> None:
     """Android yeniden başlayınca bütün uygulamalar kapanır (geniş tur 52019580116)."""
     driver, adb, _hub = _setup(tmp_path)
+    adb.pid = "5151"  # 4242'yi kurulumdaki force-stop işaretledi
     driver.drain_events()
     adb.pid, adb.exit_info, adb.system_pid = None, "", system_pid
     events = driver.drain_events()
