@@ -10,6 +10,7 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
   başlatıp keşfe devam eder (ADR 0065).
 - Süreci ölen uygulama "başlat" ile geri gelmiyorsa araç aynı komutu tekrarlamaz; uygulamayı durdurup baştan açar (ADR 0066).
 - Planlandığı gibi biten yeniden oynatma "koşu erken bitti" diye raporlanmaz; JUnit'te hata sayılmaz.
+- Android: ekranı okuyan UiAutomator'ın kendi log satırları (`uidumper`, `ByMatcher`) uygulamanın sızıntısı sayılmaz (`PRIV-LOG-003`).
 - Android: başarısız bellek uyarısı eyleminin kaydı çağrı yığınını değil hatanın nedenini gösterir.
 
 ## [1.4.0] - 2026-12-26

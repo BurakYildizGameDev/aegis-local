@@ -836,12 +836,14 @@ def parse_buffer_sizes(text: str) -> dict[str, int]:
 TOOL_LOG_TAGS = frozenset(
     {
         "AccessibilityNodeInfoDumper",
+        "ByMatcher",
         "InteractionController",
         "QueryController",
         "UiAutomation",
         "UiDevice",
         "UiObject",
         "UiObject2",
+        "uidumper",
     }
 )
 

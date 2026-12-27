@@ -380,6 +380,8 @@ def test_watch_marks_own_and_foreign_processes() -> None:
     assembler.feed("main", "  2.3  6611  6640 D UiObject2: Setting text to 'AGC-7f3a'.")  # aracın kendi logu
     dumper = "AccessibilityNodeInfoDumper: Skipping invisible child: text: AGC-7f3a"
     assembler.feed("main", f"  2.4  6611  6640 I {dumper}")
+    assembler.feed("main", "  2.5  6611  6640 I uidumper: detect toast:[AGC-7f3a saved, Target]")
+    assembler.feed("main", "  2.6  6611  6640 W ByMatcher: Node returned null child: text: AGC-7f3a")
     own_a, own_b, foreign = assembler.poll(3.0)
     assert own_a.type is DeviceEventType.LOG_MATCH
     assert (own_a.pid, own_a.metadata["value"], own_a.metadata["tag"]) == (4125, "AGC-7f3a", "OkHttp")
