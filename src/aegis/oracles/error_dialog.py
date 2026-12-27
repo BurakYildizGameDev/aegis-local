@@ -14,6 +14,9 @@ diyen ekran doğru davranıştır (kör oyun turu).
 
 (ADR 0064) Genel başlığın yanında neden açıkça yazıyorsa ("An error occurred during a Git operation" +
 "Git URL is not set.") bulgu üretilmez. Ham istisna metni yanında neden yazsa da bildirilir.
+
+(ADR 0070) Uygulamanın kendi çökme ekranı bildirilmez: çökme zaten ayrı bir bulgudur. Pencere, çökmenin hemen
+ardından ilk kez görüldüyse ve hata metni taşıyorsa çökme ekranıdır.
 """
 
 from __future__ import annotations
@@ -104,10 +107,29 @@ def match_error(text: str) -> str | None:
 class ErrorDialogOracle(Oracle):
     rule_ids: ClassVar[tuple[str, ...]] = (RULE,)
 
+    def __init__(self) -> None:
+        self._windows: set[str] = set()  # görülen pencereler
+        self._crash_screens: set[str] = set()
+        self._crashed = False  # son ekrandan beri çökme oldu mu
+
     def on_event(self, ctx: OracleContext, event: RunEvent) -> list[FindingCandidate]:
-        if event.kind != "screen_observed" or not event.data.get("is_target_app"):
+        if event.kind == "device_event":
+            kind = str((event.data.get("event") or {}).get("type") or "")
+            self._crashed = self._crashed or kind.startswith("crash")
+            return []
+        if event.kind != "screen_observed":
+            return []
+        crashed, self._crashed = self._crashed, False
+        if not event.data.get("is_target_app"):
             return []
         window = str(event.data.get("window_name") or "")
+        # Hiç pencere görülmediyse açılışta çökmüştür: sıradaki ekran uygulamanın olağan ekranı olabilir.
+        opened_by_crash = crashed and bool(self._windows) and window not in self._windows
+        self._windows.add(window)
+        if opened_by_crash and any(match_error(str(t)) for t in event.data.get("texts") or []):
+            self._crash_screens.add(window)
+        if window in self._crash_screens:
+            return []
         out: list[FindingCandidate] = []
         seen: set[str] = set()
         injected = _injected_args(ctx)

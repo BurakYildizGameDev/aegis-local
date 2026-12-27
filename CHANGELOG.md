@@ -8,6 +8,10 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 ### Düzeltildi
 - Windows: araç Flutter uygulamalarında metin yazarken uygulamayı çökertebilen bir sorgu yapmaz. Flutter'ın bilinen
   erişilebilirlik hatasından gelmiş olabilecek çökme "olası" sayılır ve raporda nedeni yazar (ADR 0069).
+- Araç, kendisini aynı ekranda iki kez uygulama dışına çıkaran düğmeye başka seçenek varken basmaz (ADR 0070).
+- Uygulamanın çökünce açtığı kendi hata ekranı ayrıca `UX-ERRDLG-001` diye bildirilmez; çökme zaten raporda.
+- Sonradan duran ya da yeni açılan süreçte de hemen görülen bellek artışı `PERF-MEM-001` üretmez. Bu uyarı artık koşu
+  sonunda verilir.
 
 ### Kaldırıldı
 - Hiçbir yerden çağrılmayan iç işlevler ve boş yer tutucu dosyalar silindi.

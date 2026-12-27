@@ -30,7 +30,7 @@ from dataclasses import dataclass
 from aegis.core.config import ExploreSection
 from aegis.core.models import Action, ActionType, Capability, ElementType, ScreenState, UIElement
 from aegis.engine.screen_graph import action_signature
-from aegis.engine.strategies.base import ScreenGraphView, leaves_app, traps_back
+from aegis.engine.strategies.base import ScreenGraphView, keeps_leaving, leaves_app, traps_back
 
 TEXT_VALUES = ("Aegis", "test 123", "Merhaba dünya", "")
 
@@ -190,6 +190,7 @@ def trap_exit(
     ]
     if not candidates:
         return None
+    candidates = [c for c in candidates if not keeps_leaving(graph, here, c.signature)] or candidates
     untried = [c for c in candidates if graph.tried_count(here, c.signature) == 0]
     if untried:
         return rng.choice(untried).action

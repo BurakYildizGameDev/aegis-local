@@ -250,3 +250,24 @@ def test_error_naming_the_injected_argument_is_not_generic() -> None:
     # Argümanı anmayan genel hata yine bulgu.
     other = ev("screen_observed", window_name="Joplin", is_target_app=True, texts=["Something went wrong"])
     assert len(ErrorDialogOracle().on_event(ctx, other)) == 1
+
+
+def test_the_apps_own_crash_screen_is_not_a_second_finding() -> None:
+    """Kör tur, LibreFit: çökme bildirildikten sonra uygulama kendi hata ekranını açtı (ADR 0070)."""
+    crash = ev("device_event", event={"type": "crash_managed"})
+    texts = ["The application has encountered an unexpected error", "java.lang.IllegalStateException: x"]
+
+    def shown(window: str, *words: str) -> RunEvent:
+        return ev("screen_observed", window_name=window, is_target_app=True, texts=list(words))
+
+    def found(*events: RunEvent) -> int:
+        oracle = ErrorDialogOracle()
+        return sum(len(oracle.on_event(Ctx(), e)) for e in events)
+
+    main, error = shown(".Main", "Start"), shown(".Error", *texts)
+    assert found(main, crash, error, error) == 0  # sonradan yeniden görülmesi de
+    assert found(main, error) == 2  # çökme yok
+    assert found(main, crash, main, error) == 2  # çökmenin hemen ardından değil
+    assert found(main, crash, shown(".Main", *texts)) == 2  # bilinen pencere: çökme ekranı değil
+    assert found(crash, shown(".Main", *texts)) == 2  # açılışta çöktü, sıradaki olağan ekran olabilir
+    assert found(main, crash, shown(".Next", "Hi"), shown(".Next", *texts)) == 2

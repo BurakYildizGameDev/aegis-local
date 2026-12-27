@@ -60,7 +60,13 @@ from typing import ClassVar
 
 from aegis.core.config import ExploreSection
 from aegis.core.models import Action, ActionResult, ActionType, Capability, DeviceInfo, ScreenState
-from aegis.engine.strategies.base import BudgetView, ExplorationStrategy, ScreenGraphView, leaves_app
+from aegis.engine.strategies.base import (
+    BudgetView,
+    ExplorationStrategy,
+    ScreenGraphView,
+    keeps_leaving,
+    leaves_app,
+)
 from aegis.engine.strategies.candidates import FORM, ActionPolicy, Candidate, build_candidates
 from aegis.engine.strategies.coordinate_grid import CoordinateGrid
 
@@ -171,6 +177,7 @@ class UnvisitedFirst(ExplorationStrategy):
         safe = [c for c in candidates if not c.dangerous]
         if len(safe) > 1 and leaves_app(graph, h, BACK_SIG):
             safe = [c for c in safe if c.signature != BACK_SIG]  # (W9b) BACK burada uygulamayı kapatıyor
+        safe = [c for c in safe if not keeps_leaving(graph, h, c.signature)] or safe
         risky = [c for c in candidates if c.dangerous]
         untried = [c for c in safe if c.signature != BACK_SIG and graph.tried_count(h, c.signature) == 0]
         if self.navigation_first:
