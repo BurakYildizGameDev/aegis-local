@@ -434,3 +434,25 @@ def test_unnamed_input_gets_neighbouring_label_as_hint() -> None:
     assert elements["3"].hint == "Name"
     assert elements["5"].hint == ""
     assert elements["7"].hint == ""
+
+
+def test_short_flutter_texts_are_tappable() -> None:
+    """AppFlowy: "Anonymous" düğmesi UIA'da düz yazı olduğu için araç giriş ekranını geçemiyordu."""
+
+    def window(class_name: str) -> RawTree:
+        texts = tuple(
+            RawNode(control_type=CT_TEXT, name=name, rect=(10, 10 + i * 30, 90, 30 + i * 30))
+            for i, name in enumerate(["Anonymous", "x" * 41, " "])
+        )
+        icon = RawNode(control_type=CT_IMAGE, name="Settings", rect=(10, 200, 90, 220))
+        box = RawNode(control_type=CT_GROUP, rect=(0, 0, 800, 600))  # adsız kap denenmez
+        children = (*texts, icon, box)
+        view = RawNode(control_type=CT_PANE, class_name=class_name, rect=(0, 0, 800, 600), children=children)
+        return RawTree(root=RawNode(control_type=CT_WINDOW, rect=(0, 0, 800, 600), children=(view,)))
+
+    def taps(class_name: str) -> list[str]:
+        found = to_elements(window(class_name), max_depth=20, max_elements=100).elements
+        return [e.content_desc for e in found if e.clickable]
+
+    assert taps("FLUTTERVIEW") == ["Anonymous", "Settings"]  # simgeli düğme görüntüdür
+    assert taps("Edit") == []

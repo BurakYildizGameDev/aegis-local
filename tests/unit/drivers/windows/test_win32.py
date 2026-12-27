@@ -254,6 +254,10 @@ def test_send_key_events_sets_extended_flag(monkeypatch: pytest.MonkeyPatch, vk:
     captured: list[tuple[int, int, int]] = []
 
     class FakeUser:
+        def MapVirtualKeyW(self, vk: int, kind: int) -> int:
+            assert kind == 0  # sanal tuş → tarama kodu
+            return vk + 1
+
         def SendInput(self, count: int, arr: Any, size: int) -> int:
             del size
             for i in range(count):
@@ -268,7 +272,7 @@ def test_send_key_events_sets_extended_flag(monkeypatch: pytest.MonkeyPatch, vk:
             SimpleNamespace(vk=vk, char=0, up=True),
         ]
     )
-    assert captured == [(vk, 0, 0x0001), (vk, 0, 0x0003)]
+    assert captured == [(vk, vk + 1, 0x0001), (vk, vk + 1, 0x0003)]
 
 
 def test_send_key_events_normal_unicode_and_short_send(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -277,6 +281,10 @@ def test_send_key_events_normal_unicode_and_short_send(monkeypatch: pytest.Monke
     class FakeUser:
         def __init__(self, *, short: bool = False) -> None:
             self.short = short
+
+        def MapVirtualKeyW(self, vk: int, kind: int) -> int:
+            assert kind == 0  # sanal tuş → tarama kodu
+            return vk + 1
 
         def SendInput(self, count: int, arr: Any, size: int) -> int:
             del size
@@ -295,8 +303,8 @@ def test_send_key_events_normal_unicode_and_short_send(monkeypatch: pytest.Monke
         ]
     )
     assert captured == [
-        (0x41, 0, 0x0000),
-        (0x41, 0, 0x0002),
+        (0x41, 0x42, 0x0000),
+        (0x41, 0x42, 0x0002),
         (0, ord("ğ"), 0x0004),
         (0, ord("ğ"), 0x0006),
     ]

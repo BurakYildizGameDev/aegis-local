@@ -134,6 +134,8 @@ APP_CHOSEN_EXIT_MAX = 0xFFFF
 CHROMIUM_A11Y_FLAG = "--force-renderer-accessibility"
 JAB_CONNECT_TIMEOUT_S = 5.0  # (W9b) yeniden başlatılan JVM'in Java Access Bridge'e bağlanması
 CHROMIUM_AUTO_MIN_ACTIONABLE = 3
+FLUTTER_TREE_TIMEOUT_S = 2.0  # (ADR 0068) Flutter ağacı ilk UIA okumasından sonra kurar; pencere başına
+FLUTTER_TREE_POLL_S = 0.25
 
 
 def _has_chromium_webview(raw: RawTree, elements: Sequence[UIElement]) -> bool:
@@ -265,6 +267,7 @@ class WindowsDriver(BaseDriver):
         self._extra_launch_args: tuple[str, ...] = ()
         self._extra_env: dict[str, str] = {}
         self._chromium_a11y_decided = self.cfg.chromium_accessibility == "never"
+        self._flutter_since: dict[int, float] = {}  # pencere → ağacı ilk kez boş görülen an
         self._java_env: dict[str, str] = {}
         self._network: NetworkSpec | None = None  # (W13) proxy çalıştığı sürece dolu
         self._java_a11y_decided = self.cfg.java_access_bridge == "never"
@@ -660,6 +663,9 @@ class WindowsDriver(BaseDriver):
                         current = updated
                     continue
                 elements = result.elements
+                if self._flutter_tree_pending(current.hwnd, raw, elements):
+                    self.clock.sleep(FLUTTER_TREE_POLL_S)
+                    return self._read_screen_once()
                 if self._maybe_enable_chromium_accessibility(raw, elements):
                     return self._read_screen_once()
                 if self._maybe_enable_java_access_bridge(current, pids, elements):
@@ -1706,6 +1712,13 @@ class WindowsDriver(BaseDriver):
             self._jab_tree_reported = True
             self._notices.append({"name": "jab_tree", "elements": len(elements)})
         return elements
+
+    def _flutter_tree_pending(self, hwnd: int, raw: RawTree, elements: tuple[UIElement, ...]) -> bool:
+        """(ADR 0068) Yeni açılan Flutter penceresinin ağacı henüz kurulmadı mı?"""
+        if tree.has_actionable(elements) or not tree.has_flutter_view(raw.root):
+            return False
+        now = self.clock.now()
+        return now - self._flutter_since.setdefault(hwnd, now) < FLUTTER_TREE_TIMEOUT_S
 
     def _maybe_enable_chromium_accessibility(self, raw: RawTree, elements: Sequence[UIElement]) -> bool:
         if self._chromium_a11y_decided or self.cfg.chromium_accessibility != "auto":

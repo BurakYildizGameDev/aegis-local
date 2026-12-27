@@ -194,6 +194,73 @@ def test_full_main_screen_does_not_close_the_app_again_and_again(tmp_path: Path)
     assert len(backs) <= 3
 
 
+class BlindDesktopDriver(DesktopDriver):
+    """Ağacı okunamayan tek pencereli uygulama (oyun, henüz kurulmamış Flutter ağacı)."""
+
+    def get_screen(self) -> ScreenState:
+        seen = super().get_screen()
+        if not seen.is_target_app:
+            return seen
+        return seen.model_copy(update={"tree_available": False, "elements": ()})
+
+
+def test_full_blind_screen_does_not_close_the_app_again_and_again(tmp_path: Path) -> None:
+    """Gece turu (AppFlowy): öğesi okunamayan ekranda BACK 187 kez uygulamayı kapattı."""
+    model = FakeAppModel.model_validate(
+        {
+            "app_id": "com.fake.blind",
+            "start": "main",
+            "screens": {"main": {"window": "Main", "elements": [{"id": "a", "text": "A"}]}},
+        }
+    )
+    _, events, _ = run_fake(
+        tmp_path,
+        model,
+        cfg=explore_config(12),
+        strategy=UnvisitedFirst(frozenset(Capability)),
+        driver=BlindDesktopDriver(model, FakeClock()),
+    )
+    planned = [e.data["action"] for e in events if e.kind == "action_planned"]
+    backs = [a for a in planned if a["type"] == "back" and a["origin"] == "explorer"]
+    assert len(planned) > 40
+    assert len(backs) <= 3
+
+
+class GuessOnlyDriver(FakeDriver):
+    """AppFlowy: dolu ekrandan yalnız işlevsiz bir yazı bildirildi."""
+
+    def get_screen(self) -> ScreenState:
+        screen = super().get_screen()
+        guessed = tuple(
+            e.model_copy(update={"attributes": {**e.attributes, "tap_guess": True}}) for e in screen.elements
+        )
+        return screen.model_copy(update={"elements": guessed})
+
+
+@pytest.mark.parametrize("guess", [True, False])
+def test_grid_takes_over_when_only_guessed_labels_are_left(tmp_path: Path, guess: bool) -> None:
+    model = FakeAppModel.model_validate(
+        {
+            "app_id": "com.fake.label",
+            "start": "main",
+            "screens": {"main": {"window": "Main", "elements": [{"id": "a", "text": "Yeni sürüm"}]}},
+        }
+    )
+    _, events, _ = run_fake(
+        tmp_path,
+        model,
+        cfg=explore_config(12),
+        strategy=UnvisitedFirst(frozenset({Capability.UI_TREE})),
+        driver=(GuessOnlyDriver if guess else FakeDriver)(model, FakeClock()),
+    )
+    taps = [
+        e.data["action"]["target"]
+        for e in events
+        if e.kind == "action_planned" and e.data["action"].get("target")
+    ]
+    assert any(t["class_name"] == "grid" for t in taps) is guess
+
+
 def switches(closable: bool) -> FakeAppModel:
     """Ayar ekranı: anahtarlar içeriği değiştirir (donuk değil) ama ekran kimliği aynı kalır."""
     pages = {

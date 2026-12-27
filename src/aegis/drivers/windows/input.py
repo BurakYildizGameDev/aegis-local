@@ -28,7 +28,8 @@ from aegis.drivers.locator import LocatorResolver, Resolution
 from aegis.drivers.windows import dialogs, keys, surface, win32
 from aegis.drivers.windows.process import AppProcess, target_on_screen, window_owned
 from aegis.drivers.windows.stress_ops import StressRefused, StressTarget, WinStressOps
-from aegis.drivers.windows.uia import UiaClient
+from aegis.drivers.windows.types import RawNode
+from aegis.drivers.windows.uia import UiaCallFailed, UiaClient
 
 ELEMENT_NOT_FOUND = "ELEMENT_NOT_FOUND"
 TARGET_NOT_FOREGROUND = "TARGET_NOT_FOREGROUND"
@@ -37,6 +38,7 @@ FILE_NOT_FOUND = "FILE_NOT_FOUND"
 LAUNCH_FAILED = "LAUNCH_FAILED"
 OUTSIDE_TARGET = "OUTSIDE_TARGET"
 UNCOVER_SETTLE_S = 0.1  # Z-sırası değişikliği eşzamansız uygulanır
+SELECT_SETTLE_S = 0.15  # Flutter seçimi eşzamansız uygular; hemen gelen harf seçimi değil imleci bulur
 
 
 def _point_on_target_impl(x: int, y: int, pids: set[int]) -> bool:
@@ -328,29 +330,38 @@ class WinInputPerformer:
         win32.mouse_click(x, y)
         method = "value"
         used_value = False
+        # (ADR 0068) Flutter UIA'dan yazmayı hep reddediyor, hemen okunan değer de yarım kalıyor:
+        # yalnız klavye kullanılır, alan geri okunmaz.
+        keys_only = found.element is not None and bool(found.element.attributes.get("flutter"))
         limit: int | None = None
-        if action.params.get("input_method") != "keys":
+        if not keys_only and action.params.get("input_method") != "keys":
             # (W9) Değer yolu Edit'in karakter sınırına uyar: sınırdan uzun WM_SETTEXT, kullanıcının
             # giremeyeceği bir girdidir (klavye yolu sınıra zaten uyar); bulduğu çökme kullanıcıya ulaşmaz.
             # Sınır, değerin yazılacağı UIA öğesinin kendi penceresinden okunur (noktadaki pencere yetmedi).
-            node = self.uia.element_at(x, y)
+            node = self._element_at(x, y)
             limit = win32.edit_text_limit(x, y, node.hwnd if node is not None else 0)
             if limit is not None and len(text) > limit:
                 text = text[:limit]
             else:
                 limit = None
-            used_value = self.uia.set_value(x, y, text, frozenset(self.proc.pids())) is not None
+            try:
+                used_value = self.uia.set_value(x, y, text, frozenset(self.proc.pids())) is not None
+            except UiaCallFailed:
+                # (ADR 0068) Sağlayıcı değeri hatayla reddederse (Flutter) kullanıcı gibi klavyeyle yazılır.
+                keys_only = True
         if not used_value:
             method = "keys"
             win32.send_key_events(keys.combo_events("ctrl+a"))
-            events = keys.combo_events("delete") if clear else keys.text_events(text)
+            if keys_only:
+                self.clock.sleep(SELECT_SETTLE_S)
+            events = keys.combo_events("delete") if clear or not text else keys.text_events(text)
             sent = 0
             for chunk in keys.chunk_events(events):
                 if not self._ensure_target():
                     raise _Refused(TARGET_NOT_FOREGROUND, f"Metin kısmi gönderildi: {sent}")
                 win32.send_key_events(chunk)
                 sent += len(chunk)
-        node = self.uia.element_at(x, y)
+        node = None if keys_only else self._element_at(x, y)  # yarım okunurdu
         text_after = (node.value or "")[:4096] if node else None
         return {
             **self._resolved(found),
@@ -361,6 +372,12 @@ class WinInputPerformer:
                 **({"truncated_to_limit": limit} if limit is not None else {}),
             },
         }
+
+    def _element_at(self, x: int, y: int) -> RawNode | None:
+        try:
+            return self.uia.element_at(x, y)
+        except UiaCallFailed:
+            return None
 
     def _back(self, action: Action, screen: ScreenState) -> dict[str, Any]:
         if not self._ensure_target():

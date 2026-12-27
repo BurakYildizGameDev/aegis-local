@@ -217,12 +217,22 @@ class UnvisitedFirst(ExplorationStrategy):
         if safe and not self._saturated(h, safe, graph):
             return self._least_tried(h, safe, graph, rng)
 
+        if safe and self._only_guesses(screen, safe):  # gerisini ağaç bildirmiyor olabilir (ADR 0068)
+            return self.grid.next_action(screen, graph, rng, budget)
+
         goal = self._least_visited(h, graph)
         if goal is not None and (step := self._start_plan(goal, h, graph)) is not None:
             return step
         return self._least_tried(h, safe, graph, rng) if safe else None
 
     # ------------------------------------------------------------ yardımcılar
+    @staticmethod
+    def _only_guesses(screen: ScreenState, safe: list[Candidate]) -> bool:
+        """Adayların hepsi sürücünün tahminle dokunulabilir saydığı yazılar mı?"""
+        guesses = {e.locator.structural_path for e in screen.elements if e.attributes.get("tap_guess")}
+        targets = [c.action.target for c in safe if c.signature != BACK_SIG]
+        return bool(targets) and all(t is not None and t.structural_path in guesses for t in targets)
+
     @staticmethod
     def _fresh(template: Action) -> Action:
         return template.model_copy(update={"action_id": "", "origin": "explorer"})

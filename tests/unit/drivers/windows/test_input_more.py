@@ -8,6 +8,7 @@ import pytest
 
 from aegis.core.clock import FakeClock
 from aegis.core.config import WindowsSection
+from aegis.core.errors import DriverError
 from aegis.core.models import (
     Action,
     ActionType,
@@ -23,6 +24,7 @@ from aegis.drivers.windows import input as input_mod
 from aegis.drivers.windows import keys
 from aegis.drivers.windows.input import ELEMENT_NOT_FOUND, TARGET_NOT_FOREGROUND, WinInputPerformer
 from aegis.drivers.windows.types import RawNode, WindowInfo
+from aegis.drivers.windows.uia import UiaCallFailed
 
 
 class FakeProc:
@@ -381,6 +383,64 @@ def test_input_text_value_forced_keys_and_clear_text(monkeypatch: pytest.MonkeyP
     assert res_clear_keys.achieved == {"method": "keys", "length": 0}
     assert res_clear_keys.text_after is None
     assert sent_keys == keys.combo_events("ctrl+a") + keys.combo_events("delete")
+
+
+def test_text_is_typed_when_the_provider_rejects_the_value(monkeypatch: pytest.MonkeyPatch) -> None:
+    """AppFlowy (Flutter): `SetValue` her seferinde E_FAIL veriyordu, hiçbir alana yazılamadı."""
+
+    class Rejecting(FakeUia):
+        def set_value(self, x: int, y: int, text: str, allowed_pids: frozenset[int]) -> str | None:
+            raise UiaCallFailed("UIA hatası: E_FAIL")
+
+        def element_at(self, x: int, y: int) -> RawNode | None:
+            raise UiaCallFailed("UIA hatası: E_FAIL")
+
+    class Foreign(FakeUia):
+        def set_value(self, x: int, y: int, text: str, allowed_pids: frozenset[int]) -> str | None:
+            raise DriverError("UIA öğesi hedef sürece ait değil")
+
+    _patch_target_fg(monkeypatch)
+    monkeypatch.setattr(input_mod.win32, "mouse_click", lambda *args: None)
+    sent: list[keys.KeyEvent] = []
+    monkeypatch.setattr(input_mod.win32, "send_key_events", lambda evs: sent.extend(evs))
+    scr = _screen()
+    act = _act(ActionType.INPUT_TEXT, target=scr.elements[0].locator, payload="selam", origin="fuzzer")
+
+    clock = FakeClock(start=5.0)
+    typed = WinInputPerformer(FakeProc(), Rejecting(), WindowsSection(), clock).perform(act, scr)
+    assert typed.ok
+    assert clock.now() == pytest.approx(5.0 + input_mod.SELECT_SETTLE_S)  # seçim uygulanmadan yazılmaz
+    assert typed.achieved == {"method": "keys", "length": 5}
+    assert sent == keys.combo_events("ctrl+a") + keys.text_events("selam")
+
+    sent.clear()  # başka uygulamanın öğesine klavyeyle de yazılmaz
+    assert not WinInputPerformer(FakeProc(), Foreign(), WindowsSection(), FakeClock()).perform(act, scr).ok
+    assert sent == []
+
+
+def test_flutter_field_is_driven_by_keyboard_only(monkeypatch: pytest.MonkeyPatch) -> None:
+    """AppFlowy: `SetValue` hep reddedildi, hemen okunan değer yarımdı; boş metin alanı temizlemedi."""
+
+    class Forbidden(FakeUia):
+        def set_value(self, x: int, y: int, text: str, allowed_pids: frozenset[int]) -> str | None:
+            raise AssertionError("UIA'ya yazıldı")
+
+        def element_at(self, x: int, y: int) -> RawNode | None:
+            raise AssertionError("UIA nokta sorgusu yapıldı")
+
+    _patch_target_fg(monkeypatch)
+    monkeypatch.setattr(input_mod.win32, "mouse_click", lambda *args: None)
+    sent: list[keys.KeyEvent] = []
+    monkeypatch.setattr(input_mod.win32, "send_key_events", lambda evs: sent.extend(evs))
+    plain = _screen().elements[0]
+    scr = _screen((plain.model_copy(update={"attributes": {"flutter": True}}),))
+    performer = WinInputPerformer(FakeProc(), Forbidden(), WindowsSection(), FakeClock())
+    for payload, typed in (("selam", keys.text_events("selam")), ("", keys.combo_events("delete"))):
+        sent.clear()
+        result = performer.perform(_act(ActionType.INPUT_TEXT, target=plain.locator, payload=payload), scr)
+        assert result.ok
+        assert result.text_after is None  # okunmayan değer "kısaldı" sayılmaz
+        assert sent == keys.combo_events("ctrl+a") + typed
 
 
 def test_input_text_stops_between_chunks_on_foreign_foreground(monkeypatch: pytest.MonkeyPatch) -> None:

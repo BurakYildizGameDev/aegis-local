@@ -277,6 +277,38 @@ def _with_inferred_labels(elements: list[UIElement]) -> list[UIElement]:
     return out
 
 
+FLUTTER_VIEW_CLASS = "FLUTTERVIEW"
+_TAP_GUESS_CHARS = 40
+# Simgeli düğme düz yazı değil adlı görüntüdür.
+_TAP_GUESS_TYPES = frozenset({"Text", "Group", "Image", "Custom"})
+
+
+def has_flutter_view(root: RawNode) -> bool:
+    stack = [root]
+    while stack:
+        node = stack.pop()
+        if FLUTTER_VIEW_CLASS in (node.class_name, node.name):
+            return True
+        stack.extend(node.children)
+    return False
+
+
+def _with_flutter_taps(elements: list[UIElement]) -> list[UIElement]:
+    """(ADR 0068) Flutter'da anlamı bildirilmemiş düğme UIA'da düz yazıdır (AppFlowy: "Continue with email").
+    Kısa adlı öğeler dokunulabilir sayılır; yazı alanları işaretlenir (`input.py` yalnız klavye kullanır)."""
+    return [
+        e.model_copy(update={"attributes": {**e.attributes, "flutter": True}})
+        if e.editable
+        else e.model_copy(update={"clickable": True, "attributes": {**e.attributes, "tap_guess": True}})
+        if e.locator.class_name in _TAP_GUESS_TYPES
+        and e.enabled
+        and not (e.clickable or e.editable)
+        and 0 < len(e.content_desc.strip()) <= _TAP_GUESS_CHARS
+        else e
+        for e in elements
+    ]
+
+
 def to_elements(tree: RawTree, *, max_depth: int, max_elements: int) -> TreeResult:
     """`RawTree`'yi ön sıralı gezerek `UIElement` listesine dönüştürür."""
     elements: list[UIElement] = []
@@ -317,4 +349,7 @@ def to_elements(tree: RawTree, *, max_depth: int, max_elements: int) -> TreeResu
         if not walk(child, 1, str(idx)):
             break
 
-    return TreeResult(elements=tuple(_with_inferred_labels(elements)), partial_reason=reason)
+    labelled = _with_inferred_labels(elements)
+    if has_flutter_view(tree.root):
+        labelled = _with_flutter_taps(labelled)
+    return TreeResult(elements=tuple(labelled), partial_reason=reason)
