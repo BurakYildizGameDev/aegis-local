@@ -76,3 +76,17 @@ def test_new_surface_or_unreadable_record_starts_over() -> None:
     assert counter.sample(PKG) is None
     device.listing = API34.replace("#146", "#246")  # arka plandan dönünce yüzey yenilenir
     assert counter.sample(PKG) is None
+
+
+def test_surface_layer_on_api_36() -> None:
+    """Ölçüldü (52071670434): ad pencere kimliğiyle başlar; kareler yine `(BLAST)` katmanındadır."""
+    view = "SurfaceView[com.aegis.oyun/com.aegis.oyun.OyunActivity]"
+    listing = "\n".join(
+        [
+            f"RequestedLayerState{{Background for 487a77 {view}#141 parentId=139 relativeParentId=134 z=-2147}}",
+            f"RequestedLayerState{{487a77 {view}(BLAST)#140 parentId=139}}",
+            f"RequestedLayerState{{487a77 {view}#139 parentId=138 relativeParentId=134 z=-2}}",
+            "RequestedLayerState{5e63270 com.aegis.oyun/com.aegis.oyun.OyunActivity#133 parentId=125}",
+        ]
+    )
+    assert surface_layer(listing, "com.aegis.oyun") == f"487a77 {view}(BLAST)#140"

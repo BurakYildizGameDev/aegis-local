@@ -11,6 +11,9 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 _WRAPPED = re.compile(r"^RequestedLayerState\{(.+?) (?:parentId|relativeParentId|z)=")
+_SURFACE = re.compile(
+    r"^(?:[0-9a-f]+ )?SurfaceView"
+)  # API 36 başa pencere kimliği koyar: "487a77 SurfaceView[…"
 _NOT_PRESENTED = 9223372036854775807  # kare henüz ekrana gelmedi
 
 
@@ -26,7 +29,7 @@ def surface_layer(listing: str, package: str) -> str | None:
     for line in listing.splitlines():
         found = _WRAPPED.match(line.strip())
         name = found.group(1) if found else line.strip()
-        if name.startswith("SurfaceView") and package in name:
+        if _SURFACE.match(name) and package in name:
             names.append(name)
     blast = [n for n in names if "(BLAST)" in n]
     return (blast or names or [None])[-1]
