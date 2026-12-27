@@ -254,8 +254,36 @@ def test_system_prompt_is_accepted_and_reported(driver: IosDriver, phone: FakePh
 
 def test_home_screen_is_left_alone(driver: IosDriver, phone: FakePhone) -> None:
     phone.front = SPRINGBOARD
-    assert not driver.get_screen().is_target_app
+    phone.requests.clear()
+    home = driver.get_screen()
+    assert not home.is_target_app
+    assert home.tree_available  # kör ekran sayılıp ekran görüntüsü alınmaz
     assert "/alert/accept" not in phone.paths()
+    assert not [p for p in phone.paths() if p.startswith("/source")]  # ağacı kullanılmaz ve yavaştır
+
+
+def test_data_folder_is_asked_once_per_installation(
+    driver: IosDriver, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked: list[Path] = []
+
+    def data_dir(self: Simctl, bundle_id: str) -> Path:
+        asked.append(tmp_path / f"veri{len(asked)}")
+        asked[-1].mkdir()
+        (asked[-1] / "a.txt").write_text("AGC-1", encoding="utf-8")
+        return asked[-1]
+
+    monkeypatch.setattr(Simctl, "data_dir", data_dir)
+    for _ in range(3):
+        assert len(driver.scan_storage(("AGC-1",)).hits) == 1
+    assert len(asked) == 1
+    driver.reset_app_state(ResetLevel.CLEAR_DATA)  # yeniden kurulum klasörü değiştirir
+    driver.scan_storage(("AGC-1",))
+    assert len(asked) == 2
+    (asked[-1] / "a.txt").unlink()
+    asked[-1].rmdir()
+    assert len(driver.scan_storage(("AGC-1",)).hits) == 1  # kaybolan klasör yeniden sorulur
+    assert len(asked) == 3
 
 
 def test_app_started_by_the_system_is_adopted(driver: IosDriver, phone: FakePhone) -> None:

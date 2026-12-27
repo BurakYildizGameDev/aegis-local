@@ -80,6 +80,11 @@ Bu denetim bir hatayı ortaya çıkardı: klavyeyi kapatacak "boş yer" gezinme 
 kalıyordu. Yatay ekranda klavye parola alanını örttüğünden parola e-posta alanına yazılıyordu. Boş yer artık çubuğun altından
 seçilir.
 
+Bütün çağrıların süresi ölçülünce (52084602619, iki uygulamalı tam koşu, ~860 sn) iki gereksiz kalem görüldü: her depolama
+taramasında sorulan veri klasörü (20 çağrı, 42,6 sn) ve hiç kullanılmayan ana ekran ağacı (okuma başına ~4 sn). Klasör artık kurulum başına bir
+kez sorulur, ana ekranın ağacı okunmaz. Kalan sürenin çoğu dokunma (0,5 sn), ekran ağacı (0,33 sn) ve çökmeden sonraki
+`simctl launch`'tır (10-24 sn); bunlar WebDriverAgent'ın ve `simctl`'in kendi süreleridir.
+
 ## Sonuçlar
 
 - Motor kodu değişmedi. Yapılandırma şemasına `platform.ios` eklendi (eklemeli).
