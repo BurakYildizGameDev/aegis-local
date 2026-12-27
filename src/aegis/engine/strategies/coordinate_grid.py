@@ -25,6 +25,7 @@ from aegis.engine.strategies.base import (
     BudgetView,
     ExplorationStrategy,
     ScreenGraphView,
+    keeps_leaving,
     leaves_app,
     traps_back,
 )
@@ -102,6 +103,7 @@ class CoordinateGrid(ExplorationStrategy):
         actions = known + cells
         late = {action_signature(a) for a in cells} if known else set()
         h = screen.screen_hash
+        actions = [a for a in actions if not keeps_leaving(graph, h, action_signature(a))] or actions
         # (W9b) Bu ekranda BACK daha önce uygulamayı kapattıysa ızgara hücreleri varken seçilmez.
         if self._can_back and not (actions and leaves_app(graph, h, "back")):
             back_action = Action(action_id="", type=ActionType.BACK, origin="explorer")

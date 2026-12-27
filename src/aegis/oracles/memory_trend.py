@@ -8,7 +8,8 @@
   üçte birinde, genel eğimin en az `STEADY` katıyla sürmelidir: bir kez sıçrayıp duran bellek sızıntı değildir
   (kör turlar: Word Tracer, Kakuro, AuraOrbit). Döküm kapatılmış ekranları yalnız Android'in tuttuğunu
   gösterdiyse ve artış o ekranlarla açıklanıyorsa da bulgu yoktur (Moonlight, SilentSuite). Geri yığınında
-  biriken açık ekranlar için de öyledir (kör tur).
+  biriken açık ekranlar için de öyledir (kör tur). Karar süreç bitince verilir (ADR 0070): artış sürecin son
+  `PLATEAU_S` saniyesinde durduysa ya da sonraki süreç aynı düzeye ısınırken çıktıysa bulgu üretilmez.
 - **PERF-MEM-002** (Android): kapatıldığı halde bellekte tutulan Activity'ler. Yalnızca sürücü
   ölçümden önce GC zorladıysa (`metrics.gc_forced`) bakılır: sayı o zaman yalnızca erişilebilir
   nesneleri gösterir. Görev yığınındaki kayıt sayısı (`metrics.activity_records`) düşülür: yığındaki
@@ -30,6 +31,7 @@ Her kural koşu başına bir kez bildirilir (trend sürekli yeniden tetiklenmez)
 from __future__ import annotations
 
 from collections import Counter, deque
+from statistics import median
 from typing import Any, ClassVar
 
 from aegis.core.events import RunEvent
@@ -45,6 +47,7 @@ MIN_SPAN_S = 300.0
 ACTIVITY_MIN_GROWTH = 2
 PERSIST_SAMPLES = 2
 STEADY = 0.25
+PLATEAU_S = 120.0
 SCREEN_KB = 4096  # Android'in tuttuğu bir ekrana yazılabilecek en çok bellek (ölçüldü: 1,0 ve 2,8 MB)
 SERIES_SHOWN = 24
 
@@ -70,6 +73,8 @@ class MemoryTrendOracle(Oracle):
 
     def __init__(self) -> None:
         self._samples: deque[tuple[float, float, int]] = deque()  # (ts, kb, seq)
+        self._grown: FindingCandidate | None = None  # bu süreçte görülen artış; karar süreç bitince
+        self._growth: tuple[FindingCandidate, float] | None = None  # biten sürecin artışı, vardığı düzey (KB)
         self._pid: int | None = None
         self._started: float | None = None  # sürecin ilk örneğinin zamanı
         self._window = "?"
@@ -106,6 +111,7 @@ class MemoryTrendOracle(Oracle):
         ts = float(snapshot.get("timestamp", event.ts))
         pid = snapshot.get("pid")
         if pid != self._pid:
+            self._judge_trend()
             out += self._judge_process()
             self._pid = pid
             self._started = ts
@@ -116,7 +122,7 @@ class MemoryTrendOracle(Oracle):
             self._stack.append((int(metrics["activity_records"]), event.seq))
         memory = snapshot.get("memory_kb")
         if memory is not None:
-            out += self._trend(ctx, ts, float(memory), event.seq)
+            self._trend(ctx, ts, float(memory), event.seq)
         activities = metrics.get("activities")
         if activities is not None and metrics.get("gc_forced"):
             # GC'siz sayı kapatılmış ama toplanmamış Activity'leri de sayar: bulgu üretilmez (ADR 0038).
@@ -131,57 +137,72 @@ class MemoryTrendOracle(Oracle):
         return out
 
     def finalize(self, ctx: OracleContext) -> list[FindingCandidate]:
+        self._judge_trend()
         out = self._judge_process()
+        if self._growth is not None:
+            out.append(self._growth[0])
+            self._growth = None
         if self._weak is not None and ACTIVITY_LEAK not in self._reported:
             self._reported.add(ACTIVITY_LEAK)
             out.append(self._weak)
         return out
 
-    def _trend(self, ctx: OracleContext, ts: float, kb: float, seq: int) -> list[FindingCandidate]:
+    def _judge_trend(self) -> None:
+        """Biten süreçteki artış sonuna kadar sürdü mü? Sürdüyse sonraki süreçlerle de karşılaştırılır."""
+        grown, self._grown = self._grown, None
+        if grown is None or self._growth is not None:
+            return
+        end = self._samples[-1][0]
+        tail = [(t / 60.0, kb) for t, kb, _ in self._samples if end - t <= PLATEAU_S]
+        if len(tail) >= 3 and linear_fit(tail)[0] <= grown.extra["steady_kb_per_min"]:
+            return
+        self._growth = grown, median(kb for _, kb in tail[-3:])
+
+    def _trend(self, ctx: OracleContext, ts: float, kb: float, seq: int) -> None:
         if self._started is not None and ts - self._started < WARMUP_S:
-            return []
+            if self._growth is not None and kb >= self._growth[1]:
+                self._growth = None  # yeni açılan süreç de bu düzeye çıkıyor: çalışma belleği
+            return
         self._samples.append((ts, kb, seq))
         while self._samples and ts - self._samples[0][0] > WINDOW_S:
             self._samples.popleft()
         cfg = ctx.config.telemetry.memory_trend
-        if TREND in self._reported or len(self._samples) < cfg.min_samples:
-            return []
+        if self._grown is not None or len(self._samples) < cfg.min_samples:
+            return
         if ts - self._samples[0][0] < MIN_SPAN_S:
-            return []
+            return
         points = [(t / 60.0, v) for t, v, _ in self._samples]
         slope, r2 = linear_fit(points)
         if slope <= cfg.slope_kb_per_min or r2 <= cfg.r2:
-            return []
+            return
         third = max(3, len(points) // 3)
         parts = (points[:third], points[third:-third], points[-third:])
         needed = max(cfg.slope_kb_per_min, slope * STEADY)
         if any(linear_fit(part)[0] <= needed for part in parts if len(part) >= 3):
-            return []  # bir kez sıçramış ya da artmış ve durmuş
+            return  # bir kez sıçramış ya da artmış ve durmuş
         if self._android_holds() or self._open_screens():
-            return []
-        self._reported.add(TREND)
+            return
         first, last = self._samples[0], self._samples[-1]
-        return [
-            FindingCandidate(
-                rule_id=TREND,
-                title=f"Bellek kullanımı sürekli artıyor (~{slope / 1024:.1f} MB/dk)",
-                category=FindingCategory.PERFORMANCE,
-                confidence=Confidence.POSSIBLE,
-                fingerprint_key="memory_trend",
-                description=(
-                    f"{len(self._samples)} örnekte ({(last[0] - first[0]) / 60:.0f} dk) PSS "
-                    f"{first[1] / 1024:.1f} MB → {last[1] / 1024:.1f} MB; eğim {slope:.0f} KB/dk "
-                    f"(eşik {cfg.slope_kb_per_min:.0f}), R²={r2:.2f}. Sürecin ilk {WARMUP_S:.0f} sn'si "
-                    "(açılıştaki doğal artış) sayılmadı."
-                ),
-                related_seqs=tuple(s for _, _, s in self._samples),
-                extra={
-                    "slope_kb_per_min": round(slope, 1),
-                    "r2": round(r2, 3),
-                    "samples": len(self._samples),
-                },
-            )
-        ]
+        self._grown = FindingCandidate(
+            rule_id=TREND,
+            title=f"Bellek kullanımı sürekli artıyor (~{slope / 1024:.1f} MB/dk)",
+            category=FindingCategory.PERFORMANCE,
+            confidence=Confidence.POSSIBLE,
+            fingerprint_key="memory_trend",
+            description=(
+                f"{len(self._samples)} örnekte ({(last[0] - first[0]) / 60:.0f} dk) PSS "
+                f"{first[1] / 1024:.1f} MB → {last[1] / 1024:.1f} MB; eğim {slope:.0f} KB/dk "
+                f"(eşik {cfg.slope_kb_per_min:.0f}), R²={r2:.2f}. Sürecin ilk {WARMUP_S:.0f} sn'si "
+                "(açılıştaki doğal artış) sayılmadı."
+            ),
+            related_seqs=tuple(s for _, _, s in self._samples),
+            extra={
+                "slope_kb_per_min": round(slope, 1),
+                "r2": round(r2, 3),
+                "samples": len(self._samples),
+                "steady_kb_per_min": round(needed, 1),
+            },
+        )
 
     def _android_holds(self) -> bool:
         """Artış, yalnız Android'in tuttuğu kapatılmış ekranlardan mı geliyor? (ADR 0061)"""

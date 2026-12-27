@@ -15,6 +15,7 @@ from typing import ClassVar, Protocol
 from aegis.core.models import Action, ActionResult, DeviceInfo, ScreenState
 
 TRAP_BACKS = 2  # BACK'in ekrandan çıkarmadığına karar vermek için gözlem
+MAX_EXITS = 2  # uygulamadan bu kadar kez çıkaran aksiyon, başka seçenek varken bir daha seçilmez
 
 
 class ScreenGraphView(Protocol):
@@ -51,6 +52,15 @@ def leaves_app(graph: ScreenGraphView, screen_hash: str, signature: str) -> bool
     Tek pencereli masaüstü uygulamasında ya da Android'in kök ekranında BACK uygulamayı kapatır; keşif onu
     yeniden başlatıp aynı ekrana döner. W9b turunda bir uygulama 600 sn'de 137 kez böyle kapatıldı."""
     return any(not graph.is_target(target) for target in graph.targets(screen_hash, signature))
+
+
+def keeps_leaving(graph: ScreenGraphView, screen_hash: str, signature: str) -> bool:
+    """(ADR 0070) Aksiyon bu ekranda en az `MAX_EXITS` kez ve çoğunlukla uygulamadan mı çıkardı?
+
+    BACK dışındaki aksiyonlar için: "Kaynağı aç" düğmesi bir turda tarayıcıyı 94 kez açtı."""
+    targets = graph.targets(screen_hash, signature)
+    exits = sum(n for target, n in targets.items() if not graph.is_target(target))
+    return exits >= MAX_EXITS and 2 * exits > sum(targets.values())
 
 
 def traps_back(graph: ScreenGraphView, screen_hash: str, signature: str) -> bool:

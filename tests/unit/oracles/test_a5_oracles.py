@@ -171,10 +171,9 @@ def test_linear_fit() -> None:
 def test_memory_trend_after_min_samples() -> None:
     oracle = MemoryTrendOracle()
     ctx = Ctx()
-    out = []
-    for i in range(20):  # 30 sn'de bir, dakikada 4 MB
-        out += oracle.on_event(ctx, tele(i * 30.0, 100_000 + i * 2048))
-    [c] = out
+    # 30 sn'de bir, dakikada 4 MB
+    assert not [c for i in range(20) for c in oracle.on_event(ctx, tele(i * 30.0, 100_000 + i * 2048))]
+    [c] = oracle.finalize(ctx)  # karar süreç bitince
     assert (c.rule_id, c.confidence, c.fingerprint_key) == (
         "PERF-MEM-001",
         Confidence.POSSIBLE,
@@ -184,7 +183,30 @@ def test_memory_trend_after_min_samples() -> None:
     assert c.extra["samples"] == 12
     assert c.extra["slope_kb_per_min"] == pytest.approx(4096, rel=1e-3)
     assert len(c.related_seqs) == 12
-    assert oracle.on_event(ctx, tele(900.0, 200_000)) == []  # bir kez
+    assert oracle.finalize(ctx) == []  # bir kez
+
+
+def trend(*processes: list[int], every: float = 10.0) -> list[str]:
+    """Süreçlerin bellek serisi (MB) → koşu sonunda bildirilen kurallar."""
+    oracle, ctx, now, found = MemoryTrendOracle(), Ctx(), 0.0, []
+    for pid, series in enumerate(processes, start=1):
+        for mb in series:
+            found += oracle.on_event(ctx, tele(now, mb * 1024, pid=pid))
+            now += every
+    return [c.rule_id for c in found + oracle.finalize(ctx)]
+
+
+def test_growth_that_stops_after_it_was_noticed_is_not_reported() -> None:
+    """Kör tur, GrooveForge: 114 → 191 MB, son iki dakikada değişmedi (ADR 0070)."""
+    growing = [100 + 2 * i for i in range(60)]
+    assert trend(growing) == ["PERF-MEM-001"]
+    assert trend(growing + [220] * 14) == []
+
+
+def test_level_reached_by_a_fresh_process_is_not_a_leak() -> None:
+    growing = [100 + 2 * i for i in range(60)]
+    assert trend(growing, [70, 140, 200, 219]) == []
+    assert trend(growing, [70, 100, 120, 130]) == ["PERF-MEM-001"]  # yeni süreç çok aşağıda
 
 
 def test_memory_trend_ignores_warmup_and_short_windows() -> None:
@@ -193,31 +215,34 @@ def test_memory_trend_ignores_warmup_and_short_windows() -> None:
     warmup = MemoryTrendOracle()
     out = [c for i in range(12) for c in warmup.on_event(ctx, tele(i * 5.0, 100_000 + i * 4096))]
     out += [c for i in range(12) for c in warmup.on_event(ctx, tele(130.0 + i * 30, 150_000))]
-    assert out == []  # artış yalnızca ısınmada, sonrası düz
+    assert out + warmup.finalize(ctx) == []  # artış yalnızca ısınmada, sonrası düz
     short = MemoryTrendOracle()
     short.on_event(ctx, tele(0.0, 100_000))
     # Isınmadan sonra 12 örnek, ama yalnızca 2 dakikaya yayılmış: henüz trend sayılmaz.
     assert not [c for i in range(12) for c in short.on_event(ctx, tele(120.0 + i * 10, 100_000 + i * 2048))]
+    assert short.finalize(ctx) == []
     restarted = MemoryTrendOracle()
     restarted.on_event(ctx, tele(0.0, 100_000))
     # Yeni süreç: ısınma onun ilk örneğinden sayılır.
     assert not [c for i in range(12) for c in restarted.on_event(ctx, tele(500.0 + i * 5, 1000 * i, pid=2))]
+    assert restarted.finalize(ctx) == []
 
 
 def test_memory_trend_ignores_flat_noisy_restart_and_old_samples() -> None:
     ctx = Ctx()
     flat = MemoryTrendOracle()
     assert not [c for i in range(40) for c in flat.on_event(ctx, tele(i * 15.0, 100_000 + (i % 2) * 5000))]
+    assert flat.finalize(ctx) == []
     restart = MemoryTrendOracle()
     out = []
     for i in range(40):  # her 6 örnekte süreç yeniden başlıyor: pencere hiç 12'ye ulaşmaz
         out += restart.on_event(ctx, tele(i * 15.0, 100_000 + i * 2048, pid=i // 6))
-    assert out == []
+    assert out + restart.finalize(ctx) == []
     sparse = MemoryTrendOracle()
     out = []
     for i in range(14):  # 11 dakika aralık: pencere hep 1 örnek
         out += sparse.on_event(ctx, tele(i * 660.0, 100_000 + i * 50_000))
-    assert out == []
+    assert out + sparse.finalize(ctx) == []
     assert MemoryTrendOracle().on_event(ctx, tele(1.0, None, alive=False)) == []
 
 
@@ -255,6 +280,7 @@ def test_memory_that_grew_and_stopped_is_not_a_trend() -> None:
     oracle, ctx = MemoryTrendOracle(), Ctx()
     grown = [min(60_000 + i * 700, 74_000) for i in range(60)]
     assert not [c for i, kb in enumerate(grown) for c in oracle.on_event(ctx, tele(120.0 + i * 8, kb))]
+    assert oracle.finalize(ctx) == []
 
 
 def test_growth_that_almost_stopped_is_not_a_trend() -> None:
@@ -263,6 +289,7 @@ def test_growth_that_almost_stopped_is_not_a_trend() -> None:
     oracle = MemoryTrendOracle()
     series = [50_000 + min(i, 40) * 2_200 + max(i - 40, 0) * 200 for i in range(61)]
     assert not [c for i, kb in enumerate(series) for c in oracle.on_event(ctx, tele(120.0 + i * 5, kb))]
+    assert oracle.finalize(ctx) == []
 
 
 @pytest.mark.parametrize(
@@ -286,7 +313,8 @@ def test_growth_from_screens_held_by_android_is_not_the_apps(
             oracle.on_event(ctx, ev("technical", **dump, held_by_app=by_app, held_by_system=2))
         kept = {"activities": 1 + i // screen_every, "activity_records": 1, "gc_forced": 1.0}
         found += oracle.on_event(ctx, tele(i * 5.0, 50_000 + i * kb_per_sample, **kept))
-    assert [c.rule_id for c in found] == (["PERF-MEM-001"] if reported else [])
+    found += oracle.finalize(ctx)
+    assert ("PERF-MEM-001" in [c.rule_id for c in found]) is reported
 
 
 @pytest.mark.parametrize(("kb_per_sample", "reported"), [(500, False), (3_000, True)])
@@ -298,7 +326,8 @@ def test_growth_from_open_screens_in_the_back_stack_is_not_a_leak(kb_per_sample:
     for i in range(90):
         stack = {"activities": 1 + i // 3, "activity_records": 1 + i // 3, "gc_forced": 1.0}
         found += oracle.on_event(ctx, tele(i * 5.0, 50_000 + i * kb_per_sample, **stack))
-    assert [c.rule_id for c in found] == (["PERF-MEM-001"] if reported else [])
+    found += oracle.finalize(ctx)
+    assert ("PERF-MEM-001" in [c.rule_id for c in found]) is reported
 
 
 def test_one_jump_in_memory_is_not_a_trend() -> None:
@@ -306,6 +335,7 @@ def test_one_jump_in_memory_is_not_a_trend() -> None:
     oracle, ctx = MemoryTrendOracle(), Ctx()
     jump = [74_000 + min(max(i - 20, 0) * 1800, 18_000) + max(i - 30, 0) * 300 for i in range(60)]
     assert not [c for i, kb in enumerate(jump) for c in oracle.on_event(ctx, tele(120.0 + i * 5, kb))]
+    assert oracle.finalize(ctx) == []
 
 
 def test_screens_released_later_are_not_a_leak_in_the_next_process() -> None:
