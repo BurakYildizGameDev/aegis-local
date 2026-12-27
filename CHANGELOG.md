@@ -5,6 +5,16 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-27
+
+Araç takılıp kaldığı uygulamalarda ilerler: açılmayan uygulama, VPN izin penceresi, çıkışı olmayan ekran ve Windows'ta
+Flutter arayüzü.
+
+### Eklendi
+- Windows: Flutter uygulamalarında keşif. Ekran açılışta boş sanılmaz, metin alanlarına klavyeyle yazılır, düz yazı ya da
+  görüntü olarak bildirilen düğmeler denenir (ADR 0068). Bazı açılışlarda ekranın yalnız bir kısmı okunabilir; Flutter'da
+  metin uzunluğu kuralı (`INP-LEN-001`) çalışmaz.
+
 ### Düzeltildi
 - Araç, çıkışı olmayan bir ekranda (ör. geri tuşuyla kapanmayan diyalog) koşunun kalanını geçirmez; uygulamayı yeniden
   başlatıp keşfe devam eder (ADR 0065).
@@ -18,7 +28,6 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
   "uygulama süreci sonlandı" denmez (`STAB-DEATH-001`); sistemin yeniden başladığı raporda yazar.
 - Android 16'da (API 36) oyunların donması ve siyah ekranda kalması da bulunur: oyun yüzeyinin adı değiştiği için kareler
   ölçülemiyordu.
-- Windows: Flutter uygulamalarının ekranı açılışta boş sanılmaz; metin alanlarına klavyeyle yazılır, düz yazı görünen düğmeler denenir (ADR 0068).
 - Öğeleri okunamayan ekranda "geri" uygulamayı kapatıyorsa araç onu tekrar tekrar kapatıp açmaz (ADR 0068).
 - iOS: depolama taraması ve ana ekrana dönüş hızlandı (ADR 0052).
 - Android: başarısız bellek uyarısı eyleminin kaydı çağrı yığınını değil hatanın nedenini gösterir.

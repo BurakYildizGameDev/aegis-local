@@ -3,7 +3,7 @@
 AegisLocal'da bugüne kadar tamamlanan işler. Faz ayrıntıları Android sürümünü (A0–A17) anlatır. Plan: [Doküman 4 — Android yol haritası](tdd/4_AegisLocal_Yol_Haritasi_Android.md).
 Her faz tek bir PR olarak `main`'e birleşiyor. Ayrıntılı değişiklik listesi için [CHANGELOG](../CHANGELOG.md).
 
-Son güncelleme: 26 Aralık 2026. Son sürüm **v1.4.0** (23); W13, 19a–19b, 21, 22 ve A18–A26 v1.3.0 ile çıktı.
+Son güncelleme: 27 Aralık 2026. Son sürüm **v1.5.0** (24); W13, 19a–19b, 21, 22 ve A18–A26 v1.3.0 ile çıktı.
 
 ## Durum özeti
 
@@ -55,6 +55,7 @@ Son güncelleme: 26 Aralık 2026. Son sürüm **v1.4.0** (23); W13, 19a–19b, 2
 | 22 | Kör uygulama turları: kopan cihaz, ağ kaosunun sırası, yanlış uyarılar, öldürmeden önce sızıntı kanıtı, yalnız okuma kipi, Windows'ta yeniden başlayan uygulamanın çökmesi → v1.3.0 | #95–#99, #101 | birleşti |
 | 22 | Düzeltmeler: pencere açamadan çöken Windows uygulaması, yatay oyunlarda dokunma alanı, reddedilen disk kaydı, ajanın port dosyası; iki parmak ölçümü → v1.3.1 | #102–#108 | birleşti |
 | 23 | İnternetsiz uygulamada reklam teklifi, yavaş cihazda donma, az eylemli koşunun raporu, dördüncü kör tur, uygulamayı kapatan geri tuşu, yeniden başlatılan Windows uygulamasının log satırları → v1.4.0 | #110–#114 | birleşti |
+| 24 | Çıkışı olmayan ekran, açılmayan uygulama, VPN izin penceresi, Windows'ta Flutter ve kör ekran, iOS'ta depolama taramasının süresi → v1.5.0 | #116–#120 | birleşti |
 
 ## Şu an çalışanlar
 

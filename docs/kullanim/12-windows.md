@@ -48,7 +48,7 @@ x64 ve ARM64 makineler test edilir. Windows 11'in otomatik testi ARM64'tedir; x6
 |---|---|
 | WPF, WinUI 3, UWP, Win32 | İyi |
 | WinForms, Electron, WebView2, Qt 5.11+, JavaFX, Java Swing, Avalonia | Kısmen: bazı pencereler ya da özel kontroller atlanabilir |
-| Flutter | Sınırlı |
+| Flutter | Sınırlı: bazı açılışlarda ekranın az bir kısmı okunur; yazılan metin geri okunmaz, uzunluk kuralı (`INP-LEN-001`) çalışmaz |
 | Oyunlar, DirectX/OpenGL, Unity, Unreal | Yok: [kör mod](#uygulama-türleri-ve-kör-mod) |
 
 | Kurulum biçimi | Durum |
