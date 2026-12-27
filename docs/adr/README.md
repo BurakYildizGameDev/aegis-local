@@ -73,3 +73,4 @@ hiçbir ADR değişmezse CI başarısız olur (`scripts/check_schema_adr.py`).
 | [0064](0064-geri-dongusu-ve-yanlis-uyarilar.md) | Uygulamayı kapatan BACK ekran sınırında yinelenmez; kendini yeniden başlatan uygulama ve nedenini yazan hata iletisi bildirilmez | Önerildi | 23d |
 | [0065](0065-cikissiz-ekran.md) | Çıkışı olmayan ekranda uygulama yeniden başlatılır | Önerildi | 24a |
 | [0066](0066-acilmayan-uygulama.md) | Açılmayan uygulama için aynı komut tekrarlanmaz | Önerildi | 24b |
+| [0067](0067-vpn-izni.md) | VPN izni her zaman reddedilir | Önerildi | 24c |

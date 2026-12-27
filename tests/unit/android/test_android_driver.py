@@ -786,6 +786,21 @@ def test_dialog_is_closed_through_adb_when_uiautomator_does_not_answer(tmp_path:
     assert event.type is DeviceEventType.SYSTEM_DIALOG
 
 
+def test_vpn_consent_is_cancelled_and_exploration_returns_to_the_app(tmp_path: Path) -> None:
+    driver, _adb, device, target = build(
+        tmp_path,
+        [fixture("ui_vpn_dialog.xml"), fixture("ui_compose_main.xml")],
+        app=("com.android.vpndialogs", ".ConfirmDialog"),
+    )
+    driver.setup(target, None)
+    device.on_click = lambda x, y: setattr(device, "app", (PKG, ".MainActivity"))
+    assert driver.get_screen().is_target_app
+    assert ("click", 690, 1503) in device.log  # "İptal"; "Tamam" değil
+    [event] = driver.drain_events()
+    assert event.metadata["dialog"] == "vpn_consent"
+    assert event.metadata["choice"] == "cancel"
+
+
 def test_system_dialog_of_another_app_is_marked() -> None:
     """A17 3. tur: başlatıcının ANR diyaloğu hedef uygulamaya yazılmaz (metin uygulama adıyla başlar)."""
     from dataclasses import replace

@@ -22,8 +22,8 @@ from aegis.core.errors import DriverError
 from aegis.core.network import tunnel_name
 from aegis.drivers.android.adb import AdbClient
 from aegis.drivers.android.device_state import VPN_CLIENT, DeviceStateGuard
+from aegis.drivers.android.system_dialogs import VPN_CANCEL_ID, VPN_DIALOGS
 
-VPN_DIALOGS = "com.android.vpndialogs"
 MAIN_ACTIVITY = f"{VPN_CLIENT}/.activity.MainActivity"
 SDK_SANDBOX_OFFSET = 10_000  # API 34: uygulamanın SDK korumalı alanı da tünele girer
 UI_TIMEOUT_S = 10.0
@@ -122,7 +122,7 @@ class WireGuardTunnel:
             if self._connect().app_current().get("package") != VPN_DIALOGS:
                 break
             seen = True
-            self._connect()(resourceId="android:id/button2").click_exists(timeout=2)
+            self._connect()(resourceId=f"android:id/{VPN_CANCEL_ID}").click_exists(timeout=2)
             self.clock.sleep(0.5)
         return seen
 
