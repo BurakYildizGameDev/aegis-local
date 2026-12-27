@@ -126,7 +126,9 @@ def run_static_only(
     )
     findings = FindingsManager(writer, severity, 0, config.run.max_findings)
     store = (
-        EvidenceStore(run_root, config.evidence.max_mb * 1024 * 1024, 0) if config.evidence.enabled else None
+        EvidenceStore(run_root, int(config.evidence.max_mb * 1024 * 1024), 0)
+        if config.evidence.enabled
+        else None
     )
     go(RunState.PREFLIGHT)
     result = runner()

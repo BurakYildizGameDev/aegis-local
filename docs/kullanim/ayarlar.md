@@ -114,7 +114,7 @@ Giriş adımları (`setup_flows`) için: [İlk koşu](02-ilk-kosu.md).
 | `evidence.screenshot_every_n_actions` | `10` | tamsayı (≥ 0) | halka tampon için; 0 = kapalı |
 | `evidence.ring_size` | `10` | tamsayı (≥ 0) | kalıcı olmayan son ekran görüntüleri |
 | `evidence.pin_preceding` | `3` | tamsayı (≥ 0) | bulguda kalıcılaştırılan önceki ekran görüntüleri |
-| `evidence.max_mb` | `500` | tamsayı (> 0) | Kanıt dizininin sınırı; aşılınca en eski kalıcı olmayan dosyalar silinir |
+| `evidence.max_mb` | `500` | sayı (> 0) | Kanıt dizininin sınırı; aşılınca en eski kalıcı olmayan dosyalar silinir |
 | `evidence.log_buffer_s` | `300` | tamsayı (> 0) | log penceresi için tutulan geçmiş |
 | `evidence.max_log_window_lines` | `2000` | tamsayı (> 0) | Bulguya eklenen log satırı sınırı |
 

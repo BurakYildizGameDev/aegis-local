@@ -67,8 +67,8 @@ jobs:
       - name: Koşu
         shell: pwsh
         env:
-          # 200 görüntü ~2,3 MB tutuyor (ölçüldü): 1 MB kota birkaç dakikada dolar. Varsayılan halka doldurmaz.
-          AEGIS_EVIDENCE__MAX_MB: "1"
+          # 200 görüntü ~2,3 MB tutuyor (ölçüldü); 0,5 MB kota halka taşınca devreye girer.
+          AEGIS_EVIDENCE__MAX_MB: "0.5"
           AEGIS_EVIDENCE__RING_SIZE: "200"
           AEGIS_RUN__MAX_RECOVERIES: "50"
         run: |

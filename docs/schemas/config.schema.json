@@ -381,7 +381,7 @@
           "default": 500,
           "exclusiveMinimum": 0,
           "title": "Max Mb",
-          "type": "integer"
+          "type": "number"
         },
         "pin_preceding": {
           "default": 3,
