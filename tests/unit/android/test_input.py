@@ -380,9 +380,16 @@ def test_launch_follows_an_app_that_changed_its_launcher_icon() -> None:
         performer.launch()
 
 
+@pytest.mark.parametrize(
+    "why",
+    [
+        "intent has been delivered to currently running top-most instance.",  # ölçüldü: 52071667722
+        "its current task has been brought to the front",
+    ],
+)
 @pytest.mark.parametrize(("pids", "starts"), [("", 2), ("4242", 1)], ids=["surec-olu", "surec-yasiyor"])
-def test_dead_app_under_a_foreign_screen_is_started_afresh(pids: str, starts: int) -> None:
-    """Kör tur (Cairn): görevin üstünde Health Connect ekranı varken `am start` yalnızca görevi öne
+def test_dead_app_under_a_foreign_screen_is_started_afresh(pids: str, starts: int, why: str) -> None:
+    """Kör tur (Cairn): görevin üstünde Health Connect ekranı varken `am start` yalnızca o ekranı öne
     getiriyordu; ölü uygulama 15 denemede açılmadı."""
     performer, _device, adb = make()
     calls: list[list[str]] = []
@@ -395,7 +402,7 @@ def test_dead_app_under_a_foreign_screen_is_started_afresh(pids: str, starts: in
         calls.append(argv)
         if "--activity-clear-task" in argv:
             return done("Status: ok\nTotalTime: 250\n")
-        warning = "Warning: Activity not started, its current task has been brought to the front\n"
+        warning = f"Warning: Activity not started, {why}\n"
         return done(f"{warning}Status: ok\nTotalTime: 0\n")
 
     adb.shell_handler = shell

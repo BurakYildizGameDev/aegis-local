@@ -41,8 +41,9 @@ RESTORE_WAIT_S = 4.0
 KILL_WAIT_S = 2.0
 # Başlatıcının gönderdiği intent: eylem + kategori (-n ile birlikte bileşen yine açıkça seçilir).
 LAUNCHER_INTENT = ("-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER")
-# `am start` yalnızca görevi öne getirdi: üstünde başka uygulamanın ekranı varsa ölü hedef açılmaz (ADR 0066).
-_TASK_ONLY = "brought to the front"
+# `am start` hiçbir şey açmadı: görevin üstünde başka uygulamanın ekranı (ör. VPN onayı) varsa ölü hedef yerine
+# o ekran öne gelir (ADR 0066).
+_NOT_STARTED = "Activity not started"
 _PROC_START = re.compile(
     r"am_proc_start: \[\d+,(?P<pid>\d+),\d+,(?P<pkg>[^,]+),(?P<why>[^,]*),\{(?P<comp>[^}]*)\}"
 )
@@ -646,7 +647,7 @@ class InputPerformer:
                 output = self._start_launcher()
             if "Error" in output:
                 raise DriverError(f"başlatılamadı: {output.strip()[-300:]}")
-            if _TASK_ONLY in output and not self._running():
+            if _NOT_STARTED in output and not self._running():
                 output = self._start_launcher("--activity-clear-task")
                 if "Error" in output:
                     raise DriverError(f"başlatılamadı: {output.strip()[-300:]}")

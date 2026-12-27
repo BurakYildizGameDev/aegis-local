@@ -13,15 +13,19 @@ Dördüncü kör turda bir uygulama (Cairn) hiç keşfedilemedi. Uygulama açıl
 Süreci öldükten sonra araç 15 kez "başlat" dedi; her komut yaklaşık 0,1 saniyede döndü, uygulama ekrana gelmedi, çökme kaydı
 da oluşmadı. Koşu 2. dakikada `max_recoveries` ile bitti.
 
-Kayıtta `am start` çıktısı yok. En olası açıklama: başka uygulamanın ekranı hedefin görevinin üstünde duruyor ve `am start`
-yalnızca o görevi öne getiriyor. Kesin kanıt, düzeltmeyle yapılacak emülatör koşusundan gelecek.
+Neden, emülatörde ölçüldü (52071667722, beş uygulama): hedefin görevinin üstünde başka bir uygulamanın ekranı duruyor
+(Health Connect, VPN onayı, duvar kâğıdı seçici). Hedefin süreci ölse de o ekran görevde kalıyor. `am start` uygulamayı açmıyor,
+"Activity not started, intent has been delivered to currently running top-most instance" yazıyor. 93 sonuçsuz açılışın
+93'ünde bu uyarı vardı; uyarı olmayan 13 açılışın hepsinde uygulama açıldı. `force-stop` yabancı ekranı kaldırmadığı için
+yalnızca yeniden başlatmak da yetmiyor (gece turu: Cairn, Intra, Yggdrasil ve iki duvar kâğıdı 12-13 yeniden başlatmadan sonra
+durdu).
 
 Eski kayıtlar tarandığında aynı döngü iki uygulamada daha bulundu: `org.cryptomator.lite` (art arda 12 sonuçsuz başlatma) ve
 `com.malarm` (6). İkisinde de koşunun son dakikasında olduğu için fark edilmemişti. Başka kayıtta kural devreye girmiyor.
 
 ## Karar
 
-1. `am start` "görev öne getirildi" derse ve hedefin süreci yoksa görev temizlenerek (`--activity-clear-task`) bir kez daha
+1. `am start` "Activity not started" derse ve hedefin süreci yoksa görev temizlenerek (`--activity-clear-task`) bir kez daha
    başlatılır. Süreç yaşıyorsa hiçbir şey değişmez.
 2. Uygulamayı ekrana getirmeyen üç kurtarmadan sonra "başlat" yerine "yeniden başlat" (durdur + başlat) kullanılır. Bu kural
    nedenden bağımsızdır ve üç platformda da geçerlidir.
