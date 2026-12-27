@@ -187,7 +187,6 @@ class UiaClient:
             return RawTree(
                 node,
                 reason,
-                (time.monotonic() - started) * 1000,
                 nodes_read=nodes_read,
                 skipped_children=skipped[0],
             )

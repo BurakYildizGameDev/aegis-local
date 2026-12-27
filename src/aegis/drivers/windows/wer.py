@@ -15,7 +15,6 @@ from aegis.core.rundir import RunDir
 from aegis.drivers.windows import win32
 from aegis.drivers.windows.package_record import pending_package
 
-REG_NONE = 0
 REG_SZ = 1
 REG_EXPAND_SZ = 2
 REG_BINARY = 3

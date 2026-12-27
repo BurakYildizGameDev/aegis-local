@@ -23,7 +23,6 @@ from typing import Any
 from pydantic import BaseModel
 from pydantic_core import PydanticUndefined
 
-from aegis.core import config as module
 from aegis.core.config import RunConfig
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -190,5 +189,4 @@ def _cell(text: str) -> str:
 
 
 if __name__ == "__main__":
-    assert module.__file__
     sys.exit(main())

@@ -43,7 +43,6 @@ dependencies = [
 [package.optional-dependencies]
 android = [
     { name = "androguard" },
-    { name = "lxml" },
     { name = "uiautomator2" },
 ]
 dev = [
@@ -60,9 +59,6 @@ dev = [
     { name = "types-psutil" },
     { name = "types-pyyaml" },
     { name = "uvicorn" },
-]
-llm = [
-    { name = "httpx" },
 ]
 network = [
     { name = "genson" },
@@ -85,12 +81,10 @@ requires-dist = [
     { name = "dnfile", marker = "extra == 'windows'", specifier = ">=0.15" },
     { name = "fastapi", marker = "extra == 'dev'", specifier = ">=0.115" },
     { name = "genson", marker = "extra == 'network'", specifier = ">=1.3" },
-    { name = "httpx", marker = "extra == 'llm'", specifier = ">=0.27" },
     { name = "httpx", marker = "extra == 'network'", specifier = ">=0.27" },
     { name = "hypothesis", marker = "extra == 'dev'", specifier = ">=6" },
     { name = "import-linter", marker = "extra == 'dev'", specifier = ">=2.1" },
     { name = "jinja2", specifier = ">=3.1" },
-    { name = "lxml", marker = "extra == 'android'", specifier = ">=5" },
     { name = "mitmproxy", marker = "extra == 'network'", specifier = ">=12.2,<13" },
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.15" },
     { name = "olefile", marker = "extra == 'windows'", specifier = ">=0.47" },
@@ -111,7 +105,7 @@ requires-dist = [
     { name = "uiautomator2", marker = "extra == 'android'", specifier = ">=3.2,<4" },
     { name = "uvicorn", marker = "extra == 'dev'", specifier = ">=0.30" },
 ]
-provides-extras = ["android", "dev", "llm", "network", "windows"]
+provides-extras = ["android", "dev", "network", "windows"]
 
 [[package]]
 name = "aioquic"

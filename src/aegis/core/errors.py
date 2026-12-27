@@ -63,10 +63,6 @@ class ProxyError(AegisError):
     """Ağ proxy'si (mitmproxy süreci) hatası."""
 
 
-class ReplayDivergence(AegisError):
-    """Replay sırasında ekran beklenenden farklı."""
-
-
 def exit_code_for(exc: BaseException) -> int:
     """Bir istisnanın CLI çıkış kodunu döndürür."""
     if isinstance(exc, KeyboardInterrupt):

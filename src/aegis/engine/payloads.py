@@ -111,12 +111,6 @@ class PayloadSpec(_Strict):
                     raise ValueError(f"{self.id}: canary için geçersiz kind {kind!r}")
         return self
 
-    @property
-    def uses_canary(self) -> bool:
-        if self.generator == "canary":
-            return True
-        return self.generator == "template" and "{canary}" in str(self.params.get("template", ""))
-
     def accepts(self, field_type: str) -> bool:
         return "*" in self.targets or field_type in self.targets
 

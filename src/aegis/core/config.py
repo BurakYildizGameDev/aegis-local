@@ -36,7 +36,6 @@ from pydantic import (
 from aegis.core.errors import ConfigError
 from aegis.core.models import NetworkMode
 
-CONFIG_SCHEMA_VERSION = 1
 ENV_PREFIX = "AEGIS_"
 ENV_CONFIG_DIR = "AEGIS_CONFIG_DIR"
 _ENV_REF = re.compile(r"\$\{env:([A-Za-z_][A-Za-z0-9_]*)\}")
@@ -790,7 +789,7 @@ class ReportSection(ConfigModel):
 
 
 class RunConfig(ConfigModel):
-    schema_version: Literal[1] = 1  # = CONFIG_SCHEMA_VERSION
+    schema_version: Literal[1] = 1
     run: RunSection = Field(default_factory=RunSection)
     explore: ExploreSection = Field(default_factory=ExploreSection)
     fuzz: FuzzSection = Field(default_factory=FuzzSection)

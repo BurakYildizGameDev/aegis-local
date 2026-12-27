@@ -5,6 +5,11 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 
 ## [Unreleased]
 
+### Kaldırıldı
+- Hiçbir yerden çağrılmayan iç işlevler ve boş yer tutucu dosyalar silindi.
+- Hiçbir özelliği olmayan `llm` kurulum eki kaldırıldı (yalnız `httpx` kuruyordu). `lxml` artık doğrudan istenmez;
+  androguard ve uiautomator2 onu zaten kurar. Ayar dosyasındaki `llm` bölümü duruyor, eski ayarlar geçerlidir.
+
 ## [1.5.0] - 2026-12-27
 
 Araç takılıp kaldığı uygulamalarda ilerler: açılmayan uygulama, VPN izin penceresi, çıkışı olmayan ekran ve Windows'ta

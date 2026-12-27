@@ -1679,16 +1679,14 @@ class Orchestrator:
             if direct
             else self.findings.submit(candidate, event.seq, related, chain)
         )
-        if finding is not None:
-            self.budget.record_finding()
-            if self.evidence is not None:
-                flows = [
-                    e
-                    for seq in candidate.related_seqs
-                    for e in self.recent
-                    if e.seq == seq and e.kind == "network_flow" and e is not event
-                ]
-                self.evidence.on_finding(finding, candidate.evidence_requests, event, self._current, flows)
+        if finding is not None and self.evidence is not None:
+            flows = [
+                e
+                for seq in candidate.related_seqs
+                for e in self.recent
+                if e.seq == seq and e.kind == "network_flow" and e is not event
+            ]
+            self.evidence.on_finding(finding, candidate.evidence_requests, event, self._current, flows)
 
     @staticmethod
     def _lookback(event: RunEvent) -> float:

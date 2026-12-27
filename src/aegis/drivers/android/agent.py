@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from pathlib import Path
 
 from aegis.core.config import RunConfig
@@ -51,10 +50,3 @@ class AndroidDriverFactory:
         for adb, handle in reversed(self._owned):
             kill(adb, handle)
         self._owned.clear()
-
-
-def android_driver_factory(
-    work_dir: Path, clock: AgentClock
-) -> Callable[[RunConfig, int, str, Path | None], AndroidDriver]:
-    """Android sürücü fabrikası; sınıf nesnesi `close()` ile owned emülatörleri kapatır."""
-    return AndroidDriverFactory(work_dir, clock)
