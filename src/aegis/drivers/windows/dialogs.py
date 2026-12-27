@@ -1,4 +1,4 @@
-"""Windows sistem ve dosya diyaloglarını sınıflandırma ve düğme bulma (ADR 0042 §7, §8).
+"""Windows sistem ve dosya diyaloglarını sınıflandırma (ADR 0042 §7, §8).
 
 Tamamen saf Python'dur; Linux'ta da çalışır.
 """
@@ -10,7 +10,6 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 
-from aegis.drivers.windows.tree import control_type_name
 from aegis.drivers.windows.types import RawNode, WindowInfo
 
 # 1148: dosya adı kutusu; 1152: klasör seçicinin (FOS_PICKFOLDERS) "Klasör" kutusu. Üçüncü turda klasör
@@ -19,7 +18,6 @@ _FILE_DIALOG_IDS = frozenset({"1148", "1152", "FileNameControlHost"})
 # Eski SHBrowseForFolder ("Klasöre Gözat") diyaloğunun ağaç denetimi
 _FOLDER_BROWSER_CLASSES = frozenset({"SHBrowseForFolder ShellNameSpace Control"})
 _WER_PROCESSES = frozenset({"werfault.exe", "werfaultsecure.exe"})
-_BUTTON_CONTROL_TYPES = frozenset({"Button", "SplitButton"})
 
 
 class WinDialogKind(StrEnum):
@@ -78,28 +76,6 @@ def classify(window: WindowInfo, *, is_target: bool, root: RawNode | None = None
 def normalize_label(text: str) -> str:
     """Düğme etiketini karşılaştırma için normalize eder (`&İptal ` → `iptal`)."""
     return text.replace("&", "").replace("İ", "i").strip().casefold()
-
-
-def find_button(root: RawNode, names: Sequence[str]) -> RawNode | None:
-    """Ön sıralı aramayla verilen adlardan biriyle eşleşen ilk etkin düğmeyi döndürür."""
-    wanted = {label for name in names if (label := normalize_label(name))}
-    if not wanted:
-        return None
-
-    def walk(node: RawNode) -> RawNode | None:
-        if (
-            control_type_name(node.control_type) in _BUTTON_CONTROL_TYPES
-            and node.enabled
-            and normalize_label(node.name) in wanted
-        ):
-            return node
-        for child in node.children:
-            found = walk(child)
-            if found is not None:
-                return found
-        return None
-
-    return walk(root)
 
 
 # (W9) Kullanıcının kapatma isteği: kapat/çık düğmesi ya da çıkış onayı penceresinde Evet/Tamam. Uygulama

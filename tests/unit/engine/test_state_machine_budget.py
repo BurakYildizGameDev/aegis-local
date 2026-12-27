@@ -111,7 +111,7 @@ def test_budget_phases_advance_with_clock() -> None:
 
 def test_budget_limits() -> None:
     config = RunConfig.model_validate(
-        {"run": {"max_recoveries": 2, "max_findings": 1}, "explore": {"max_actions_per_screen": 2}}
+        {"run": {"max_recoveries": 2}, "explore": {"max_actions_per_screen": 2}}
     )
     budget = Budget(config, FakeClock())
     assert budget.allow_action("s1")
@@ -125,6 +125,3 @@ def test_budget_limits() -> None:
     assert not budget.record_recovery()
     budget.reset_recoveries()
     assert budget.consecutive_recoveries == 0
-    assert budget.allow_new_finding()
-    budget.record_finding()
-    assert not budget.allow_new_finding()

@@ -490,7 +490,3 @@ def dex_methods(data: bytes, dex_name: str, ignore: tuple[str, ...]) -> Iterator
                 interfaces=interfaces,
                 superclass=superclass,
             )
-
-
-def analyze_apk(artifact: Path, ctx: StaticContext | None = None) -> StaticResult:
-    return AndroidApkAnalyzer().analyze(artifact, ctx or StaticContext())

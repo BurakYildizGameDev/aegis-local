@@ -75,7 +75,6 @@ class Budget:
         self._consecutive_recoveries = 0
         self._components_until: float | None = None
         self.actions_done = 0
-        self.findings = 0
 
     # ---- BudgetView (strateji arayüzü)
     @property
@@ -152,13 +151,6 @@ class Budget:
         else:
             self._streak_screen = screen_hash
             self._streak = 1
-
-    # ---- bulgu
-    def allow_new_finding(self) -> bool:
-        return self.findings < self._config.run.max_findings
-
-    def record_finding(self) -> None:
-        self.findings += 1
 
     # ---- kurtarma
     def record_recovery(self) -> bool:

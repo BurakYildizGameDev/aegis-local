@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from aegis.drivers.windows.dialogs import WinDialogKind, classify, find_button, normalize_label
+from aegis.drivers.windows.dialogs import WinDialogKind, classify, normalize_label
 from aegis.drivers.windows.types import RawNode, WindowInfo
 
 CT_BUTTON = 50000
@@ -90,35 +90,10 @@ def test_classify_foreign_windows(
     assert dialog.hwnd == 55
 
 
-def test_normalize_label_and_find_button() -> None:
+def test_normalize_label() -> None:
     assert normalize_label("&İptal ") == "iptal"
     assert normalize_label("&Cancel") == "cancel"
     assert normalize_label("Hayır") == "hayır"
-
-    disabled_cancel = RawNode(control_type=CT_BUTTON, name="&Cancel", enabled=False)
-    text_iptal = RawNode(control_type=CT_TEXT, name="İptal", enabled=True)
-    enabled_iptal = RawNode(control_type=CT_SPLITBUTTON, name="İptal", enabled=True)
-    second_cancel = RawNode(control_type=CT_BUTTON, name="Cancel", enabled=True)
-
-    root = RawNode(
-        control_type=CT_WINDOW,
-        children=(
-            disabled_cancel,
-            text_iptal,
-            RawNode(control_type=CT_PANE, children=(enabled_iptal, second_cancel)),
-        ),
-    )
-
-    found = find_button(root, ["Cancel", "İptal"])
-    assert found is enabled_iptal
-
-    cancel_root = RawNode(
-        control_type=CT_WINDOW,
-        children=(RawNode(control_type=CT_BUTTON, name="&Cancel", enabled=True),),
-    )
-    assert find_button(cancel_root, ["Cancel", "İptal"]) == cancel_root.children[0]
-    assert find_button(root, ["Olmayan"]) is None
-    assert find_button(root, [""]) is None
 
 
 @pytest.mark.parametrize(

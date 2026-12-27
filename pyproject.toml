@@ -1,7 +1,7 @@
 [project]
 name = "aegis-local"
 dynamic = ["version"]
-description = "Yerel-öncelikli güvenlik, stres ve kaos testi orkestratörü (Android sürümü)"
+description = "Yerel-öncelikli güvenlik, stres ve kaos testi orkestratörü (Android, Windows, iOS)"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
@@ -16,9 +16,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-android = ["uiautomator2>=3.2,<4", "androguard>=4.1,<5", "lxml>=5"]
+android = ["uiautomator2>=3.2,<4", "androguard>=4.1,<5"]
 network = ["mitmproxy>=12.2,<13", "httpx>=0.27", "genson>=1.3"]
-llm = ["httpx>=0.27"]
 # W4 (ADR 0042): UI Automation istemcisi; yalnızca Windows'ta kurulur.
 # W7 (ADR 0045): PE/.NET/MSI statik analizi, saf Python; Linux'ta da kurulur ve aynı sonucu verir.
 windows = [

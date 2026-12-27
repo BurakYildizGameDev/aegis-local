@@ -124,9 +124,6 @@ class EvidenceStore:
             return []
         return [self._by_sha[sha].ref for sha in list(self._ring)[-count:]]
 
-    def path_of(self, ref: EvidenceRef) -> Path:
-        return self.run_root / ref.path
-
     @property
     def pinned_count(self) -> int:
         return sum(1 for s in self._by_sha.values() if s.pinned and s.present)
