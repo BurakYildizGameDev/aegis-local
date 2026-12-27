@@ -131,6 +131,7 @@ class IosDriver(BaseDriver):
         self._size = (0, 0)
         self._pid: int | None = None
         self._launched_wall = 0.0
+        self._data_dir: Path | None = None  # uygulamanın veri klasörü; yeniden kurulunca değişir
         self._output: Path | None = None  # uygulamanın standart çıktı ve hata klasörü
         self._starts = 0
         self._screen: ScreenState | None = None
@@ -212,6 +213,7 @@ class IosDriver(BaseDriver):
 
     def _install(self) -> None:
         app = self._target()
+        self._data_dir = None
         self.simctl.install(app.path)
         if self.cfg.grant_permissions:
             out = self.simctl.grant_all(app.bundle_id)
@@ -349,7 +351,7 @@ class IosDriver(BaseDriver):
             window_name=parsed.title,
             is_target_app=active == app.bundle_id,
             elements=parsed.elements,
-            tree_available=bool(parsed.elements),
+            tree_available=bool(parsed.elements) or active == SPRINGBOARD,
             captured_at=self.clock.now(),
         )
 
@@ -371,8 +373,9 @@ class IosDriver(BaseDriver):
                         self._starts += 1  # uygulamayı sistem başlattı (bağlantı açma): çıktısı yakalanmaz
                         self._launched_wall = time.time()
                         self._pid = active_pid
-                    with contextlib.suppress(DriverTimeout):  # ağaç okunamadı: boş ekran
-                        parsed = tree.parse(self.wda.source(self.cfg.tree_timeout_s), active)
+                    if active != SPRINGBOARD:  # ana ekranın ağacı kullanılmaz, okunması ~4 sn (ADR 0052 §8)
+                        with contextlib.suppress(DriverTimeout):  # ağaç okunamadı: boş ekran
+                            parsed = tree.parse(self.wda.source(self.cfg.tree_timeout_s), active)
             except WdaError as exc:
                 if "is not running" not in str(exc):
                     raise
@@ -382,7 +385,9 @@ class IosDriver(BaseDriver):
             if not gone and stale is None:
                 if active == app.bundle_id and hang is not None:
                     self._report_hang(*hang)
-                self._hung = not parsed.elements and (self._hung or hang is not None)
+                self._hung = (
+                    active != SPRINGBOARD and not parsed.elements and (self._hung or hang is not None)
+                )
                 return active, parsed
             if self.clock.now() >= deadline:
                 if stale is not None and self._pid is not None and self._alive(self._pid):
@@ -608,8 +613,9 @@ class IosDriver(BaseDriver):
         if not self.cfg.storage_scan:
             return StorageScan(supported=False)
         try:
-            root = self.simctl.data_dir(self._target().bundle_id)
-            return storage.scan(root, values, self.cfg.max_file_kb, self.cfg.max_db_kb)
+            if self._data_dir is None or not self._data_dir.is_dir():  # sorgu 1-10 sn sürer (ADR 0052 §8)
+                self._data_dir = self.simctl.data_dir(self._target().bundle_id)
+            return storage.scan(self._data_dir, values, self.cfg.max_file_kb, self.cfg.max_db_kb)
         except (DriverError, OSError) as exc:
             return StorageScan(supported=True, error=f"{type(exc).__name__}: {exc}"[:300])
 
