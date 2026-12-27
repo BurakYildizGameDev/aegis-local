@@ -279,9 +279,8 @@ def _with_inferred_labels(elements: list[UIElement]) -> list[UIElement]:
 
 FLUTTER_VIEW_CLASS = "FLUTTERVIEW"
 _TAP_GUESS_CHARS = 40
-_TAP_GUESS_TYPES = frozenset(
-    {"Text", "Group", "Image", "Custom"}
-)  # simgeli düğme düz yazı değil adlı gruptur
+# Simgeli düğme düz yazı değil adlı görüntüdür.
+_TAP_GUESS_TYPES = frozenset({"Text", "Group", "Image", "Custom"})
 
 
 def has_flutter_view(root: RawNode) -> bool:
@@ -296,9 +295,11 @@ def has_flutter_view(root: RawNode) -> bool:
 
 def _with_flutter_taps(elements: list[UIElement]) -> list[UIElement]:
     """(ADR 0068) Flutter'da anlamı bildirilmemiş düğme UIA'da düz yazıdır (AppFlowy: "Continue with email").
-    Kısa adlı öğeler dokunulabilir sayılır."""
+    Kısa adlı öğeler dokunulabilir sayılır; yazı alanları işaretlenir (`input.py` yalnız klavye kullanır)."""
     return [
-        e.model_copy(update={"clickable": True, "attributes": {**e.attributes, "tap_guess": True}})
+        e.model_copy(update={"attributes": {**e.attributes, "flutter": True}})
+        if e.editable
+        else e.model_copy(update={"clickable": True, "attributes": {**e.attributes, "tap_guess": True}})
         if e.locator.class_name in _TAP_GUESS_TYPES
         and e.enabled
         and not (e.clickable or e.editable)

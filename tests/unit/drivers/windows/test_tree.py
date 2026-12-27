@@ -444,7 +444,7 @@ def test_short_flutter_texts_are_tappable() -> None:
             RawNode(control_type=CT_TEXT, name=name, rect=(10, 10 + i * 30, 90, 30 + i * 30))
             for i, name in enumerate(["Anonymous", "x" * 41, " "])
         )
-        icon = RawNode(control_type=CT_GROUP, name="Settings", rect=(10, 200, 90, 220))
+        icon = RawNode(control_type=CT_IMAGE, name="Settings", rect=(10, 200, 90, 220))
         box = RawNode(control_type=CT_GROUP, rect=(0, 0, 800, 600))  # adsız kap denenmez
         children = (*texts, icon, box)
         view = RawNode(control_type=CT_PANE, class_name=class_name, rect=(0, 0, 800, 600), children=children)
@@ -454,5 +454,5 @@ def test_short_flutter_texts_are_tappable() -> None:
         found = to_elements(window(class_name), max_depth=20, max_elements=100).elements
         return [e.content_desc for e in found if e.clickable]
 
-    assert taps("FLUTTERVIEW") == ["Anonymous", "Settings"]  # simgeli düğme adlı gruptur
+    assert taps("FLUTTERVIEW") == ["Anonymous", "Settings"]  # simgeli düğme görüntüdür
     assert taps("Edit") == []

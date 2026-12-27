@@ -38,9 +38,6 @@ FILE_NOT_FOUND = "FILE_NOT_FOUND"
 LAUNCH_FAILED = "LAUNCH_FAILED"
 OUTSIDE_TARGET = "OUTSIDE_TARGET"
 UNCOVER_SETTLE_S = 0.1  # Z-sırası değişikliği eşzamansız uygulanır
-READ_POLL_S = 0.1
-READ_QUIET_S = 0.5  # değer bu kadar süre değişmezse yazma bitmiştir
-READ_TIMEOUT_S = 5.0
 SELECT_SETTLE_S = 0.15  # Flutter seçimi eşzamansız uygular; hemen gelen harf seçimi değil imleci bulur
 
 
@@ -332,9 +329,12 @@ class WinInputPerformer:
         x, y = point or found.bounds.center
         win32.mouse_click(x, y)
         method = "value"
-        used_value = rejected = False
+        used_value = False
+        # (ADR 0068) Flutter'da tıklamanın hemen ardından gelen UIA nokta sorgusunda uygulama çöküyordu:
+        # yalnız klavye kullanılır, alan geri okunmaz.
+        keys_only = found.element is not None and bool(found.element.attributes.get("flutter"))
         limit: int | None = None
-        if action.params.get("input_method") != "keys":
+        if not keys_only and action.params.get("input_method") != "keys":
             # (W9) Değer yolu Edit'in karakter sınırına uyar: sınırdan uzun WM_SETTEXT, kullanıcının
             # giremeyeceği bir girdidir (klavye yolu sınıra zaten uyar); bulduğu çökme kullanıcıya ulaşmaz.
             # Sınır, değerin yazılacağı UIA öğesinin kendi penceresinden okunur (noktadaki pencere yetmedi).
@@ -348,11 +348,11 @@ class WinInputPerformer:
                 used_value = self.uia.set_value(x, y, text, frozenset(self.proc.pids())) is not None
             except UiaCallFailed:
                 # (ADR 0068) Sağlayıcı değeri hatayla reddederse (Flutter) kullanıcı gibi klavyeyle yazılır.
-                rejected = True
+                keys_only = True
         if not used_value:
             method = "keys"
             win32.send_key_events(keys.combo_events("ctrl+a"))
-            if rejected:
+            if keys_only:
                 self.clock.sleep(SELECT_SETTLE_S)
             events = keys.combo_events("delete") if clear or not text else keys.text_events(text)
             sent = 0
@@ -361,7 +361,7 @@ class WinInputPerformer:
                     raise _Refused(TARGET_NOT_FOREGROUND, f"Metin kısmi gönderildi: {sent}")
                 win32.send_key_events(chunk)
                 sent += len(chunk)
-        node = self._typed_element(x, y, text) if rejected else self._element_at(x, y)
+        node = None if keys_only else self._element_at(x, y)  # yarım okunurdu
         text_after = (node.value or "")[:4096] if node else None
         return {
             **self._resolved(found),
@@ -372,21 +372,6 @@ class WinInputPerformer:
                 **({"truncated_to_limit": limit} if limit is not None else {}),
             },
         }
-
-    def _typed_element(self, x: int, y: int, text: str) -> RawNode | None:
-        """(ADR 0068) Flutter tuşları sırayla işler: hemen okunan yarımdır ("Aegi"), kısalmış sanılır."""
-        started = changed = self.clock.now()
-        node = self._element_at(x, y)
-        while node is not None and node.value != text:
-            now = self.clock.now()
-            if now - changed >= READ_QUIET_S or now - started >= READ_TIMEOUT_S:
-                break
-            self.clock.sleep(READ_POLL_S)
-            latest = self._element_at(x, y)
-            if latest is None or latest.value != node.value:
-                changed = self.clock.now()
-            node = latest
-        return node
 
     def _element_at(self, x: int, y: int) -> RawNode | None:
         try:

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, ClassVar
+from typing import Any
 
 import pytest
 
@@ -418,40 +418,29 @@ def test_text_is_typed_when_the_provider_rejects_the_value(monkeypatch: pytest.M
     assert sent == []
 
 
-def test_rejected_value_is_read_back_after_typing_ends(monkeypatch: pytest.MonkeyPatch) -> None:
-    """AppFlowy: hemen okunan "sel" kısalmış metin sanılıyordu; boş metin de alanı temizlemiyordu."""
+def test_flutter_field_is_driven_by_keyboard_only(monkeypatch: pytest.MonkeyPatch) -> None:
+    """AppFlowy: tıklamadan sonraki UIA nokta sorgusunda uygulama 8 kez çöktü; boş metin alanı temizlemedi."""
 
-    class Slow(FakeUia):
-        values: ClassVar[list[str]] = []
-
+    class Forbidden(FakeUia):
         def set_value(self, x: int, y: int, text: str, allowed_pids: frozenset[int]) -> str | None:
-            raise UiaCallFailed("UIA hatası: E_FAIL")
+            raise AssertionError("UIA'ya yazıldı")
 
         def element_at(self, x: int, y: int) -> RawNode | None:
-            value = self.values.pop(0) if len(self.values) > 1 else self.values[0]
-            return RawNode(control_type=50004, value=value, rect=(10, 20, 30, 40))
+            raise AssertionError("UIA nokta sorgusu yapıldı")
 
     _patch_target_fg(monkeypatch)
     monkeypatch.setattr(input_mod.win32, "mouse_click", lambda *args: None)
-    monkeypatch.setattr(input_mod.win32, "edit_text_limit", lambda *args: None)
     sent: list[keys.KeyEvent] = []
     monkeypatch.setattr(input_mod.win32, "send_key_events", lambda evs: sent.extend(evs))
-    scr = _screen()
-
-    def typed(payload: str, values: list[str]) -> tuple[str | None, float]:
-        Slow.values, clock = values, FakeClock()
-        act = _act(ActionType.INPUT_TEXT, target=scr.elements[0].locator, payload=payload, origin="fuzzer")
-        start = clock.now()
-        result = WinInputPerformer(FakeProc(), Slow(), WindowsSection(), clock).perform(act, scr)
-        return result.text_after, clock.now() - start
-
-    assert typed("selam", ["", "eski", "sel", "sela", "selam"])[0] == "selam"
-    value, waited = typed("selam", ["", "sel"])  # alan gerçekten kısaltıyorsa sonsuza kadar beklenmez
-    assert value == "sel"
-    assert waited < 1.5
-    sent.clear()
-    assert typed("", ["eski", "eski", ""])[0] == ""
-    assert sent == keys.combo_events("ctrl+a") + keys.combo_events("delete")
+    plain = _screen().elements[0]
+    scr = _screen((plain.model_copy(update={"attributes": {"flutter": True}}),))
+    performer = WinInputPerformer(FakeProc(), Forbidden(), WindowsSection(), FakeClock())
+    for payload, typed in (("selam", keys.text_events("selam")), ("", keys.combo_events("delete"))):
+        sent.clear()
+        result = performer.perform(_act(ActionType.INPUT_TEXT, target=plain.locator, payload=payload), scr)
+        assert result.ok
+        assert result.text_after is None  # okunmayan değer "kısaldı" sayılmaz
+        assert sent == keys.combo_events("ctrl+a") + typed
 
 
 def test_input_text_stops_between_chunks_on_foreign_foreground(monkeypatch: pytest.MonkeyPatch) -> None:
