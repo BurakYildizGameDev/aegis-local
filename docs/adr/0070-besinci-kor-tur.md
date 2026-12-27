@@ -42,6 +42,21 @@ Eski ve yeni kurallar 378 kayıtta yeniden çalıştırıldı:
 Sehat'te artış son iki dakikada durmuştu; kaynağına bakılmadı. Belleği 55'ten 2196 MB'a çıkan Track & Graph ve sızıntısı
 dökümle gösterilen Tangram bildirilmeyi sürdürür.
 
+Düzeltmelerle dokuz uygulama emülatörde yeniden koşuldu (52175611800, uygulama başına bir koşu). LibreFit ve GrooveForge'un yanlış
+uyarıları çıkmadı; LibreFit'in çökmeleri yine bildirildi. İkinci çıkıştan sonraki çıkışlar ve uygulama dışında geçen süre:
+
+| Uygulama | Çıkış | Dışarıda (sn) | Görülen ekran |
+|---|---|---|---|
+| ocr-tesseract | 113 → 5 | 239 → 109 | 2 → 9 |
+| volumex | 91 → 0 | 129 → 31 | 2 → 2 |
+| passchain | 118 → 0 | 186 → 104 | 1 → 1 |
+| pulsar | 95 → 0 | 187 → 71 | 1 → 1 |
+| mj-gallery | 88 → 0 | 165 → 76 | 5 → 5 |
+| quoteunquote | 81 → 0 | 179 → 72 | 3 → 4 |
+| share-to-inputstick | 112 → 115 | 299 → 295 | 3 → 3 |
+
+share-to-inputstick'te Bluetooth penceresi reddedilince kalan ekranın tek adayı döndürmektir, bu yüzden değişmedi.
+
 ## Sonuçlar
 
 - `PERF-MEM-001` artık koşu sonunda raporlanır; koşu sürerken görünmez.
