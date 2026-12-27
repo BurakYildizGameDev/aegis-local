@@ -36,7 +36,6 @@ class Kosu:
     cikis_kodu: int | None = None
     rapor: bool = False
     neden: str = "-"
-    sure_s: float = 0.0
     aksiyon: int = 0
     hiz: float | None = None
     ekran: int = 0
@@ -103,7 +102,6 @@ def oku(kok: Path) -> list[Kosu]:
         r = json.loads(rapor_yolu.read_text(encoding="utf-8"))
         ozet = r.get("summary") or {}
         kosu.neden = str((r.get("run") or {}).get("reason") or "-")
-        kosu.sure_s = float((r.get("run") or {}).get("duration_s") or 0.0)
         kosu.aksiyon = int(ozet.get("actions") or 0)
         kosu.ekran = int(ozet.get("screens_discovered") or 0)
         kosu.kapsam = ozet.get("screen_coverage")

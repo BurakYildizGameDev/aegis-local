@@ -7,8 +7,6 @@ from aegis.drivers.windows.types import RawNode, WindowInfo
 
 CT_BUTTON = 50000
 CT_EDIT = 50004
-CT_TEXT = 50020
-CT_SPLITBUTTON = 50031
 CT_WINDOW = 50032
 CT_PANE = 50033
 

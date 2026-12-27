@@ -239,7 +239,6 @@ jobs:
           # Borular yalnız bu kabukta kaldığı için öldürülemeyen bir süreç bile adımı artık tutamaz.
           uv tool install py-spy 2>&1 | Out-Null
           $pyspy = Join-Path $env:UV_TOOL_BIN_DIR 'py-spy.exe'
-          $env:PYTHONUTF8 = '1'
           $girdi = Join-Path $outDir 'arac_girdi.txt'
           $cikti = Join-Path $outDir 'arac_cikti.txt'
           $hata = Join-Path $outDir 'arac_hata.txt'

@@ -60,7 +60,7 @@ def _with_chaos_floor(shares: dict[RunState, float], wanted: float) -> dict[RunS
 
 
 class Budget:
-    """Süre, aksiyon, ekran başına aksiyon, bulgu ve ardışık kurtarma sınırları."""
+    """Süre, aksiyon, ekran başına aksiyon ve ardışık kurtarma sınırları."""
 
     def __init__(self, config: RunConfig, clock: Clock) -> None:
         self._clock = clock
