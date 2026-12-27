@@ -53,4 +53,4 @@ görülen bir hatası olabilir.
 - Ağacını hiç vermeyen Flutter uygulaması pencere başına 2 saniye kaybeder, sonra eskisi gibi kör modda sürer.
 - Flutter'da düğme olmayan kısa yazılara da dokunulur; bu dokunuşlar boşa gider.
 - AppFlowy'de kalan 33 yeniden başlatmanın çoğu, ağacı eksik gelen ekranda dokunuşların etkisi görülmediği için gönderilen BACK'tendir.
-- AppFlowy'deki çökme bulgusu gerçek bir çökmedir, ama ekran okuyucu kullanmayan birinin de yaşayıp yaşamadığı bilinmiyor.
+- AppFlowy'deki çökme bulgusu gerçek bir çökmedir, nedeni sonradan bulundu: Flutter'ın yalnız ekran okunurken görülen iki hatası (ADR 0069).

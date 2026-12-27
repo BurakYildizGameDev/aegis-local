@@ -40,6 +40,7 @@ def test_first_read_waits_for_the_flutter_tree(tmp_path: Path, monkeypatch: pyte
     drv.uia = Uia(_tree(VIEW), _tree(VIEW), READY)  # type: ignore[assignment]
     screen = drv.get_screen()
     assert screen.tree_available
+    assert drv._flutter_seen  # çökme sınıflaması buna bakar (ADR 0069)
     assert drv.clock.now() == pytest.approx(10.5)
 
 

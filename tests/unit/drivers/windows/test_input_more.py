@@ -433,14 +433,19 @@ def test_flutter_field_is_driven_by_keyboard_only(monkeypatch: pytest.MonkeyPatc
     sent: list[keys.KeyEvent] = []
     monkeypatch.setattr(input_mod.win32, "send_key_events", lambda evs: sent.extend(evs))
     plain = _screen().elements[0]
-    scr = _screen((plain.model_copy(update={"attributes": {"flutter": True}}),))
+    marked = _screen((plain.model_copy(update={"attributes": {"flutter": True}}),))
     performer = WinInputPerformer(FakeProc(), Forbidden(), WindowsSection(), FakeClock())
-    for payload, typed in (("selam", keys.text_events("selam")), ("", keys.combo_events("delete"))):
-        sent.clear()
-        result = performer.perform(_act(ActionType.INPUT_TEXT, target=plain.locator, payload=payload), scr)
-        assert result.ok
-        assert result.text_after is None  # okunmayan değer "kısaldı" sayılmaz
-        assert sent == keys.combo_events("ctrl+a") + typed
+    # (ADR 0069) İşareti olmayan alanda pencere sınıfına bakılır: nokta sorgusu AppFlowy'yi iki kez çökertti.
+    for scr, window_class in ((marked, ""), (_screen((plain,)), "FLUTTERVIEW")):
+        monkeypatch.setattr(input_mod.win32, "class_at", lambda x, y, cls=window_class: cls)
+        for payload, typed in (("selam", keys.text_events("selam")), ("", keys.combo_events("delete"))):
+            sent.clear()
+            result = performer.perform(
+                _act(ActionType.INPUT_TEXT, target=plain.locator, payload=payload), scr
+            )
+            assert result.ok
+            assert result.text_after is None  # okunmayan değer "kısaldı" sayılmaz
+            assert sent == keys.combo_events("ctrl+a") + typed
 
 
 def test_input_text_stops_between_chunks_on_foreign_foreground(monkeypatch: pytest.MonkeyPatch) -> None:

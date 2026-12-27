@@ -453,6 +453,12 @@ def window_at(x: int, y: int) -> int:
     return int(user.WindowFromPoint(wintypes.POINT(x, y)) or 0)
 
 
+def class_at(x: int, y: int) -> str:
+    """(ADR 0069) Noktadaki en üst pencerenin sınıfı; pencere yoksa boş."""
+    hwnd = window_at(x, y)
+    return _class(hwnd) if hwnd else ""
+
+
 def top_level(hwnd: int) -> int:
     """(W9) Ebeveyn zincirinin kökü (`GA_ROOT`): başka süreçteki çocuk pencere (WebView2, UWP CoreWindow)
     barındıran üst düzey pencereye çıkılır."""

@@ -136,6 +136,9 @@ JAB_CONNECT_TIMEOUT_S = 5.0  # (W9b) yeniden başlatılan JVM'in Java Access Bri
 CHROMIUM_AUTO_MIN_ACTIONABLE = 3
 FLUTTER_TREE_TIMEOUT_S = 2.0  # (ADR 0068) Flutter ağacı ilk UIA okumasından sonra kurar; pencere başına
 FLUTTER_TREE_POLL_S = 0.25
+# (ADR 0069) Flutter'ın erişilebilirlik kodundaki bilinen hataların çıkış kodları ve modülü.
+FLUTTER_CRASH_CODES = frozenset({0xC0000005, 0xC000041D})
+FLUTTER_MODULE = "flutter_windows.dll"
 
 
 def _has_chromium_webview(raw: RawTree, elements: Sequence[UIElement]) -> bool:
@@ -267,6 +270,7 @@ class WindowsDriver(BaseDriver):
         self._extra_launch_args: tuple[str, ...] = ()
         self._extra_env: dict[str, str] = {}
         self._chromium_a11y_decided = self.cfg.chromium_accessibility == "never"
+        self._flutter_seen = False  # hedefte Flutter penceresi UIA ile okundu
         self._flutter_since: dict[int, float] = {}  # pencere → ağacı ilk kez boş görülen an
         self._java_env: dict[str, str] = {}
         self._network: NetworkSpec | None = None  # (W13) proxy çalıştığı sürece dolu
@@ -1184,6 +1188,12 @@ class WindowsDriver(BaseDriver):
                 raw = f"{info.name} ({info.code_hex})"
                 signal_key = signal_name
                 meta_ev = {"source": "exit_code", "confirmed_by": ["exit_code"]}
+            if (
+                self._flutter_seen
+                and code & 0xFFFFFFFF in FLUTTER_CRASH_CODES
+                and str(meta_ev.get("module") or FLUTTER_MODULE).lower() == FLUTTER_MODULE
+            ):
+                meta_ev["flutter_accessibility"] = True
             out.append(
                 DeviceEvent(
                     type=DeviceEventType.CRASH_NATIVE,
@@ -1715,7 +1725,10 @@ class WindowsDriver(BaseDriver):
 
     def _flutter_tree_pending(self, hwnd: int, raw: RawTree, elements: tuple[UIElement, ...]) -> bool:
         """(ADR 0068) Yeni açılan Flutter penceresinin ağacı henüz kurulmadı mı?"""
-        if tree.has_actionable(elements) or not tree.has_flutter_view(raw.root):
+        if not tree.has_flutter_view(raw.root):
+            return False
+        self._flutter_seen = True
+        if tree.has_actionable(elements):
             return False
         now = self.clock.now()
         return now - self._flutter_since.setdefault(hwnd, now) < FLUTTER_TREE_TIMEOUT_S
