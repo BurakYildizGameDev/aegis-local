@@ -3,7 +3,7 @@ from __future__ import annotations
 import random
 
 from aegis.core.config import PermissionDialogPolicy
-from aegis.drivers.android.system_dialogs import DialogKind, DialogState, classify, decide
+from aegis.drivers.android.system_dialogs import VPN_DIALOGS, DialogKind, DialogState, classify, decide
 from aegis.drivers.android.ui import parse_hierarchy
 
 from .fakes import fixture
@@ -93,3 +93,17 @@ def test_crash_and_documents_decisions() -> None:
     docs = classify([], "com.android.documentsui")
     assert docs is not None
     assert decide(docs, PermissionDialogPolicy(), random.Random(0), DialogState()).button is None
+
+
+def test_vpn_consent_is_always_cancelled() -> None:
+    """Gece turu (Intra, Yggdrasil): pencerenin öğeleri okunmuyordu, geri tuşu da kapatmıyordu."""
+    dialog = classify(elements("ui_vpn_dialog.xml"), VPN_DIALOGS)
+    assert dialog is not None
+    assert dialog.kind is DialogKind.VPN_CONSENT
+    assert "Connection request" in dialog.message
+    allow = PermissionDialogPolicy(allow=1.0, deny=0.0)
+    decision = decide(dialog, allow, random.Random(0), DialogState())
+    assert decision.choice == "cancel"
+    assert decision.button is not None
+    assert decision.button.locator.resource_id == "android:id/button2"
+    assert classify([], VPN_DIALOGS) is None  # düğme okunamadıysa körlemesine dokunulmaz

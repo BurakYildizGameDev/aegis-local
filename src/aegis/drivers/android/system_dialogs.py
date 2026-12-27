@@ -20,6 +20,8 @@ PERMISSION_PACKAGES = frozenset(
     {"com.google.android.permissioncontroller", "com.android.permissioncontroller"}
 )
 CRASH_PACKAGES = frozenset({"android", "com.android.systemui"})
+VPN_DIALOGS = "com.android.vpndialogs"
+VPN_CANCEL_ID = "button2"  # `android:id/button2`: "İptal"
 
 _CRASH_TEXT = re.compile(r"keeps stopping|has stopped|durduruldu|durmaya devam", re.IGNORECASE)
 _ANR_TEXT = re.compile(r"isn['’]t responding|is not responding|yanıt vermiyor", re.IGNORECASE)
@@ -39,6 +41,7 @@ class DialogKind(StrEnum):
     APP_ANR = "app_anr"
     PERMISSION = "permission"
     DOCUMENTS_UI = "documents_ui"
+    VPN_CONSENT = "vpn_consent"
 
 
 @dataclass(frozen=True)
@@ -51,7 +54,7 @@ class SystemDialog:
 
 @dataclass(frozen=True)
 class DialogDecision:
-    choice: str  # "allow" | "deny" | "close" | "wait" | "back"
+    choice: str  # "allow" | "deny" | "close" | "wait" | "back" | "cancel"
     button: UIElement | None  # None → BACK tuşu
 
 
@@ -78,6 +81,12 @@ def classify(
         if buttons:
             message = next((e.text for e in items if _short_id(e) == "permission_message"), "")
             return SystemDialog(DialogKind.PERMISSION, pkg, message, buttons)
+
+    vpn = by_pkg.get(VPN_DIALOGS, [])
+    cancel = next((e for e in vpn if _short_id(e) == VPN_CANCEL_ID), None)
+    if cancel is not None:
+        message = _first(" ".join(e.text for e in vpn if e.text and not e.clickable))
+        return SystemDialog(DialogKind.VPN_CONSENT, VPN_DIALOGS, message, {VPN_CANCEL_ID: cancel})
 
     for pkg in CRASH_PACKAGES:
         items = by_pkg.get(pkg, [])
@@ -127,4 +136,7 @@ def decide(
         return DialogDecision("close", buttons.get("aerr_close"))
     if dialog.kind is DialogKind.APP_CRASH:
         return DialogDecision("close", buttons.get("aerr_close"))
+    if dialog.kind is DialogKind.VPN_CONSENT:
+        # Geri tuşunu yok sayar. Politikaya bakılmaz: onay bütün trafiği uygulamaya verirdi (ADR 0067).
+        return DialogDecision("cancel", buttons[VPN_CANCEL_ID])
     return DialogDecision("back", None)
