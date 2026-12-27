@@ -383,7 +383,7 @@ class EvidenceSection(ConfigModel):
     ring_size: int = Field(default=10, ge=0)  # kalıcı olmayan son ekran görüntüleri
     pin_preceding: int = Field(default=3, ge=0)  # bulguda kalıcılaştırılan önceki ekran görüntüleri
     # Kanıt dizininin sınırı; aşılınca en eski kalıcı olmayan dosyalar silinir
-    max_mb: int = Field(default=500, gt=0)
+    max_mb: float = Field(default=500, gt=0)
     log_buffer_s: int = Field(default=300, gt=0)  # log penceresi için tutulan geçmiş
     # Bulguya eklenen log satırı sınırı
     max_log_window_lines: int = Field(default=2000, gt=0)

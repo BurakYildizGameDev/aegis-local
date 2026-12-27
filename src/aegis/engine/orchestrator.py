@@ -104,6 +104,7 @@ ANR_LOOKBACK_S = 10.0
 MAX_TRAP_RESTARTS = 2  # çıkışsız aynı ekran için en çok bu kadar yeniden başlatma (ADR 0065)
 COOL_DOWN_AFTER = 3  # uygulamayı geri getirmeyen bu kadar kurtarmadan sonra denemeler arasında beklenir
 COOL_DOWN_MAX_S = 6.0
+LAST_EVENTS_WAIT_S = 1.0  # koşu biterken son eylemin geç gelen olayları için
 ANR_INPUT_TIMEOUT_S = 5.0  # ANR, tetikleyen girdiden en az bu kadar sonra ilan edilir
 # Oracle'lara verilen olay türleri; `finding` gibi motorun kendi ürettikleri geri beslenmez.
 _ORACLE_KINDS = frozenset(
@@ -1527,6 +1528,8 @@ class Orchestrator:
             self._stop_reason = "max_recoveries"
             return
         self._cool_down()
+        if problem is Problem.APP_DIED:
+            detail["futile"] = self._futile_recoveries
         try:
             outcome = self.ladder.recover(
                 problem, **{**detail, "consecutive": self.budget.consecutive_recoveries}
@@ -1709,10 +1712,21 @@ class Orchestrator:
             self.capture.set_chaos(target is RunState.NET_CHAOS or (target is RunState.REPLAY and pinned))
         self._emit("phase_changed", {"from": previous.value, "to": target.value, **extra})
 
+    def _drain_last_events(self) -> None:
+        """Son eylemin çökmesi loga birkaç yüz ms sonra düşer; hemen kapatılan koşu onu kaçırır (API 30'da
+        görüldü, 52019480934). Kullanıcı koşuyu durdurduysa beklenmez."""
+        try:
+            if self.action_log and not self._stop_requests:
+                self.ctx.clock.sleep(LAST_EVENTS_WAIT_S)
+            self._drain(context=None)
+        except Exception as exc:  # son okuma teardown'u engellemesin
+            self._emit("technical", {"name": "last_events_failed", "error": f"{type(exc).__name__}: {exc}"})
+
     def _teardown(self, reason: str) -> None:
         if self.sm.can(RunState.TEARDOWN):
             self._go(RunState.TEARDOWN, reason=reason)
             if self._stop_requests < 2:
+                self._drain_last_events()
                 self._finalize_oracles(self.recent[-1])
         if self._can_scan and self.app is not None and self._stop_requests < 2:
             try:

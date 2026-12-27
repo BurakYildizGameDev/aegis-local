@@ -125,7 +125,7 @@ def _authz(
     )
     save_suppressions(run_dir, rules)
     store = (
-        EvidenceStore(run_dir.root, config.evidence.max_mb * 1024 * 1024, 0)
+        EvidenceStore(run_dir.root, int(config.evidence.max_mb * 1024 * 1024), 0)
         if config.evidence.enabled
         else None
     )

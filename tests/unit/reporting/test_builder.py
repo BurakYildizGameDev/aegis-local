@@ -103,6 +103,15 @@ def test_early_finish_noted(tmp_path: Path) -> None:
     assert Severity.HIGH not in report.summary.findings_by_severity
 
 
+@pytest.mark.parametrize("reason", ["replay_complete", "replay_reproduced"])
+def test_finished_replay_is_not_an_early_finish(tmp_path: Path, reason: str) -> None:
+    run_dir = create_run_dir(tmp_path, "x", datetime(2026, 12, 9))
+    with EventWriter(run_dir.events_path, FakeClock()) as writer:
+        writer.write("run_finished", {"reason": reason})
+    run_dir.manifest_path.write_text("[]", encoding="utf-8")
+    assert not any("erken bitti" in n for n in build_report(run_dir).limitations)
+
+
 def test_not_launchable_is_explained(tmp_path: Path) -> None:
     run_dir = create_run_dir(tmp_path, "x", datetime(2026, 12, 9))
     with EventWriter(run_dir.events_path, FakeClock()) as writer:

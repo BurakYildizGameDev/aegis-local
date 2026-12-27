@@ -121,7 +121,19 @@ def poll_events(
             if wanted <= seen_types:
                 return collected
         time.sleep(0.25)
-    raise AssertionError(f"Beklenen olaylar gelmedi: eksik={sorted(wanted - seen_types)}, gelen={collected}")
+    proc = getattr(driver, "proc", None)
+    try:
+        pids = sorted(proc.pids()) if proc is not None else []
+    except Exception as exc:
+        pids = [f"okunamadı: {type(exc).__name__}: {exc}"]
+    try:
+        target_alive = proc.alive() if proc is not None else None
+    except Exception as exc:
+        target_alive = f"okunamadı: {type(exc).__name__}: {exc}"
+    raise AssertionError(
+        f"Beklenen olaylar gelmedi: eksik={sorted(wanted - seen_types)}, gelen={collected}, "
+        f"izlenen_pidler={pids}, hedef_canli={target_alive}"
+    )
 
 
 def dismiss_dialog(driver: WindowsDriver, expected_window: str, timeout_s: float = 10.0) -> ScreenState:

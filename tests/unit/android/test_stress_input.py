@@ -176,6 +176,9 @@ def test_recents_sees_a_process_that_starts_between_the_two_reads() -> None:
         restored = performer.perform(action(ActionType.FOREGROUND, via="recents"), state)
         assert restored.achieved["process_started"] is True
         assert ("component" in restored.achieved) is component
+        if component:
+            assert restored.achieved["component"].endswith(".MainActivity")
+            assert restored.achieved["start_reason"]
 
 
 def test_recents_with_a_living_process_is_not_a_restart() -> None:

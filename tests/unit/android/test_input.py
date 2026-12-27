@@ -380,6 +380,46 @@ def test_launch_follows_an_app_that_changed_its_launcher_icon() -> None:
         performer.launch()
 
 
+@pytest.mark.parametrize(
+    "why",
+    [
+        "intent has been delivered to currently running top-most instance.",  # ölçüldü: 52071667722
+        "its current task has been brought to the front",
+    ],
+)
+@pytest.mark.parametrize(("pids", "starts"), [("", 2), ("4242", 1)], ids=["surec-olu", "surec-yasiyor"])
+def test_dead_app_under_a_foreign_screen_is_started_afresh(pids: str, starts: int, why: str) -> None:
+    """Kör tur (Cairn): görevin üstünde Health Connect ekranı varken `am start` yalnızca o ekranı öne
+    getiriyordu; ölü uygulama 15 denemede açılmadı."""
+    performer, _device, adb = make()
+    calls: list[list[str]] = []
+
+    def shell(argv: list[str]) -> CompletedCommand | None:
+        if argv[0] == "pidof":
+            return done(pids, rc=0 if pids else 1)
+        if argv[:2] != ["am", "start"]:
+            return None
+        calls.append(argv)
+        if "--activity-clear-task" in argv:
+            return done("Status: ok\nTotalTime: 250\n")
+        warning = f"Warning: Activity not started, {why}\n"
+        return done(f"{warning}Status: ok\nTotalTime: 0\n")
+
+    adb.shell_handler = shell
+    achieved = performer.launch()["achieved"]
+    assert len(calls) == starts
+    assert achieved["total_time_ms"] == (250 if starts == 2 else 0)
+
+
+def test_failed_trim_memory_reports_the_reason_not_the_stack() -> None:
+    performer, _device, adb = make()
+    trace = "Exception occurred\njava.lang.IllegalArgumentException: Unable to set it\n\tat a.b(C.java:1)"
+    adb.shell_handler = lambda argv: done(trace, rc=255) if "send-trim-memory" in argv else None
+    result = performer.perform(action(ActionType.SYSTEM, command="trim_memory"), screen())
+    assert not result.ok
+    assert "at a.b" not in (result.error_detail or "")
+
+
 def test_launch_without_launcher_and_reset_wait() -> None:
     performer, _device, adb = make()
     performer.app = AppTarget(PKG, None)

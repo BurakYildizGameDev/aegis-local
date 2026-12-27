@@ -63,7 +63,7 @@ class EvidenceCollector:
         redact: Callable[[Any], Any] | None = None,
     ) -> None:
         self.config = config
-        self.store = EvidenceStore(run_root, config.max_mb * 1024 * 1024, config.ring_size)
+        self.store = EvidenceStore(run_root, int(config.max_mb * 1024 * 1024), config.ring_size)
         self.policy = ScreenshotPolicy(config)
         self.logs = LogBuffer(config.log_buffer_s)
         self.driver = driver

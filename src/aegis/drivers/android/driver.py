@@ -148,6 +148,7 @@ CRASH_FLUSH_MAX_S = HOLD_S + 0.75  # ölüm sonrası crash bloğu/am_* gelsin di
 
 
 # ARM çevirisi altında uygulamanın değil çeviricinin hatası olabilecek olaylar (Java istisnası değil)
+SYSTEM_PROCESS = "system_server"
 _TRANSLATION_SUSPECTS = frozenset(
     {DeviceEventType.CRASH_NATIVE, DeviceEventType.ANR, DeviceEventType.PROCESS_DIED}
 )
@@ -213,6 +214,7 @@ class AndroidDriver(BaseDriver):
         self._system_ca: SystemCa | None = None
         self._tunnel: WireGuardTunnel | None = None
         self._exit_info_warned = False
+        self._system_pids: tuple[int, ...] = ()  # system_server; değişirse Android yeniden başlamıştır
         self._granted: list[str] = []  # kurulum sonrası verilmiş çalışma zamanı izinleri
         self._network: NetworkSpec | None = None
         self._snapshot: str | None = None  # RESET_SNAPSHOT için snapshot adı
@@ -382,6 +384,7 @@ class AndroidDriver(BaseDriver):
         self._hub = self._hub_factory(self.adb)
         self._hub.watch = self._watch
         self._hub.start(clear=True)
+        self._system_pids = self._pidofs(SYSTEM_PROCESS)
         self._app = AppInfo(
             app_id=meta.package,
             version_name=meta.version_name,
@@ -947,7 +950,7 @@ class AndroidDriver(BaseDriver):
     def _enrich(self, events: list[DeviceEvent]) -> list[DeviceEvent]:
         """Çıkış sebebi eklenir; ARM çevirisiyle çalışan uygulamanın çökmesi, ANR'si ve ölümü işaretlenir;
         çökmelere cihazda olmayan zorunlu donanım yazılır."""
-        events = self._with_exit_info(events)
+        events = self._without_system_restart(self._with_exit_info(events))
         if self._missing_features:
             events = [
                 e.model_copy(update={"metadata": {**e.metadata, "missing_features": self._missing_features}})
@@ -986,6 +989,21 @@ class AndroidDriver(BaseDriver):
             else:
                 enriched.append(event)
         return enriched
+
+    def _without_system_restart(self, events: list[DeviceEvent]) -> list[DeviceEvent]:
+        """Android'in kendisi yeniden başladıysa bütün uygulamalar kapanır: nedeni bilinmeyen ölüm uygulamanın
+        değildir (geniş tur 52019580116: ölümden sonra önde Ayarlar'ın `FallbackHome` ekranı vardı)."""
+        unexplained = [
+            e for e in events if e.type is DeviceEventType.PROCESS_DIED and not e.metadata.get("exit_reason")
+        ]
+        if not unexplained or not self._system_pids:
+            return events
+        now = self._pidofs_seen(SYSTEM_PROCESS)
+        if now is None or now == self._system_pids:
+            return events
+        self._system_pids = now or self._system_pids  # henüz açılmadıysa sonraki ölümde yine bakılır
+        self._notices.append({"name": "system_restarted", "deaths": [e.pid for e in unexplained]})
+        return [e for e in events if e not in unexplained]
 
     def drain_notices(self) -> list[dict[str, Any]]:
         if self._system_ca is not None:
