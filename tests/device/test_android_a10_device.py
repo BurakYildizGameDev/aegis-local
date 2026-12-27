@@ -120,7 +120,8 @@ def test_replay_reproduces_t01_on_device(adb: AdbClient, tmp_path: Path) -> None
             orch._finish("test")
         finally:
             orch.driver.teardown()
-    crash = next(f for f in orch.findings.findings if "IllegalArgument" in f.title)
+    crash = next((f for f in orch.findings.findings if "IllegalArgument" in f.title), None)
+    assert crash is not None, [f.title for f in orch.findings.findings]
     script = load_script(original, crash.finding_id, payloads=LIBRARY)
     assert [s.action.type for s in script.steps] == [ActionType.TAP, ActionType.INPUT_TEXT, ActionType.TAP]
     assert script.steps[1].action.payload == value  # kısaltılmış kayıttan yeniden üretildi

@@ -25,7 +25,7 @@ from aegis.core.models import (
 )
 from aegis.drivers.fake.app_model import FakeAppModel
 from aegis.drivers.fake.driver import FakeDriver
-from aegis.engine.orchestrator import COOL_DOWN_MAX_S
+from aegis.engine.orchestrator import COOL_DOWN_MAX_S, LAST_EVENTS_WAIT_S
 from aegis.engine.recovery import RecoveryLadder
 from aegis.engine.strategies.base import BudgetView, ExplorationStrategy, ScreenGraphView
 from aegis.engine.strategies.unvisited_first import UnvisitedFirst
@@ -550,6 +550,39 @@ def test_late_crash_drained_before_relaunch_is_not_launch_crash(tmp_path: Path) 
     assert [f.rule_id for f in result.findings] == ["STAB-CRASH-001"]
     crash = next(e for e in events if e.kind == "device_event")
     assert "context" not in crash.data
+
+
+def test_crash_of_the_last_action_is_not_missed(tmp_path: Path) -> None:
+    """Son eylemin çökmesi loga koşu biterken düşer (API 30, tur 52019480934)."""
+
+    class CrashAtTheEnd(FakeDriver):
+        performed = 0.0
+        sent = False
+
+        def perform(self, action: Action) -> ActionResult:
+            result = super().perform(action)
+            self.performed = self.clock.now()
+            return result
+
+        def drain_events(self) -> list[DeviceEvent]:
+            out = super().drain_events()
+            if self.performed and not self.sent and self.clock.now() - self.performed >= LAST_EVENTS_WAIT_S:
+                self.sent = True
+                crash = DeviceEventType.CRASH_MANAGED
+                out.append(
+                    DeviceEvent(type=crash, timestamp=self.performed, pid=1, summary="x", raw=JAVA_RAW)
+                )
+            return out
+
+    model = FakeAppModel.model_validate(CALM)
+    result, _, _ = run_fake(
+        tmp_path,
+        model,
+        driver=CrashAtTheEnd(model, FakeClock()),
+        strategy=TapFirst(),
+        cfg=config(duration_s=3),
+    )
+    assert [f.rule_id for f in result.findings] == ["STAB-CRASH-001"]
 
 
 def test_driver_notices_become_technical_events(tmp_path: Path) -> None:
