@@ -47,6 +47,7 @@ class DeviceAdb(FakeAdb):
         self.wall = lambda: EPOCH
         self.offset_s = 0.0
         self.exit_info = fixture("dumpsys_exit_info_api34.txt")
+        self.system_pid = "543"
         self.meminfo = fixture("meminfo_api34.txt")
         self.stat_ticks = 350
         self.su = False  # root'lu emülatör (su 0)
@@ -75,6 +76,8 @@ class DeviceAdb(FakeAdb):
             )
         if argv[:2] == ["dumpsys", "package"]:
             return done("    versionCode=1 minSdk=26 targetSdk=34\n")
+        if argv == ["pidof", "system_server"]:
+            return done(f"{self.system_pid}\n" if self.system_pid else "", rc=0 if self.system_pid else 1)
         if argv[:1] == ["pidof"]:
             return done(f"{self.pid}\n" if self.pid else "", rc=0 if self.pid else 1)
         if argv[:2] == ["am", "start"]:
@@ -482,6 +485,19 @@ def test_missed_native_crash_recovered_from_exit_info(tmp_path: Path) -> None:
     assert (event.pid, event.metadata["source"], event.metadata["signal"]) == (4441, "exit_info", "SIGABRT")
 
 
+@pytest.mark.parametrize(("system_pid", "dead"), [("543", True), ("9001", False), ("", False)])
+def test_system_restart_is_not_an_app_death(tmp_path: Path, system_pid: str, dead: bool) -> None:
+    """Android yeniden başlayınca bütün uygulamalar kapanır (geniş tur 52019580116)."""
+    driver, adb, _hub = _setup(tmp_path)
+    driver.drain_events()
+    adb.pid, adb.exit_info, adb.system_pid = None, "", system_pid
+    events = driver.drain_events()
+    driver.clock.advance(10.0)
+    events += driver.drain_events()
+    assert (DeviceEventType.PROCESS_DIED in {e.type for e in events}) is dead
+    assert ("system_restarted" in {n["name"] for n in driver.drain_notices()}) is not dead
+
+
 def test_tool_force_stop_is_not_a_death(tmp_path: Path) -> None:
     driver, adb, hub = _setup(tmp_path)
     driver.reset_app_state(ResetLevel.RESTART)  # pidof 4242 işaretlenir
@@ -631,7 +647,7 @@ def test_lost_device_is_not_a_process_death(tmp_path: Path, error: str, died: bo
     driver.drain_events()
     answer = adb.shell_handler
     lost = CompletedCommand(("adb", "shell", "pidof"), 1, "", error, 0.0)
-    adb.shell_handler = lambda argv: lost if argv[:1] == ["pidof"] else answer(argv)
+    adb.shell_handler = lambda argv: lost if argv == ["pidof", PKG] else answer(argv)
     events = driver.drain_events()
     driver.clock.sleep(10)
     events += driver.drain_events()

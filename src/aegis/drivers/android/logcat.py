@@ -279,6 +279,7 @@ class _Death:
     ts: float
     source: str  # am_proc_died | am_kill | pidof
     reason: str = ""
+    survivors: frozenset[int] = frozenset()  # (pidof) önceki ölçümde de olup yaşamayı sürdürenler
 
 
 @dataclass
@@ -335,9 +336,11 @@ class EventAssembler:
         self._on_log(line)
 
     def note_pidof(self, pids: Iterable[int], now: float) -> None:
-        for gone in self.pids.observe(pids):
+        alive = set(pids)
+        survivors = frozenset(self.pids.alive & alive)
+        for gone in self.pids.observe(alive):
             if gone not in self.pids.tool_killed:
-                self._deaths.append(_Death(gone, now, "pidof"))
+                self._deaths.append(_Death(gone, now, "pidof", survivors=survivors))
 
     # ---- çıkış
     def poll(self, now: float, force: bool = False) -> list[DeviceEvent]:
@@ -722,7 +725,7 @@ class EventAssembler:
             handled.add(death.pid)
             if death.pid in self.pids.tool_killed | self._trimmed or self._killed_by_app(death.pid):
                 continue
-            if self._crash_copy(death):
+            if self._crash_copy(death) or self._helper(death):
                 continue
             oom = death.source == "am_kill" and bool(_LMK.search(death.reason))
             event = DeviceEvent(
@@ -755,6 +758,12 @@ class EventAssembler:
                 for e in self._emitted
             )
         )
+
+    def _helper(self, death: _Death) -> bool:
+        """Uygulamanın kendi açtığı kısa ömürlü yan süreç: sistem onu hiç başlatmadı (`am_proc_start` yok) ve
+        sistemin başlattığı asıl süreç yaşıyor (tur 52019574849: tarayıcının süreci ölmemişti)."""
+        announced = self.pids.announced
+        return death.pid not in announced and bool(death.survivors & announced)
 
     def _explained(self, pid: int) -> bool:
         """Bu PID'nin ölümü zaten bir çökme/ANR/önceki ölüm olayıyla açıklandı mı (ya da bekleniyor mu)?"""

@@ -404,6 +404,11 @@ def _limitations(events: list[RunEvent], started: RunEvent | None, finished: Run
                 f"Uygulama bu cihazda olmayan donanımı şart koşuyor ({features}): mağaza onu böyle cihaza "
                 "kurmaz. Açılış çökmeleri bundan olabilir; o donanımı olan bir telefonda doğrulayın."
             )
+        elif name == "system_restarted":
+            notes.append(
+                "Android koşu sırasında kendini yeniden başlattı: o anda kapanan uygulama hata sayılmadı, "
+                "ama yeniden başlamaya uygulamanın yol açıp açmadığı bilinmiyor."
+            )
         elif name == "exit_info_unavailable":
             notes.append("Süreç çıkış sebepleri (exit-info) okunamadı; ölüm sebepleri eksik olabilir.")
         elif name == "proxy_died":

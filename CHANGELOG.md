@@ -11,6 +11,8 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 - Süreci ölen uygulama "başlat" ile geri gelmiyorsa araç aynı komutu tekrarlamaz; uygulamayı durdurup baştan açar (ADR 0066).
 - Planlandığı gibi biten yeniden oynatma "koşu erken bitti" diye raporlanmaz; JUnit'te hata sayılmaz.
 - Android: ekranı okuyan UiAutomator'ın kendi log satırları (`uidumper`, `ByMatcher`) uygulamanın sızıntısı sayılmaz (`PRIV-LOG-003`).
+- Android: asıl süreci yaşayan uygulamanın kısa ömürlü yan süreci kapanınca ya da Android'in kendisi yeniden başlayınca
+  "uygulama süreci sonlandı" denmez (`STAB-DEATH-001`); sistemin yeniden başladığı raporda yazar.
 - Android: başarısız bellek uyarısı eyleminin kaydı çağrı yığınını değil hatanın nedenini gösterir.
 
 ## [1.4.0] - 2026-12-26

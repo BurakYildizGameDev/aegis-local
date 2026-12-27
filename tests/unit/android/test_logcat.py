@@ -367,6 +367,25 @@ def test_deaths_pidof_lmk_and_dedupe() -> None:
     assert assembler.poll(90.0) == []
 
 
+@pytest.mark.parametrize(
+    ("helper_announced", "main_survives", "dead"),
+    [(False, True, []), (True, True, [17772]), (False, False, [17242, 17772])],
+)
+def test_short_lived_helper_process_is_not_a_death(
+    helper_announced: bool, main_survives: bool, dead: list[int]
+) -> None:
+    """Asıl süreç yaşarken kapanan, sistemin başlatmadığı yan süreç ölüm değildir (tur 52019574849)."""
+    assembler = EventAssembler(PKG)
+    start = "543   573 I am_proc_start: [0,{},10192,com.aegis.target,top-activity,{{x}}]"
+    assembler.feed("events", "  1.0  " + start.format(17242))
+    assembler.note_pidof([17242], 2.0)
+    assembler.note_pidof([17242, 17772], 3.0)
+    if helper_announced:  # ör. ikinci gerçek süreç: satırı pidof'tan sonra gelebilir
+        assembler.feed("events", "  3.1  " + start.format(17772))
+    assembler.note_pidof([17242] if main_survives else [], 4.0)
+    assert sorted(e.pid or 0 for e in assembler.poll(20.0)) == dead
+
+
 def test_watch_marks_own_and_foreign_processes() -> None:
     """A7: hedef dışı süreçteki eşleşme de olay olur (`own=False` → PRIV-LOG-003)."""
     assembler = EventAssembler(PKG)
