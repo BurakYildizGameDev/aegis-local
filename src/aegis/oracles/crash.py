@@ -38,6 +38,12 @@ TRANSLATED = (
     "Uygulama yalnızca ARM için derlenmiş, emülatör kodunu çevirerek çalıştırdı: çökme uygulamadan değil "
     "çeviriciden gelmiş olabilir. Gerçek bir telefonda doğrulayın."
 )
+FLUTTER_ACCESSIBILITY = (
+    "Uygulama Flutter ile yazılmış. Flutter'ın Windows erişilebilirlik kodunda, ekranı okuyan bir program "
+    "(ekran okuyucu ya da bu araç) açıkken uygulamayı çökertebilen bilinen hatalar var "
+    "(flutter/flutter #195399, #192180); çökme bundan olabilir. "
+    "Aynı adımları ekran okuyucu kapalıyken elle deneyin."
+)
 MISSING_FEATURES = (
     "Uygulama bu cihazda olmayan donanımı şart koşuyor ({}); çökme bundan olabilir. O donanımı olan bir "
     "telefonda doğrulayın."
@@ -140,6 +146,8 @@ class CrashOracle(Oracle):
                 title = f"Dışa açık bileşen çöktü: {name.rsplit('.', 1)[-1]} ({root})"
         if meta.get("translated"):
             summary = f"{summary}\n{TRANSLATED}"
+        if meta.get("flutter_accessibility"):
+            summary = f"{summary}\n{FLUTTER_ACCESSIBILITY}"
         # Yalnızca açılış: uygulama açılabildiyse donanımın yokluğuna dayanabiliyordur.
         missing = tuple(meta.get("missing_features") or ()) if on_launch else ()
         if missing:
@@ -150,7 +158,9 @@ class CrashOracle(Oracle):
                 rule_id=rule,
                 title=title,
                 category=FindingCategory.STABILITY,
-                confidence=Confidence.POSSIBLE if meta.get("translated") or missing else Confidence.CONFIRMED,
+                confidence=Confidence.POSSIBLE
+                if meta.get("translated") or meta.get("flutter_accessibility") or missing
+                else Confidence.CONFIRMED,
                 fingerprint_key=key,
                 description=summary,
                 message=message,

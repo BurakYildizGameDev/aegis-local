@@ -5,6 +5,10 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 
 ## [Unreleased]
 
+### Düzeltildi
+- Windows: araç Flutter uygulamalarında metin yazarken uygulamayı çökertebilen bir sorgu yapmaz. Flutter'ın bilinen
+  erişilebilirlik hatasından gelmiş olabilecek çökme "olası" sayılır ve raporda nedeni yazar (ADR 0069).
+
 ### Kaldırıldı
 - Hiçbir yerden çağrılmayan iç işlevler ve boş yer tutucu dosyalar silindi.
 - Hiçbir özelliği olmayan `llm` kurulum eki kaldırıldı (yalnız `httpx` kuruyordu). `lxml` artık doğrudan istenmez;

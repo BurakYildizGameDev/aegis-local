@@ -153,6 +153,15 @@ def test_native_crash_under_arm_translation_is_only_possible() -> None:
     assert "Gerçek bir telefonda doğrulayın" in translated.description
 
 
+def test_known_flutter_accessibility_crash_is_only_possible() -> None:
+    """AppFlowy: aynı dokunuşlarla UIA okuması açıkken 4 çökme, kapalıyken 0 (ADR 0069)."""
+    [crash] = CrashOracle().on_event(
+        Ctx(), device_event("crash_native", NATIVE, metadata={"flutter_accessibility": True})
+    )
+    assert crash.confidence is Confidence.POSSIBLE
+    assert "ekran okuyucu kapalıyken" in crash.description
+
+
 def test_launch_crash_without_required_hardware_is_only_possible() -> None:
     """Kör tur: NFC'yi şart koşan uygulama NFC'siz emülatörde açılışta çöktü; hata uygulamanın değil."""
     meta = {"missing_features": ["android.hardware.nfc"]}

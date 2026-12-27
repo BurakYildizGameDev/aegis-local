@@ -75,3 +75,4 @@ hiçbir ADR değişmezse CI başarısız olur (`scripts/check_schema_adr.py`).
 | [0066](0066-acilmayan-uygulama.md) | Açılmayan uygulama için aynı komut tekrarlanmaz | Önerildi | 24b |
 | [0067](0067-vpn-izni.md) | VPN izni her zaman reddedilir | Önerildi | 24c |
 | [0068](0068-windows-flutter-ve-kor-ekran.md) | Windows'ta Flutter ekranı beklenir, kör ekranda uygulama kapatılmaz | Önerildi | 24d |
+| [0069](0069-flutter-erisilebilirlik-cokmesi.md) | Flutter'ın erişilebilirlik çökmesi tetiklenmez, kalanı "olası" sayılır | Önerildi | 25b |

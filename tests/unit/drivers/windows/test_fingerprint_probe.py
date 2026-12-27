@@ -129,3 +129,20 @@ def test_real_event_1000_native_fingerprint_golden(tmp_path: Path, monkeypatch: 
         e for e in drv_unknown_no_ev._exit_events(0xDEAD0001) if e.type is DeviceEventType.CRASH_NATIVE
     )
     assert crash_unknown_no_ev.metadata["signal"] == "0xDEAD0001"
+
+
+def test_flutter_crash_is_marked_only_when_it_can_be_the_known_engine_bug(tmp_path: Path) -> None:
+    """AppFlowy: yedi çökmenin yedisi de Flutter'ın erişilebilirlik kodundaydı (ADR 0069)."""
+    ev = parse_events((FIXTURES / "event_1000.xml").read_text(encoding="utf-8"))[1]
+
+    def marked(code: int, *, seen: bool = True, module: str | None = None) -> bool:
+        drv = _make_driver(tmp_path, [replace(ev, module=module)] if module else [])
+        drv._flutter_seen = seen
+        crash = next(e for e in drv._exit_events(code) if e.type is DeviceEventType.CRASH_NATIVE)
+        return bool(crash.metadata.get("flutter_accessibility"))
+
+    assert marked(0xC000041D)
+    assert marked(0xC0000005, module="flutter_windows.dll")
+    assert not marked(0xC0000005, module="eklenti.dll")  # hatanın yeri biliniyor, Flutter değil
+    assert not marked(0xC0000409)
+    assert not marked(0xC000041D, seen=False)

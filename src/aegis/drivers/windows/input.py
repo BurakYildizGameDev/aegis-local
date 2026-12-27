@@ -28,6 +28,7 @@ from aegis.drivers.locator import LocatorResolver, Resolution
 from aegis.drivers.windows import dialogs, keys, surface, win32
 from aegis.drivers.windows.process import AppProcess, target_on_screen, window_owned
 from aegis.drivers.windows.stress_ops import StressRefused, StressTarget, WinStressOps
+from aegis.drivers.windows.tree import FLUTTER_VIEW_CLASS
 from aegis.drivers.windows.types import RawNode
 from aegis.drivers.windows.uia import UiaCallFailed, UiaClient
 
@@ -332,7 +333,10 @@ class WinInputPerformer:
         used_value = False
         # (ADR 0068) Flutter UIA'dan yazmayı hep reddediyor, hemen okunan değer de yarım kalıyor:
         # yalnız klavye kullanılır, alan geri okunmaz.
-        keys_only = found.element is not None and bool(found.element.attributes.get("flutter"))
+        # (ADR 0069) Öğenin işareti yetmedi: işaretsiz alanda yapılan nokta sorgusu Flutter'ı çökertti.
+        keys_only = win32.class_at(x, y) == FLUTTER_VIEW_CLASS or (
+            found.element is not None and bool(found.element.attributes.get("flutter"))
+        )
         limit: int | None = None
         if not keys_only and action.params.get("input_method") != "keys":
             # (W9) Değer yolu Edit'in karakter sınırına uyar: sınırdan uzun WM_SETTEXT, kullanıcının
