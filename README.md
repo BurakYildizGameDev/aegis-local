@@ -4,7 +4,15 @@ Android, Windows ve iOS uygulamalarını kendi bilgisayarınızda otomatik deney
 gezer, alanlara beklenmedik girdiler yazar ve stres uygular. Bulduğu her hatayı kanıtı ve tekrar üretme komutuyla
 raporlar. Hiçbir veriyi dışarı göndermez.
 
-**Son sürüm:** v1.4.0 (Android ve Windows masaüstü; iOS'ta statik analiz ve simülatör).
+**Son sürüm:** v1.5.0 (Android ve Windows masaüstü; iOS'ta statik analiz ve simülatör).
+
+1.5 ile gelenler:
+
+- **Takılmayan keşif:** açılmayan uygulama baştan başlatılır, çıkışı olmayan ekrandan çıkılır, VPN izin penceresi
+  "İptal" ile kapatılır.
+- **Windows:** Flutter uygulamalarının ekranında gezilir ve alanlarına yazılır; ekran bazen eksik okunur.
+- **Android 16:** oyunların donması ve siyah ekranda kalması bulunur.
+- **Daha az yanlış uyarı:** kısa ömürlü yan sürecin kapanması ve Android'in kendi yeniden başlaması uygulama hatası sayılmaz.
 
 1.4 ile gelenler:
 
@@ -49,7 +57,7 @@ Rapor neyin **denenemediğini** de yazar. Her hata her koşuda bulunmaz; temiz b
 - **Android:** Android 11–16 (API 30–36) emülatör; API 34 önerilir. API 32 denenmedi. Oyunlarda ve ekranını kendi çizen
   uygulamalarda düğmeler okunamaz; araç önce görüntüde bulduğu düğmelere dokunur, bulamazsa ekranı ızgaraya bölüp dener.
 - **Windows:** Windows 11 25H2 ve 26H2, Windows Server 2022 ve 2025. Windows 10 22H2 en iyi çabayla. WPF, WinUI ve
-  Win32 uygulamalarının ekranı iyi okunur; WinForms, Electron, Qt ve Java kısmen. Oyunlarda ekran okunamaz, araç
+  Win32 uygulamalarının ekranı iyi okunur; WinForms, Electron, Qt, Java ve Flutter kısmen. Oyunlarda ekran okunamaz, araç
   rastgele noktalara dokunarak dener. Tam liste: [destek tablosu](docs/kullanim/12-windows.md#neler-destekleniyor).
 - **iOS:** IPA'yı çalıştırmadan incelemek her sistemde olur. Uygulamayı denemek için macOS, Xcode ve simülatör derlemesi
   (`.app`) gerekir. Gerçek iPhone desteklenmez ve keşif yavaştır.
@@ -134,7 +142,7 @@ Geliştirme sürüyor. Bugünkü sınırlar ve iyileştirilecek yerler:
 - **Oyunlar:** Araç oyunu oynamaz, yalnız dokunur. İki parmakla dokunma ölçüldü, sırayla dokunmaya üstünlüğü görülmediği
   için eklenmedi ([ADR 0062](docs/adr/0062-iki-parmak.md)).
 - **iOS:** Gerçek iPhone ve ağ yakalama yok, keşif yavaş.
-- **Windows:** WinForms, Electron, Qt ve Java ekranları kısmen okunuyor; yetkilendirme testi yok.
+- **Windows:** WinForms, Electron, Qt, Java ve Flutter ekranları kısmen okunuyor; yetkilendirme testi yok.
 
 ## Etik kullanım
 
