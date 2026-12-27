@@ -38,6 +38,9 @@ FILE_NOT_FOUND = "FILE_NOT_FOUND"
 LAUNCH_FAILED = "LAUNCH_FAILED"
 OUTSIDE_TARGET = "OUTSIDE_TARGET"
 UNCOVER_SETTLE_S = 0.1  # Z-sırası değişikliği eşzamansız uygulanır
+READ_POLL_S = 0.1
+READ_QUIET_S = 0.5  # değer bu kadar süre değişmezse yazma bitmiştir
+READ_TIMEOUT_S = 5.0
 SELECT_SETTLE_S = 0.15  # Flutter seçimi eşzamansız uygular; hemen gelen harf seçimi değil imleci bulur
 
 
@@ -351,14 +354,14 @@ class WinInputPerformer:
             win32.send_key_events(keys.combo_events("ctrl+a"))
             if rejected:
                 self.clock.sleep(SELECT_SETTLE_S)
-            events = keys.combo_events("delete") if clear else keys.text_events(text)
+            events = keys.combo_events("delete") if clear or not text else keys.text_events(text)
             sent = 0
             for chunk in keys.chunk_events(events):
                 if not self._ensure_target():
                     raise _Refused(TARGET_NOT_FOREGROUND, f"Metin kısmi gönderildi: {sent}")
                 win32.send_key_events(chunk)
                 sent += len(chunk)
-        node = self._element_at(x, y)
+        node = self._typed_element(x, y, text) if rejected else self._element_at(x, y)
         text_after = (node.value or "")[:4096] if node else None
         return {
             **self._resolved(found),
@@ -369,6 +372,21 @@ class WinInputPerformer:
                 **({"truncated_to_limit": limit} if limit is not None else {}),
             },
         }
+
+    def _typed_element(self, x: int, y: int, text: str) -> RawNode | None:
+        """(ADR 0068) Flutter tuşları sırayla işler: hemen okunan yarımdır ("Aegi"), kısalmış sanılır."""
+        started = changed = self.clock.now()
+        node = self._element_at(x, y)
+        while node is not None and node.value != text:
+            now = self.clock.now()
+            if now - changed >= READ_QUIET_S or now - started >= READ_TIMEOUT_S:
+                break
+            self.clock.sleep(READ_POLL_S)
+            latest = self._element_at(x, y)
+            if latest is None or latest.value != node.value:
+                changed = self.clock.now()
+            node = latest
+        return node
 
     def _element_at(self, x: int, y: int) -> RawNode | None:
         try:

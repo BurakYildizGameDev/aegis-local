@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, ClassVar
 
 import pytest
 
@@ -416,6 +416,42 @@ def test_text_is_typed_when_the_provider_rejects_the_value(monkeypatch: pytest.M
     sent.clear()  # başka uygulamanın öğesine klavyeyle de yazılmaz
     assert not WinInputPerformer(FakeProc(), Foreign(), WindowsSection(), FakeClock()).perform(act, scr).ok
     assert sent == []
+
+
+def test_rejected_value_is_read_back_after_typing_ends(monkeypatch: pytest.MonkeyPatch) -> None:
+    """AppFlowy: hemen okunan "sel" kısalmış metin sanılıyordu; boş metin de alanı temizlemiyordu."""
+
+    class Slow(FakeUia):
+        values: ClassVar[list[str]] = []
+
+        def set_value(self, x: int, y: int, text: str, allowed_pids: frozenset[int]) -> str | None:
+            raise UiaCallFailed("UIA hatası: E_FAIL")
+
+        def element_at(self, x: int, y: int) -> RawNode | None:
+            value = self.values.pop(0) if len(self.values) > 1 else self.values[0]
+            return RawNode(control_type=50004, value=value, rect=(10, 20, 30, 40))
+
+    _patch_target_fg(monkeypatch)
+    monkeypatch.setattr(input_mod.win32, "mouse_click", lambda *args: None)
+    monkeypatch.setattr(input_mod.win32, "edit_text_limit", lambda *args: None)
+    sent: list[keys.KeyEvent] = []
+    monkeypatch.setattr(input_mod.win32, "send_key_events", lambda evs: sent.extend(evs))
+    scr = _screen()
+
+    def typed(payload: str, values: list[str]) -> tuple[str | None, float]:
+        Slow.values, clock = values, FakeClock()
+        act = _act(ActionType.INPUT_TEXT, target=scr.elements[0].locator, payload=payload, origin="fuzzer")
+        start = clock.now()
+        result = WinInputPerformer(FakeProc(), Slow(), WindowsSection(), clock).perform(act, scr)
+        return result.text_after, clock.now() - start
+
+    assert typed("selam", ["", "eski", "sel", "sela", "selam"])[0] == "selam"
+    value, waited = typed("selam", ["", "sel"])  # alan gerçekten kısaltıyorsa sonsuza kadar beklenmez
+    assert value == "sel"
+    assert waited < 1.5
+    sent.clear()
+    assert typed("", ["eski", "eski", ""])[0] == ""
+    assert sent == keys.combo_events("ctrl+a") + keys.combo_events("delete")
 
 
 def test_input_text_stops_between_chunks_on_foreign_foreground(monkeypatch: pytest.MonkeyPatch) -> None:
