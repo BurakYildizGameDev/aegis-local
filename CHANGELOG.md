@@ -5,6 +5,10 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 
 ## [Unreleased]
 
+## [1.5.1] - 2026-12-28
+
+Araç uygulama dışında daha az zaman harcar ve daha az yanlış uyarı verir.
+
 ### Düzeltildi
 - Windows: araç Flutter uygulamalarında metin yazarken uygulamayı çökertebilen bir sorgu yapmaz. Flutter'ın bilinen
   erişilebilirlik hatasından gelmiş olabilecek çökme "olası" sayılır ve raporda nedeni yazar (ADR 0069).

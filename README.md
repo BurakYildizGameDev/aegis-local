@@ -4,7 +4,13 @@ Android, Windows ve iOS uygulamalarını kendi bilgisayarınızda otomatik deney
 gezer, alanlara beklenmedik girdiler yazar ve stres uygular. Bulduğu her hatayı kanıtı ve tekrar üretme komutuyla
 raporlar. Hiçbir veriyi dışarı göndermez.
 
-**Son sürüm:** v1.5.0 (Android ve Windows masaüstü; iOS'ta statik analiz ve simülatör).
+**Son sürüm:** v1.5.1 (Android ve Windows masaüstü; iOS'ta statik analiz ve simülatör).
+
+1.5.1 ile gelenler:
+
+- **Keşif:** araç, kendisini tekrar tekrar uygulama dışına çıkaran düğmeyi bırakır.
+- **Daha az yanlış uyarı:** uygulamanın kendi çökme ekranı ve sonradan duran bellek artışı bildirilmez.
+- **Windows:** Flutter uygulamasını çökertebilen bir sorgu kaldırıldı.
 
 1.5 ile gelenler:
 
