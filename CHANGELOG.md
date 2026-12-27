@@ -16,6 +16,8 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
   "uygulama süreci sonlandı" denmez (`STAB-DEATH-001`); sistemin yeniden başladığı raporda yazar.
 - Android 16'da (API 36) oyunların donması ve siyah ekranda kalması da bulunur: oyun yüzeyinin adı değiştiği için kareler
   ölçülemiyordu.
+- Windows: Flutter uygulamalarının ekranı açılışta boş sanılmaz; metin alanlarına klavyeyle yazılır (ADR 0068).
+- Öğeleri okunamayan ekranda "geri" uygulamayı kapatıyorsa araç onu tekrar tekrar kapatıp açmaz (ADR 0068).
 - Android: başarısız bellek uyarısı eyleminin kaydı çağrı yığınını değil hatanın nedenini gösterir.
 
 ## [1.4.0] - 2026-12-26

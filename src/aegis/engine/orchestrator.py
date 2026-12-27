@@ -92,7 +92,7 @@ from aegis.engine.screen_graph import ScreenGraph, action_signature
 from aegis.engine.setup_flows import SetupFlowRunner
 from aegis.engine.state_machine import TEST_PHASES, RunState, StateMachine
 from aegis.engine.static_phase import StaticRunner, emit_static, static_summary
-from aegis.engine.strategies.base import ExplorationStrategy
+from aegis.engine.strategies.base import ExplorationStrategy, leaves_app
 from aegis.engine.strategies.candidates import ActionPolicy, trap_exit
 from aegis.engine.stress import StressEngine
 from aegis.engine.visual_screen import VisualScreens, is_visual
@@ -1161,6 +1161,12 @@ class Orchestrator:
                 return
             else:
                 action = trap_exit(screen, self.graph, self.caps, self._action_policy, self._rng)
+                if (
+                    action is None
+                    and not screen.tree_available
+                    and leaves_app(self.graph, screen.screen_hash, ActionType.BACK.value)
+                ):  # (ADR 0068) kör ekranda aday yoktur; BACK uygulamayı kapatıyorsa ızgarayla sürülür
+                    action = self.strategy.next_action(screen, self.graph, self._rng, self.budget)
         if action is None:
             action = Action(action_id="", type=ActionType.BACK, origin="explorer")
         self._perform(action, screen)

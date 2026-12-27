@@ -26,6 +26,10 @@ class WindowGone(DriverError):
     yeniden dener."""
 
 
+class UiaCallFailed(DriverError):
+    """Hedef uygulamanın UIA sağlayıcısı çağrıyı hatayla döndürdü (ör. Flutter'da `SetValue` → E_FAIL)."""
+
+
 class UiaClient:
     """UIA çağrılarını ana iş parçacığından yalıtan istemci."""
 
@@ -429,4 +433,4 @@ def _convert_error(exc: BaseException) -> DriverError:
         return DriverTimeout("UIA çağrısı zaman aşımına uğradı")
     if _hresult(exc) in (_UNAVAILABLE, _INVALID_HWND):
         return WindowGone("UIA öğesi artık kullanılabilir değil")
-    return DriverError(f"UIA hatası: {exc}")
+    return UiaCallFailed(f"UIA hatası: {exc}")

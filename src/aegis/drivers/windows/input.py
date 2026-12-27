@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import time
 from collections.abc import Callable, Sequence
 from itertools import pairwise
@@ -28,7 +29,8 @@ from aegis.drivers.locator import LocatorResolver, Resolution
 from aegis.drivers.windows import dialogs, keys, surface, win32
 from aegis.drivers.windows.process import AppProcess, target_on_screen, window_owned
 from aegis.drivers.windows.stress_ops import StressRefused, StressTarget, WinStressOps
-from aegis.drivers.windows.uia import UiaClient
+from aegis.drivers.windows.types import RawNode
+from aegis.drivers.windows.uia import UiaCallFailed, UiaClient
 
 ELEMENT_NOT_FOUND = "ELEMENT_NOT_FOUND"
 TARGET_NOT_FOREGROUND = "TARGET_NOT_FOREGROUND"
@@ -333,13 +335,15 @@ class WinInputPerformer:
             # (W9) Değer yolu Edit'in karakter sınırına uyar: sınırdan uzun WM_SETTEXT, kullanıcının
             # giremeyeceği bir girdidir (klavye yolu sınıra zaten uyar); bulduğu çökme kullanıcıya ulaşmaz.
             # Sınır, değerin yazılacağı UIA öğesinin kendi penceresinden okunur (noktadaki pencere yetmedi).
-            node = self.uia.element_at(x, y)
+            node = self._element_at(x, y)
             limit = win32.edit_text_limit(x, y, node.hwnd if node is not None else 0)
             if limit is not None and len(text) > limit:
                 text = text[:limit]
             else:
                 limit = None
-            used_value = self.uia.set_value(x, y, text, frozenset(self.proc.pids())) is not None
+            # (ADR 0068) Sağlayıcı değeri hatayla reddederse (Flutter) kullanıcı gibi klavyeyle yazılır.
+            with contextlib.suppress(UiaCallFailed):
+                used_value = self.uia.set_value(x, y, text, frozenset(self.proc.pids())) is not None
         if not used_value:
             method = "keys"
             win32.send_key_events(keys.combo_events("ctrl+a"))
@@ -350,7 +354,7 @@ class WinInputPerformer:
                     raise _Refused(TARGET_NOT_FOREGROUND, f"Metin kısmi gönderildi: {sent}")
                 win32.send_key_events(chunk)
                 sent += len(chunk)
-        node = self.uia.element_at(x, y)
+        node = self._element_at(x, y)
         text_after = (node.value or "")[:4096] if node else None
         return {
             **self._resolved(found),
@@ -361,6 +365,12 @@ class WinInputPerformer:
                 **({"truncated_to_limit": limit} if limit is not None else {}),
             },
         }
+
+    def _element_at(self, x: int, y: int) -> RawNode | None:
+        try:
+            return self.uia.element_at(x, y)
+        except UiaCallFailed:
+            return None
 
     def _back(self, action: Action, screen: ScreenState) -> dict[str, Any]:
         if not self._ensure_target():
