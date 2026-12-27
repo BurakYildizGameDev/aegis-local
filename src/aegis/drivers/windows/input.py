@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import contextlib
 import time
 from collections.abc import Callable, Sequence
 from itertools import pairwise
@@ -39,6 +38,7 @@ FILE_NOT_FOUND = "FILE_NOT_FOUND"
 LAUNCH_FAILED = "LAUNCH_FAILED"
 OUTSIDE_TARGET = "OUTSIDE_TARGET"
 UNCOVER_SETTLE_S = 0.1  # Z-sırası değişikliği eşzamansız uygulanır
+SELECT_SETTLE_S = 0.15  # Flutter seçimi eşzamansız uygular; hemen gelen harf seçimi değil imleci bulur
 
 
 def _point_on_target_impl(x: int, y: int, pids: set[int]) -> bool:
@@ -329,7 +329,7 @@ class WinInputPerformer:
         x, y = point or found.bounds.center
         win32.mouse_click(x, y)
         method = "value"
-        used_value = False
+        used_value = rejected = False
         limit: int | None = None
         if action.params.get("input_method") != "keys":
             # (W9) Değer yolu Edit'in karakter sınırına uyar: sınırdan uzun WM_SETTEXT, kullanıcının
@@ -341,12 +341,16 @@ class WinInputPerformer:
                 text = text[:limit]
             else:
                 limit = None
-            # (ADR 0068) Sağlayıcı değeri hatayla reddederse (Flutter) kullanıcı gibi klavyeyle yazılır.
-            with contextlib.suppress(UiaCallFailed):
+            try:
                 used_value = self.uia.set_value(x, y, text, frozenset(self.proc.pids())) is not None
+            except UiaCallFailed:
+                # (ADR 0068) Sağlayıcı değeri hatayla reddederse (Flutter) kullanıcı gibi klavyeyle yazılır.
+                rejected = True
         if not used_value:
             method = "keys"
             win32.send_key_events(keys.combo_events("ctrl+a"))
+            if rejected:
+                self.clock.sleep(SELECT_SETTLE_S)
             events = keys.combo_events("delete") if clear else keys.text_events(text)
             sent = 0
             for chunk in keys.chunk_events(events):

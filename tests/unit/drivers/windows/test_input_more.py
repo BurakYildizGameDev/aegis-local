@@ -406,8 +406,10 @@ def test_text_is_typed_when_the_provider_rejects_the_value(monkeypatch: pytest.M
     scr = _screen()
     act = _act(ActionType.INPUT_TEXT, target=scr.elements[0].locator, payload="selam", origin="fuzzer")
 
-    typed = WinInputPerformer(FakeProc(), Rejecting(), WindowsSection(), FakeClock()).perform(act, scr)
+    clock = FakeClock(start=5.0)
+    typed = WinInputPerformer(FakeProc(), Rejecting(), WindowsSection(), clock).perform(act, scr)
     assert typed.ok
+    assert clock.now() == pytest.approx(5.0 + input_mod.SELECT_SETTLE_S)  # seçim uygulanmadan yazılmaz
     assert typed.achieved == {"method": "keys", "length": 5}
     assert sent == keys.combo_events("ctrl+a") + keys.text_events("selam")
 

@@ -708,7 +708,9 @@ def send_key_events(events: Sequence[KeyEventLike]) -> None:
         else:
             if event.vk in extended:
                 flags |= 0x0001
-            inputs.append(INPUT(type=1, ki=KEYBDINPUT(event.vk, 0, flags, 0, 0)))
+            # (ADR 0068) Gerçek klavye tarama kodu da gönderir; Flutter kodu 0 olan Ctrl+A'yı tanımıyordu.
+            scan = _user().MapVirtualKeyW(event.vk, 0) & 0xFF
+            inputs.append(INPUT(type=1, ki=KEYBDINPUT(event.vk, scan, flags, 0, 0)))
     if inputs:
         _send(inputs)
 

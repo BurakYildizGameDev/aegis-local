@@ -76,7 +76,7 @@ from aegis.drivers.windows.storage import (
 )
 from aegis.drivers.windows.stress_ops import StressApi, WinStressOps
 from aegis.drivers.windows.stress_win32 import WinStressApi
-from aegis.drivers.windows.types import RawNode, RawTree, WindowInfo
+from aegis.drivers.windows.types import RawTree, WindowInfo
 from aegis.drivers.windows.uia import UiaClient, WindowGone
 from aegis.drivers.windows.wer import GuardThemeSetter, WindowsRegistryGuard
 
@@ -134,7 +134,6 @@ APP_CHOSEN_EXIT_MAX = 0xFFFF
 CHROMIUM_A11Y_FLAG = "--force-renderer-accessibility"
 JAB_CONNECT_TIMEOUT_S = 5.0  # (W9b) yeniden başlatılan JVM'in Java Access Bridge'e bağlanması
 CHROMIUM_AUTO_MIN_ACTIONABLE = 3
-FLUTTER_VIEW_CLASS = "FLUTTERVIEW"
 FLUTTER_TREE_TIMEOUT_S = 2.0  # (ADR 0068) Flutter ağacı ilk UIA okumasından sonra kurar; pencere başına
 FLUTTER_TREE_POLL_S = 0.25
 
@@ -146,16 +145,6 @@ def _has_chromium_webview(raw: RawTree, elements: Sequence[UIElement]) -> bool:
     while stack:
         node = stack.pop()
         if not node.offscreen and tree.element_type(node) is ElementType.WEBVIEW:
-            return True
-        stack.extend(node.children)
-    return False
-
-
-def _has_flutter_view(root: RawNode) -> bool:
-    stack = [root]
-    while stack:
-        node = stack.pop()
-        if FLUTTER_VIEW_CLASS in (node.class_name, node.name):
             return True
         stack.extend(node.children)
     return False
@@ -1726,7 +1715,7 @@ class WindowsDriver(BaseDriver):
 
     def _flutter_tree_pending(self, hwnd: int, raw: RawTree, elements: tuple[UIElement, ...]) -> bool:
         """(ADR 0068) Yeni açılan Flutter penceresinin ağacı henüz kurulmadı mı?"""
-        if tree.has_actionable(elements) or not _has_flutter_view(raw.root):
+        if tree.has_actionable(elements) or not tree.has_flutter_view(raw.root):
             return False
         now = self.clock.now()
         return now - self._flutter_since.setdefault(hwnd, now) < FLUTTER_TREE_TIMEOUT_S
