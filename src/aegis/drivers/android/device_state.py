@@ -34,7 +34,7 @@ class GuardEntry(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     seq: int
-    kind: Literal["setting", "reverse", "ca_mount", "vpn"]
+    kind: Literal["setting", "reverse", "ca_mount", "vpn", "file"]
     namespace: Namespace | None = None
     key: str | None = None
     spec: str | None = None  # reverse: "tcp:8080 tcp:8080"
@@ -139,6 +139,10 @@ class DeviceStateGuard:
         if not any(e.kind == "vpn" and not e.restored for e in self.data.entries):
             self._record(GuardEntry(seq=self._next_seq(), kind="vpn", key=VPN_CLIENT, original=None))
 
+    def record_file(self, remote: str) -> None:
+        """Dosya cihaza konmadan ÖNCE çağrılır; koşu bitince silinir."""
+        self._record(GuardEntry(seq=self._next_seq(), kind="file", key=remote, original=None))
+
     def stop_ca_watcher(self) -> None:
         """Cihazdaki izleyici, onu başlatan adb bağlantısı kapanınca ölmüyor: kimliği dosyadan okunur."""
         script = f'p=$(cat {CA_MOUNT}/watcher.pid 2>/dev/null) && {{ pkill -P "$p"; kill "$p"; }}'
@@ -216,6 +220,9 @@ class DeviceStateGuard:
                 self._remove_ca_mount()
         elif entry.kind == "vpn":
             self.adb.shell("am", "force-stop", VPN_CLIENT)  # tüneli de kapatır
+        elif entry.kind == "file":
+            assert entry.key is not None
+            self.adb.shell("rm", "-f", entry.key)
         else:
             assert entry.spec is not None
             local = entry.spec.split()[0]
@@ -241,6 +248,10 @@ class DeviceStateGuard:
                     return False
             elif entry.kind == "vpn":
                 if self.adb.query("pidof", VPN_CLIENT, check=False).stdout.strip():
+                    return False
+            elif entry.kind == "file":
+                assert entry.key is not None
+                if self.adb.query("ls", entry.key, check=False).stdout.strip() == entry.key:
                     return False
             else:
                 assert entry.spec is not None

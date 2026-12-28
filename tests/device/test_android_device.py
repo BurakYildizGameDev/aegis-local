@@ -5,11 +5,13 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
 
 from aegis.core.config import AndroidSection
+from aegis.drivers.android import sample_files
 from aegis.drivers.android.adb import AdbClient
 from aegis.drivers.android.device_info import read_device_info
 from aegis.drivers.android.device_state import DeviceStateGuard, prepare_device
@@ -112,3 +114,32 @@ def test_install_and_verify_aegis_target(adb: AdbClient) -> None:
     assert verify_installed(adb, meta.package, meta.version_code)
     assert uninstall(adb, meta.package)
     assert not verify_installed(adb, meta.package, None)
+
+
+def test_sample_files_are_listed_and_removed(adb: AdbClient, tmp_path: Path) -> None:
+    """(ADR 0071) Örnek dosyalar medya dizininde görünür (seçici oradan listeler), koşu bitince silinir."""
+    if not read_device_info(adb).is_emulator:
+        pytest.skip("örnek dosyalar yalnız emülatöre konur")
+    guard = DeviceStateGuard.create(adb, tmp_path / "guard.json", "ornek", adb.serial or "", "2026-12-28")
+    assert sample_files.push(adb, guard) is None
+    query = [
+        "content",
+        "query",
+        "--uri",
+        "content://media/external/file",
+        "--projection",
+        "_display_name:mime_type",
+    ]
+    try:
+        for _ in range(20):
+            listed = adb.shell(*query, "--where", "_display_name like 'aegis-ornek%'").stdout
+            if listed.count("aegis-ornek") == 4:
+                break
+            time.sleep(1)
+        for mime in ("audio/", "image/png", "application/pdf", "text/plain"):
+            assert mime in listed, listed
+        assert not guard.is_clean()
+    finally:
+        assert guard.restore_all() == []
+    assert guard.is_clean()
+    assert "aegis-ornek" not in adb.shell("ls", sample_files.FOLDER).stdout
