@@ -49,6 +49,7 @@ def indir(uygulama: str, dizin: Path) -> tuple[Path, str]:
     adresler = [kayit["adres"]] if kayit.get("adres") else [a.format(dosya=dosya) for a in ADRESLER]
     hedef = dizin / dosya
     dizin.mkdir(parents=True, exist_ok=True)
+    neden = ""
     for tur in range(TUR):
         if tur:
             time.sleep(20)
@@ -56,14 +57,16 @@ def indir(uygulama: str, dizin: Path) -> tuple[Path, str]:
             try:
                 _yaz(adres, hedef)
             except (OSError, http.client.HTTPException) as hata:
-                print(f"indirilemedi: {adres}: {hata}", file=sys.stderr)
+                neden = f"indirilemedi: {adres}: {hata}"
+                print(neden, file=sys.stderr)
                 continue
             ozet = hashlib.sha256(hedef.read_bytes()).hexdigest()
             if ozet == kayit["sha256"]:
                 return hedef, str(kayit["paket"])
             hedef.unlink()
-            print(f"SHA-256 tutmuyor: {adres}: beklenen {kayit['sha256']}, gelen {ozet}", file=sys.stderr)
-    raise SystemExit(f"{uygulama} hiçbir adresten doğru inmedi")
+            neden = f"SHA-256 tutmuyor: {adres}: beklenen {kayit['sha256']}, gelen {ozet}"
+            print(neden, file=sys.stderr)
+    raise SystemExit(f"{uygulama} hiçbir adresten inmedi; son neden: {neden}")
 
 
 def main() -> None:
