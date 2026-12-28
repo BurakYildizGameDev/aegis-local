@@ -866,3 +866,20 @@ def test_clear_button_of_a_search_box_is_not_the_submit() -> None:
     assert not is_submit(_el("clear_search"))
     assert is_submit(_el("search_button"))
     assert is_submit(_el("b1", text="Kaydet ve kapat"))
+
+
+def test_inline_budget_holds_for_a_form_without_a_submit_button() -> None:
+    """Ölçüldü (kor4, Cryptomator): gönder düğmesi bulunamayınca sınıra bakılmadan yeni vaka açılıyordu;
+    keşif aynı formda art arda 239 metin yazdı."""
+    fuzzer = _fuzzer(inline_cases_per_screen=2)
+    form = _screen("s:bare", _el("a", editable=True, y=100), _el("b", editable=True, y=200))
+    graph = ScreenGraph()
+    typed = 0
+    while fuzzer.wants_inline(form) and typed < 50:
+        action = fuzzer.next_action(form, graph, inline=True)
+        if action is None:
+            break
+        assert action.type is ActionType.INPUT_TEXT
+        typed += 1
+    assert typed == 4  # iki vaka, iki alan
+    assert not fuzzer.wants_inline(form)
