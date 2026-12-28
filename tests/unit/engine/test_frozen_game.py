@@ -28,9 +28,12 @@ class _Tapper(ExplorationStrategy):
         return Action(action_id="", type=ActionType.SWIPE, params={"direction": way}, origin="explorer")
 
 
-@pytest.mark.parametrize(("frozen_after", "fps", "found"), [(5, 14.0, 1), (10_000, 14.0, 0), (5, 2.0, 0)])
+@pytest.mark.parametrize(
+    ("frozen_after", "fps", "edge", "found"),
+    [(5, 14.0, False, 1), (5, 14.0, True, 1), (10_000, 14.0, False, 0), (5, 2.0, False, 0)],
+)
 def test_game_that_stops_drawing(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, frozen_after: int, fps: float, found: int
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, frozen_after: int, fps: float, edge: bool, found: int
 ) -> None:
     samples = 0
     real_screen, real_telemetry = FakeDriver.get_screen, FakeDriver.collect_telemetry
@@ -43,6 +46,8 @@ def test_game_that_stops_drawing(
         samples += 1
         drawing = samples <= frozen_after
         metrics = {"surface_new_frames": 80.0 if drawing else 0.0, "surface_fps": fps if drawing else 0.0}
+        if edge and samples == frozen_after + 1:  # donma ölçüm aralığına düştü
+            metrics = {"surface_new_frames": 1.0, "surface_fps": 0.0}
         snapshot = real_telemetry(self)
         return snapshot.model_copy(update={"metrics": {**snapshot.metrics, **metrics}})
 

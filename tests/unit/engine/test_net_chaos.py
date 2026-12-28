@@ -396,7 +396,19 @@ def test_unreachable_source_is_given_up() -> None:
     graph = ScreenGraph()
     for _ in range(MAX_FAILURES):
         assert driver.next_action(screen("here"), graph) is None
-    assert driver.next_action(screen("far"), graph) is None
+
+
+def test_given_up_source_is_used_when_its_screen_comes_up() -> None:
+    """Ölçüldü (WT14, koşu 52209812011): açılış hakkı bitince elenen kaynaklar fazın sonuna dek unutuldu;
+    araç ana ekrana defalarca döndü, "Yenile"ye hiç basmadı."""
+    driver, graph = ChaosDriver(ChaosConfig()), ScreenGraph()
+    driver.on_flow(flow(path="/login"), 1.0, 1, None, launched=True)
+    driver.on_flow(flow(path="/notes"), 1.0, 1, tap("home"), launched=False)
+    away = [driver.next_action(screen("form"), graph) for _ in range(20)]
+    assert [a.type for a in away if a is not None] == [ActionType.RESET] * 3
+    action = driver.next_action(screen("home"), graph)
+    assert action is not None
+    assert action.type is ActionType.TAP
 
 
 def test_unreachable_source_does_not_take_every_turn() -> None:
