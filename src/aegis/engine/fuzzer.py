@@ -121,7 +121,9 @@ def _tokens(label: str) -> set[str]:
 def is_submit(element: UIElement, has_fields: bool = True) -> bool:
     if element.editable or not element.clickable or element.checkable:
         return False
-    words = SUBMIT_WORDS if has_fields else SUBMIT_WORDS - _NEEDS_FIELD
+    # Arama kutusunun "×" düğmesi (`search_close_btn`, "Clear query") arama yapmaz, metni siler (ADR 0071).
+    # "Kaydet ve kapat" ise gönderimdir: kapatma sözcüğü yalnız arama sözcüğünü geçersiz kılar.
+    words = SUBMIT_WORDS if has_fields and not is_cancel(element) else SUBMIT_WORDS - _NEEDS_FIELD
     return any(_tokens(label) & words for label in _labels(element) if label)
 
 
