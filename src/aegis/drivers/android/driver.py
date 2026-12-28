@@ -50,7 +50,7 @@ from aegis.core.models import (
     TargetSpec,
     TelemetrySnapshot,
 )
-from aegis.drivers.android import file_picker
+from aegis.drivers.android import file_picker, sample_files
 from aegis.drivers.android.adb import AdbClient, classify_error
 from aegis.drivers.android.app_state import (
     apk_hash8,
@@ -141,6 +141,8 @@ BASE_CAPABILITIES = frozenset(
     }
 )
 EXIT_INFO_MIN_API = 30
+# `install -g` ile verilmeyen özel izinler (appop) → sorulmaya başlandığı API
+SPECIAL_ACCESS = {"SCHEDULE_EXACT_ALARM": 31, "USE_FULL_SCREEN_INTENT": 34, "SYSTEM_ALERT_WINDOW": 23}
 CLOCK_SAMPLES = 3
 SNAPSHOT_BOOT_S = 60.0
 CRASH_FLUSH_POLL_S = 0.25
@@ -358,6 +360,10 @@ class AndroidDriver(BaseDriver):
             datetime.now(UTC).isoformat(timespec="seconds"),
         )
         prepare_device(self.guard, self.cfg)
+        if self.device_info().is_emulator:  # kullanıcının telefonuna dosya konmaz
+            error = sample_files.push(self.adb, self.guard)
+            if error is not None:
+                self._notices.append({"name": "sample_files_failed", "error": error[:300]})
         self._network = network
         if network is not None and not wireguard:
             route_to_proxy(self.guard, network)  # uygulama başlamadan önce: ilk istekler de görülsün
@@ -558,6 +564,8 @@ class AndroidDriver(BaseDriver):
             self.adb.shell("pm", "clear", package)
             for permission in self._granted:  # pm clear çalışma zamanı izinlerini de sıfırlar
                 self.adb.shell("pm", "grant", package, permission, check=False)
+            if self.cfg.grant_runtime_permissions:
+                self._grant_special_access(package)
         elif level is ResetLevel.REINSTALL:
             assert self._target is not None
             self._mark_tool_kill(package)
@@ -568,6 +576,8 @@ class AndroidDriver(BaseDriver):
                 grant=self.cfg.grant_runtime_permissions,
                 package=package,
             )
+            if self.cfg.grant_runtime_permissions:
+                self._grant_special_access(package)
             self._restart_system_ca()
             self._restart_tunnel()
         elif level is ResetLevel.SNAPSHOT and self._snapshot is not None:
@@ -855,12 +865,18 @@ class AndroidDriver(BaseDriver):
     def _grant_special_access(self, package: str) -> None:
         """`install -g` yalnızca çalışma zamanı izinlerini verir. "Tüm dosyalara erişim" (API 30+) bir
         appop'tur: isteyen uygulama (ör. not/dosya uygulamaları) ilk açılışta Ayarlar'a yönlendirir ve
-        keşif o ekranda takılır (A17). İzni beyan etmeyen uygulamada etkisizdir; kaldırınca silinir."""
+        keşif o ekranda takılır (A17). İzni beyan etmeyen uygulamada etkisizdir; kaldırınca silinir.
+
+        `SPECIAL_ACCESS` izinleri yalnız manifestinde isteyen uygulamaya verilir (ADR 0071)."""
         api = self.device_info().api_level
         if api is not None and api >= 30:
             self.adb.shell(
                 "appops", "set", package, "MANAGE_EXTERNAL_STORAGE", "allow", check=False, timeout_s=10
             )
+        wanted = self.apk_meta.permissions if self.apk_meta is not None else ()
+        for op, since in SPECIAL_ACCESS.items():
+            if api is not None and api >= since and f"android.permission.{op}" in wanted:
+                self.adb.shell("appops", "set", package, op, "allow", check=False, timeout_s=10)
 
     def _emulator_root(self) -> bool:
         """Emülatörde `su 0` çalışıyor mu (bir kez sorulur)."""

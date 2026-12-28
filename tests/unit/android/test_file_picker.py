@@ -106,3 +106,16 @@ def test_driver_completes_folder_selection_before_the_engine_sees_it(tmp_path: P
     assert {e.type for e in events} == {DeviceEventType.SYSTEM_DIALOG}
     assert [e.metadata["choice"] for e in events] == ["folder", "confirm", "confirm"]
     assert len(clicks) == 3
+
+
+def test_unwanted_files_are_skipped_and_the_rest_take_turns() -> None:
+    """(ADR 0071) Uygulamanın istemediği türdeki dosya listede soluk durur; dokunmak bir şey yapmaz."""
+    shown = elements("ui_picker_open.xml")
+    [title] = [e for e in shown if e.text == "ornek.txt"]
+    size = shown[shown.index(title) + 1 :]
+    grey = title.model_copy(update={"text": "gri.pdf", "enabled": False})
+    second = title.model_copy(update={"text": "ikinci.wav"})
+    listed = [grey, *size, title, *size, second, *size]
+    names = [found.target.text for t in range(3) if (found := step(listed, t)) and found.target]
+    assert names == ["ornek.txt", "ikinci.wav", "ornek.txt"]
+    assert step([grey, *size]) is None

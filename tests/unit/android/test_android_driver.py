@@ -443,6 +443,34 @@ def test_setup_grants_all_files_access_only_with_runtime_grants(tmp_path: Path) 
     assert not any(c.startswith("appops") for c in _shells(adb_off))
 
 
+def test_special_access_goes_only_to_apps_that_ask(tmp_path: Path) -> None:
+    """(ADR 0071) YtAlarm bu izinler verilmeden ilk ekranından ilerletmiyordu."""
+    driver, adb, *_, target = build(tmp_path, [fixture("ui_compose_main.xml")])
+    driver.apk_meta = dataclasses.replace(META, permissions=("android.permission.SCHEDULE_EXACT_ALARM",))
+    driver.setup(target, None)
+    grant = f"appops set {PKG} SCHEDULE_EXACT_ALARM allow"
+    assert _shells(adb).count(grant) == 1
+    assert not any("SYSTEM_ALERT_WINDOW" in c or "FULL_SCREEN" in c for c in _shells(adb))
+    driver.reset_app_state(ResetLevel.CLEAR_DATA)
+    assert _shells(adb).count(grant) == 2
+
+
+def test_sample_files_are_pushed_and_removed(tmp_path: Path) -> None:
+    driver, adb, _hub = _setup(tmp_path)
+    pushed = [c[2] for c in adb.calls if c[0] == "push"]
+    assert len(pushed) == 4
+    assert all(p.startswith("/storage/emulated/0/Download/aegis-ornek.") for p in pushed)
+    driver.teardown()
+    assert [c for c in _shells(adb) if c.startswith("rm -f ")] == [f"rm -f {p}" for p in reversed(pushed)]
+
+
+def test_sample_files_never_reach_a_physical_device(tmp_path: Path) -> None:
+    driver, adb, *_, target = build(tmp_path, [fixture("ui_compose_main.xml")])
+    driver._device = driver.device_info().model_copy(update={"is_emulator": False})
+    driver.setup(target, None)
+    assert not any(c[0] == "push" for c in adb.calls)
+
+
 def test_crash_drained_as_single_event_after_process_death(tmp_path: Path) -> None:
     driver, adb, hub = _setup(tmp_path)
     driver.clock.advance(6.0)  # cihaz zamanı ≈ 1796848166 (fixture)

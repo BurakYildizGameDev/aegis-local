@@ -37,7 +37,7 @@ dakikada yalnız 21 ekran görüldü.
 |---|---|
 | Paket adını izinli listeye eklemek | Seçicide rastgele 3 dokunuş nadiren "Kaydet"e denk gelir |
 | `Instrumentation` ile sonucu sahte döndürmek | Uygulamanın değiştirilmesini ister |
-| Emülatöre örnek dosyalar koymak | Ayrı karar; şimdilik uygulamanın kendi kaydettiği dosyalar açılabiliyor |
+| Emülatöre örnek dosyalar koymak | Ayrı karar (sonradan ADR 0071 ile kondu); o gün uygulamanın kendi kaydettiği dosyalar açılabiliyor |
 
 ## Sonuçlar
 

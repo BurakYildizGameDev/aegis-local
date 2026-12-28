@@ -8,8 +8,8 @@ başka bir uygulamadır; araç yalnızca geri dönünce o düğmelerin arkasınd
 
 - `button1`: "Kaydet", "Bu klasörü kullan" ve onay pencerelerinin olumlu düğmesi. Etkinse seçim hazırdır.
 - Etkin olmayan `button1`: klasör seçimi, bu klasör verilemez. Bir alt klasöre girilir.
-- `button1` yok: dosya açma. Listedeki ilk dosya seçilir. Dosyayı klasörden ve "diğer uygulamalar" satırından
-  adının altındaki boyut ayırır (ızgarada `details`, listede `metadata`, Android 11'in listesinde `size`).
+- `button1` yok: dosya açma. Listedeki seçilebilir dosyalar sırayla seçilir. Dosyayı klasörden ve
+  "diğer uygulamalar" satırından adının altındaki boyut ayırır (ızgarada `details`, listede `metadata`, Android 11'in listesinde `size`).
 """
 
 from __future__ import annotations
@@ -65,7 +65,7 @@ def decide_picker(elements: Sequence[UIElement], state: PickerState, allowed: bo
     if state.cancelling or state.steps > MAX_STEPS:
         state.cancelling = True
         return PickerStep("cancel")
-    found = step(elements)
+    found = step(elements, state.completed)
     if found is None:
         if state.waits < MAX_WAITS:  # liste henüz yüklenmemiş olabilir
             state.waits += 1
@@ -78,7 +78,8 @@ def decide_picker(elements: Sequence[UIElement], state: PickerState, allowed: bo
     return found
 
 
-def step(elements: Sequence[UIElement]) -> PickerStep | None:
+def step(elements: Sequence[UIElement], turn: int = 0) -> PickerStep | None:
+    """`turn`: listede birden çok dosya varsa her seçimde sıradaki alınır (ADR 0071)."""
     own = [e for e in elements if str(e.attributes.get("package", "")) in PACKAGES]
     confirm = next((e for e in own if _id(e) == "button1"), None)
     if confirm is not None and confirm.enabled:
@@ -86,9 +87,12 @@ def step(elements: Sequence[UIElement]) -> PickerStep | None:
     naming = any(e.editable and _id(e) == "title" for e in own)
     if confirm is not None and naming:
         return None  # adı boş dosya kaydedilemez
-    for title, is_file in _entries(own):
-        if confirm is None and is_file:
-            return PickerStep("file", title)
+    entries = _entries(own)
+    # Uygulamanın istemediği türdeki dosya soluk (kapalı) durur, dokunmak bir şey yapmaz.
+    files = [title for title, is_file in entries if is_file and title.enabled]
+    if confirm is None and files:
+        return PickerStep("file", files[turn % len(files)])
+    for title, is_file in entries:
         if confirm is not None and not is_file and title.text.casefold() not in _RESERVED_FOLDERS:
             return PickerStep("folder", title)
     return None
