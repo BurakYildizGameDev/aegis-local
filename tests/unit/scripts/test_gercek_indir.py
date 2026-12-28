@@ -1,4 +1,5 @@
-"""Gerçek uygulama turunun indirmesi: listedeki adres kullanılır, özeti tutmayan dosya silinir."""
+"""Gerçek uygulama turunun indirmesi: listedeki adres kullanılır, özeti tutmayan dosya silinir,
+sunucu yanıt vermezse yansı denenir."""
 
 import hashlib
 import importlib.util
@@ -27,6 +28,7 @@ def indir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> ModuleType:
         encoding="utf-8",
     )
     monkeypatch.setattr(modul, "LISTE", liste)
+    monkeypatch.setattr(modul.time, "sleep", lambda _: None)
     return modul
 
 
@@ -54,3 +56,22 @@ def test_wrong_hash_is_rejected(indir: ModuleType, tmp_path: Path, monkeypatch: 
     with pytest.raises(SystemExit, match="SHA-256"):
         indir.indir("bozuk", tmp_path)
     assert not (tmp_path / "e.f_3.apk").exists()
+
+
+def test_mirror_is_used_when_a_server_is_down_or_sends_a_wrong_file(
+    indir: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    yanitlar: list[bytes | None] = [None, b"baska", b"apk"]
+    istenen: list[str] = []
+
+    def yaz(kaynak: str, hedef: Path) -> None:
+        istenen.append(kaynak)
+        govde = yanitlar[len(istenen) - 1]
+        if govde is None:
+            raise OSError("502")
+        hedef.write_bytes(govde)
+
+    monkeypatch.setattr(indir, "_yaz", yaz)
+    apk, _ = indir.indir("fdroid", tmp_path)
+    assert apk.read_bytes() == b"apk"
+    assert len(set(istenen)) == 3
