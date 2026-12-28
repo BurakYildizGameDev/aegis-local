@@ -71,6 +71,7 @@ w=$(({interval_ms} - (${{n%.*}}-${{t%.*}})*1000 - (1${{n#*.}}-1${{t#*.}})/1000))
 done
 exit 0"""
 _BURST_STAMP = re.compile(r"^T(\d+\.\d+)\s*$", re.MULTILINE)
+KEYS_PROBE_MAX = 64  # boş kalan alan klavyeyle yalnız kısa metinle denenir: uzun metin 15 sn sürer
 BURST_TIMEOUT_S = 30.0  # aralıkların toplamına eklenir
 _TOTAL_TIME = re.compile(r"^TotalTime:\s*(\d+)", re.MULTILINE)
 _KEYS = {
@@ -196,6 +197,7 @@ class InputPerformer:
         self.on_ime_needed = on_ime_needed
         self.on_reset = on_reset
         self.current_app = current_app
+        self._keys_work: dict[str, bool] = {}  # boş kalan alan → klavyeyle yazılıyor mu (ADR 0073)
         self._step_s = NOMINAL_STEP_S  # bir kaydırma adımının ölçülen süresi
         self.save_watch = save_watch  # süreç ölümünde bozulan kayıt dosyası (ADR 0060)
         self._saves: SaveWatch | None = None  # süren senaryonunki
@@ -373,33 +375,59 @@ class InputPerformer:
         if f"resource-id={quoteattr(rid)}" not in tree:
             raise _NotFound(f"metin alanı ekrandan kalktı: {rid}")
 
+    @staticmethod
+    def _field_key(action: Action, screen: ScreenState) -> str:
+        target = action.target
+        if target is None:
+            return ""
+        name = target.resource_id or target.content_desc or target.structural_path
+        return f"{screen.window_name}|{target.class_name}|{name}"
+
+    def _type_keys(self, found: Resolution, payload: str) -> None:
+        if self.on_ime_needed:
+            self.on_ime_needed()  # IME değişikliği önce guard'a yazılır
+        x, y = found.bounds.center
+        self.d.click(x, y)
+        self.d.clear_text()
+        chunk = self.cfg.long_text_chunk
+        for start in range(0, len(payload), chunk):
+            self.d.send_keys(payload[start : start + chunk], clear=False)
+
+    @staticmethod
+    def _read_text(target: Any | None) -> str | None:
+        if target is None:
+            return None
+        try:
+            return str(target.get_text(timeout=1) or "")  # ekran kapandıysa beklenmez
+        except Exception:
+            return None
+
     def _input_text(self, action: Action, screen: ScreenState) -> dict[str, Any]:
         payload = action.payload or ""
         found = self._resolve(action, screen)
         target = self._text_target(found, screen)
         method = "set_text"
+        field = self._field_key(action, screen)
         try:
-            if target is None:
+            if target is None or self._keys_work.get(field):
                 raise LookupError("odaklı metin alanı yok")
             target.set_text(payload, timeout=GONE_TIMEOUT_S)
         except Exception:
             if target is not None:  # None: ağaca az önce bakıldı
                 self._require_present(found)
             method = "send_keys"
-            if self.on_ime_needed:
-                self.on_ime_needed()  # IME değişikliği önce guard'a yazılır
-            x, y = found.bounds.center
-            self.d.click(x, y)
-            self.d.clear_text()
-            chunk = self.cfg.long_text_chunk
-            for start in range(0, len(payload), chunk):
-                self.d.send_keys(payload[start : start + chunk], clear=False)
-        text_after: str | None = None
-        if target is not None:
+            self._type_keys(found, payload)
+        text_after = self._read_text(target)
+        ignored = method == "set_text" and text_after == "" and payload.strip() != ""
+        if ignored and len(payload) <= KEYS_PROBE_MAX and field not in self._keys_work:
             try:
-                text_after = str(target.get_text(timeout=1) or "")  # ekran kapandıysa beklenmez
+                self._type_keys(found, payload)
+                typed = self._read_text(target)
             except Exception:
-                text_after = None
+                typed = None  # deneme aksiyonu başarısız saymaz
+            self._keys_work[field] = bool(typed)
+            if typed:
+                method, text_after = "send_keys", typed
         if self.cfg.hide_keyboard_after_input:
             self.hide_keyboard()
         extra: dict[str, Any] = {

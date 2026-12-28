@@ -180,6 +180,30 @@ def test_input_text_without_id_and_send_keys_fallback() -> None:
     assert unread.text_after is None
 
 
+@pytest.mark.parametrize("keys_work", [True, False])
+def test_field_that_ignores_set_text_is_tried_once_with_the_keyboard(keys_work: bool) -> None:
+    """(ADR 0073) Qt alanı `set_text`e "tamam" deyip boş kalıyordu: 27 yazmanın 27'si."""
+    performer, device, _adb = make()
+    device.ignores_set_text, device.ignores_keys = True, not keys_work
+    state = screen()
+    email = element(state, "com.aegis.target:id/email").locator
+
+    def write(text: str) -> tuple[str, str | None, list[str]]:
+        device.log.clear()
+        result = performer.perform(action(ActionType.INPUT_TEXT, email, text), state)
+        assert result.ok
+        kinds = [e[0] for e in device.log if e[0] in {"set_text", "send_keys"}]
+        return result.achieved["method"], result.text_after, kinds
+
+    assert write("y" * 200) == ("set_text", "", ["set_text"])  # uzun metinle denenmez
+    if keys_work:
+        assert write("abc") == ("send_keys", "abc", ["set_text", "send_keys"])
+        assert write("def") == ("send_keys", "def", ["send_keys"])  # bilinen alan: doğrudan klavye
+    else:
+        assert write("abc") == ("set_text", "", ["set_text", "send_keys"])
+        assert write("def") == ("set_text", "", ["set_text"])  # bir daha denenmez
+
+
 @pytest.mark.parametrize("kind", [ActionType.INPUT_TEXT, ActionType.CLEAR_TEXT])
 @pytest.mark.parametrize("vanishes", ["before", "while"])
 def test_field_that_left_the_screen_is_not_typed_elsewhere(kind: ActionType, vanishes: str) -> None:
