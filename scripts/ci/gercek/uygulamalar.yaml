@@ -1,10 +1,17 @@
 uygulamalar:
-  deskclock:
-    paket: com.best.deskclock
-    surum_kodu: 2041
-    dosya: com.best.deskclock_2041.apk
-    sha256: 77ff5df28f7ac038df3b47adfe5a1ef2305f4a7c3d4b8ddb4ddf134c514abfab
-    arayuz: Alarm Clock
+  pitcher:
+    paket: com.k1.pitcher
+    surum_kodu: 15
+    dosya: com.k1.pitcher_15.apk
+    sha256: 967e767ad05ffe5a094bd432aa303de1b2af15b19af7106dc22a973705fe9801
+    arayuz: Local Media Player, Music Practice Tool
+    ag: false
+  andraw:
+    paket: se.constructions.andraw
+    surum_kodu: 1
+    dosya: se.constructions.andraw_1.apk
+    sha256: 448aa6757a2d40bb8bf56edbf0810cf73bbd30e610214698769083aef5791048
+    arayuz: Graphics
     ag: false
   voice:
     paket: de.ph1b.audiobook
@@ -13,73 +20,10 @@ uygulamalar:
     sha256: 9263061c84a33b82bf53bfe936f6fd58947e5aa6e463a0722eaf97771ef988a1
     arayuz: Audiobook
     ag: true
-  justplayer:
-    paket: com.brouken.player
-    surum_kodu: 2172
-    dosya: com.brouken.player_2172.apk
-    sha256: 0cf420a8ce401c65c596a558d2adf237aa0c95a9448440f5791f1092741a050a
-    arayuz: Local Media Player
-    ag: true
-  standard:
-    paket: com.stoutner.privacybrowser.standard
-    surum_kodu: 81
-    dosya: com.stoutner.privacybrowser.standard_81.apk
-    sha256: 209e0670cb44a959dd628737eaa5b8df05bfb605e4706de49ea2b72684cf72e3
-    arayuz: Browser
-    ag: true
   hexviewer:
     paket: fr.ralala.hexviewer
     surum_kodu: 16001
     dosya: fr.ralala.hexviewer_16001.apk
     sha256: e098260db037d61f2f60f84afe8413097f8c836f5386cd5dd7e8a15a8c5fe48b
     arayuz: Development
-    ag: false
-  etar-opensource-calendar:
-    paket: ws.xsoh.etar
-    surum_kodu: 59
-    dosya: ws.xsoh.etar_59.apk
-    sha256: afb086407eca4d9a093763b6563fae2e40323605c87c15b31b9cdf473a052a3f
-    arayuz: Calendar & Agenda
-    ag: false
-  exodus:
-    paket: org.eu.exodus_privacy.exodusprivacy
-    surum_kodu: 25
-    dosya: org.eu.exodus_privacy.exodusprivacy_25.apk
-    sha256: d01391f0a31f2b5597832115adfa46b8850033eedb2a48a37e1afda2091aac0f
-    arayuz: Security
-    ag: true
-  smouldering-durtles:
-    paket: com.smouldering_durtles.wk
-    surum_kodu: 89
-    dosya: com.smouldering_durtles.wk_89.apk
-    sha256: e654b1ba099c5fefc76d7f9d2d57e65b1689ae21998291d9c54118f2c3a57f7f
-    arayuz: Science & Education
-    ag: true
-  andraw:
-    paket: se.constructions.andraw
-    surum_kodu: 1
-    dosya: se.constructions.andraw_1.apk
-    sha256: 448aa6757a2d40bb8bf56edbf0810cf73bbd30e610214698769083aef5791048
-    arayuz: Graphics
-    ag: false
-  ytalarm:
-    paket: net.turtton.ytalarm
-    surum_kodu: 10019
-    dosya: net.turtton.ytalarm_10019.apk
-    sha256: 6e2d8f2a48edc4a5e2ed8d44c843c649c79ea2748c9efd668ab3b70ab3e9770f
-    arayuz: Alarm Clock, Internet, Multimedia
-    ag: true
-  study-tracker:
-    paket: com.edward.studytracker
-    surum_kodu: 7
-    dosya: com.edward.studytracker_7.apk
-    sha256: c4a8b041eaea21d6d0a776c1ec8e13979fa2057e921d7a73b46740c7bb57e6eb
-    arayuz: Science & Education
-    ag: false
-  pitcher:
-    paket: com.k1.pitcher
-    surum_kodu: 15
-    dosya: com.k1.pitcher_15.apk
-    sha256: 967e767ad05ffe5a094bd432aa303de1b2af15b19af7106dc22a973705fe9801
-    arayuz: Local Media Player, Music Practice Tool
     ag: false
