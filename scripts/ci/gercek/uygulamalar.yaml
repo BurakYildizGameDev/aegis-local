@@ -34,10 +34,3 @@ uygulamalar:
     sha256: 0b014b91f2d86e37f6ba01d5138eafcf1cfe22dcf9e3191b38918992ec31b18c
     arayuz: Audiobook
     ag: true
-  deskclock:
-    paket: com.best.deskclock
-    surum_kodu: 2041
-    dosya: com.best.deskclock_2041.apk
-    sha256: 77ff5df28f7ac038df3b47adfe5a1ef2305f4a7c3d4b8ddb4ddf134c514abfab
-    arayuz: Alarm Clock
-    ag: false

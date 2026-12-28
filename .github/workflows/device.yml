@@ -407,7 +407,7 @@ jobs:
           echo $? > "kosu/$ad/cikis_kodu"
           kill "$gunluk" 2>/dev/null
           cp "$RUNNER_TEMP/emulator.log" "kosu/$ad/emulator.log"
-          { free -m; pgrep -af qemu | cut -c1-200; sudo dmesg -T | tail -80; } > "kosu/$ad/makine.txt" 2>&1
+          { free -m; pgrep -af qemu | cut -c1-200; sudo dmesg -T | tail -80; ls -laR /tmp/android-* ~/.android/breakpad 2>/dev/null | head -60; } > "kosu/$ad/makine.txt" 2>&1
           tail -c 3000000 "$RUNNER_TEMP/logcat.txt" > "kosu/$ad/logcat.txt"
           if [ "${{ matrix.uygulama }}" = deskclock ]; then
             adb shell settings put system user_rotation 0; adb shell settings put system accelerometer_rotation 0
