@@ -400,10 +400,26 @@ jobs:
           mkdir -p "kosu/$ad"
           ek=()
           if [ "${{ matrix.bicim }}" = cevrimici ]; then ek=(--enable-proxy); fi
+          (while true; do adb logcat -v threadtime; sleep 2; done > "$RUNNER_TEMP/logcat.txt" 2>/dev/null) & gunluk=$!
           set +e
           uv run aegis run -p android -a "${{ steps.apk.outputs.apk }}" -c "scripts/ci/gercek/${{ matrix.bicim }}.yaml" \
             -d "$GERCEK_SURE" --mode standard "${ek[@]}" --seed 1 --fail-on none --format html --out "kosu/$ad"
           echo $? > "kosu/$ad/cikis_kodu"
+          kill "$gunluk" 2>/dev/null
+          cp "$RUNNER_TEMP/emulator.log" "kosu/$ad/emulator.log"
+          { free -m; pgrep -af qemu | cut -c1-200; sudo dmesg -T | tail -80; } > "kosu/$ad/makine.txt" 2>&1
+          tail -c 3000000 "$RUNNER_TEMP/logcat.txt" > "kosu/$ad/logcat.txt"
+          if [ "${{ matrix.uygulama }}" = deskclock ]; then
+            adb shell settings put system user_rotation 0; adb shell settings put system accelerometer_rotation 0
+            adb install -r -g "${{ steps.apk.outputs.apk }}"; p="${{ steps.apk.outputs.paket }}"
+            adb shell pm clear "$p"; adb shell monkey -p "$p" -c android.intent.category.LAUNCHER 1; sleep 6
+            for i in 0 1 2 3 4 5; do
+              adb shell uiautomator dump /sdcard/d.xml; adb pull /sdcard/d.xml "kosu/$ad/dokum-$i.xml"
+              adb exec-out screencap -p > "kosu/$ad/ekran-$i.png"
+              adb shell input swipe 540 1700 540 600 300; sleep 2
+            done
+          fi
+          true
       # Raporlar üçüncü taraf uygulamalar hakkında; kısa tutulur.
       - if: always()
         uses: actions/upload-artifact@v7.0.2
