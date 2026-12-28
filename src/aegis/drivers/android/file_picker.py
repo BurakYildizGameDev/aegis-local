@@ -23,8 +23,9 @@ from dataclasses import dataclass
 from aegis.core.models import UIElement
 
 PACKAGES = frozenset({"com.android.documentsui", "com.google.android.documentsui"})
-MAX_STEPS = 8  # boş listeden "İndirilenler"e geçiş (2 bekleme + 2 dokunma) + bekleme + seçim
+MAX_STEPS = 8  # boş listeden "İndirilenler"e geçiş (2 bekleme, 2 dokunma), bekleme, 2 kaydırma, seçim
 MAX_WAITS = 2
+MAX_SCROLLS = 2
 MAX_COMPLETED = 20  # koşu başına; cihazda sınırsız dosya birikmesin
 MAX_FRUITLESS = 2  # "İndirilenler"de de uygun dosya çıkmayan açılış; sonra menüye girilmez
 _DOWNLOADS = frozenset({"downloads", "download", "indirilenler", "i̇ndirilenler"})
@@ -43,18 +44,19 @@ class PickerState:
     cancel_next: bool = False  # son sonuç seçimdi: sıradaki açılış bilerek iptal edilir
     completed: int = 0
     route: str = ""  # "" → "menu" (kökler menüsü açıldı) → "downloads" (İndirilenler'e girildi)
+    scrolls: int = 0
     fruitless: int = 0
 
     def closed(self) -> None:
-        self.steps = self.waits = 0
+        self.steps = self.waits = self.scrolls = 0
         self.route = ""
         self.cancelling = False
 
 
 @dataclass(frozen=True)
 class PickerStep:
-    choice: str  # "confirm" | "file" | "folder" | "menu" | "downloads" | "wait" | "cancel"
-    target: UIElement | None = None  # None: "wait" bekler, "cancel" BACK
+    choice: str  # "confirm" | "file" | "folder" | "menu" | "downloads" | "scroll" | "wait" | "cancel"
+    target: UIElement | None = None  # None: "wait" bekler, "scroll" listeyi kaydırır, "cancel" BACK
 
 
 def decide_picker(elements: Sequence[UIElement], state: PickerState, allowed: bool) -> PickerStep:
@@ -74,7 +76,7 @@ def decide_picker(elements: Sequence[UIElement], state: PickerState, allowed: bo
         return PickerStep("cancel")
     if state.route == "menu" and (downloads := _downloads_root(elements)):
         state.route = "downloads"
-        state.waits = 0
+        state.waits = MAX_WAITS - 1
         return PickerStep("downloads", downloads)
     found = step(elements, state.completed)
     if found is None:
@@ -85,6 +87,10 @@ def decide_picker(elements: Sequence[UIElement], state: PickerState, allowed: bo
             state.route = "menu"
             state.waits = MAX_WAITS - 1  # menü kayarak açılır: bir bekleme hakkı
             return PickerStep("menu", menu)
+        if state.route == "downloads" and state.scrolls < MAX_SCROLLS:
+            # Ölçüldü (Pitcher, AnDraw): yatayda uygun dosya listenin görünmeyen kısmında kalıyor.
+            state.scrolls += 1
+            return PickerStep("scroll")
         if state.route:
             state.fruitless += 1
         state.cancelling = True
