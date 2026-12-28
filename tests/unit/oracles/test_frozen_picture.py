@@ -48,6 +48,16 @@ def test_short_pause_or_one_animation_is_not_enough() -> None:
     assert play([*STEADY, *STOPPED[:3]], every_s=2.0) == []
 
 
+def test_freeze_between_two_samples_is_reported() -> None:
+    """Koşu 52209503197: donma ölçüm aralığına düştü, o ölçüm tek kare gördü."""
+    [finding] = play([*STEADY, (1, 0.0), *STOPPED])
+    assert finding.rule_id == "UX-FREEZE-001"
+    assert play([*STEADY[:3], (1, 0.0), *STOPPED]) == []
+    assert play([*STEADY, (1, 0.0), (1, 0.0), *STOPPED]) == []  # yavaş çiziyor
+    assert play([*STEADY, (0, 0.0), (1, 0.0), *STOPPED]) == []  # dokununca çiziyor
+    assert play([*STEADY, (1, 0.0), (80, 12.0), *STOPPED]) == []  # sayım baştan
+
+
 def test_dialog_other_window_or_unmeasured_sample_starts_over() -> None:
     dialog = {"window_name": ".Game", "tree_available": True}
     menu = {"window_name": ".Menu", "tree_available": False}

@@ -77,3 +77,4 @@ hiçbir ADR değişmezse CI başarısız olur (`scripts/check_schema_adr.py`).
 | [0068](0068-windows-flutter-ve-kor-ekran.md) | Windows'ta Flutter ekranı beklenir, kör ekranda uygulama kapatılmaz | Önerildi | 24d |
 | [0069](0069-flutter-erisilebilirlik-cokmesi.md) | Flutter'ın erişilebilirlik çökmesi tetiklenmez, kalanı "olası" sayılır | Önerildi | 25b |
 | [0070](0070-besinci-kor-tur.md) | Uygulamadan çıkaran düğme bırakılır, çökme ekranı ve duran bellek bildirilmez | Önerildi | 25c |
+| [0072](0072-kacan-donma-ve-ag-kaosu.md) | Ölçüm aralığına düşen donma bildirilir, elenen istek kaynağı ekranına gelinince kullanılır | Önerildi | 26c |

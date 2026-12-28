@@ -29,7 +29,7 @@ REOPEN = "reopen"
 MAX_FLOWS = 50  # çökmeyle eşleştirmek için hatırlanan bozuk akış
 MAX_CULPRITS = 3
 MAX_STEPS = 6  # bir kaynağa gitmek için en fazla aksiyon
-MAX_FAILURES = 2  # bu kadar kez ulaşılamayan kaynak bırakılır
+MAX_FAILURES = 2  # bu kadar kez ulaşılamayan kaynağa artık gidilmez; ekranına gelinirse kullanılır
 MAX_IDLE_REOPENS = 3  # art arda bu kadar açılışta istek gitmediyse yeniden açmak bırakılır
 WAIT_MS = 1000
 PENDING_S = 7.0  # yanıtı gelmeyen istek bu kadar beklenir: en uzun kural gecikmesi 5 sn
@@ -49,6 +49,17 @@ class _Disrupted:
     at: float  # yanıtın uygulamaya ulaştığı an (motor saati)
     seq: int
     flow: FlowSummary
+
+
+def _is_here(source: _Source, screen: ScreenState, graph: ScreenGraphView) -> bool:
+    """Kaynağın düğmesi bu ekranda mı? Aynı pencerenin başka bir hâli de olur: liste dolunca ekran kimliği
+    değişir, düğme yerinde durur."""
+    if source.action is None:
+        return False
+    target = str(source.action.screen_hash_before)
+    if screen.screen_hash == target:
+        return True
+    return target in graph.siblings(screen.screen_hash) and is_visible(screen, source.action.target)
 
 
 class ChaosDriver:
@@ -103,7 +114,13 @@ class ChaosDriver:
             self._explore = False
             return None
         if self._goal is None:
-            live = [(k, s) for k, s in self._sources.items() if s.failures < MAX_FAILURES]
+            # Ölçüldü (WT14, koşu 52209812011): üç kaynak da yolu olmayan bir formdayken elendi,
+            # açılış hakkı bitince sayaç sıfırlanmadı. Ana ekrana dönüldü, "Yenile"ye basılmadı.
+            live = [
+                (k, s)
+                for k, s in self._sources.items()
+                if s.failures < MAX_FAILURES or _is_here(s, screen, graph)
+            ]
             # Ölçüldü (WT14): giriş isteği açılış sayıldı ama oturum hatırlanınca açılışta istek gitmiyordu;
             # faz uygulamayı 14 kez boşuna açtı.
             if not self.config.reopen_app or self._idle_reopens >= MAX_IDLE_REOPENS:
@@ -130,9 +147,7 @@ class ChaosDriver:
             self._idle_reopens += 1
             return self._restart(REOPEN)
         target = str(template.screen_hash_before)
-        # Aynı pencerenin başka bir hâli de olur: liste dolunca ekran kimliği değişir, düğme yerinde durur.
-        variant = target in graph.siblings(screen.screen_hash)
-        if screen.screen_hash == target or (variant and is_visible(screen, template.target)):
+        if _is_here(source, screen, graph):
             self._done(source)
             self._asked = True
             return _fresh(template)
