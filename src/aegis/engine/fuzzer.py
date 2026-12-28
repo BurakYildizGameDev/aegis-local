@@ -57,6 +57,15 @@ SUBMIT_WORDS = frozenset(
 )  # fmt: skip
 # Alanı olmayan ekranda bu sözcükler gönderim değil gezinmedir (ör. arama ekranını açan "Ara" düğmesi).
 _NEEDS_FIELD = frozenset({"search", "ara"})
+# Formu göndermeden kapatan düğmeler: tahminle seçilmez (ADR 0071). Latin dışı yazılar alt dizi olarak aranır.
+CANCEL_WORDS = frozenset(
+    {
+        "cancel", "iptal", "vazgec", "close", "kapat", "dismiss", "back", "geri", "clear", "temizle",
+        "abbrechen", "schliessen", "annuler", "fermer", "cancelar", "cerrar", "fechar", "annulla", "chiudi",
+        "annuleren", "anuluj", "avbryt",
+    }
+)  # fmt: skip
+_CANCEL_PARTS = ("取消", "关闭", "關閉", "キャンセル", "閉じる", "취소", "닫기", "отмена", "закрыть", "إلغاء")
 _WORD = re.compile(r"[a-z0-9]+")
 MAX_GOAL_FAILURES = 2
 FORM_SLICE = 8  # bir form art arda bu kadar vakadan sonra sırayı daha az denenmiş forma verir
@@ -86,21 +95,54 @@ class _ScreenPlan:
     inline_done: int = 0
     field_types: dict[str, FieldType] = field(default_factory=dict)
     long_sent: dict[str, int] = field(default_factory=dict)  # düğme → aldığı uzun metin sayısı
+    unlocked: set[str] = field(default_factory=set)  # yazmadan önce kapalı, yazınca açılan düğmeler
+
+
+@dataclass
+class _SubmitStep:
+    """Vakanın son adımı: düğme, metin yazıldıktan sonraki ekrandan seçilir (ADR 0071)."""
+
+    plan: _ScreenPlan
+    before: ScreenState
+    case: int
+    long: bool
+    expected: bool  # yazmadan önce de basılacak bir düğme vardı: ekran değişirse vaka yarım kalmıştır
+
+
+def _labels(element: UIElement) -> tuple[str, ...]:
+    return (element.text, element.content_desc, element.locator.resource_id or "")
+
+
+def _tokens(label: str) -> set[str]:
+    text = label.split(":id/", 1)[1] if ":id/" in label else label
+    return set(_WORD.findall(fold(re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", text).replace("_", " "))))
 
 
 def is_submit(element: UIElement, has_fields: bool = True) -> bool:
     if element.editable or not element.clickable or element.checkable:
         return False
-    words = SUBMIT_WORDS if has_fields else SUBMIT_WORDS - _NEEDS_FIELD
-    labels = (element.text, element.content_desc, element.locator.resource_id or "")
-    for label in labels:
-        if not label:
-            continue
-        text = label.split(":id/", 1)[1] if ":id/" in label else label
-        tokens = set(_WORD.findall(fold(re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", text).replace("_", " "))))
-        if tokens & words:
-            return True
-    return False
+    # Arama kutusunun "×" düğmesi (`search_close_btn`, "Clear query") arama yapmaz, metni siler (ADR 0071).
+    # "Kaydet ve kapat" ise gönderimdir: kapatma sözcüğü yalnız arama sözcüğünü geçersiz kılar.
+    words = SUBMIT_WORDS if has_fields and not is_cancel(element) else SUBMIT_WORDS - _NEEDS_FIELD
+    return any(_tokens(label) & words for label in _labels(element) if label)
+
+
+def is_cancel(element: UIElement) -> bool:
+    return any(
+        _tokens(label) & CANCEL_WORDS or any(part in label.casefold() for part in _CANCEL_PARTS)
+        for label in _labels(element)
+        if label
+    )
+
+
+def _with_inner_text(screen: ScreenState, button: UIElement) -> UIElement:
+    """Compose düğmesinin yazısı düğmede değil, içindeki tek metin öğesinde durur. Birden çok metin varsa
+    öğe düğme değil liste satırıdır: yazısı alınmaz."""
+    if button.text or button.content_desc:
+        return button
+    inside = button.locator.structural_path + "/"
+    texts = [e.text for e in screen.elements if e.text and e.locator.structural_path.startswith(inside)]
+    return button.model_copy(update={"text": texts[0]}) if len(texts) == 1 else button
 
 
 LONG_TEXT = 64  # sabit boyutlu arabellekleri taşıran uzunluk
@@ -147,6 +189,11 @@ def _buttons_beside(screen: ScreenState, buttons: list[UIElement]) -> list[UIEle
         if not e.checkable and e.bounds.x1 >= last.x2 and e.bounds.y1 < last.y2 and e.bounds.y2 > last.y1
     ]
     return sorted(beside, key=lambda e: e.bounds.x1)
+
+
+def _near_fields(screen: ScreenState, buttons: list[UIElement]) -> list[UIElement]:
+    likely = [e for e in buttons if not is_cancel(e)]
+    return _buttons_below(screen, likely) or _buttons_beside(screen, likely)
 
 
 def form_identity(screen: ScreenState) -> str:
@@ -207,6 +254,7 @@ class Fuzzer:
         self._forms: dict[str, _ScreenPlan] = {}  # form kimliği → plan
         self._queue: list[Action] = []
         self._queue_form: str | None = None
+        self._submit_step: _SubmitStep | None = None  # kuyruk bitince basılacak gönder düğmesi
         self._case: tuple[str, PayloadSpec] | None = None  # süren vaka (alan imzası, payload)
         self._case_window: str | None = None  # satır içi vakanın pencere anahtarı
         self._retried: set[tuple[str, str, str]] = set()  # (form, alan, payload): vaka başına tek yineleme
@@ -233,7 +281,8 @@ class Fuzzer:
         kayboldu."""
         form, case = self._queue_form, self._case
         plan = self._forms.get(form) if form is not None else None
-        if form is None or case is None or plan is None or not self._queue:
+        waiting = self._submit_step is not None and self._submit_step.expected
+        if form is None or case is None or plan is None or not (self._queue or waiting):
             return False
         key = (form, case[0], case[1].id)
         if key in self._retried:
@@ -248,10 +297,18 @@ class Fuzzer:
     def reset_plan(self) -> None:
         """Başlatma/kurtarma sonrası yarım vaka ve gezinme planı geçersizdir."""
         self._case = self._case_window = None
-        self._queue = []
-        self._queue_form = None
+        self._drop_case()
         self._nav = []
         self._goal = None
+
+    @property
+    def _unfinished(self) -> bool:
+        return bool(self._queue) or self._submit_step is not None
+
+    def _drop_case(self) -> None:
+        self._queue = []
+        self._queue_form = None
+        self._submit_step = None
 
     def has_work(self, screen: ScreenState) -> bool:
         plan = self._plan_for(screen)
@@ -259,7 +316,7 @@ class Fuzzer:
 
     def wants_inline(self, screen: ScreenState) -> bool:
         """Keşif sırasında bu ekranda satır içi fuzz vakası çalıştırılmalı mı?"""
-        if self._queue and self._queue_form == form_identity(screen):
+        if self._unfinished and self._queue_form == form_identity(screen):
             return True
         plan = self._plan_for(screen)
         limit = self.config.inline_cases_per_screen
@@ -282,14 +339,20 @@ class Fuzzer:
             self.reset_plan()
             self._nav, self._goal = nav, goal
             return self._next_step(screen)
-        if self._queue:
+        if self._unfinished:
             if self._queue_form == form_identity(screen):
-                return self._queue.pop(0)
+                if self._queue:
+                    return self._queue.pop(0)
+                step, self._submit_step = self._submit_step, None
+                submit = self._submit(screen, step) if step is not None else None
+                if submit is not None:
+                    return submit
             # Vaka ortasında ekran değişti: kalan adımlar geçersiz. Ölçüldü (T01, tohum 91): not kaydedilince
             # form 1,5 sn sonra kapanıyor, sıradaki metin kapanan forma yazılıp kayboluyordu.
             self.requeue_interrupted()
-            self._queue = []
-            self._queue_form = None
+            self._drop_case()
+            if inline and not self.wants_inline(screen):
+                return None  # gönder düğmesi bulunamadı ve satır içi pay bitti: sıra keşfin
         plan = self._plan_for(screen)
         if not inline and plan is not None and plan.pending and plan.done and plan.done % FORM_SLICE == 0:
             action = self._navigate(screen, graph, below=plan.done)
@@ -463,9 +526,9 @@ class Fuzzer:
                 if self.config.toggle_options:
                     steps.extend(self._toggles(screen, first_case=plan.done == 1))
                 long = len(steps[0].payload or "") >= LONG_TEXT
-                submit = self._submit(screen, plan.done, plan.long_sent if long else None)
-                if submit is not None:
-                    steps.append(submit)
+                buttons = self._buttons(screen)
+                expected = any(is_submit(e) for e in buttons) or bool(_near_fields(screen, buttons))
+                self._submit_step = _SubmitStep(plan, screen, plan.done, long, expected)
             self._queue = steps[1:]
             self._queue_form = form_identity(screen)
             return steps[0]
@@ -550,17 +613,30 @@ class Fuzzer:
             )
         return out
 
-    def _submit(
-        self, screen: ScreenState, case: int = 1, long_sent: dict[str, int] | None = None
-    ) -> Action | None:
-        buttons = [
-            e
+    def _buttons(self, screen: ScreenState) -> list[UIElement]:
+        labelled = (
+            _with_inner_text(screen, e)
             for e in screen.elements
-            if e.enabled and e.clickable and not e.editable and self.policy.classify(e) == "ok"
-        ]
-        chosen = next((e for e in buttons if is_submit(e)), None) or _guess(
-            _buttons_below(screen, buttons) or _buttons_beside(screen, buttons), case, long_sent
+            if e.enabled and e.clickable and not e.editable
         )
+        return [e for e in labelled if self.policy.classify(e) == "ok"]
+
+    def _submit(self, screen: ScreenState, step: _SubmitStep) -> Action | None:
+        """Sıra: adı gönderime benzeyen, metin yazılınca açılan, konumdan tahmin edilen düğme. "İptal"
+        tahminle seçilmez. Ölçüldü (Study Tracker): "Oluştur" yazmadan önce kapalıydı, düğme o ekrandan
+        seçildiği için her vakada "İptal"e basıldı. Klavyenin örttüğü düğme önceki ekrandan alınır."""
+        buttons = self._buttons(screen)
+        visible = {_signature(e) for e in screen.elements}
+        hidden = [e for e in self._buttons(step.before) if _signature(e) not in visible]
+        locked = {_signature(e) for e in step.before.elements if e.clickable and not e.enabled}
+        step.plan.unlocked |= locked & {_signature(e) for e in buttons if not is_cancel(e)}
+        chosen = next((e for e in [*buttons, *hidden] if is_submit(e)), None) or next(
+            (e for e in buttons if _signature(e) in step.plan.unlocked), None
+        )
+        if chosen is None:
+            long_sent = step.plan.long_sent if step.long else None
+            for where, found in ((screen, buttons), (step.before, hidden)):
+                chosen = chosen or _guess(_near_fields(where, found), step.case, long_sent)
         if chosen is None:
             return None
         return Action(

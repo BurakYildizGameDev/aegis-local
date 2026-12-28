@@ -77,3 +77,4 @@ hiçbir ADR değişmezse CI başarısız olur (`scripts/check_schema_adr.py`).
 | [0068](0068-windows-flutter-ve-kor-ekran.md) | Windows'ta Flutter ekranı beklenir, kör ekranda uygulama kapatılmaz | Önerildi | 24d |
 | [0069](0069-flutter-erisilebilirlik-cokmesi.md) | Flutter'ın erişilebilirlik çökmesi tetiklenmez, kalanı "olası" sayılır | Önerildi | 25b |
 | [0070](0070-besinci-kor-tur.md) | Uygulamadan çıkaran düğme bırakılır, çökme ekranı ve duran bellek bildirilmez | Önerildi | 25c |
+| [0071](0071-form-ornek-dosya-ozel-izin.md) | Gönder düğmesi metin yazıldıktan sonra seçilir, emülatöre örnek dosyalar konur, üç özel izin baştan verilir | Önerildi | 26b |

@@ -61,6 +61,7 @@ class ApkMeta:
     obb: bool = False  # pakette kurulmayan OBB verisi var
     internet: bool | None = None  # INTERNET izni isteniyor mu; None: bilinmiyor
     required_features: tuple[str, ...] = ()  # manifestin şart koştuğu donanım (ör. android.hardware.nfc)
+    permissions: tuple[str, ...] = ()  # manifestin istediği izinler
     label: str | None = None  # uygulama adı: sistem diyaloğunun hangi uygulamaya ait olduğunu ayırt eder
 
 
@@ -185,6 +186,7 @@ def read_apk_meta(path: Path) -> ApkMeta:
         obb=has_obb(parts[0].parent),
         internet="android.permission.INTERNET" in apk.get_permissions(),
         required_features=required_features(apk.get_android_manifest_xml()),
+        permissions=tuple(sorted(apk.get_permissions())),
         label=_app_label(apk),
     )
 
