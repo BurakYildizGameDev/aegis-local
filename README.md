@@ -143,7 +143,8 @@ Windows koşularında `replay` ve `minimize` de `--allow-unisolated` ister.
 
 Geliştirme sürüyor. Bugünkü sınırlar ve iyileştirilecek yerler:
 
-- **Yanlış uyarılar:** Hiç denenmemiş 46 uygulamalık son turda, koşu sırasında bulunan 31 uyarının 3'ü (%10) yanlıştı
+- **Yanlış uyarılar:** Hiç denenmemiş 49 uygulamalık son turda, koşu sırasında bulunan 20 uyarının en çok 1'i (%5) yanlıştı;
+  önceki turda oran %10'du
   (bilgi düzeyi ve statik uyarılar hariç).
 - **Oyunlar:** Araç oyunu oynamaz, yalnız dokunur. İki parmakla dokunma ölçüldü, sırayla dokunmaya üstünlüğü görülmediği
   için eklenmedi ([ADR 0062](docs/adr/0062-iki-parmak.md)).

@@ -586,14 +586,20 @@ Yanlış pozitif oranı = yanlış / (gerçek + yanlış), `info` hariç; "örne
 | 51721076505 | 43 (3'ü denenemedi) | 28 | 2 | 0 | %7 |
 | 51891151545 (yalnız uçak modu) | 47 (2'si denenemedi) | 22 | 2 | 1 | %9 |
 | 52169180771 (yalnız uçak modu) | 46 (1'i denenemedi, 1'i yarıda kaldı) | 31 | 3 | 1 | %10 |
+| 52187704734 (yalnız uçak modu) | 49 (1'i denenemedi) | 20 | 0 | 1 | %0–5 |
 
-Son iki turda sayılan uyarılar koşu sırasında bulunanlardır; statik uyarılar sayılmadı. Dördüncü turdaki iki yanlış: yedeği geri yükledikten sonra
+Son üç turda sayılan uyarılar koşu sırasında bulunanlardır; statik uyarılar sayılmadı. Dördüncü turdaki iki yanlış: yedeği geri yükledikten sonra
 kendini bilerek yeniden başlatan uygulama (STAB-DEATH-001) ve nedenini açıkça yazan bir hata iletisi (UX-ERRDLG-001).
 Denenemeyenlerin birinin başlatıcı simgesi yok, birinde emülatör koptu.
 
 Beşinci tur 28 Aralık 2026'da bitti. Üç yanlış: uygulamanın kendi çökme ekranı (UX-ERRDLG-001, 2) ve sonradan duran bellek
 artışı (PERF-MEM-001). Oran düzeltmelerden (ADR 0070) önce ölçüldü. Liste yalnız x86_64'te çalışan uygulamalardan seçildi, bu yüzden
 önceki turlarla birebir karşılaştırılamaz.
+
+Altıncı tur aynı ölçütlerle v1.5.1'de yapıldı. Tartışmalı tek uyarı, nedenini söylemeyen ama "yeniden dene" düğmesi olan bir hata
+ekranı (UX-ERRDLG-001). Düşen oran ADR 0070'in kanıtı değildir: v1.5.0'ın hata ekranı ve bellek kuralları bu kayıtlarda aynı
+uyarıları veriyor. İkinci çıkıştan sonra uygulamadan çıkışlar 418'den (beşinci tur) 4'e indi, ama uygulamalar farklı. Yedi
+uygulamada beşten az ekran görüldü.
 
 - **Sonuç: 3. turdan itibaren bütün ölçütler geçti.** Sağlamlık 20/20 (geniş turda 100/100), etik denetim temiz
   (çevrimiçi koşularda fuzz yükü ve bileşen vakası yok, çevrimdışı koşularda ağ akışı yok), ağaç veren her uygulamada
