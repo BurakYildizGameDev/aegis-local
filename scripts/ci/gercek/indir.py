@@ -7,6 +7,7 @@ Kullanım: python scripts/ci/gercek/indir.py <uygulama> <dizin>
 from __future__ import annotations
 
 import hashlib
+import http.client
 import os
 import sys
 import time
@@ -17,8 +18,16 @@ import yaml
 
 # GERCEK_LISTE: listenin adı (uygulamalar = 10 uygulama, genis = 50 uygulama).
 LISTE = Path(__file__).with_name(os.environ.get("GERCEK_LISTE", "uygulamalar") + ".yaml")
-ADRES = "https://f-droid.org/repo/{dosya}"
-SURE_S = 300  # bir denemenin toplam süresi
+# f-droid.org yanıt vermezse yansılar denenir (2026-12-28: 502, 16 dakikada beş iş düştü).
+# Özet sabit olduğu için dosyanın hangi sunucudan geldiği önemli değil.
+ADRESLER = (
+    "https://f-droid.org/repo/{dosya}",
+    "https://ftp.agdsn.de/fdroid/repo/{dosya}",
+    "https://ftp.lysator.liu.se/pub/fdroid/repo/{dosya}",
+    "https://mirror.cyberbits.eu/fdroid/repo/{dosya}",
+)
+TUR = 2  # bütün adresler en çok bu kadar kez denenir
+SURE_S = 150  # bir denemenin toplam süresi
 
 
 def _yaz(adres: str, hedef: Path) -> None:
@@ -36,22 +45,25 @@ def indir(uygulama: str, dizin: Path) -> tuple[Path, str]:
     if kayit is None:
         raise SystemExit(f"listede yok: {uygulama}")
     dosya = kayit.get("dosya") or f"{kayit['paket']}_{kayit['surum_kodu']}.apk"
-    adres = kayit.get("adres") or ADRES.format(dosya=dosya)  # `adres`: F-Droid dışından (GitHub sürümü)
+    # `adres`: F-Droid dışından (GitHub sürümü), yansısı yok
+    adresler = [kayit["adres"]] if kayit.get("adres") else [a.format(dosya=dosya) for a in ADRESLER]
     hedef = dizin / dosya
     dizin.mkdir(parents=True, exist_ok=True)
-    for deneme in range(1, 4):
-        try:
-            _yaz(adres, hedef)
-            break
-        except OSError as hata:
-            if deneme == 3:
-                raise SystemExit(f"indirilemedi: {adres}: {hata}") from hata
-            time.sleep(10 * deneme)
-    ozet = hashlib.sha256(hedef.read_bytes()).hexdigest()
-    if ozet != kayit["sha256"]:
-        hedef.unlink()
-        raise SystemExit(f"SHA-256 tutmuyor: {uygulama}: beklenen {kayit['sha256']}, gelen {ozet}")
-    return hedef, str(kayit["paket"])
+    for tur in range(TUR):
+        if tur:
+            time.sleep(20)
+        for adres in adresler:
+            try:
+                _yaz(adres, hedef)
+            except (OSError, http.client.HTTPException) as hata:
+                print(f"indirilemedi: {adres}: {hata}", file=sys.stderr)
+                continue
+            ozet = hashlib.sha256(hedef.read_bytes()).hexdigest()
+            if ozet == kayit["sha256"]:
+                return hedef, str(kayit["paket"])
+            hedef.unlink()
+            print(f"SHA-256 tutmuyor: {adres}: beklenen {kayit['sha256']}, gelen {ozet}", file=sys.stderr)
+    raise SystemExit(f"{uygulama} hiçbir adresten doğru inmedi")
 
 
 def main() -> None:
