@@ -85,7 +85,8 @@ class FakeSelector:
         self.device.log.append(("set_text", len(text)))
         if self.device.set_text_error:
             raise self.device.set_text_error
-        self.device.text = text[: self.device.max_len]
+        if not self.device.ignores_set_text:
+            self.device.text = text[: self.device.max_len]
 
     def get_text(self, timeout: float | None = None) -> str:
         if self.device.get_text_error:
@@ -111,6 +112,7 @@ class FakeU2:
         self.text = ""
         self.max_len = 10**9
         self.set_text_error: Exception | None = None
+        self.ignores_set_text = self.ignores_keys = False
         self.get_text_error: Exception | None = None
         self.clear_error: Exception | None = None
         self.fail: set[str] = set()
@@ -170,7 +172,8 @@ class FakeU2:
 
     def send_keys(self, text: str, clear: bool = False) -> None:
         self.log.append(("send_keys", len(text)))
-        self.text += text
+        if not self.ignores_keys:
+            self.text += text
 
     def clear_text(self) -> None:
         self.log.append(("clear_text",))
