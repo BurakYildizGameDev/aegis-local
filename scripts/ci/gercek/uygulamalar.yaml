@@ -1,66 +1,70 @@
-# A-Faz 17 — gerçek uygulama turu. F-Droid'den, sürüm ve SHA-256 sabit (aynı APK her turda).
-# Adres: https://f-droid.org/repo/<paket>_<surum_kodu>.apk
-# ag: uygulamanın çalışmak için ağa ihtiyacı (bilgi; iki biçim de koşar).
-# ekran_agaci: false → uygulama erişilebilirlik ağacı vermiyor; kapsam ölçütü yerine sınırlama beklenir.
 uygulamalar:
+  trackandgraph:
+    paket: com.samco.trackandgraph
+    surum_kodu: 800045
+    dosya: com.samco.trackandgraph_800045.apk
+    sha256: a4c78bd0e10d7370c31126ba2cb6ec91b6e072bc460215e49f9a6ad4895ae9bc
+    arayuz: Habit Tracker
+    ag: true
+  trackandgraph-2:
+    paket: com.samco.trackandgraph
+    surum_kodu: 800045
+    dosya: com.samco.trackandgraph_800045.apk
+    sha256: a4c78bd0e10d7370c31126ba2cb6ec91b6e072bc460215e49f9a6ad4895ae9bc
+    arayuz: Habit Tracker
+    ag: true
+  nz-tides:
+    paket: com.palliser.nztides
+    surum_kodu: 25
+    dosya: com.palliser.nztides_25.apk
+    sha256: d2a88041403913368f79e79cdb706ba5e89f91431e371a11df8ce256d1d6c8b3
+    arayuz: Navigation
+    ag: false
+  birthdayadapter:
+    paket: org.birthdayadapter
+    surum_kodu: 40000
+    dosya: org.birthdayadapter_40000.apk
+    sha256: f8684c1efbef406610fccdef85143a6fa1373ec0dac9a8c5e4a7dccec23bce17
+    arayuz: Calendar & Agenda
+    ag: false
+  device-watch:
+    paket: org.jarsi.devicewatch
+    surum_kodu: 28
+    dosya: org.jarsi.devicewatch_28.apk
+    sha256: 1f2464d1b6db1bb83d9e39eff309ee6a5c1ce57a651a5ec513aa2df4753b6981
+    arayuz: Digital Wellbeing
+    ag: false
+  battleship-game-privacy-friendly:
+    paket: org.secuso.privacyfriendlybattleship
+    surum_kodu: 101
+    dosya: org.secuso.privacyfriendlybattleship_101.apk
+    sha256: beeedcbbefc3b013242926f11f51194900d00f0578def44c8d2a3cf924d800e0
+    arayuz: Android
+    ag: false
+  nudge:
+    paket: com.nitulshah.nudge
+    surum_kodu: 20
+    dosya: com.nitulshah.nudge_20.apk
+    sha256: 7f84d53b537672442b6e2d611a51b67b3ede7816a1f6193f32fd29f40ffa3947
+    arayuz: Digital Wellbeing
+    ag: true
+  calculate:
+    paket: com.rechnen.app
+    surum_kodu: 22
+    dosya: com.rechnen.app_22.apk
+    sha256: fbe87207c770a9df4fdf9231cea459287ca6fe4b38aaf580d08a8d3f7399c410
+    arayuz: Android
+    ag: false
+  quoteunquote:
+    paket: com.github.jameshnsears.quoteunquote
+    surum_kodu: 2023137
+    dosya: com.github.jameshnsears.quoteunquote_2023137.apk
+    sha256: bb822d3e3f45d8869c391c4a49d47b6da745520ee52fff97b5e38e25cc949f2a
+    arayuz: Reading
+    ag: true
   markor:
     paket: net.gsantner.markor
     surum_kodu: 164
     sha256: c29412e02d03e4f0511746a1bcef48c6b73fc1f70c1024fbf04903b0b3f4c485
-    arayuz: "Views (Java), düzenleyici"
+    arayuz: Views (Java), düzenleyici
     ag: false
-  fossify-notes:
-    paket: org.fossify.notes
-    surum_kodu: 13
-    sha256: 5a56e0e39cc488e1f3b947d3801006d3b7450ec73c67f03195c64c5fd3b6bced
-    arayuz: "Views (Kotlin)"
-    ag: false
-  antennapod:
-    paket: de.danoeh.antennapod
-    surum_kodu: 3130095
-    sha256: 61ebc5e7fba80c671e227363dd43b62ee0a1b572a5dcb66593877a9131765b95
-    arayuz: "Views, karmaşık gezinme"
-    ag: true
-  fdroid:
-    paket: org.fdroid.fdroid
-    surum_kodu: 2000053
-    sha256: dac55a0d17b1edf7e7286b48cfbd70c7c52fbb32a00af062c68830a437c47959
-    arayuz: "Views + Compose"
-    ag: true
-  feeder:
-    paket: com.nononsenseapps.feeder
-    surum_kodu: 4191
-    sha256: 6f52c11138b230d81ccaf2a73ffa1d8fcf036e6be90be8622dfa3ae2d8aee2f8
-    arayuz: "Compose"
-    ag: true
-  libresudoku:
-    paket: com.kaajjo.libresudoku
-    surum_kodu: 22
-    sha256: 1e93d2be2e234cdb2e38c79c539542a72cbe0330a0d1da1eeb0c8ce544e12d57
-    arayuz: "Compose, ızgara"
-    ag: false
-  wikipedia:
-    paket: org.wikipedia
-    surum_kodu: 50622
-    sha256: 16741bce50de62cd50dee015d4ff1d48708aabd5233760d36b3601903e37212f
-    arayuz: "Views + WebView"
-    ag: true
-  keepassdx:
-    paket: com.kunzisoft.keepass.libre
-    surum_kodu: 46001
-    sha256: cde526a573655712f2de40103bf42933d2379157416438f2ef6b3e8dbb4d4ea4
-    arayuz: "Views; gizlilik negatif kontrolü"
-    ag: false
-  localsend:
-    paket: org.localsend.localsend_app
-    surum_kodu: 651
-    sha256: 6eabd6a6074b2f03632cf521244d4d972bfdd4b9e9dfd201002cb9240930359b
-    arayuz: "Flutter"
-    ag: true
-  puzzles:
-    paket: name.boyle.chris.sgtpuzzles
-    surum_kodu: 149
-    sha256: 6b36d5537984523c57984a784156eb853a92c940fded286483687484f3d652e4
-    arayuz: "Özel çizim (canvas)"
-    ag: false
-    ekran_agaci: false
