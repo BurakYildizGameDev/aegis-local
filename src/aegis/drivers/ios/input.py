@@ -243,8 +243,8 @@ class InputPerformer:
         if action.target is not None:
             found, extra = self._resolve(action, screen)
             region = found.bounds
-        forward = str(action.params.get("direction", "forward")) in {"forward", "down"}
-        return {**extra, "achieved": self._drag(swipe_points(region, "up" if forward else "down"), 0.3)}
+        finger = FINGER.get(str(action.params.get("direction", "forward")), "down")
+        return {**extra, "achieved": self._drag(swipe_points(region, finger), 0.3)}
 
     def _whole(self) -> Bounds:
         width, height = self.host.screen_size()
@@ -321,6 +321,10 @@ class InputPerformer:
 def _holds(box: Bounds, point: tuple[int, int]) -> bool:
     x, y = point
     return box.x1 <= x <= box.x2 and box.y1 <= y <= box.y2
+
+
+# İçeriğin görülmek istenen yanı → parmağın gittiği yön; kalanı (geri, yukarı) parmak aşağı.
+FINGER = {"forward": "up", "down": "up", "right": "left", "left": "right"}
 
 
 def swipe_points(region: Bounds, direction: str) -> tuple[int, int, int, int]:

@@ -25,6 +25,7 @@ from aegis.core.models import Action, ActionType
 RELIABLE_EDGE = 0.5
 # Ekran değiştirmesi beklenmeyen, yol planında kullanılmayan aksiyonlar.
 _NON_NAVIGATING = frozenset({ActionType.WAIT, ActionType.ROTATE, ActionType.RESET, ActionType.LAUNCH})
+SIDEWAYS = frozenset({"left", "right"})
 
 
 def action_signature(action: Action) -> str:
@@ -41,6 +42,8 @@ def action_signature(action: Action) -> str:
         ident = f"{target.class_name}|text={target.text[:60]}"
     else:
         ident = f"{target.class_name}|path={target.structural_path}"
+    if action.type is ActionType.SCROLL and action.params.get("direction") in SIDEWAYS:
+        ident += f"|{action.params['direction']}"  # aynı öğeyi aşağı kaydırmaktan ayrı aksiyon
     return f"{action.type.value}:{ident}"
 
 
