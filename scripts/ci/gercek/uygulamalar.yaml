@@ -3,64 +3,128 @@
 # ag: uygulamanın çalışmak için ağa ihtiyacı (bilgi; iki biçim de koşar).
 # ekran_agaci: false → uygulama erişilebilirlik ağacı vermiyor; kapsam ölçütü yerine sınırlama beklenir.
 uygulamalar:
-  markor:
-    paket: net.gsantner.markor
-    surum_kodu: 164
-    sha256: c29412e02d03e4f0511746a1bcef48c6b73fc1f70c1024fbf04903b0b3f4c485
-    arayuz: "Views (Java), düzenleyici"
+  study-tracker:
+    paket: com.edward.studytracker
+    surum_kodu: 7
+    dosya: com.edward.studytracker_7.apk
+    sha256: c4a8b041eaea21d6d0a776c1ec8e13979fa2057e921d7a73b46740c7bb57e6eb
+    arayuz: "Science & Education"
     ag: false
-  fossify-notes:
-    paket: org.fossify.notes
-    surum_kodu: 13
-    sha256: 5a56e0e39cc488e1f3b947d3801006d3b7450ec73c67f03195c64c5fd3b6bced
-    arayuz: "Views (Kotlin)"
+  basic-cash-flow:
+    paket: org.eagsoftware.basiccashflow
+    surum_kodu: 3
+    dosya: org.eagsoftware.basiccashflow_3.apk
+    sha256: 1739b54535ea6984f6d98c9dccfcc19bb7858fe679152e44a7e8f35de174c165
+    arayuz: "Finance Manager"
     ag: false
-  antennapod:
-    paket: de.danoeh.antennapod
-    surum_kodu: 3130095
-    sha256: 61ebc5e7fba80c671e227363dd43b62ee0a1b572a5dcb66593877a9131765b95
-    arayuz: "Views, karmaşık gezinme"
+  moneytracker:
+    paket: com.blogspot.e_kanivets.moneytracker
+    surum_kodu: 46
+    dosya: com.blogspot.e_kanivets.moneytracker_46.apk
+    sha256: faf689193af5f3db940091132f063913331144e63c258dca6d27216a73ae50c3
+    arayuz: "Finance Manager"
     ag: true
-  fdroid:
-    paket: org.fdroid.fdroid
-    surum_kodu: 2000053
-    sha256: dac55a0d17b1edf7e7286b48cfbd70c7c52fbb32a00af062c68830a437c47959
-    arayuz: "Views + Compose"
+  lablog:
+    paket: si.uni_lj.fe.lablog
+    surum_kodu: 16
+    dosya: si.uni_lj.fe.lablog_16.apk
+    sha256: 994ca5ff311f6caef80adfa325c60f0561524f44a324e96b1a5246e762a4dfc2
+    arayuz: "Writing"
     ag: true
-  feeder:
-    paket: com.nononsenseapps.feeder
-    surum_kodu: 4191
-    sha256: 6f52c11138b230d81ccaf2a73ffa1d8fcf036e6be90be8622dfa3ae2d8aee2f8
-    arayuz: "Compose"
+  itinerary-planner:
+    paket: com.pixelarry.itinerary_planner
+    surum_kodu: 10003
+    dosya: com.pixelarry.itinerary_planner_10003.apk
+    sha256: 1d30d023bbd66cebb07ab9e0f34e35c9fbc8f130e8b56462e2a8f0a338c43759
+    arayuz: "Task"
+    ag: false
+  determapp:
+    paket: de.determapp.android
+    surum_kodu: 9
+    dosya: de.determapp.android_9.apk
+    sha256: 421f0d40c627e320c3fb5f316e5ec2824360a596ecb81edb9c9b5c133b195f68
+    arayuz: "Science & Education"
     ag: true
+  browser:
+    paket: org.woheller69.browser
+    surum_kodu: 3700
+    dosya: org.woheller69.browser_3700.apk
+    sha256: 0e4dc4c1f5c9ab768048a5126a65da35dd6bb632d25a1e58bb49aa67c3f611cc
+    arayuz: "Browser"
+    ag: true
+  news-provider:
+    paket: m.co.rh.id.a_news_provider
+    surum_kodu: 82
+    dosya: m.co.rh.id.a_news_provider_82.apk
+    sha256: ea2d4bd0608ffc70f36e90930ba186931b035b76572cf64c079a00d65c28cec6
+    arayuz: "News, Reading"
+    ag: true
+  myexpenses:
+    paket: org.totschnig.myexpenses
+    surum_kodu: 899
+    dosya: org.totschnig.myexpenses_899.apk
+    sha256: e23662d40dbb67f091128ac1a4ed543c4375796b8e0a42d883d059f3b69ca404
+    arayuz: "Finance Manager"
+    ag: true
+  j2meloader:
+    paket: ru.playsoftware.j2meloader
+    surum_kodu: 103
+    dosya: ru.playsoftware.j2meloader_103.apk
+    sha256: 7c3b990df816f14746e6860a16a65e3d9bb8b078aad425393b7f84800727c2a2
+    arayuz: "Emulator"
+    ag: true
+  minesweeper:
+    paket: com.joeld.minesweeper
+    surum_kodu: 7
+    dosya: com.joeld.minesweeper_7.apk
+    sha256: 46964d6438a76a990f10e1653401067aa4dc5927c3050f13c56d33096742ff24
+    arayuz: "Android"
+    ag: false
+  impostor-mx:
+    paket: com.impostormx.org
+    surum_kodu: 43
+    dosya: com.impostormx.org_43.apk
+    sha256: 83562aab5e997a49204f90923603f4b54b988f82136c390fddd9603933f5a031
+    arayuz: "Flutter"
+    ag: false
+  notally:
+    paket: com.omgodse.notally
+    surum_kodu: 57
+    dosya: com.omgodse.notally_57.apk
+    sha256: 545050cd6da0d5ab2b6a3c7c73e8ca26b4de8225db948fa6eb630512ffb0eb56
+    arayuz: "Note"
+    ag: false
+  mushotoku:
+    paket: com.mushotoku.app
+    surum_kodu: 5
+    dosya: com.mushotoku.app_5.apk
+    sha256: 8a6aa173c34462df28016947633582e8853f977ee74111b7c2ce8d7d25198200
+    arayuz: "Calendar & Agenda"
+    ag: false
+  calcyou:
+    paket: net.youapps.calcyou
+    surum_kodu: 11
+    dosya: net.youapps.calcyou_11.apk
+    sha256: ca9e0a308c01d71af65380dbb18a7a760e86a5cb07f559c4326c541be5cf4af6
+    arayuz: "Calculator"
+    ag: false
   libresudoku:
     paket: com.kaajjo.libresudoku
     surum_kodu: 22
     sha256: 1e93d2be2e234cdb2e38c79c539542a72cbe0330a0d1da1eeb0c8ce544e12d57
     arayuz: "Compose, ızgara"
     ag: false
-  wikipedia:
-    paket: org.wikipedia
-    surum_kodu: 50622
-    sha256: 16741bce50de62cd50dee015d4ff1d48708aabd5233760d36b3601903e37212f
-    arayuz: "Views + WebView"
+  ntodotxt:
+    paket: de.tnmgl.ntodotxt
+    surum_kodu: 471
+    dosya: de.tnmgl.ntodotxt_471.apk
+    sha256: 8bd4795702eea5618bdd107a951535eed9c128ea46e8937247227b01a35ce955
+    arayuz: "Task"
     ag: true
-  keepassdx:
-    paket: com.kunzisoft.keepass.libre
-    surum_kodu: 46001
-    sha256: cde526a573655712f2de40103bf42933d2379157416438f2ef6b3e8dbb4d4ea4
-    arayuz: "Views; gizlilik negatif kontrolü"
-    ag: false
-  localsend:
-    paket: org.localsend.localsend_app
-    surum_kodu: 651
-    sha256: 6eabd6a6074b2f03632cf521244d4d972bfdd4b9e9dfd201002cb9240930359b
-    arayuz: "Flutter"
+  markdownr:
+    paket: com.sanzoghenzo.markdownr
+    surum_kodu: 13
+    dosya: com.sanzoghenzo.markdownr_13.apk
+    sha256: e29d42f11f1455c68d6c8f3a38d7f3aa283d69a04968ffe73002ae8cdc44b21e
+    arayuz: "Note"
     ag: true
-  puzzles:
-    paket: name.boyle.chris.sgtpuzzles
-    surum_kodu: 149
-    sha256: 6b36d5537984523c57984a784156eb853a92c940fded286483687484f3d652e4
-    arayuz: "Özel çizim (canvas)"
-    ag: false
-    ekran_agaci: false
