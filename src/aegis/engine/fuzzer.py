@@ -19,6 +19,8 @@ Satır içi fuzz (`explore.inline_fuzz`): keşif yeni bir form ekranı gördüğ
 sınırlı kalmaz. (W9b) Sınır pencere adı başına da uygulanır: fuzz'ın yazdığı metin aynı diyaloğu yeni ekran
 kimliklerine böler ve alanlarının kararlı kimliği yoksa her biri ayrı form sayılır. W9 turunda keşif
 aksiyonlarının üçte biri aynı birkaç diyaloğun satır içi vakalarına gidiyordu; kalan vakaları fuzz fazı yapar.
+Sınama metinleri bittikten sonra form hâlâ karşıdaysa bütün alanları geçerli değerle doldurulup gönderilir
+(ADR 0076): kaydı oluşmayan formun arkasındaki ekranlar keşifte hiç görülmüyordu.
 """
 
 from __future__ import annotations
@@ -68,6 +70,7 @@ CANCEL_WORDS = frozenset(
 _CANCEL_PARTS = ("取消", "关闭", "關閉", "キャンセル", "閉じる", "취소", "닫기", "отмена", "закрыть", "إلغاء")
 _WORD = re.compile(r"[a-z0-9]+")
 MAX_GOAL_FAILURES = 2
+VALID_CASES_PER_WINDOW = 8  # kararlı kimliği olmayan form her ekranda yeni sayılır
 FORM_SLICE = 8  # bir form art arda bu kadar vakadan sonra sırayı daha az denenmiş forma verir
 EXPLORE_SLICE = 32  # ikinci turun iki dilimi arasında keşfe kalan aksiyon
 SECOND_ROUND_PATIENCE = 10  # yolu bilinmeyen form için bu kadar kez keşfe fırsat verilir
@@ -93,6 +96,7 @@ class _ScreenPlan:
     )  # alan başına sınırı aşanlar: ikinci tur
     done: int = 0
     inline_done: int = 0
+    valid_done: int = 0  # bütünüyle geçerli değerle gönderim
     field_types: dict[str, FieldType] = field(default_factory=dict)
     long_sent: dict[str, int] = field(default_factory=dict)  # düğme → aldığı uzun metin sayısı
     unlocked: set[str] = field(default_factory=set)  # yazmadan önce kapalı, yazınca açılan düğmeler
@@ -268,6 +272,7 @@ class Fuzzer:
         self.cases = 0
         self.payloads_sent: dict[str, int] = {}
         self._inline_windows: dict[str, int] = {}  # (W9b) pencere adı → satır içi vaka sayısı
+        self._valid_windows: dict[str, int] = {}  # pencere adı → geçerli gönderim sayısı
 
     # ------------------------------------------------------------ dış arayüz
     @property
@@ -319,13 +324,26 @@ class Fuzzer:
         if self._unfinished and self._queue_form == form_identity(screen):
             return True
         plan = self._plan_for(screen)
+        return plan is not None and (self._inline_left(screen, plan) or self._valid_left(screen, plan))
+
+    def _inline_left(self, screen: ScreenState, plan: _ScreenPlan) -> bool:
         limit = self.config.inline_cases_per_screen
         return (
-            plan is not None
-            and bool(plan.pending)
+            bool(plan.pending)
             and plan.inline_done < limit
             and self._inline_windows.get(_window_key(screen), 0) < limit
         )
+
+    def _valid_left(self, screen: ScreenState, plan: _ScreenPlan) -> bool:
+        """Yalnız arama kutusu olan ya da gönder düğmesi bulunmayan formda geçerli gönderim yapılmaz."""
+        if (
+            not self.config.submit_after_input
+            or plan.valid_done >= self.config.valid_cases_per_form
+            or self._valid_windows.get(_window_key(screen), 0) >= VALID_CASES_PER_WINDOW
+            or set(plan.field_types.values()) <= {"search"}
+        ):
+            return False
+        return bool(plan.unlocked) or self._has_submit(screen, self._buttons(screen))
 
     def next_action(self, screen: ScreenState, graph: ScreenGraphView, inline: bool = False) -> Action | None:
         """Sıradaki fuzz aksiyonu; yapacak iş yoksa None."""
@@ -358,6 +376,8 @@ class Fuzzer:
             action = self._navigate(screen, graph, below=plan.done)
             if action is not None:
                 return action
+        if inline and plan is not None and not self._inline_left(screen, plan):
+            return self._start_valid(screen, plan) if self._valid_left(screen, plan) else None
         if plan is not None and plan.pending:
             self._nav = []
             self._goal = None
@@ -514,25 +534,44 @@ class Fuzzer:
             self.cases += 1
             steps = [self._input(target, spec, screen)]
             if self.config.submit_after_input:
-                written = {signature: steps[0]}
-                for other in fields.values():
-                    if other.signature == signature:
-                        continue
-                    # Eşinin kendisi sınanıyorsa ya da geçerli değer aldıysa aynısı yazılır.
-                    original = written.get(other.repeats) if other.repeats is not None else None
-                    fill = self._fill(other, screen) if original is None else self._repeat(other, original)
-                    written[other.signature] = fill
-                    steps.append(fill)
+                others = [f for f in fields.values() if f.signature != signature]
+                steps += self._fill_all(others, screen, {signature: steps[0]})
                 if self.config.toggle_options:
                     steps.extend(self._toggles(screen, first_case=plan.done == 1))
                 long = len(steps[0].payload or "") >= LONG_TEXT
                 buttons = self._buttons(screen)
-                expected = any(is_submit(e) for e in buttons) or bool(_near_fields(screen, buttons))
+                expected = self._has_submit(screen, buttons)
                 self._submit_step = _SubmitStep(plan, screen, plan.done, long, expected)
             self._queue = steps[1:]
             self._queue_form = form_identity(screen)
             return steps[0]
         return None
+
+    def _fill_all(
+        self, fields: list[_Field], screen: ScreenState, written: dict[str, Action]
+    ) -> list[Action]:
+        steps: list[Action] = []
+        for f in fields:
+            # Eşinin kendisi sınanıyorsa ya da geçerli değer aldıysa aynısı yazılır.
+            original = written.get(f.repeats) if f.repeats is not None else None
+            fill = self._fill(f, screen) if original is None else self._repeat(f, original)
+            written[f.signature] = fill
+            steps.append(fill)
+        return steps
+
+    def _start_valid(self, screen: ScreenState, plan: _ScreenPlan) -> Action | None:
+        """Formu bütünüyle geçerli değerlerle gönderir. Seçeneklere dokunulmaz; yarım kalırsa yinelenmez."""
+        steps = self._fill_all(self.fields(screen), screen, {})
+        if not steps:
+            return None
+        self._nav, self._goal = [], None
+        self._case = self._case_window = None
+        plan.valid_done += 1
+        key = _window_key(screen)
+        self._valid_windows[key] = self._valid_windows.get(key, 0) + 1
+        self._submit_step = _SubmitStep(plan, screen, plan.valid_done, long=False, expected=False)
+        self._queue, self._queue_form = steps[1:], form_identity(screen)
+        return steps[0]
 
     def _input(self, target: _Field, spec: PayloadSpec, screen: ScreenState) -> Action:
         generated = generate(spec, self.master_seed, self._canary_source(target, screen, spec.id))
@@ -620,6 +659,10 @@ class Fuzzer:
             if e.enabled and e.clickable and not e.editable
         )
         return [e for e in labelled if self.policy.classify(e) == "ok"]
+
+    @staticmethod
+    def _has_submit(screen: ScreenState, buttons: list[UIElement]) -> bool:
+        return any(is_submit(e) for e in buttons) or bool(_near_fields(screen, buttons))
 
     def _submit(self, screen: ScreenState, step: _SubmitStep) -> Action | None:
         """Sıra: adı gönderime benzeyen, metin yazılınca açılan, konumdan tahmin edilen düğme. "İptal"

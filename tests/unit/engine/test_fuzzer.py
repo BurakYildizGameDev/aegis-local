@@ -79,7 +79,7 @@ HOME = _screen("s:home", _el("open", text="Formu aç", y=100))
 def _fuzzer(**cfg: object) -> Fuzzer:
     return Fuzzer(
         LIBRARY,
-        FuzzSection.model_validate({"max_payloads_per_field": 3, **cfg}),
+        FuzzSection.model_validate({"max_payloads_per_field": 3, "valid_cases_per_form": 0, **cfg}),
         CanaryRegistry(CanaryFactory("abcdef")),
         5,
         CAPS,
@@ -883,3 +883,44 @@ def test_inline_budget_holds_for_a_form_without_a_submit_button() -> None:
         typed += 1
     assert typed == 4  # iki vaka, iki alan
     assert not fuzzer.wants_inline(form)
+
+
+def _inline(fuzzer: Fuzzer, screen: ScreenState) -> list[Action]:
+    steps = []
+    while fuzzer.wants_inline(screen) and len(steps) < 50:
+        action = fuzzer.next_action(screen, ScreenGraph(), inline=True)
+        assert action is not None
+        steps.append(action)
+    return steps
+
+
+def test_form_is_submitted_with_only_valid_values_after_the_inline_cases() -> None:
+    fuzzer = _fuzzer(inline_cases_per_screen=1, valid_cases_per_form=2)
+    steps = _inline(fuzzer, REGISTER)
+    valid = steps[5:]  # ilk vaka: 4 alan + gönder
+    assert len(valid) == 10
+    for case in (valid[:5], valid[5:]):
+        assert all(a.payload_id and a.payload_id.startswith("valid.") for a in case[:4])
+        assert case[3].payload == case[2].payload  # parola tekrarı eşiyle aynı
+        assert case[4].params == {"submit": True}
+    assert len(fuzzer._plan_for(REGISTER).pending) > 0  # type: ignore[union-attr]  # fuzz fazının vakaları durur
+
+
+def test_valid_submission_needs_a_button_and_more_than_a_search_box() -> None:
+    bare = _screen("s:bare", _el("a", editable=True, y=100))
+    search = _screen(
+        "s:search", _el("search", editable=True, hint="Ara", y=100), _el("go", text="Ara", y=200)
+    )
+    fuzzer = _fuzzer(inline_cases_per_screen=0, valid_cases_per_form=2)
+    assert not fuzzer.wants_inline(bare)
+    assert not fuzzer.wants_inline(search)
+    assert fuzzer.wants_inline(LOGIN)
+
+
+def test_valid_submission_is_tried_for_every_form_of_a_single_window_app() -> None:
+    """Compose ve Flutter uygulamalarında bütün formlar aynı penceredir; sınama payı ilk formda biter."""
+    fuzzer = _fuzzer(inline_cases_per_screen=1, valid_cases_per_form=1)
+    one = LOGIN.model_copy(update={"window_name": ".MainActivity"})
+    two = REGISTER.model_copy(update={"window_name": ".MainActivity"})
+    _inline(fuzzer, one)
+    assert [a.payload_id for a in _inline(fuzzer, two)][:1] == ["valid.email"]
