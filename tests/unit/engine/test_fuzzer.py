@@ -858,3 +858,11 @@ def test_submit_hidden_by_the_keyboard_is_still_pressed() -> None:
     assert action is not None
     assert action.target is not None
     assert action.target.resource_id == "p:id/save"
+
+
+def test_clear_button_of_a_search_box_is_not_the_submit() -> None:
+    """(ADR 0071) Exodus'ta 40 gönderimin 40'ı arama kutusunun "×" düğmesine gitti."""
+    assert not is_submit(_el("search_close_btn"))
+    assert not is_submit(_el("clear_search"))
+    assert is_submit(_el("search_button"))
+    assert is_submit(_el("b1", text="Kaydet ve kapat"))
