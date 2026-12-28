@@ -31,8 +31,12 @@ INI
 
 ADB="$ANDROID_HOME/platform-tools/adb"
 "$ADB" start-server
-nohup "$ANDROID_HOME/emulator/emulator" -avd "$AVD" -no-window -no-audio -no-boot-anim -no-snapshot \
-  -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
+cat > "$RUNNER_TEMP/emu.sh" <<SH
+ulimit -c 0
+"$ANDROID_HOME/emulator/emulator" -avd "$AVD" -no-window -no-audio -no-boot-anim -no-snapshot -verbose -gpu swangle_indirect
+echo "EMULATOR CIKIS \$? \$(date -u +%T)"
+SH
+nohup bash "$RUNNER_TEMP/emu.sh" > "$RUNNER_TEMP/emulator.log" 2>&1 &
 for _ in $(seq 150); do
   if [ "$("$ADB" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; then
     # Açılışın artçı işleri (ilk turda yük 12-17 ölçüldü) sürerken koşu başlamasın; en çok 4 dk.
