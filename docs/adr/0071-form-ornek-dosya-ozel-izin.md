@@ -23,6 +23,8 @@ istiyor. Üçünde neden araçtaydı; 425 kayıtta sayıldı:
    yazınca açılan; konumdan tahmin edilen. "İptal", "Kapat", "Temizle" gibi düğmeler tahminle seçilmez; başka düğme
    yoksa form gönderilmez. Compose düğmesinin yazısı içindeki tek metin öğesinden okunur. Klavyenin örttüğü düğme
    yazmadan önceki ekrandan alınır. Arama kutusunun metni silen "×" düğmesi (`search_close_btn`) gönderim sayılmaz.
+   Gönder düğmesi bulunamayan formda da ekran başına yazma sınırı (`inline_cases_per_screen`) geçerlidir: sınır yalnız
+   gönderimde sayıldığında araç aynı forma art arda 254 kez yazdı.
 2. **Emülatöre dört örnek dosya konur** (ses, resim, PDF, metin; `Download/aegis-ornek.*`). Koşu bitince guard siler.
    Fiziksel cihaza konmaz. Seçici, uygulamanın kabul ettiği dosyaları sırayla seçer; soluk duranlara dokunmaz.
    "Son dosyalar" listesi sesleri göstermez (Android 11, 14 ve 16'da ölçüldü), bu yüzden boş listeden "İndirilenler"e
