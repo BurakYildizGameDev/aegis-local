@@ -2,8 +2,8 @@
 
 Sürekli çizen oyunun (menüde bile saniyede en az `STEADY_FPS` kare) yüzeyi hiç yeni kare üretmemeye başlarsa
 görüntü donmuştur. Yalnız dokununca çizen oyunda (ölçüldü: Unciv) sıfır kare olağandır; bu yüzden önce
-`STEADY_SAMPLES` ardışık örnekte sürekli çizdiği görülmüş olmalı. Aynı anda çökme ya da ANR varsa donma onun
-belirtisidir.
+`STEADY_SAMPLES` ardışık örnekte sürekli çizdiği görülmüş olmalı (`core.steady_drawing`).
+Aynı anda çökme ya da ANR varsa donma onun belirtisidir.
 """
 
 from __future__ import annotations
@@ -12,11 +12,10 @@ from typing import Any, ClassVar
 
 from aegis.core.events import RunEvent
 from aegis.core.findings import Confidence, FindingCandidate, FindingCategory
+from aegis.core.steady_drawing import SteadyDrawing
 from aegis.oracles.base import Oracle, OracleContext
 
 RULE = "UX-FREEZE-001"
-STEADY_FPS = 5.0
-STEADY_SAMPLES = 4
 FROZEN_SAMPLES = 3
 FROZEN_S = 10.0
 CAUSE_WINDOW_S = 30.0
@@ -29,7 +28,7 @@ class FrozenPictureOracle(Oracle):
     def __init__(self) -> None:
         self._window: str | None = None
         self._pid: Any = None
-        self._steady = 0
+        self._drawing = SteadyDrawing()
         self._zeros: list[tuple[float, int]] = []
         self._reported: set[str] = set()
 
@@ -49,13 +48,12 @@ class FrozenPictureOracle(Oracle):
             self._reset()
             self._pid = pid
             return []
+        self._drawing.observe(frames, float(metrics.get("surface_fps") or 0.0))
         if frames > 0:
-            steady = float(metrics.get("surface_fps") or 0.0) >= STEADY_FPS
-            self._steady = self._steady + 1 if steady else 0
             self._zeros = []
             return []
-        if self._steady < STEADY_SAMPLES:
-            self._steady = 0
+        if not self._drawing.steady:
+            self._drawing.reset()
             return []
         self._zeros.append((event.ts, event.seq))
         seconds = event.ts - self._zeros[0][0]
@@ -84,5 +82,5 @@ class FrozenPictureOracle(Oracle):
         ]
 
     def _reset(self) -> None:
-        self._steady = 0
+        self._drawing.reset()
         self._zeros = []

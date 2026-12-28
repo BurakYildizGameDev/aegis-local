@@ -601,6 +601,12 @@ ekranı (UX-ERRDLG-001). Düşen oran ADR 0070'in kanıtı değildir: v1.5.0'ın
 uyarıları veriyor. İkinci çıkıştan sonra uygulamadan çıkışlar 418'den (beşinci tur) 4'e indi, ama uygulamalar farklı. Yedi
 uygulamada beşten az ekran görüldü.
 
+Yedi uygulamanın dördü ya az ekranlı ya da emülatörde olmayan donanımı istiyordu, üçünde neden araçtaydı (ADR 0071). Düzeltmeden
+önceki ve sonraki kod aynı 12 uygulamada tohum 1 ile birer kez koştu (52193471641, 52201395494; Pitcher'ın son hâli 52205333854).
+Görülen ekran: YtAlarm 2 → 53, Study Tracker 2 → 26, Pitcher 2 → 34, Etar 34 → 58, Exodus 28 → 23. Metni silen "×" düğmesine giden
+gönderim 71'den 0'a indi. Önceki kodun görmediği dört gerçek çökme bulundu (Hex Viewer, Standard'da iki, Study Tracker). Uygulama
+başına tek koşu olduğu için küçük farklar rastlantı olabilir. AnDraw'da seçiciden hâlâ dosya seçilemiyor, nedeni incelenmedi.
+
 - **Sonuç: 3. turdan itibaren bütün ölçütler geçti.** Sağlamlık 20/20 (geniş turda 100/100), etik denetim temiz
   (çevrimiçi koşularda fuzz yükü ve bileşen vakası yok, çevrimdışı koşularda ağ akışı yok), ağaç veren her uygulamada
   ≥ 5 ekran.

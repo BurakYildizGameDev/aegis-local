@@ -88,7 +88,8 @@ uv run aegis doctor --platform android
 uv run aegis run --platform android --artifact app.apk --duration 300
 ```
 
-Araç emülatörde sistemin dosya seçicisini de geçer: örnek dosya kaydeder, açar ya da iptal eder. Bağlı gerçek telefonda
+Araç emülatörde sistemin dosya seçicisini de geçer: örnek dosya kaydeder, açar ya da iptal eder. Bunun için koşu boyunca
+`Download` klasörüne dört küçük dosya (`aegis-ornek.*`) koyar. Bağlı gerçek telefonda
 seçim yapmaz.
 
 ### Windows

@@ -88,7 +88,7 @@ def _fuzzer(**cfg: object) -> Fuzzer:
 
 def _drain_case(fuzzer: Fuzzer, screen: ScreenState) -> list[Action]:
     steps = [fuzzer.next_action(screen, ScreenGraph())]
-    while fuzzer._queue:
+    while fuzzer._unfinished:
         steps.append(fuzzer.next_action(screen, ScreenGraph()))
     return [s for s in steps if s is not None]
 
@@ -259,7 +259,7 @@ def test_form_that_stays_open_gives_way_after_its_slice() -> None:
         first = fuzzer.next_action(note, graph)
         assert first is not None
         assert first.type is ActionType.INPUT_TEXT
-        while fuzzer._queue:
+        while fuzzer._unfinished:
             fuzzer.next_action(note, graph)
     step = fuzzer.next_action(note, graph)
     assert step is not None
@@ -797,3 +797,89 @@ def test_route_that_ends_in_another_game_is_given_up() -> None:
         assert fuzzer.next_action(other, graph) is None
     assert fuzzer.goal_failures == {"s:login": 2}
     assert fuzzer.next_action(menu, graph) is None
+
+
+def _compose_dialog(create_enabled: bool) -> ScreenState:
+    """Study Tracker'ın "ilk projeyi oluştur" penceresi: düğmelerin kimliği yok, yazısı içlerinde."""
+
+    def node(path: str, x: int, y: int, **kw: object) -> UIElement:
+        locator = Locator(
+            class_name="android.view.View",
+            structural_path=path,
+            bounds=Bounds(x1=x, y1=y, x2=x + 150, y2=y + 100),
+        )
+        return UIElement(element_id=path, element_type="button", locator=locator, bounds=locator.bounds, **kw)
+
+    return _screen(
+        "s:dialog",
+        node("0/1", 183, 1120, editable=True, clickable=True),
+        node("0/2", 524, 1352, clickable=True),
+        node("0/2/0", 560, 1380, text="取消"),
+        node("0/3", 697, 1352, clickable=True, enabled=create_enabled),
+        node("0/3/0", 760, 1380, text="创建"),
+    )
+
+
+def test_button_enabled_by_typing_is_the_submit() -> None:
+    """(ADR 0071) "Oluştur" yazınca açılıyor; düğme yazmadan önce seçildiği için hep "İptal"e basılıyordu."""
+    fuzzer = _fuzzer()
+    closed, opened = _compose_dialog(False), _compose_dialog(True)
+    for _ in range(2):  # alan dolu kalınca düğme ikinci vakada baştan açıktır
+        first = fuzzer.next_action(closed, ScreenGraph())
+        assert first is not None
+        assert first.type is ActionType.INPUT_TEXT
+        submit = fuzzer.next_action(opened, ScreenGraph())
+        assert submit is not None
+        assert submit.target is not None
+        assert (submit.params.get("submit"), submit.target.structural_path) == (True, "0/3")
+        closed = opened
+
+
+def test_cancel_is_never_the_guessed_submit() -> None:
+    fuzzer = _fuzzer()
+    dialog = _compose_dialog(False)
+    actions = [fuzzer.next_action(dialog, ScreenGraph()) for _ in range(3)]
+    assert all(a is not None and a.type is ActionType.INPUT_TEXT for a in actions)
+    field = _el("name", editable=True, y=100)
+    assert _submitted(_screen("s:x", field, _el("b1", text="Vazgeç", y=200))) is None
+    assert _submitted(_screen("s:y", field, _el("b1", text="Kapat", y=200), _el("go", text="Hesapla", y=300)))
+
+
+def test_submit_hidden_by_the_keyboard_is_still_pressed() -> None:
+    fuzzer = _fuzzer()
+    field, save = _el("name", editable=True, y=100), _el("save", text="Kaydet", y=900)
+    fuzzer.next_action(_screen("s:k", field, save), ScreenGraph())
+    covered = _screen("s:k", field, save).model_copy(
+        update={"elements": (field, _el("bold", text="B", y=500))}
+    )
+    # Form kimliği düğmeyi içerdiği için aynı form sayılması elle sağlanır: yalnız seçim sınanıyor.
+    assert fuzzer._submit_step is not None
+    action = fuzzer._submit(covered, fuzzer._submit_step)
+    assert action is not None
+    assert action.target is not None
+    assert action.target.resource_id == "p:id/save"
+
+
+def test_clear_button_of_a_search_box_is_not_the_submit() -> None:
+    """(ADR 0071) Exodus'ta 40 gönderimin 40'ı arama kutusunun "×" düğmesine gitti."""
+    assert not is_submit(_el("search_close_btn"))
+    assert not is_submit(_el("clear_search"))
+    assert is_submit(_el("search_button"))
+    assert is_submit(_el("b1", text="Kaydet ve kapat"))
+
+
+def test_inline_budget_holds_for_a_form_without_a_submit_button() -> None:
+    """Ölçüldü (kor4, Cryptomator): gönder düğmesi bulunamayınca sınıra bakılmadan yeni vaka açılıyordu;
+    keşif aynı formda art arda 239 metin yazdı."""
+    fuzzer = _fuzzer(inline_cases_per_screen=2)
+    form = _screen("s:bare", _el("a", editable=True, y=100), _el("b", editable=True, y=200))
+    graph = ScreenGraph()
+    typed = 0
+    while fuzzer.wants_inline(form) and typed < 50:
+        action = fuzzer.next_action(form, graph, inline=True)
+        if action is None:
+            break
+        assert action.type is ActionType.INPUT_TEXT
+        typed += 1
+    assert typed == 4  # iki vaka, iki alan
+    assert not fuzzer.wants_inline(form)
