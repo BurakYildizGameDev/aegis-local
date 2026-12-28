@@ -1,66 +1,106 @@
-# A-Faz 17 — gerçek uygulama turu. F-Droid'den, sürüm ve SHA-256 sabit (aynı APK her turda).
-# Adres: https://f-droid.org/repo/<paket>_<surum_kodu>.apk
-# ag: uygulamanın çalışmak için ağa ihtiyacı (bilgi; iki biçim de koşar).
-# ekran_agaci: false → uygulama erişilebilirlik ağacı vermiyor; kapsam ölçütü yerine sınırlama beklenir.
 uygulamalar:
-  markor:
-    paket: net.gsantner.markor
-    surum_kodu: 164
-    sha256: c29412e02d03e4f0511746a1bcef48c6b73fc1f70c1024fbf04903b0b3f4c485
-    arayuz: "Views (Java), düzenleyici"
-    ag: false
-  fossify-notes:
-    paket: org.fossify.notes
-    surum_kodu: 13
-    sha256: 5a56e0e39cc488e1f3b947d3801006d3b7450ec73c67f03195c64c5fd3b6bced
-    arayuz: "Views (Kotlin)"
-    ag: false
-  antennapod:
-    paket: de.danoeh.antennapod
-    surum_kodu: 3130095
-    sha256: 61ebc5e7fba80c671e227363dd43b62ee0a1b572a5dcb66593877a9131765b95
-    arayuz: "Views, karmaşık gezinme"
+  waistline:
+    paket: com.waist.line
+    surum_kodu: 31101
+    dosya: com.waist.line_31101.apk
+    sha256: 7b60de91f2bd4d37f1330499101c436a2ceddbcee1fd7ff37e54b750f339cb5a
+    arayuz: "Diet"
     ag: true
-  fdroid:
-    paket: org.fdroid.fdroid
-    surum_kodu: 2000053
-    sha256: dac55a0d17b1edf7e7286b48cfbd70c7c52fbb32a00af062c68830a437c47959
-    arayuz: "Views + Compose"
-    ag: true
-  feeder:
-    paket: com.nononsenseapps.feeder
-    surum_kodu: 4191
-    sha256: 6f52c11138b230d81ccaf2a73ffa1d8fcf036e6be90be8622dfa3ae2d8aee2f8
-    arayuz: "Compose"
-    ag: true
-  libresudoku:
-    paket: com.kaajjo.libresudoku
-    surum_kodu: 22
-    sha256: 1e93d2be2e234cdb2e38c79c539542a72cbe0330a0d1da1eeb0c8ce544e12d57
-    arayuz: "Compose, ızgara"
+  notally:
+    paket: com.omgodse.notally
+    surum_kodu: 57
+    dosya: com.omgodse.notally_57.apk
+    sha256: 545050cd6da0d5ab2b6a3c7c73e8ca26b4de8225db948fa6eb630512ffb0eb56
+    arayuz: "Note"
     ag: false
-  wikipedia:
-    paket: org.wikipedia
-    surum_kodu: 50622
-    sha256: 16741bce50de62cd50dee015d4ff1d48708aabd5233760d36b3601903e37212f
-    arayuz: "Views + WebView"
-    ag: true
-  keepassdx:
-    paket: com.kunzisoft.keepass.libre
-    surum_kodu: 46001
-    sha256: cde526a573655712f2de40103bf42933d2379157416438f2ef6b3e8dbb4d4ea4
-    arayuz: "Views; gizlilik negatif kontrolü"
+  e-passport-reader:
+    paket: com.tananaev.passportreader
+    surum_kodu: 23
+    dosya: com.tananaev.passportreader_23.apk
+    sha256: ca0d9079a48545ea2258c0d0af2536d6d1510e1853cfde3a0830daa5930a43c2
+    arayuz: "Connectivity, Security"
     ag: false
-  localsend:
-    paket: org.localsend.localsend_app
-    surum_kodu: 651
-    sha256: 6eabd6a6074b2f03632cf521244d4d972bfdd4b9e9dfd201002cb9240930359b
-    arayuz: "Flutter"
+  cryptomator:
+    paket: org.cryptomator.lite
+    surum_kodu: 3263
+    dosya: org.cryptomator.lite_3263.apk
+    sha256: ed5b5a34282486ec1b8903de7f3688e79ce7a11da145475d56af74e696384c53
+    arayuz: "Cloud Storage & File Sync"
     ag: true
-  puzzles:
-    paket: name.boyle.chris.sgtpuzzles
-    surum_kodu: 149
-    sha256: 6b36d5537984523c57984a784156eb853a92c940fded286483687484f3d652e4
-    arayuz: "Özel çizim (canvas)"
+  sehat:
+    paket: com.rouf.saht
+    surum_kodu: 3
+    dosya: com.rouf.saht_3.apk
+    sha256: d2e9ce63a57f6dd96209dd8b0947c786f2d545850b051fed6733f7449c0d0c33
+    arayuz: "Health Manager"
     ag: false
-    ekran_agaci: false
+  drill-press-assistant:
+    paket: fr.mgth.drillpress
+    surum_kodu: 1
+    dosya: fr.mgth.drillpress_1.apk
+    sha256: a3a94a29bb77c803ad09cf6eee232da802f64571fc17f3896cb3d417e6eec52e
+    arayuz: "Science & Education"
+    ag: false
+  why-am-i-here:
+    paket: dev.cena.whyiamhere
+    surum_kodu: 7
+    dosya: dev.cena.whyiamhere_7.apk
+    sha256: 82fc2c66db147ae2ec23076a04a50fffee59fcea2b3138c67437c5765f4298c4
+    arayuz: "Digital Wellbeing"
+    ag: false
+  xed-editor:
+    paket: com.rk.xededitor
+    surum_kodu: 107
+    dosya: com.rk.xededitor_107.apk
+    sha256: 83a2a33efb2fb91d5e4c625c895c3d50dce7ebecda240421ba5935e594e8e14c
+    arayuz: "Text Editor"
+    ag: true
+  variometer:
+    paket: info.altimeter.variometer
+    surum_kodu: 4
+    dosya: info.altimeter.variometer_4.apk
+    sha256: 624b22aa8741ad85583e9908e910be168e8aecc115fbf6f7e838de615f84965e
+    arayuz: "Navigation"
+    ag: false
+  untracker:
+    paket: me.zhanghai.android.untracker
+    surum_kodu: 9
+    dosya: me.zhanghai.android.untracker_9.apk
+    sha256: 1519c6534426068ed8aef7706b8e803cf252b812cb92def64cdd4db50eaeb23c
+    arayuz: "Internet"
+    ag: true
+  readeck-app:
+    paket: de.readeckapp
+    surum_kodu: 1200
+    dosya: de.readeckapp_1200.apk
+    sha256: 9024fa2778281837fe257d32bbad817f0752fc8bc4e4ca33a73a20670a435726
+    arayuz: "Bookmark"
+    ag: true
+  motp:
+    paket: org.cry.otp
+    surum_kodu: 31
+    dosya: org.cry.otp_31.apk
+    sha256: 180cceceb6c0d74fa2ed47b566bedea7946b700654a1eff82c61ac9fa1c92254
+    arayuz: "Password & 2FA"
+    ag: false
+  nutrixious:
+    paket: org.ledjlale.Nutrixious
+    surum_kodu: 100011
+    dosya: org.ledjlale.Nutrixious_100011.apk
+    sha256: 9a4e305ff34a783c8a01c23507f76263f7dd3802c55da4f389da3a334c438f6d
+    arayuz: "Diet, Sports & Health"
+    ag: true
+  pitcher:
+    paket: com.k1.pitcher
+    surum_kodu: 15
+    dosya: com.k1.pitcher_15.apk
+    sha256: 967e767ad05ffe5a094bd432aa303de1b2af15b19af7106dc22a973705fe9801
+    arayuz: "Local Media Player, Music Practice Tool"
+    ag: false
+  study-tracker:
+    paket: com.edward.studytracker
+    surum_kodu: 7
+    dosya: com.edward.studytracker_7.apk
+    sha256: c4a8b041eaea21d6d0a776c1ec8e13979fa2057e921d7a73b46740c7bb57e6eb
+    arayuz: "Science & Education"
+    ag: false
