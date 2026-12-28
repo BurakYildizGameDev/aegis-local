@@ -75,8 +75,11 @@ FAULTY_PENALTY = 3
 MAX_GOAL_FAILURES = 3
 BACK_SIG = "back"
 STALE_LIMIT = 12
+BLANK_WAIT_MS = 5000
+BLANK_WAIT_LIMIT = 3  # içeriksiz ekranda sonuçsuz kalan en çok bu kadar bekleme
 CLIMB_BACKS = 3  # üst pencereye dönmek için ana pencere adayında en çok bu kadar BACK
 BRANCH_HOLD = 4  # payı dolan dalda BACK pencereyi kapatmadıysa yeniden denemeden önceki karar sayısı
+_RESTARTING = frozenset({ActionType.ROTATE, ActionType.BACK})
 _TITLE_SEPARATOR = re.compile(r"\s[-–—]\s")
 
 
@@ -116,6 +119,8 @@ class UnvisitedFirst(ExplorationStrategy):
         self._plan: list[Action] = []
         self._goal: str | None = None
         self.goal_failures: dict[str, int] = {}
+        self._blank_waits: dict[str, int] = {}  # ekran → art arda sonuçsuz kalan bekleme
+        self._waited_on: str | None = None
 
     def on_device(self, device: DeviceInfo) -> None:
         self.grid.on_device(device)
@@ -146,6 +151,28 @@ class UnvisitedFirst(ExplorationStrategy):
         self._plan = []
         self._goal = None
 
+    def _wait_for_content(self, screen: ScreenState, candidates: list[Candidate]) -> Action | None:
+        """Uygulamanın ekranı bomboşsa (yazı da denetim de yok) içerik beklenir (ADR 0073).
+
+        Kalan adaylar yalnız döndürme ve BACK olur; ikisi de ekranı baştan açtırdığı için yavaş yüklenen
+        uygulama hiç dolmuyordu. Bekleme `BLANK_WAIT_LIMIT` kez sonuçsuz kalırsa bu ekranda bırakılır."""
+        here = screen.screen_hash
+        if self._waited_on is not None:
+            if self._waited_on == here:
+                self._blank_waits[here] = self._blank_waits.get(here, 0) + 1
+            else:
+                self._blank_waits.pop(self._waited_on, None)  # bekleme işe yaradı
+            self._waited_on = None
+        if (
+            not screen.is_target_app
+            or any(c.action.type not in _RESTARTING for c in candidates)
+            or any(e.text or e.content_desc for e in screen.elements)
+            or self._blank_waits.get(here, 0) >= BLANK_WAIT_LIMIT
+        ):
+            return None
+        self._waited_on = here
+        return Action(action_id="", type=ActionType.WAIT, params={"ms": BLANK_WAIT_MS}, origin="explorer")
+
     # ------------------------------------------------------------ seçim
     def next_action(
         self, screen: ScreenState, graph: ScreenGraphView, rng: random.Random, budget: BudgetView
@@ -174,6 +201,8 @@ class UnvisitedFirst(ExplorationStrategy):
             return self._fresh(self._plan.pop(0))
 
         candidates = build_candidates(screen, self.capabilities, self.policy, rng, include_rotate=True)
+        if (wait := self._wait_for_content(screen, candidates)) is not None:
+            return wait
         safe = [c for c in candidates if not c.dangerous]
         if len(safe) > 1 and leaves_app(graph, h, BACK_SIG):
             safe = [c for c in safe if c.signature != BACK_SIG]  # (W9b) BACK burada uygulamayı kapatıyor
