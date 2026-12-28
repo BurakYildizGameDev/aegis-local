@@ -9,7 +9,8 @@ başka bir uygulamadır; araç yalnızca geri dönünce o düğmelerin arkasınd
 - `button1`: "Kaydet", "Bu klasörü kullan" ve onay pencerelerinin olumlu düğmesi. Etkinse seçim hazırdır.
 - Etkin olmayan `button1`: klasör seçimi, bu klasör verilemez. Bir alt klasöre girilir.
 - `button1` yok: dosya açma. Listedeki seçilebilir dosyalar sırayla seçilir. Dosyayı klasörden ve
-  "diğer uygulamalar" satırından adının altındaki boyut ayırır (ızgarada `details`, listede `metadata`, Android 11'in listesinde `size`).
+  "diğer uygulamalar" satırından adının altındaki boyut ayırır
+  (ızgarada `details`, listede `metadata`, Android 11'in listesinde `size`).
 """
 
 from __future__ import annotations
