@@ -351,6 +351,8 @@ class Fuzzer:
             # form 1,5 sn sonra kapanıyor, sıradaki metin kapanan forma yazılıp kayboluyordu.
             self.requeue_interrupted()
             self._drop_case()
+            if inline and not self.wants_inline(screen):
+                return None  # gönder düğmesi bulunamadı ve satır içi pay bitti: sıra keşfin
         plan = self._plan_for(screen)
         if not inline and plan is not None and plan.pending and plan.done and plan.done % FORM_SLICE == 0:
             action = self._navigate(screen, graph, below=plan.done)
