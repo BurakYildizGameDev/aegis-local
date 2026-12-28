@@ -732,6 +732,10 @@ class AndroidDriver(BaseDriver):
                 self._connect().click(x, y)
             except Exception:  # pencere açık kalırsa keşif onun arkasında kilitlenir
                 self.adb.shell("input", "tap", str(x), str(y))
+        elif decision.choice == "scroll":
+            width, height = self._screen_size
+            middle, start, end = str(width // 2), str(height * 8 // 10), str(height * 3 // 10)
+            self.adb.shell("input", "swipe", middle, start, middle, end, "400")
         elif decision.choice != "wait":
             performer.perform(Action(action_id="", type=ActionType.BACK, origin="recovery"), screen)
         self._events.append(

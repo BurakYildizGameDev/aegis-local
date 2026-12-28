@@ -146,8 +146,32 @@ def test_downloads_is_not_tried_forever_when_no_file_fits() -> None:
         elements(f"ui_picker_{n}.xml") for n in ("audio_recent", "audio_roots", "video_downloads")
     )
     for _ in range(2):
-        for shown in (recent, recent, recent, roots, none_fit, none_fit):
-            assert decide_picker(shown, state, True).choice != "cancel"
-        assert decide_picker(none_fit, state, True).choice == "cancel"
+        shown = (recent, recent, recent, roots, none_fit, none_fit, none_fit, none_fit)
+        assert [decide_picker(s, state, True).choice for s in shown] == [
+            *("wait", "wait", "menu", "downloads"),
+            *("wait", "scroll", "scroll", "cancel"),
+        ]
         state.closed()
     assert [decide_picker(recent, state, True).choice for _ in range(3)] == ["wait", "wait", "cancel"]
+
+
+def test_file_below_the_fold_is_reached_by_scrolling() -> None:
+    """(ADR 0071) Yatayda uygun dosya listenin görünmeyen kısmında kalıyordu (Pitcher, AnDraw)."""
+    state = PickerState()
+    full = elements("ui_picker_audio_downloads.xml")
+    cut = [e for e in full if e.enabled is False or not e.text.startswith("aegis-ornek.wav")]
+    recent, roots = elements("ui_picker_audio_recent.xml"), elements("ui_picker_audio_roots.xml")
+    shown = [recent, recent, recent, roots, cut, cut, cut, full]
+    choices = [decide_picker(s, state, True).choice for s in shown]
+    assert choices[-4:] == ["wait", "scroll", "scroll", "file"]
+
+
+def test_driver_scrolls_the_picker_list(tmp_path: Path) -> None:
+    driver, adb, _device, target = build(tmp_path, [fixture("ui_compose_main.xml")])
+    driver.setup(target, None)
+    grey = tuple(elements("ui_picker_video_downloads.xml"))
+    shown = driver.get_screen().model_copy(update={"foreground_app": PICKER[0], "elements": grey})
+    driver._picker = PickerState(route="downloads", waits=2)
+    driver._screen_size = (1080, 2400)
+    assert driver._handle_dialog(shown)
+    assert ("shell", "input swipe 540 1920 540 720 400") in adb.calls

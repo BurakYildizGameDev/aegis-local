@@ -26,7 +26,7 @@ istiyor. Üçünde neden araçtaydı; 425 kayıtta sayıldı:
 2. **Emülatöre dört örnek dosya konur** (ses, resim, PDF, metin; `Download/aegis-ornek.*`). Koşu bitince guard siler.
    Fiziksel cihaza konmaz. Seçici, uygulamanın kabul ettiği dosyaları sırayla seçer; soluk duranlara dokunmaz.
    "Son dosyalar" listesi sesleri göstermez (Android 11, 14 ve 16'da ölçüldü), bu yüzden boş listeden "İndirilenler"e
-   geçilir. Orada da uygun dosya çıkmazsa iki denemeden sonra bırakılır.
+   geçilir; yatayda uygun dosya görünmeyen kısımda kalabildiği için liste kaydırılır. Orada da uygun dosya çıkmazsa iki denemeden sonra bırakılır.
 3. **Üç özel izin baştan verilir:** `SCHEDULE_EXACT_ALARM`, `USE_FULL_SCREEN_INTENT`, `SYSTEM_ALERT_WINDOW`. Yalnız
    manifestinde isteyen uygulamaya ve `grant_runtime_permissions` açıkken. Veri silme ve yeniden kurmadan sonra yinelenir.
 
