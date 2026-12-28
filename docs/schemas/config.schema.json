@@ -763,6 +763,12 @@
           "title": "Toggle Options",
           "type": "boolean"
         },
+        "valid_cases_per_form": {
+          "default": 2,
+          "minimum": 0,
+          "title": "Valid Cases Per Form",
+          "type": "integer"
+        },
         "valid_values": {
           "additionalProperties": {
             "type": "string"

@@ -249,6 +249,8 @@ class FuzzSection(ConfigModel):
     # explore.inline_fuzz: keşif yeni bir form ekranı görünce o ekranda (ve aynı adlı pencerede toplam) hemen
     # çalıştırılan vaka sayısı
     inline_cases_per_screen: int = Field(default=2, ge=0)
+    # Keşifte form başına, bütün alanları geçerli değerle yapılan gönderim
+    valid_cases_per_form: int = Field(default=2, ge=0)
     # Gönderimde diğer alanlara yazılan geçerli değerler; `{canary}` yeni canary ile değişir.
     valid_values: dict[str, str] = Field(
         default_factory=lambda: {
