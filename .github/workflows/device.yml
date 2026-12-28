@@ -148,7 +148,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           pkill -f test-targets/backend/serve.py || true  # testler kendi temiz sunucusunu açar
-          uv run pytest -m device -vv -rs --basetemp="$RUNNER_TEMP/pytest"
+          uv run pytest -m device -vv -s -rs --basetemp="$RUNNER_TEMP/pytest"
       - if: always()
         uses: actions/upload-artifact@v7.0.2
         with:
