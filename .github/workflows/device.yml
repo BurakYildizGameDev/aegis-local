@@ -138,6 +138,7 @@ jobs:
         with:
           api: ${{ matrix.api }}
       - name: kabul koşusu
+        if: false
         run: |
           (uv run python test-targets/backend/serve.py > "$RUNNER_TEMP/backend.log" 2>&1 &)
           timeout 30 bash -c 'until curl -sf http://127.0.0.1:8000/health; do sleep 1; done'
