@@ -9,6 +9,7 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 - HTML raporda bulgular teknik tablolardan önce gelir, koyu temada bağlantılar okunur, kod parçaları ayırt edilir.
 
 ### Düzeltildi
+- Bellekte kalan ekran görülünce kanıt başka dokunuştan önce toplanır; uygulama hemen ardından çökerse sızıntı artık kaybolmaz (ADR 0084).
 - Keşif önce hiç görülmemiş öğeye dokunur; tanıdık menü düğmeleri, uzun listelerin kalan satırları ve yinelenen ekran döndürmeleri sona kalır (ADR 0083).
 - Oyun iki ölçümün arasında donarsa da `UX-FREEZE-001` bildirilir (ADR 0072).
 - Ağ kaosu fazı, bir süre ulaşamadığı düğmeyi ekranda yeniden görünce kullanır; faz istek göndermeden bitmez (ADR 0072).

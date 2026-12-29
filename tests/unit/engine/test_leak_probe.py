@@ -16,7 +16,7 @@ from aegis.core.severity import SeverityRules
 from aegis.drivers.fake.app_model import FakeAppModel
 from aegis.drivers.fake.driver import FakeDriver
 from aegis.engine import leak_probe
-from aegis.engine.leak_probe import MAX_PROBES, REOPENS, LeakProbe
+from aegis.engine.leak_probe import MAX_PROBES, MAX_PROOFS, PROOF_WAIT_S, REOPENS, LeakProbe
 from aegis.engine.screen_graph import ScreenGraph
 from aegis.engine.strategies.base import BudgetView, ExplorationStrategy, ScreenGraphView
 from aegis.oracles.memory_trend import ACTIVITY_LEAK, MemoryTrendOracle
@@ -131,6 +131,40 @@ def test_proof_samples_end_even_if_exploration_ended() -> None:
     assert probe.on_telemetry(_sample(1), may_probe=False) is None
 
 
+def _jump(probe: LeakProbe, pid: int = 1) -> None:
+    """Sayı tek ölçümde eşiğe çıkar (sızıntılı ekran döndürülüp kapatıldı)."""
+    probe.observe(_screen("Main"))
+    probe.on_telemetry(_sample(0, pid=pid))
+    probe.observe(_screen("Leaky"))
+    probe.observe(_screen("Main"))
+    assert probe.on_telemetry(_sample(2, pid=pid)) is None
+
+
+def test_count_that_reaches_the_threshold_is_measured_again_and_only_once_when_proven() -> None:
+    probe = LeakProbe()
+    _jump(probe)
+    assert probe.wants_sample
+    assert probe.wait_s == 0
+    probe.on_telemetry(_sample(2), may_probe=False)
+    assert probe.wait_s == PROOF_WAIT_S  # geçici tutma bitsin
+    probe.on_telemetry(_sample(2), may_probe=False)
+    assert not probe.wants_sample
+    _jump(probe, pid=2)
+    assert not probe.wants_sample
+
+
+def test_temporary_hold_costs_a_limited_number_of_proofs() -> None:
+    probe = LeakProbe()
+    taken = 0
+    for pid in range(1, MAX_PROOFS + 3):
+        _jump(probe, pid)
+        taken += probe.wants_sample
+        while probe.wants_sample:
+            probe.on_telemetry(_sample(0, pid=pid), may_probe=False)
+            assert probe.wait_s == 0
+    assert taken == MAX_PROOFS
+
+
 def test_total_number_of_probes_is_limited() -> None:
     probe = LeakProbe()
     probe.observe(_screen("Main"))
@@ -237,3 +271,90 @@ def test_leak_opened_once_is_confirmed_and_a_temporary_hold_is_not(
     assert [p["window"] for p in probes][:1] == ([".Leaky"] if limit else [])
     found = [e for e in events if e.kind == "finding" and ACTIVITY_LEAK in str(e.data)]
     assert bool(found) is expected
+
+
+class _HoldsTwo(FakeDriver):
+    """Sızıntılı ekran kapanınca iki ekran tutulur; `leaks=False` ise 5 sn sonra bırakılır (zamanlayıcı)."""
+
+    leaks = True
+    closed_at: float | None = None
+    _was = ""
+
+    def get_screen(self) -> ScreenState:
+        screen = super().get_screen()
+        if self._was == ".Leaky" and screen.window_name == ".Main":
+            self.closed_at = self.clock.now()
+        self._was = screen.window_name
+        return screen
+
+    def collect_telemetry(self) -> TelemetrySnapshot:
+        self.get_screen()
+        snapshot = super().collect_telemetry()
+        fresh = self.closed_at is not None and (self.leaks or self.clock.now() - self.closed_at < 5)
+        extra = {"activities": (2.0 if fresh else 0.0) + 1.0, "activity_records": 1.0, "gc_forced": 1.0}
+        return snapshot.model_copy(update={"metrics": extra})
+
+
+class _OpensLeakSecond(ExplorationStrategy):
+    name = "opens_leak_second"
+    turn = 0
+
+    def next_action(
+        self, screen: ScreenState, graph: ScreenGraphView, rng: random.Random, budget: BudgetView
+    ) -> Action:
+        if screen.window_name != ".Main":
+            return Action(action_id="", type=ActionType.BACK, origin="explorer")
+        self.turn += 1
+        return Action(
+            action_id="",
+            type=ActionType.TAP,
+            target=screen.elements[0 if self.turn == 2 else 1].locator,
+            origin="explorer",
+        )
+
+
+@pytest.mark.parametrize("leaks", [True, False], ids=["sizinti", "zamanlayici"])
+def test_leak_is_proven_before_the_next_action(tmp_path: Path, leaks: bool) -> None:
+    model = FakeAppModel.model_validate(
+        {
+            "app_id": "com.aegis.fake.leak",
+            "start": "home",
+            "screens": {
+                "home": {
+                    "window": ".Main",
+                    "elements": [
+                        {"id": "leak", "type": "button", "text": "Aç", "goto": "leaky"},
+                        {"id": "other", "type": "button", "text": "Diğer", "goto": "other"},
+                    ],
+                },
+                "leaky": {"window": ".Leaky", "elements": [{"id": "t", "type": "text", "text": "x"}]},
+                "other": {"window": ".Other", "elements": [{"id": "u", "type": "text", "text": "y"}]},
+            },
+        }
+    )
+    cfg = RunConfig.model_validate(
+        {
+            "run": {
+                "duration_s": 60,
+                "settle_ms": 100,
+                "phases": ["explore"],
+                "phase_ratios": {"explore": 1.0, "fuzz": 0.0, "stress": 0.0, "net_chaos": 0.0},
+            },
+            "telemetry": {"sample_every_n_actions": 1},
+        }
+    )
+    driver = _HoldsTwo(model, FakeClock())
+    driver.leaks = leaks
+    _, events, _ = run_fake(tmp_path, model, cfg=cfg, driver=driver, strategy=_OpensLeakSecond(), oracles=[])
+    samples = [
+        (i, e.data["snapshot"]["metrics"]["activities"], e.data["snapshot"]["timestamp"])
+        for i, e in enumerate(events)
+        if e.kind == "telemetry"
+    ]
+    first = next(n for n, (_, held, _) in enumerate(samples) if held == 3.0)
+    start, second, third = samples[first : first + 3]
+    between = [e.kind for e in events[start[0] : third[0]]]
+    assert "action_planned" not in between  # hiçbir dokunuş süreci öldürme fırsatı bulmaz
+    assert second[1] == 3.0
+    assert third[2] - second[2] >= PROOF_WAIT_S
+    assert third[1] == (3.0 if leaks else 1.0)
