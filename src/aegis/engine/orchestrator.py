@@ -1267,6 +1267,28 @@ class Orchestrator:
         self._observe(screen)
         if self.evidence is not None:
             self.evidence.on_screen(screen, new_screen)
+        if self._pending is not None and self._pending[2].params.get("submit"):  # geçici teşhis
+            before, _, sent, _ = self._pending
+            old = {(e.text, e.content_desc) for e in before.elements}
+            self._emit(
+                "technical",
+                {
+                    "name": "teshis_gonderim",
+                    "type": sent.type.value,
+                    "target": (sent.target.resource_id or sent.target.text or sent.target.content_desc) if sent.target else None,
+                    "same_window": screen.window_name == before.window_name and screen.is_target_app,
+                    "same_hash": screen.screen_hash == before.screen_hash,
+                    "fields": [
+                        [e.locator.resource_id, e.hint[:60], e.text[:60]] for e in before.elements if e.editable
+                    ][:10],
+                    "fields_after": [[e.locator.resource_id, e.text[:60]] for e in screen.elements if e.editable][:10],
+                    "new_texts": [
+                        [e.locator.resource_id, (e.text or e.content_desc)[:120]]
+                        for e in screen.elements
+                        if (e.text or e.content_desc) and (e.text, e.content_desc) not in old and not e.editable
+                    ][:15],
+                },
+            )
         self._settle(screen)
         return screen
 
