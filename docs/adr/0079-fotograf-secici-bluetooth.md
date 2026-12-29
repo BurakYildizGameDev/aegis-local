@@ -29,7 +29,9 @@ Arkalarındaki ekranlar hiç görülmedi.
 
 ## Sonuçlar
 
-- Yapı Android 13, 14 ve 15 emülatörlerinin gerçek ekranlarından alındı (koşu 52410369603). Seçici Android 13'te
+- Android 16'da seçici ayrı bir uygulamadır (`com.google.android.photopicker`) ve öğelerinin kimliği yoktur. Seçimden
+  sonra fotoğrafların ardından gelen alt çubuğun son düğmesi ("Bitti") kullanılır.
+- Yapı Android 13, 14, 15 ve 16 emülatörlerinin gerçek ekranlarından alındı (koşu 52410369603). Seçici Android 13'te
   yalnız fotoğraf isteyen çağrıda çıkıyor; genel dosya isteği orada dosya seçiciyi açıyor.
 - Medya silme ve değiştirme onayları aynı pakettedir; onlar onaylanmaz, geri dönülür.
 - Pil iyileştirmesi sorusu (13 uygulama, 45 geri dönüş) bu karara girmedi: gerçek ekranı henüz alınamadı.
