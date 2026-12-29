@@ -261,6 +261,47 @@ def test_grid_takes_over_when_only_guessed_labels_are_left(tmp_path: Path, guess
     assert any(t["class_name"] == "grid" for t in taps) is guess
 
 
+class UntappableDriver(FakeDriver):
+    """Block'Buster, SolitaireCG: dokunmayı kendi işleyen tahta ağaçta tıklanabilir görünmüyor."""
+
+    long_clickable = False
+
+    def get_screen(self) -> ScreenState:
+        screen = super().get_screen()
+        board = {"clickable": False, "long_clickable": self.long_clickable}
+        return screen.model_copy(
+            update={"elements": tuple(e.model_copy(update=board) for e in screen.elements)}
+        )
+
+
+class LongPressOnlyDriver(UntappableDriver):
+    long_clickable = True
+
+
+@pytest.mark.parametrize("driver", [UntappableDriver, LongPressOnlyDriver])
+def test_board_without_tappable_elements_is_tapped_by_grid(
+    tmp_path: Path, driver: type[UntappableDriver]
+) -> None:
+    model = FakeAppModel.model_validate(
+        {
+            "app_id": "com.fake.board",
+            "start": "main",
+            "screens": {"main": {"window": "Main", "elements": [{"id": "tahta", "text": "Puan: 0"}]}},
+        }
+    )
+    _, events, _ = run_fake(
+        tmp_path,
+        model,
+        cfg=explore_config(60),
+        strategy=UnvisitedFirst(frozenset(Capability)),
+        driver=driver(model, FakeClock()),
+    )
+    planned = [e.data["action"] for e in events if e.kind == "action_planned"]
+    grid = [a for a in planned if a["type"] == "tap" and a["target"]["class_name"] == "grid"]
+    idle = [a for a in planned if a["origin"] == "explorer" and a["type"] in {"rotate", "long_press"}]
+    assert len(grid) > 3 * len(idle)
+
+
 def switches(closable: bool) -> FakeAppModel:
     """Ayar ekranı: anahtarlar içeriği değiştirir (donuk değil) ama ekran kimliği aynı kalır."""
     pages = {
