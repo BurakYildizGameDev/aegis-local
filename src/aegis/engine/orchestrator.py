@@ -104,6 +104,10 @@ ANR_LOOKBACK_S = 10.0
 MAX_TRAP_RESTARTS = 2  # çıkışsız aynı ekran için en çok bu kadar yeniden başlatma (ADR 0065)
 COOL_DOWN_AFTER = 3  # uygulamayı geri getirmeyen bu kadar kurtarmadan sonra denemeler arasında beklenir
 COOL_DOWN_MAX_S = 6.0
+# Uygulama hiç görülmeden bu kadar kurtarma zaman aşımına uğradıysa ve ilkinden beri bu kadar süre geçtiyse
+# cihaz kilitlenmiştir (ADR 0077). Kısa donmalar kendiliğinden geçtiği için yalnız sayıya bakılmaz.
+HUNG_DEVICE_TIMEOUTS = 3
+HUNG_DEVICE_S = 180.0
 LAST_EVENTS_WAIT_S = 1.0  # koşu biterken son eylemin geç gelen olayları için
 ANR_INPUT_TIMEOUT_S = 5.0  # ANR, tetikleyen girdiden en az bu kadar sonra ilan edilir
 # Oracle'lara verilen olay türleri; `finding` gibi motorun kendi ürettikleri geri beslenmez.
@@ -308,6 +312,7 @@ class Orchestrator:
         self._foreign_actions = 0
         self._trap_restarts: Counter[str] = Counter()  # çıkışsız ekran → yeniden başlatma
         self._futile_recoveries = 0  # uygulama en son görüldüğünden beri yapılan kurtarmalar
+        self._recovery_timeouts: list[float] = []  # bunlardan komutu zaman aşımına uğrayanların zamanı
         self._rerun_flows = False
         # Sırlar: `${env:}` ile çözülen değerler + setup flow'da `secret: true` işaretli değerler (düz
         # yazılmış olsa bile). Aksiyonlarda, cihaz olaylarında ve depolama taramasında maskelenir.
@@ -1123,6 +1128,7 @@ class Orchestrator:
             return
         self._was_target = True
         self._foreign_actions = self._futile_recoveries = 0
+        self._recovery_timeouts = []
         wait, stuck = self.chaos.watch(
             screen,
             self.ctx.clock.now(),
@@ -1545,6 +1551,11 @@ class Orchestrator:
                 "recovery",
                 {"reason": problem.value, "step": "failed", "error": f"{type(exc).__name__}: {exc}"[:300]},
             )
+            if isinstance(exc, DriverTimeout):
+                times = self._recovery_timeouts
+                times.append(self.ctx.clock.now())
+                if len(times) >= HUNG_DEVICE_TIMEOUTS and times[-1] - times[0] >= HUNG_DEVICE_S:
+                    self._stop_reason = "driver_unresponsive"
             return  # sonraki tick yeniden dener (ardışık sayaç sınırı korur)
         if not outcome.ok:
             self._stop_reason = outcome.stop_reason or "unrecoverable"
