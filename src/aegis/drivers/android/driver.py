@@ -723,8 +723,12 @@ class AndroidDriver(BaseDriver):
         if dialog.kind is DialogKind.DOCUMENTS_UI:
             step = file_picker.decide_picker(screen.elements, self._picker, self.device_info().is_emulator)
             decision = DialogDecision(step.choice, step.target)
+        elif dialog.kind is DialogKind.BLUETOOTH and not self.device_info().is_emulator:
+            decision = DialogDecision("deny", dialog.buttons["button2"])  # kullanıcının telefonunda açılmaz
         else:
             decision = decide(dialog, self.cfg.permission_dialog_policy, self.rng, self._dialogs)
+        if dialog.kind is DialogKind.BLUETOOTH and decision.choice == "allow" and self.guard is not None:
+            self.guard.record_bluetooth()
         performer, _, _ = self._require()
         if decision.button is not None:
             x, y = decision.button.bounds.center

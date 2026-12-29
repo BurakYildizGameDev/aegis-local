@@ -22,7 +22,17 @@ from dataclasses import dataclass
 
 from aegis.core.models import UIElement
 
-PACKAGES = frozenset({"com.android.documentsui", "com.google.android.documentsui"})
+DOCUMENTS = frozenset({"com.android.documentsui", "com.google.android.documentsui"})
+# Android 13'ten beri fotoğraf ve video için ayrı bir seçici var; Android 16'da ayrı bir uygulama (ADR 0079).
+PHOTOS = frozenset(
+    {
+        "com.android.providers.media.module",
+        "com.google.android.providers.media.module",
+        "com.android.photopicker",
+        "com.google.android.photopicker",
+    }
+)
+PACKAGES = DOCUMENTS | PHOTOS
 MAX_STEPS = 8  # boş listeden "İndirilenler"e geçiş (2 bekleme, 2 dokunma), bekleme, 2 kaydırma, seçim
 MAX_WAITS = 2
 MAX_SCROLLS = 2
@@ -104,7 +114,10 @@ def decide_picker(elements: Sequence[UIElement], state: PickerState, allowed: bo
 
 def step(elements: Sequence[UIElement], turn: int = 0) -> PickerStep | None:
     """`turn`: listede birden çok dosya varsa her seçimde sıradaki alınır (ADR 0071)."""
-    own = [e for e in elements if str(e.attributes.get("package", "")) in PACKAGES]
+    photos = [e for e in elements if str(e.attributes.get("package", "")) in PHOTOS]
+    if photos:
+        return _photo_step(photos, turn)
+    own = [e for e in elements if str(e.attributes.get("package", "")) in DOCUMENTS]
     confirm = next((e for e in own if _id(e) == "button1"), None)
     if confirm is not None and confirm.enabled:
         return PickerStep("confirm", confirm)
@@ -120,6 +133,22 @@ def step(elements: Sequence[UIElement], turn: int = 0) -> PickerStep | None:
         if confirm is not None and not is_file and title.text.casefold() not in _RESERVED_FOLDERS:
             return PickerStep("folder", title)
     return None
+
+
+def _photo_step(own: Sequence[UIElement], turn: int) -> PickerStep | None:
+    """Tek seçimde fotoğrafa dokunmak yeter; çoklu seçimde ardından "Ekle" (`button_add`) çıkar. Fotoğrafı
+    "Albümler" sekmesinden ve düğmelerden uzun basılabilmesi ayırır (açıklaması cihazın dilinde).
+
+    Android 16'da kimlik yok: seçilince listenin ardından alt çubuk gelir, son düğmesi "Bitti"dir."""
+    add = next((e for e in own if _id(e) == "button_add" and e.enabled), None)
+    if add is not None:
+        return PickerStep("confirm", add)
+    tiles = [e for e in own if e.clickable and e.long_clickable and e.enabled and not _id(e)]
+    if tiles and str(tiles[-1].attributes.get("package", "")).endswith(".photopicker"):
+        bar = [e for e in own[own.index(tiles[-1]) + 1 :] if e.clickable and e.enabled]
+        if bar:
+            return PickerStep("confirm", bar[-1])
+    return PickerStep("file", tiles[turn % len(tiles)]) if tiles else None
 
 
 def _entries(own: Sequence[UIElement]) -> list[tuple[UIElement, bool]]:
@@ -142,7 +171,7 @@ def _roots_button(elements: Sequence[UIElement]) -> UIElement | None:
     """Boş "Son dosyalar" listesinin sol üstündeki menü düğmesi. Ölçüldü (Android 11, 14, 16): ses
     dosyaları bu listede hiç çıkmıyor, "İndirilenler"de çıkıyor (ADR 0071). Kaydetme ve klasör
     ekranında kullanılmaz."""
-    own = [e for e in elements if str(e.attributes.get("package", "")) in PACKAGES]
+    own = [e for e in elements if str(e.attributes.get("package", "")) in DOCUMENTS]
     if any(_id(e) == "button1" for e in own):
         return None
     buttons = [e for e in own if e.clickable and not _id(e) and e.locator.class_name.endswith("ImageButton")]

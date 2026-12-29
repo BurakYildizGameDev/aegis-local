@@ -194,3 +194,17 @@ def test_reverses_are_reapplied_after_reconnect(tmp_path: Path) -> None:
     adb.calls.clear()
     guard.reapply_reverses()
     assert adb.calls == []
+
+
+def test_bluetooth_opened_for_the_app_is_closed_again(tmp_path: Path) -> None:
+    adb = FakeAdb()
+    guard = make(tmp_path, adb)
+    guard.record_bluetooth()
+    guard.record_bluetooth()  # ikinci istek yeni girdi yazmaz
+    adb.settings[("global", "bluetooth_on")] = "1"
+    assert not guard.is_clean()
+    adb.calls.clear()
+    assert guard.restore_all() == []
+    assert ["svc bluetooth disable" in " ".join(c) for c in adb.calls].count(True) == 1
+    adb.settings[("global", "bluetooth_on")] = "0"
+    assert guard.is_clean()
