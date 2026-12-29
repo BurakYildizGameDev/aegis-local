@@ -11,7 +11,7 @@ if [ "$bicim" = cevrimici ]; then ek=(--enable-proxy); fi
 kos() {
   mkdir -p "kosu/$ad"
   uv run aegis run -p android -a "$apk" -c "scripts/ci/gercek/$bicim.yaml" \
-    -d "$GERCEK_SURE" --mode standard "${ek[@]}" --seed 1 --fail-on none --format html --out "kosu/$ad"
+    -d "$GERCEK_SURE" --mode standard "${ek[@]}" --seed 2 --fail-on none --format html --out "kosu/$ad"
   echo $? > "kosu/$ad/cikis_kodu"
 }
 
