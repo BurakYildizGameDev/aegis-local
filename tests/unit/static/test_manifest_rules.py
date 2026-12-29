@@ -347,3 +347,34 @@ def test_hints() -> None:
         )
     )[0]
     assert deep_link_patterns(bare) == ["x://*/*"]
+
+
+def test_disabled_components_are_neither_reported_nor_started() -> None:
+    """Gerçek uygulama turu: 24 uygulamada kapalı bileşen 173 kez açılmaya çalışıldı ve dışa açık sayıldı."""
+    m = manifest(
+        '<service android:name=".Old" android:exported="true" android:enabled="false"/>'
+        '<activity android:name=".Icon" android:exported="true" android:enabled="false"/>'
+        '<service android:name=".New" android:exported="true" android:enabled="true"/>'
+        '<service android:name=".Varies" android:exported="true" android:enabled="@7F050001"/>'
+    )
+    found = rules(m)
+    assert found["STATIC-AND-005"] == ["service com.x.New", "service com.x.Varies"]
+    assert "STATIC-AND-004" not in found
+    assert [h.name for h in component_hints(m)] == ["com.x.New", "com.x.Varies"]
+    assert declared_activities(m) == []
+    assert m.disabled_exported() == ["com.x.Icon", "com.x.Old"]
+
+
+def test_component_values_from_resources_are_resolved() -> None:
+    """Gerçek uygulama turu (Auxio): `authorities` kaynak numarası kaldı, sağlayıcı hiç sorgulanamadı."""
+    values = {"@7F1301B8": "com.x.image", "@7F050002": "false"}
+    root = manifest(
+        '<provider android:name=".Cover" android:exported="true" android:authorities="@7F1301B8"/>'
+        '<activity android:name=".Off" android:exported="true" android:enabled="@7F050002"/>'
+        '<provider android:name=".Other" android:exported="true" android:authorities="@7F139999"/>'
+    ).root
+    hints = component_hints(Manifest(root=root, resolve_value=values.get))
+    assert [(h.name, h.authorities) for h in hints] == [
+        ("com.x.Cover", ("com.x.image",)),
+        ("com.x.Other", ("@7F139999",)),
+    ]

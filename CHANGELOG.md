@@ -16,6 +16,7 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 - Tahtası tıklanabilir görünmeyen oyunlar ekran döndürülerek geçilmez, tahtaya dokunulur (ADR 0080).
 - Aracın panodan yapıştırdığı metni klavyenin loglaması uygulamanın bulgusu sayılmaz; bir donma iki kez bildirilmez.
 - Keşif takılınca uygulamanın dışarıdan açılabilen, henüz gezilmemiş sayfalarından sürer (ADR 0081).
+- Manifest'te kapalı bileşenler "dışa açık" diye bildirilmez ve başlatılmaz; adresi kaynak dosyasında duran veri sağlayıcılar sorgulanır.
 
 ## [1.5.1] - 2026-12-28
 
