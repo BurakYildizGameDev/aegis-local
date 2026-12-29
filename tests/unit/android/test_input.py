@@ -261,6 +261,34 @@ def test_swipe_takes_the_requested_time_on_a_slow_device() -> None:
     assert device.swipe_steps == [60, 10, 50]
 
 
+@pytest.mark.parametrize(
+    ("size", "bounds", "start", "end"),
+    [
+        ((2400, 1080), Bounds(x1=128, y1=479, x2=2400, y2=1080), 972, 539),  # deskclock, 52392328143
+        ((1080, 2400), Bounds(x1=0, y1=2211, x2=1080, y2=2337), 2292, 2224),
+        ((1080, 2400), Bounds(x1=0, y1=544, x2=1080, y2=2400), 2214, 730),  # alana değmiyor
+        ((1080, 2400), Bounds(x1=0, y1=2300, x2=1080, y2=2400), 2390, 2310),  # bütünüyle alanda
+    ],
+)
+def test_scroll_does_not_start_in_the_home_gesture_area(
+    size: tuple[int, int], bounds: Bounds, start: int, end: int
+) -> None:
+    performer, _, _ = make()
+    performer.screen_size = size
+    state = screen("ui_compose_main.xml")
+    lst = element(state, "notes_list")
+    state = state.model_copy(
+        update={
+            "elements": tuple(
+                e.model_copy(update={"bounds": bounds}) if e.locator == lst.locator else e
+                for e in state.elements
+            )
+        }
+    )
+    result = performer.perform(action(ActionType.SCROLL, lst.locator, direction="down"), state)
+    assert result.achieved["points"][1::2] == [start, end]
+
+
 def test_swipe_scroll_keys() -> None:
     performer, device, adb = make()
     state = screen("ui_compose_main.xml")

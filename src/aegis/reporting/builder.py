@@ -471,7 +471,7 @@ def _limitations(events: list[RunEvent], started: RunEvent | None, finished: Run
     elif finished.data.get("reason") == "driver_unresponsive":
         notes.append(
             f"Koşu yarıda kaldı: cihaz {finished.data.get('actions')} eylemden sonra yanıt vermedi ve "
-            "yeniden bağlanılamadı. Bulgu çıkmaması uygulamanın sorunsuz olduğunu göstermez."
+            "geri getirilemedi. Bulgu çıkmaması uygulamanın sorunsuz olduğunu göstermez."
         )
     # not_launchable kendi notunu yazar
     elif finished.data.get("reason") not in NORMAL_REASONS | REPLAY_REASONS | {"not_launchable"}:
@@ -486,7 +486,8 @@ def _self_closed(events: list[RunEvent]) -> int:
         if event.kind == "device_event":
             explained |= (event.data.get("event") or {}).get("type") in _DEATHS
         elif event.kind == "recovery":
-            closed += event.data.get("reason") == "app_died" and not explained
+            failed = event.data.get("step") == "failed"  # komut düştü: uygulamanın kapandığı görülmedi
+            closed += event.data.get("reason") == "app_died" and not explained and not failed
             explained = False
     return closed
 

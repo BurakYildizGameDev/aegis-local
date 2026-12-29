@@ -22,6 +22,7 @@ from aegis.core.models import Action, ActionType
 from aegis.drivers.base import BaseDriver
 
 LONG_TEXT = 256
+TIMELINE_POINTS = 30
 MIN_COMPARED = 5  # iki koşu karşılaştırılırken en az bu kadar ölçüm
 SLOWER = 1.5
 SLOWER_MIN_S = 0.1
@@ -125,6 +126,11 @@ class Metrics:
             "proxy_peak_mb": round(max(proxy), 1),
             "peak_mb": round(max(total), 1),
             "end_mb": round(total[-1], 1),
+            # Büyüme basamak mı sızıntı mı, süreçlerden hangisinde: [saniye, araç, proxy]
+            "timeline": [
+                [round(t - self._memory[0][0]), round(a, 1), round(b, 1)]
+                for t, a, b in self._memory[:: max(1, len(self._memory) // TIMELINE_POINTS)]
+            ],
             "late_growth_mb": round(late - early, 1),
             "late_growth_mb_per_h": round((late - early) / hours, 1) if hours > 0 else 0.0,
         }
