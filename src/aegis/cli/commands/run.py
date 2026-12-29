@@ -52,7 +52,14 @@ from aegis.drivers.android.adb import AdbClient
 from aegis.drivers.android.device_select import select_device
 from aegis.drivers.android.device_state import unrestored_guard
 from aegis.drivers.android.driver import AndroidDriver
-from aegis.drivers.android.emulator import EmulatorHandle, find_running, kill, start_avd, wait_boot
+from aegis.drivers.android.emulator import (
+    EmulatorHandle,
+    death_note,
+    find_running,
+    kill,
+    start_avd,
+    wait_boot,
+)
 from aegis.drivers.android.install import ApkMeta, read_apk_meta
 from aegis.drivers.android.sdk import find_sdk_tools
 from aegis.drivers.base import BaseDriver
@@ -463,6 +470,8 @@ def _run(
         if isinstance(driver, RpcDriverClient):
             driver.close()
         if emulator is not None and emulator.owned:
+            if note := death_note(emulator, config.platform.android.emulator_gpu):
+                typer.echo(f"uyarı: {note}", err=True)
             typer.echo(f"emülatör kapatılıyor ({emulator.serial}, araç başlatmıştı)", err=True)
             kill(AdbClient(_adb_path()).for_serial(emulator.serial), emulator)
 
