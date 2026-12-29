@@ -131,6 +131,20 @@ def test_hopeless_recoveries_wait_longer_and_longer(tmp_path: Path, monkeypatch:
     assert gaps == sorted(gaps)
 
 
+def test_hung_device_ends_the_run_as_unfinished(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Koşu 52392965057: Android kilitlendi, 9 kurtarmanın her biri 60 sn'de düştü, süre 15 sınırından
+    önce doldu ve koşu normal bitmiş göründü."""
+
+    def hung(ladder: RecoveryLadder, *_args: object, **_detail: object) -> None:
+        ladder.host._o.ctx.clock.sleep(60)  # type: ignore[attr-defined]
+        raise DriverTimeout("am start 60 sn'de dönmedi")
+
+    monkeypatch.setattr(RecoveryLadder, "recover", hung)
+    result, events, _ = run_fake(tmp_path, ALWAYS_CRASH, strategy=TapFirst(), cfg=config(duration_s=3600))
+    assert result.reason == "driver_unresponsive"
+    assert sum(e.kind == "recovery" for e in events) == 4
+
+
 def test_app_that_comes_back_and_crashes_again_is_not_waited_for(tmp_path: Path) -> None:
     _, events, _ = run_fake(tmp_path, ALWAYS_CRASH, strategy=TapFirst(), cfg=config(max_recoveries=12))
     gaps = _recovery_gaps(events)
