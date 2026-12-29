@@ -118,6 +118,7 @@ class StressEngine:
         self.queue: list[_Step] = []
         self.current: str | None = None
         self.form_screens: dict[str, bool] = {}  # gönderim adayı görülen ekran → düzenlenebilir alan var mı
+        self._search_only: set[str] = set()  # gönderimi yalnız arama olan ekranlar
         self.senders: dict[str, set[str]] = {}  # ekran → sunucuda değişiklik yapan istek gönderen düğmeler
         self._form_of: dict[
             str, str
@@ -184,7 +185,9 @@ class StressEngine:
         """Her hedef ekran gözleminde çağrılır: gönderim adaylı ekranları öğrenir, geri yüklemeyi ölçer."""
         if screen.is_target_app:
             self._window_of[screen.screen_hash] = screen.window_name
-            if self._submit(screen) is not None:
+            if (submit := self._submit(screen)) is not None:
+                if is_submit(submit) and not is_submit(submit, has_fields=False):
+                    self._search_only.add(screen.screen_hash)
                 self.form_screens[screen.screen_hash] = any(e.editable and e.enabled for e in screen.elements)
                 self._form_of[screen.screen_hash] = form_identity(screen)
             elif self._leaves:  # tek adayı uygulamadan çıkarıyordu
@@ -334,10 +337,13 @@ class StressEngine:
         else:
             return []
 
-        # İstek gönderdiği görülen ekran bir senaryo önde başlar; diğerleri yine sıraya girer.
-        def order(h: str) -> tuple[bool, int, bool, str]:
+        # İstek gönderdiği görülen ekran bir senaryo önde başlar; diğerleri yine sıraya girer. Eşitlikte arama
+        # kutusu sona kalır. Ölçüldü (52392982455): kısa koşuda `tap_rotate` bir kez yapılabiliyor, üç koşuda
+        # da "Ara"ya gitti; "Kaydet"ten hemen sonra döndürünce çöken form ikisinde hiç denenmedi (T03).
+        def order(h: str) -> tuple[bool, int, bool, bool, str]:
             sends = h in self.senders
-            return h != self._goal, self.done_on[scenario, self._form_of.get(h, h)] - sends, not sends, h
+            done = self.done_on[scenario, self._form_of.get(h, h)] - sends
+            return h != self._goal, done, not sends, h in self._search_only, h
 
         return sorted(pool, key=order)
 
