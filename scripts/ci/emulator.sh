@@ -33,7 +33,7 @@ ADB="$ANDROID_HOME/platform-tools/adb"
 "$ADB" start-server
 cat > "$RUNNER_TEMP/emu.sh" <<SH
 ulimit -c 0
-"$ANDROID_HOME/emulator/emulator" -avd "$AVD" -no-window -no-audio -no-boot-anim -no-snapshot -verbose -gpu swangle_indirect
+"$ANDROID_HOME/emulator/emulator" -avd "$AVD" -no-window -no-audio -no-boot-anim -no-snapshot -verbose -gpu swiftshader_indirect -feature -Vulkan
 echo "EMULATOR CIKIS \$? \$(date -u +%T)"
 SH
 nohup bash "$RUNNER_TEMP/emu.sh" > "$RUNNER_TEMP/emulator.log" 2>&1 &
