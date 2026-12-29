@@ -457,8 +457,7 @@ class InputPerformer:
             region, extra = found.bounds, self._resolved(found)
         else:
             region, extra = Bounds(x1=0, y1=0, x2=self.screen_size[0], y2=self.screen_size[1]), {}
-        forward = str(action.params.get("direction", "forward")) in {"forward", "down"}
-        points = _swipe_points(region, "up" if forward else "down")
+        points = _swipe_points(region, FINGER.get(str(action.params.get("direction", "forward")), "down"))
         self._drag(points, SCROLL_S)
         return {**extra, "achieved": {"points": list(points)}}
 
@@ -757,6 +756,10 @@ class _Refused(Exception):
         super().__init__(detail)
         self.code = code
         self.detail = detail
+
+
+# İçeriğin görülmek istenen yanı → parmağın gittiği yön; kalanı (geri, yukarı) parmak aşağı.
+FINGER = {"forward": "up", "down": "up", "right": "left", "left": "right"}
 
 
 def _swipe_points(region: Bounds, direction: str) -> tuple[int, int, int, int]:
