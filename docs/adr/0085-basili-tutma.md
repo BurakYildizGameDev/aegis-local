@@ -22,3 +22,19 @@ tutulabilir" işaretli öğeler içindir; oyun ızgarası değişmez.
 2. Aynı pencerede aynı türden öğeler (aynı kimlik ya da aynı listenin satırları) bir kez denenir; pencere başına en çok
    beş tür.
 3. Tehlikeli ve yasak öğeler basılı tutulmaz.
+
+## Ölçüm
+
+40 gerçek uygulama, iki tohum, onar dakikalık koşular (toplam 160 koşu):
+
+| | Eski, tohum 1 | Yeni, tohum 1 | Eski, tohum 2 | Yeni, tohum 2 |
+|---|---|---|---|---|
+| Görülen ekran | 1908 | 1821 | 1938 | 2048 |
+| Dokunulan farklı öğe | 3185 | 3056 | 3005 | 3230 |
+| Bulgu türü (uygulama başına, toplam) | 24 | 28 | 26 | 22 |
+
+- Ortalamada kazanç da kayıp da yok: ekran farkı uygulama başına −2,2 (standart hata 2,3) ve +2,8 (standart hata 2,8).
+- Keşifte basılı tutma 114'ten 195'e, bununla açılan yeni ekran 16'dan 22'ye çıktı (yeni kolda iki uygulama fazla).
+- Kararı başlatan uygulama tek ekrandan dört ekrana çıktı; iki tohumda da ikişer ekran basılı tutunca açıldı.
+- Ek denemelerin yeni ekran açma oranı (yaklaşık %7) dokunmanınkinden (%17) düşük. Bu yüzden basılı tutma öne alınmadı,
+  gezinme adayları bitince denenir.
