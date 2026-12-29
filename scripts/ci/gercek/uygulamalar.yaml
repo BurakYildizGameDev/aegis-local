@@ -3,64 +3,128 @@
 # ag: uygulamanın çalışmak için ağa ihtiyacı (bilgi; iki biçim de koşar).
 # ekran_agaci: false → uygulama erişilebilirlik ağacı vermiyor; kapsam ölçütü yerine sınırlama beklenir.
 uygulamalar:
-  markor:
-    paket: net.gsantner.markor
-    surum_kodu: 164
-    sha256: c29412e02d03e4f0511746a1bcef48c6b73fc1f70c1024fbf04903b0b3f4c485
-    arayuz: "Views (Java), düzenleyici"
+  headphone-indicator:
+    paket: de.cweiske.headphoneindicator
+    surum_kodu: 3
+    dosya: de.cweiske.headphoneindicator_3.apk
+    sha256: 816e49cacfe137c91929a3983a0418fccd8c15c9e94fdb8a58b245f3bc262fb5
+    arayuz: "Connectivity"
     ag: false
-  fossify-notes:
-    paket: org.fossify.notes
-    surum_kodu: 13
-    sha256: 5a56e0e39cc488e1f3b947d3801006d3b7450ec73c67f03195c64c5fd3b6bced
-    arayuz: "Views (Kotlin)"
+  signboard-big-text-display:
+    paket: com.veszelovszki.signboard
+    surum_kodu: 7
+    dosya: com.veszelovszki.signboard_7.apk
+    sha256: 53e15288f9382ec0f6df7d1bc2c23e4234d038f4e9bc0ddb2f08551a503b7976
+    arayuz: "Writing"
     ag: false
+  quoteunquote:
+    paket: com.github.jameshnsears.quoteunquote
+    surum_kodu: 2023137
+    dosya: com.github.jameshnsears.quoteunquote_2023137.apk
+    sha256: bb822d3e3f45d8869c391c4a49d47b6da745520ee52fff97b5e38e25cc949f2a
+    arayuz: "Reading"
+    ag: true
+  dumberkit-calculator:
+    paket: com.dumberkit.calculator
+    surum_kodu: 4
+    dosya: com.dumberkit.calculator_4.apk
+    sha256: e30514e59539c5a7736d5fdc699909f6dd7a679cd4b2dc7ca285fe6f83ac7c44
+    arayuz: "Calculator"
+    ag: true
+  webby-images-downloader:
+    paket: io.github.aiya000.webbyimagesdownloader
+    surum_kodu: 2
+    dosya: io.github.aiya000.webbyimagesdownloader_2.apk
+    sha256: e92dbc906cb6d93e84fee1525d14c88264b2b0d37a4a7b11e13f525160bc9b4a
+    arayuz: "Download"
+    ag: true
+  passchain:
+    paket: s1m.hwfido2provider
+    surum_kodu: 18
+    dosya: s1m.hwfido2provider_18.apk
+    sha256: 692a2867b39ec5a8c1917182e0231b525f4890a3604ae73bcfacbb03bd2a6c21
+    arayuz: "Password & 2FA"
+    ag: true
+  oneplus-flash-control:
+    paket: com.bartixxx.opflashcontrol
+    surum_kodu: 51
+    dosya: com.bartixxx.opflashcontrol_51.apk
+    sha256: ae89f424e72a5664c148da9493f8bca38296e43526209d43c93a2a6e60e8dfbc
+    arayuz: "Flashlight"
+    ag: true
+  pulsar:
+    paket: ds.pulsar
+    surum_kodu: 10
+    dosya: ds.pulsar_10.apk
+    sha256: 967e9415c354193ffc4344a7247ad89f789a1dd5a90646b31cc19567697a9f7c
+    arayuz: "Health Manager"
+    ag: false
+  e-passport-reader:
+    paket: com.tananaev.passportreader
+    surum_kodu: 23
+    dosya: com.tananaev.passportreader_23.apk
+    sha256: ca0d9079a48545ea2258c0d0af2536d6d1510e1853cfde3a0830daa5930a43c2
+    arayuz: "Connectivity, Security"
+    ag: false
+  conceal-authenticator:
+    paket: com.acktarius.concealauthenticator
+    surum_kodu: 42
+    dosya: com.acktarius.concealauthenticator_42.apk
+    sha256: 0633e2a1ff08441b2ea46c201a3ee3d0dc10bb35e4a589f41cbfccd1cfad09bf
+    arayuz: "Password & 2FA"
+    ag: true
+  quinb-4-players-reaction-game:
+    paket: xyz.deepdaikon.quinb
+    surum_kodu: 10
+    dosya: xyz.deepdaikon.quinb_10.apk
+    sha256: bd720d019b85bac7aa08013bf2b50f331d76d736bfe681753a43c8215e002d69
+    arayuz: "Flutter"
+    ag: false
+  app:
+    paket: org.flare.app
+    surum_kodu: 115
+    dosya: org.flare.app_115.apk
+    sha256: 43dbb18ebcbadde99254851d1bde0263814e26bb167a9e66a3060e34b37fbc4e
+    arayuz: "Role-Playing Game"
+    ag: false
+  fold-switcher:
+    paket: com.eiyooooo.foldswitcher
+    surum_kodu: 5
+    dosya: com.eiyooooo.foldswitcher_5.apk
+    sha256: 25f8468f002c20f519876398f352010e9ace7f06efbf424a6cbf48a6895d5b81
+    arayuz: "System"
+    ag: false
+  routingapp:
+    paket: btools.routingapp
+    surum_kodu: 57
+    dosya: btools.routingapp_57.apk
+    sha256: 50e725b0af1e66967e7eec32b006187d35311627e09dec226843831c0aec3d41
+    arayuz: "Navigation"
+    ag: true
+  up-example:
+    paket: org.unifiedpush.example
+    surum_kodu: 32
+    dosya: org.unifiedpush.example_32.apk
+    sha256: 3c4963da089b705939edb3d5244f6a65f6ff56c954e773bb4cc8bb44c791aa57
+    arayuz: "Connectivity"
+    ag: true
+  openmensa:
+    paket: de.uni_potsdam.hpi.openmensa
+    surum_kodu: 35
+    dosya: de.uni_potsdam.hpi.openmensa_35.apk
+    sha256: a0162bd46b61595e56993883ae10018dab647a435cdc2dd8d2f0405753af6098
+    arayuz: "Sports & Health"
+    ag: true
   antennapod:
     paket: de.danoeh.antennapod
     surum_kodu: 3130095
     sha256: 61ebc5e7fba80c671e227363dd43b62ee0a1b572a5dcb66593877a9131765b95
     arayuz: "Views, karmaşık gezinme"
     ag: true
-  fdroid:
-    paket: org.fdroid.fdroid
-    surum_kodu: 2000053
-    sha256: dac55a0d17b1edf7e7286b48cfbd70c7c52fbb32a00af062c68830a437c47959
-    arayuz: "Views + Compose"
+  tasks:
+    paket: org.tasks
+    surum_kodu: 151414
+    dosya: org.tasks_151414.apk
+    sha256: fdd4218676647140275706018a5e8f7ef94047d73bd40a25c4db75cfc0a11611
+    arayuz: "Task"
     ag: true
-  feeder:
-    paket: com.nononsenseapps.feeder
-    surum_kodu: 4191
-    sha256: 6f52c11138b230d81ccaf2a73ffa1d8fcf036e6be90be8622dfa3ae2d8aee2f8
-    arayuz: "Compose"
-    ag: true
-  libresudoku:
-    paket: com.kaajjo.libresudoku
-    surum_kodu: 22
-    sha256: 1e93d2be2e234cdb2e38c79c539542a72cbe0330a0d1da1eeb0c8ce544e12d57
-    arayuz: "Compose, ızgara"
-    ag: false
-  wikipedia:
-    paket: org.wikipedia
-    surum_kodu: 50622
-    sha256: 16741bce50de62cd50dee015d4ff1d48708aabd5233760d36b3601903e37212f
-    arayuz: "Views + WebView"
-    ag: true
-  keepassdx:
-    paket: com.kunzisoft.keepass.libre
-    surum_kodu: 46001
-    sha256: cde526a573655712f2de40103bf42933d2379157416438f2ef6b3e8dbb4d4ea4
-    arayuz: "Views; gizlilik negatif kontrolü"
-    ag: false
-  localsend:
-    paket: org.localsend.localsend_app
-    surum_kodu: 651
-    sha256: 6eabd6a6074b2f03632cf521244d4d972bfdd4b9e9dfd201002cb9240930359b
-    arayuz: "Flutter"
-    ag: true
-  puzzles:
-    paket: name.boyle.chris.sgtpuzzles
-    surum_kodu: 149
-    sha256: 6b36d5537984523c57984a784156eb853a92c940fded286483687484f3d652e4
-    arayuz: "Özel çizim (canvas)"
-    ag: false
-    ekran_agaci: false
