@@ -13,6 +13,7 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 - Kısa koşuda stres senaryoları arama kutusundan önce veri kaydeden formda denenir.
 - Aracın ekransız açtığı emülatör bazı uygulamalarda çökmez (ADR 0078).
 - Android 13+ fotoğraf seçicisinden fotoğraf seçilir, Bluetooth açma sorusu yanıtlanır (ADR 0079).
+- Tahtası tıklanabilir görünmeyen oyunlar ekran döndürülerek geçilmez, tahtaya dokunulur (ADR 0080).
 
 ## [1.5.1] - 2026-12-28
 

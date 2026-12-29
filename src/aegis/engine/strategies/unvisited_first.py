@@ -80,6 +80,7 @@ BLANK_WAIT_LIMIT = 3  # içeriksiz ekranda sonuçsuz kalan en çok bu kadar bekl
 CLIMB_BACKS = 3  # üst pencereye dönmek için ana pencere adayında en çok bu kadar BACK
 BRANCH_HOLD = 4  # payı dolan dalda BACK pencereyi kapatmadıysa yeniden denemeden önceki karar sayısı
 _RESTARTING = frozenset({ActionType.ROTATE, ActionType.BACK})
+_WITHOUT_TAP = _RESTARTING | {ActionType.LONG_PRESS}
 _TITLE_SEPARATOR = re.compile(r"\s[-–—]\s")
 
 
@@ -254,7 +255,8 @@ class UnvisitedFirst(ExplorationStrategy):
         if safe and not self._saturated(h, safe, graph):
             return self._least_tried(h, safe, graph, rng)
 
-        if safe and self._only_guesses(screen, safe):  # gerisini ağaç bildirmiyor olabilir (ADR 0068)
+        # Gerisini ağaç bildirmiyor olabilir (ADR 0068, ADR 0080).
+        if safe and (self._only_guesses(screen, safe) or self._nothing_to_tap(screen, candidates)):
             return self.grid.next_action(screen, graph, rng, budget)
 
         goal = self._least_visited(h, graph)
@@ -269,6 +271,14 @@ class UnvisitedFirst(ExplorationStrategy):
         guesses = {e.locator.structural_path for e in screen.elements if e.attributes.get("tap_guess")}
         targets = [c.action.target for c in safe if c.signature != BACK_SIG]
         return bool(targets) and all(t is not None and t.structural_path in guesses for t in targets)
+
+    @staticmethod
+    def _nothing_to_tap(screen: ScreenState, candidates: list[Candidate]) -> bool:
+        """Ekranda dokunulacak, yazılacak ya da kaydırılacak öğe hiç bildirilmedi mi? (ADR 0080)
+
+        Ölçüldü (Block'Buster, SolitaireCG): dokunmayı kendi işleyen tahta "tıklanabilir" görünmüyor; araç
+        oyunu hiç oynamadan ekranı döndürüyordu."""
+        return screen.is_target_app and all(c.action.type in _WITHOUT_TAP for c in candidates)
 
     @staticmethod
     def _fresh(template: Action) -> Action:
