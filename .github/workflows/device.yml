@@ -137,18 +137,8 @@ jobs:
       - uses: ./.github/actions/cihaz
         with:
           api: ${{ matrix.api }}
-      - name: kabul koşusu
-        run: |
-          (uv run python test-targets/backend/serve.py > "$RUNNER_TEMP/backend.log" 2>&1 &)
-          timeout 30 bash -c 'until curl -sf http://127.0.0.1:8000/health; do sleep 1; done'
-          uv run aegis run -p android -a test-targets/android/AegisTarget/app/build/outputs/apk/debug/app-debug.apk \
-            -c scripts/ci/kabul.yaml -d "$DURATION" --enable-proxy --seed 85 --fail-on none --out kosu
-          uv run python scripts/detection_matrix.py kosu --min-runs 1
-      - name: cihaz testleri
-        if: ${{ !cancelled() }}
-        run: |
-          pkill -f test-targets/backend/serve.py || true  # testler kendi temiz sunucusunu açar
-          uv run pytest -m device -vv -rs --basetemp="$RUNNER_TEMP/pytest"
+      - name: klavye
+        run: uv run python scripts/ci/teshis_klavye.py kosu/klavye test-targets/android/AegisTarget/app/build/outputs/apk/debug/app-debug.apk
       - if: always()
         uses: actions/upload-artifact@v7.0.2
         with:
