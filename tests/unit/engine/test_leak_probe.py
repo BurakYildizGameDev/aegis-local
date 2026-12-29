@@ -16,7 +16,7 @@ from aegis.core.severity import SeverityRules
 from aegis.drivers.fake.app_model import FakeAppModel
 from aegis.drivers.fake.driver import FakeDriver
 from aegis.engine import leak_probe
-from aegis.engine.leak_probe import MAX_PROBES, MAX_PROOFS, PROOF_WAIT_S, REOPENS, LeakProbe
+from aegis.engine.leak_probe import MAX_PROBES, MAX_PROOFS, PROOF_SPAN_S, REOPENS, LeakProbe
 from aegis.engine.screen_graph import ScreenGraph
 from aegis.engine.strategies.base import BudgetView, ExplorationStrategy, ScreenGraphView
 from aegis.oracles.memory_trend import ACTIVITY_LEAK, MemoryTrendOracle
@@ -144,9 +144,11 @@ def test_count_that_reaches_the_threshold_is_measured_again_and_only_once_when_p
     probe = LeakProbe()
     _jump(probe)
     assert probe.wants_sample
-    assert probe.wait_s == 0
+    assert probe.wait_s(0.0) == 0
     probe.on_telemetry(_sample(2), may_probe=False)
-    assert probe.wait_s == PROOF_WAIT_S  # geçici tutma bitsin
+    assert probe.wait_s(0.0) == PROOF_SPAN_S  # geçici tutma bitsin
+    assert probe.wait_s(7.0) == PROOF_SPAN_S - 7  # bellek dökümünün aldığı süre beklemeden düşer
+    assert probe.wait_s(60.0) == 0
     probe.on_telemetry(_sample(2), may_probe=False)
     assert not probe.wants_sample
     _jump(probe, pid=2)
@@ -161,7 +163,7 @@ def test_temporary_hold_costs_a_limited_number_of_proofs() -> None:
         taken += probe.wants_sample
         while probe.wants_sample:
             probe.on_telemetry(_sample(0, pid=pid), may_probe=False)
-            assert probe.wait_s == 0
+            assert probe.wait_s(0.0) == 0
     assert taken == MAX_PROOFS
 
 
@@ -356,5 +358,5 @@ def test_leak_is_proven_before_the_next_action(tmp_path: Path, leaks: bool) -> N
     between = [e.kind for e in events[start[0] : third[0]]]
     assert "action_planned" not in between  # hiçbir dokunuş süreci öldürme fırsatı bulmaz
     assert second[1] == 3.0
-    assert third[2] - second[2] >= PROOF_WAIT_S
+    assert third[2] - second[2] >= PROOF_SPAN_S
     assert third[1] == (3.0 if leaks else 1.0)

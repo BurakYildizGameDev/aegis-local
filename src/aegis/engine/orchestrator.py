@@ -1193,7 +1193,7 @@ class Orchestrator:
         proved = False
         while self.leaks.wants_sample and self.sm.state not in UNSAMPLED:
             proved = True
-            self.ctx.clock.sleep(self.leaks.wait_s)
+            self.ctx.clock.sleep(self.leaks.wait_s(self.ctx.clock.now()))
             snapshot, _ = self._sample_telemetry()
             if not snapshot.process_alive:
                 self.leaks.abort()

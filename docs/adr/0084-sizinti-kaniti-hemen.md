@@ -26,11 +26,14 @@ dokunmayı sürdürdüğü için kanıt süreçle birlikte kayboluyordu.
 
 1. Keşifte tutulan ekran sayısı eşiğe (2) çıkarsa ya da şüpheli ekranın yeniden açılması biterse, ölçümler başka
    aksiyon yapılmadan alınır.
-2. Sayı hâlâ yüksekse son ölçümden önce 13 sn beklenir. Böylece birkaç saniyelik zamanlayıcının tuttuğu ekran elenir ve
-   bellek dökümünün ikinci bakışı (12 sn) aynı süreçte yapılabilir.
+2. Sayı hâlâ yüksekse son ölçüm ilkinden en az 10 sn sonra alınır. Böylece birkaç saniyelik zamanlayıcının tuttuğu ekran
+   elenir. Bellek dökümü bu sürenin çoğunu zaten doldurur. İlk denemede 13 sn sabit bekleniyordu; 5 dakikalık koşunun
+   keşfinden 25–30 sn gidiyordu.
 3. Eşiğe kendiliğinden çıkan sayı için koşu başına en çok iki tur yapılır; ilk turda sayı düşmediyse yenisi yapılmaz.
+4. Döküm ekranları uygulamanın tuttuğunu gösterdiyse ve sayı o andan beri başlangıç düzeyine inmediyse, arada bir ölçümlük
+   düşüş bulguyu engellemez.
 
 ## Sonuçlar
 
-- Sızıntı belirtisi olan koşuda keşiften 13 sn ile en çok bir dakika kadar süre gider; belirti yoksa davranış aynıdır.
+- Sızıntı belirtisi olan koşuda keşiften 10 sn ile en çok yarım dakika kadar süre gider; belirti yoksa davranış aynıdır.
 - Sızıntılı ekran hiç açılmazsa hata yine kaçar.

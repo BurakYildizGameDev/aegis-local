@@ -29,7 +29,7 @@ MAX_STEPS = 12  # doğrulama başına aksiyon
 PROOF_SAMPLES = 2  # doğrulama bitince art arda alınan ölçüm
 ENOUGH = 2  # bu artışı oracle zaten sızıntı sayar
 MAX_PROOFS = 2  # kendiliğinden eşiğe çıkan sayı için koşu başına ölçüm turu
-PROOF_WAIT_S = 13.0  # son ölçümden önce: `HolderProbe` ikinci bakışı 12 sn sonra yapar
+PROOF_SPAN_S = 10.0  # ilk ölçümden sonuncuya: birkaç saniyelik zamanlayıcı bu sürede ekranı bırakır
 MAX_SCREENS = 5  # pencere başına hatırlanan ekran
 
 
@@ -52,16 +52,18 @@ class LeakProbe:
         self._proof: str | None = None  # doğrulaması bitti, ölçümü bekleniyor
         self._samples_due = 0
         self._proofs = 0
+        self._proof_from = 0.0  # kanıt ölçümlerinin ilki
 
     @property
     def wants_sample(self) -> bool:
         return self._samples_due > 0
 
-    @property
-    def wait_s(self) -> float:
-        """Sıradaki ölçümden önce beklenecek süre: geçici tutma son ölçüme kadar bitsin."""
+    def wait_s(self, now: float) -> float:
+        """Son ölçümden önce beklenecek süre. Bellek dökümü çoğu zaman bu sürenin büyük bölümünü doldurur."""
         high = self._floor is not None and self._retained - self._floor >= ENOUGH
-        return PROOF_WAIT_S if high and self._samples_due == 1 else 0.0
+        if not high or self._samples_due != 1:
+            return 0.0
+        return max(0.0, PROOF_SPAN_S - (now - self._proof_from))
 
     def observe(self, screen: ScreenState) -> None:
         if not screen.is_target_app or not screen.window_name:
@@ -97,6 +99,8 @@ class LeakProbe:
             self._pid, self._retained = snapshot.pid, 0
             self.abort()
         if self._samples_due:
+            if self._samples_due == PROOF_SAMPLES:
+                self._proof_from = snapshot.timestamp
             self._samples_due -= 1
             if not self._samples_due and self._proof is not None:
                 if retained <= self._before:
