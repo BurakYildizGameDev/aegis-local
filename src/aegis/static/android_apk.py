@@ -105,6 +105,7 @@ class AndroidApkAnalyzer(StaticAnalyzer):
             target_sdk=_int(apk.get_target_sdk_version()),
             min_sdk=_int(apk.get_min_sdk_version()),
             resolve_xml=resources.xml,
+            resolve_value=resources.value,
             package=apk.get_package() or "",
         )
         sig = sig_rules.SignatureInfo(
@@ -140,6 +141,12 @@ class AndroidApkAnalyzer(StaticAnalyzer):
                 findings += nsc_findings
                 network.update(summary)
 
+        disabled = manifest.disabled_exported()
+        if disabled:
+            limitations.append(
+                "Manifest'te kapalı olduğu için incelenmeyen dışa açık bileşenler (uygulama çalışırken "
+                "açabilir): " + ", ".join(disabled[:10]) + (" …" if len(disabled) > 10 else "")
+            )
         ambiguous = [
             manifest.full_name(manifest_rules.attr(el, "name") or "?")
             for kind, el in manifest.components()
@@ -308,6 +315,16 @@ class _Resources:
             except Exception:
                 self._arsc_failed = True
         return self._arsc
+
+    def value(self, ref: str) -> str | None:
+        """`@7F1301B8` → metin/mantıksal değer. Dile ya da Android sürümüne göre değişiyorsa None."""
+        if self.arsc is None:
+            return None
+        try:
+            values = {str(v) for _, v in self.arsc.get_resolved_res_configs(int(ref[1:], 16))}
+        except Exception:
+            return None
+        return values.pop() if len(values) == 1 else None
 
     def xml(self, ref: str) -> tuple[str, ET.Element] | None:
         """`@7F140000` ya da `@xml/ad` → (APK içi yol, ayrıştırılmış kök)."""
