@@ -7,6 +7,7 @@ yalnızca ağ yakalama açıksa plana girer; kalan oranlar yeniden normalize edi
 (A12) COMPONENTS fazı plana sonradan girer: hedefleri ancak STATIC'ten sonra bilinir. Toplam sürenin
 `budget_ratio` kadarını aşamaz (`component_fits`); bitince kalan fazlar kalan süreye oranları korunarak
 yeniden dağıtılır (`rebase`), böylece kullanılmayan bileşen süresi de keşif/fuzz/strese kalır.
+Deneyecek şeyi kalmayan keşif ve fuzz fazının süresi de sonraki fazlara geçer (`hand_over`, ADR 0082).
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ from aegis.core.clock import Clock
 from aegis.core.config import RunConfig
 from aegis.engine.state_machine import RunState
 
+MIN_HANDED_S = 10.0  # bundan az süre için faz erken bitirilmez
 TRAP_CAPS = 3  # çıkışsız ekranda ekran sınırının bu katı kadar art arda aksiyon: uygulama yeniden başlar
 PHASE_ORDER: tuple[RunState, ...] = (RunState.EXPLORE, RunState.FUZZ, RunState.STRESS, RunState.NET_CHAOS)
 
@@ -96,6 +98,9 @@ class Budget:
         used = self._clock.now() - self._phase_start
         return max(0.0, min(self.plan[self._phase_index].duration_s - used, self.remaining_s))
 
+    def phase_length(self) -> float:
+        return self.plan[self._phase_index].duration_s if self.current_phase is not None else 0.0
+
     def advance_phase(self) -> RunState | None:
         """Faz süresi bittiyse sonraki faza geçer; yeni fazı (veya None = plan bitti) döndürür."""
         while self.current_phase is not None and self.phase_remaining() <= 0:
@@ -104,6 +109,23 @@ class Budget:
             if self.remaining_s <= 0:
                 self._phase_index = len(self.plan)
         return self.current_phase
+
+    def hand_over(self) -> float:
+        """Fazı şimdi bitirir; kalan süre sonraki fazlara oranları korunarak dağıtılır (ADR 0082). Devredilen
+        süreyi döndürür; sonra faz yoksa ya da devredilecek süre kalmadıysa 0 döner, plan değişmez."""
+        left = self.phase_remaining()
+        later = self.plan[self._phase_index + 1 :]
+        planned = sum(slot.duration_s for slot in later)
+        if left < MIN_HANDED_S or planned <= 0:
+            return 0.0
+        current = self.plan[self._phase_index]
+        used = self._clock.now() - self._phase_start
+        self.plan = (
+            *self.plan[: self._phase_index],
+            replace(current, duration_s=used),
+            *(replace(slot, duration_s=slot.duration_s * self.remaining_s / planned) for slot in later),
+        )
+        return left
 
     def begin_components(self, ratio: float) -> float:
         """COMPONENTS fazını başlatır; fazın süre bütçesini (sn) döndürür."""
