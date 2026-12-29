@@ -14,6 +14,7 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 - Aracın ekransız açtığı emülatör bazı uygulamalarda çökmez (ADR 0078).
 - Android 13+ fotoğraf seçicisinden fotoğraf seçilir, Bluetooth açma sorusu yanıtlanır (ADR 0079).
 - Tahtası tıklanabilir görünmeyen oyunlar ekran döndürülerek geçilmez, tahtaya dokunulur (ADR 0080).
+- Aracın panodan yapıştırdığı metni klavyenin loglaması uygulamanın bulgusu sayılmaz; bir donma iki kez bildirilmez.
 
 ## [1.5.1] - 2026-12-28
 
