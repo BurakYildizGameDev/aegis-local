@@ -1,16 +1,18 @@
 """Odaktaki metin alanının klavyeye bildirdiği tür ve gönderme tuşu — ADR 0086.
 
 Öğe ağacı alanın giriş türünü vermez. Alan odaklanınca uygulama bunu klavyeye `EditorInfo` ile söyler;
-`dumpsys input_method` çıktısında `inputType=0x… imeOptions=0x…` satırı ve ardından `packageName=…` durur.
+`dumpsys input_method` çıktısında `mInputEditorInfo` bloğunda durur (API 30–36'da ölçüldü). Aynı satırlar
+geçmiş kayıtlarında da vardır, bu yüzden yalnız o blok okunur.
 """
 
 from __future__ import annotations
 
 import re
 
-_INFO = re.compile(r"inputType=0x([0-9a-f]+)\s+imeOptions=0x([0-9a-f]+)")
-_PACKAGE = re.compile(r"packageName=([\w.]+)")
-_NEAR = 1500  # paket adı aynı kaydın birkaç satır altındadır
+_INFO = re.compile(
+    r"mInputEditorInfo:\s+inputType=0x([0-9a-f]+)\s+imeOptions=0x([0-9a-f]+).{0,1500}?packageName=([\w.]+)",
+    re.S,
+)
 
 _CLASS, _VARIATION = 0xF, 0xFF0
 _TEXT = {
@@ -29,15 +31,10 @@ _NO_ENTER_ACTION = 0x40000000
 
 def editor_info(dumpsys_input_method: str, package: str) -> dict[str, str] | None:
     """`{"input_type": …, "ime_action": …}`; uygulamanın alanı odakta değilse None."""
-    found: dict[str, str] | None = None
-    matches = list(_INFO.finditer(dumpsys_input_method))
-    for index, match in enumerate(matches):
-        end = matches[index + 1].start() if index + 1 < len(matches) else len(dumpsys_input_method)
-        owner = _PACKAGE.search(dumpsys_input_method, match.end(), min(end, match.end() + _NEAR))
-        kind, options = int(match[1], 16), int(match[2], 16)
-        if kind and owner is not None and owner[1] == package:
-            found = {"input_type": input_type(kind), "ime_action": _action(kind, options)}
-    return found
+    found = _INFO.search(dumpsys_input_method)
+    if found is None or found[3] != package or not (kind := int(found[1], 16)):
+        return None
+    return {"input_type": input_type(kind), "ime_action": _action(kind, int(found[2], 16))}
 
 
 def input_type(value: int) -> str:

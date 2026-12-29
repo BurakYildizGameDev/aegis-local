@@ -72,7 +72,7 @@ w=$(({interval_ms} - (${{n%.*}}-${{t%.*}})*1000 - (1${{n#*.}}-1${{t#*.}})/1000))
 done
 exit 0"""
 _BURST_STAMP = re.compile(r"^T(\d+\.\d+)\s*$", re.MULTILINE)
-KEYBOARD_WAIT_S, KEYBOARD_TRIES = 0.25, 4  # alana dokunduktan sonra klavyenin açılması
+KEYBOARD_WAIT_S, KEYBOARD_TRIES = 0.25, 8  # klavye 0,3–1,9 sn'de açılıyor (ölçüldü, API 30–36)
 BURST_TIMEOUT_S = 30.0  # aralıkların toplamına eklenir
 _TOTAL_TIME = re.compile(r"^TotalTime:\s*(\d+)", re.MULTILINE)
 _KEYS = {

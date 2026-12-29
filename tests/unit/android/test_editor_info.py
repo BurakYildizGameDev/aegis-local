@@ -42,10 +42,28 @@ def test_only_the_field_of_the_tested_app_counts() -> None:
     assert editor_info(_record(0x2, 0x6), PKG) == {"input_type": "number", "ime_action": "done"}
     assert editor_info(_record(0x2, 0x6, "com.other"), PKG) is None
     assert editor_info(_record(0x0, 0x0), PKG) is None
-    assert editor_info(_record(0x1, 0x3) + _record(0x2, 0x6, "com.other"), PKG) == {
-        "input_type": "text",
-        "ime_action": "search",
-    }
+    assert editor_info("", PKG) is None
+
+
+# `dumpsys input_method` çıktısının kısaltılmışı (API 34, Kişiler → telefon alanı).
+REAL = """\
+  mStartInputHistory:
+    inputType=0x2001 imeOptions=0xe000005 fieldId=0x13 fieldName=null actionId=0 actionLabel=null
+    inputType=0x21 imeOptions=0x6000005 fieldId=0x19 fieldName=null actionId=0 actionLabel=null
+  mCurrentEditorInfo:
+    inputType=0x3 imeOptions=0xe000005 privateImeOptions=null
+    actionLabel=null actionId=0
+    packageName=com.google.android.contacts autofillId=1073741847 fieldId=23 fieldName=null
+  mInputEditorInfo:
+    inputType=0x3 imeOptions=0xe000005 privateImeOptions=null
+    actionLabel=null actionId=0
+    packageName=com.google.android.contacts autofillId=1073741847 fieldId=23 fieldName=null
+"""
+
+
+def test_history_records_are_not_the_focused_field() -> None:
+    assert editor_info(REAL, "com.google.android.contacts") == {"input_type": "phone", "ime_action": "next"}
+    assert editor_info(REAL.split("  mCurrentEditorInfo")[0], "com.google.android.contacts") is None
 
 
 def test_enter_of_a_multi_line_field_is_a_new_line() -> None:
