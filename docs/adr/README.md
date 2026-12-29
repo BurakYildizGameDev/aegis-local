@@ -81,3 +81,4 @@ hiçbir ADR değişmezse CI başarısız olur (`scripts/check_schema_adr.py`).
 | [0072](0072-kacan-donma-ve-ag-kaosu.md) | Ölçüm aralığına düşen donma bildirilir, elenen istek kaynağı ekranına gelinince kullanılır | Önerildi | 26c |
 | [0073](0073-bos-ekranda-bekle.md) | Bomboş ekranda döndürmek yerine içerik beklenir | Önerildi | 26h |
 | [0074](0074-yana-kaydirma.md) | Yana kayan sayfalar da kaydırılır | Önerildi | 26k |
+| [0078](0078-emulator-cizim-ayari.md) | Ekransız emülatör `swangle` ile çizer | Önerildi | 26t |

@@ -129,7 +129,8 @@ def start_avd(
         "full",
     ]
     if headless:
-        args += ["-no-window", "-no-audio", "-gpu", "swiftshader_indirect"]
+        # `swiftshader_indirect` bazı uygulamalarda emülatörü bellek hatasıyla çökertiyor (ADR 0078).
+        args += ["-no-window", "-no-audio", "-gpu", "swangle_indirect"]
     if writable_system:
         args.append("-writable-system")
     if read_only:

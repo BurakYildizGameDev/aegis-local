@@ -130,7 +130,8 @@ cd test-targets/android/AegisTarget
 adb shell pm path com.aegis.target           # package:/data/app/...
 ```
 
-Headless (CI): `emulator -avd aegis34 -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -read-only`.
+Headless (CI): `emulator -avd aegis34 -no-window -no-audio -no-boot-anim -gpu swangle_indirect -read-only`. `swiftshader_indirect`
+bazı uygulamalarda emülatörü çökertir (ADR 0078).
 
 ## Sık sorunlar
 
