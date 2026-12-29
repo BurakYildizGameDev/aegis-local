@@ -107,3 +107,15 @@ def test_vpn_consent_is_always_cancelled() -> None:
     assert decision.button is not None
     assert decision.button.locator.resource_id == "android:id/button2"
     assert classify([], VPN_DIALOGS) is None  # düğme okunamadıysa körlemesine dokunulmaz
+
+
+def test_only_the_bluetooth_question_of_settings_is_a_dialog() -> None:
+    shown = elements("ui_bluetooth_enable.xml")
+    dialog = classify(shown, "com.android.settings")
+    assert dialog is not None
+    assert dialog.kind is DialogKind.BLUETOOTH
+    no = decide(dialog, PermissionDialogPolicy(allow=0.0, deny=1.0), random.Random(0), DialogState())
+    assert no.button is not None
+    assert (no.choice, no.button.text) == ("deny", "Deny")
+    rest = [e for e in shown if e.locator.resource_id != "android:id/button2"]
+    assert classify(rest, "com.android.settings") is None  # Ayarlar'ın kendi sayfası

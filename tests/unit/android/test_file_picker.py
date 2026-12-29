@@ -175,3 +175,31 @@ def test_driver_scrolls_the_picker_list(tmp_path: Path) -> None:
     driver._screen_size = (1080, 2400)
     assert driver._handle_dialog(shown)
     assert ("shell", "input swipe 540 1920 540 720 400") in adb.calls
+
+
+def test_photo_picker_selects_a_photo_and_confirms_multiple_choice() -> None:
+    """ADR 0079: Android 13+ fotoğraf seçicisi; 17 uygulamada 78 kez boş geri dönülmüştü."""
+    photo = step(elements("ui_photo_picker.xml"))
+    assert photo is not None
+    assert photo.choice == "file"
+    assert photo.target is not None
+    assert (photo.target.locator.content_desc or "").startswith(
+        "Photo taken"
+    )  # "Albümler" ya da "İptal" değil
+    chosen = step(elements("ui_photo_picker_selected.xml"))
+    assert chosen is not None
+    assert chosen.choice == "confirm"
+    assert chosen.target is not None
+    assert chosen.target.text == "Add (1)"
+
+
+def test_photo_picker_without_photos_is_cancelled_without_pressing_its_buttons() -> None:
+    empty = [e for e in elements("ui_photo_picker.xml") if not e.long_clickable]
+    state = PickerState()
+    assert [decide_picker(empty, state, True).choice for _ in range(4)] == [
+        "wait",
+        "wait",
+        "cancel",
+        "cancel",
+    ]
+    assert decide_picker(elements("ui_photo_picker.xml"), PickerState(), False).choice == "cancel"
