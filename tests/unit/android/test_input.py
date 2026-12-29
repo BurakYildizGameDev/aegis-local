@@ -272,6 +272,8 @@ def test_swipe_scroll_keys() -> None:
     scrolled = performer.perform(action(ActionType.SCROLL, lst, direction="backward"), state)
     assert scrolled.resolved_by == "resource_id"
     assert performer.perform(action(ActionType.SCROLL), state).ok
+    sideways = performer.perform(action(ActionType.SCROLL, direction="right"), state)
+    assert sideways.achieved["points"] == [972, 1200, 108, 1200]  # sağdaki içerik için parmak sola
     assert performer.perform(action(ActionType.KEY, key="ENTER"), state).ok
     assert device.log[-1] == ("press", "enter")
     device.fail.update({"press", "swipe"})

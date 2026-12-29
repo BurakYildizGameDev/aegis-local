@@ -67,7 +67,7 @@ from aegis.engine.strategies.base import (
     keeps_leaving,
     leaves_app,
 )
-from aegis.engine.strategies.candidates import FORM, ActionPolicy, Candidate, build_candidates
+from aegis.engine.strategies.candidates import FORM, ActionPolicy, Candidate, build_candidates, with_sideways
 from aegis.engine.strategies.coordinate_grid import CoordinateGrid
 
 SATURATION = 2
@@ -201,6 +201,7 @@ class UnvisitedFirst(ExplorationStrategy):
             return self._fresh(self._plan.pop(0))
 
         candidates = build_candidates(screen, self.capabilities, self.policy, rng, include_rotate=True)
+        candidates = with_sideways(h, candidates, graph)
         if (wait := self._wait_for_content(screen, candidates)) is not None:
             return wait
         safe = [c for c in candidates if not c.dangerous]
