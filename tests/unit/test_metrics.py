@@ -80,6 +80,8 @@ def test_memory_growth_ignores_warm_up(monkeypatch: pytest.MonkeyPatch) -> None:
     warm = growth([100 + min(i, 20) * 10 for i in range(120)])
     assert (warm["peak_mb"], warm["proxy_peak_mb"]) == (350, 50)
     assert warm["late_growth_mb_per_h"] == 0
+    assert warm["timeline"][:2] == [[0, 100, 50.0], [240, 140, 50.0]]  # type: ignore[index]
+    assert len(warm["timeline"]) == 30  # type: ignore[arg-type]
     leak = growth([100 + i for i in range(120)])  # dakikada 1 MB
     assert leak["late_growth_mb_per_h"] == pytest.approx(60, rel=0.05)
 

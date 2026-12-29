@@ -457,8 +457,8 @@ class InputPerformer:
             region, extra = found.bounds, self._resolved(found)
         else:
             region, extra = Bounds(x1=0, y1=0, x2=self.screen_size[0], y2=self.screen_size[1]), {}
-        forward = str(action.params.get("direction", "forward")) in {"forward", "down"}
-        points = _swipe_points(region, "up" if forward else "down")
+        points = _swipe_points(region, FINGER.get(str(action.params.get("direction", "forward")), "down"))
+        points = _above_home_gesture(points, self.screen_size)
         self._drag(points, SCROLL_S)
         return {**extra, "achieved": {"points": list(points)}}
 
@@ -757,6 +757,22 @@ class _Refused(Exception):
         super().__init__(detail)
         self.code = code
         self.detail = detail
+
+
+# İçeriğin görülmek istenen yanı → parmağın gittiği yön; kalanı (geri, yukarı) parmak aşağı.
+FINGER = {"forward": "up", "down": "up", "right": "left", "left": "right"}
+
+# Ekranın altından yukarı çekilen parmak uygulamayı kapatıp ana ekrana döner; Android bu alanı 32 dp tutar.
+HOME_GESTURE_SHARE = 0.1  # kısa kenarın payı: 320 dp ve daha geniş ekranda 32 dp'yi kapsar
+
+
+def _above_home_gesture(
+    points: tuple[int, int, int, int], screen_size: tuple[int, int]
+) -> tuple[int, int, int, int]:
+    """Yukarı çekişi ana ekran hareketinin alanından yukarıda başlatır; bütünüyle o alandaysa değiştirmez."""
+    x1, y1, x2, y2 = points
+    lowest = screen_size[1] - int(min(screen_size) * HOME_GESTURE_SHARE)
+    return (x1, lowest, x2, y2) if y2 < lowest < y1 else points
 
 
 def _swipe_points(region: Bounds, direction: str) -> tuple[int, int, int, int]:

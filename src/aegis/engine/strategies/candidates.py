@@ -25,7 +25,7 @@ from __future__ import annotations
 import random
 import re
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from aegis.core.config import ExploreSection
 from aegis.core.models import Action, ActionType, Capability, ElementType, ScreenState, UIElement
@@ -38,6 +38,7 @@ OPENER = 0
 NAVIGATION = 1
 FORM = 2
 _ELLIPSIS = ("...", "…")
+_PAGERS = (".ViewPager", ".HorizontalScrollView")  # ViewPager2 ağaçta RecyclerView görünür
 TRAP_BASE_WEIGHT = 0.1  # içeriği hiç değiştirmemiş aday da arada denenir
 
 _BACK = Action(action_id="", type=ActionType.BACK, origin="explorer")
@@ -150,7 +151,7 @@ def build_candidates(
                     action_id="",
                     type=ActionType.SCROLL,
                     target=element.locator,
-                    params={"direction": "down"},
+                    params={"direction": "right" if _is_pager(element) else "down"},
                     origin="explorer",
                 )
             )
@@ -158,6 +159,29 @@ def build_candidates(
         add(Action(action_id="", type=ActionType.ROTATE, origin="explorer"))
     if include_back and Capability.BACK in capabilities:
         add(Action(action_id="", type=ActionType.BACK, origin="explorer"))
+    return out
+
+
+def _is_pager(element: UIElement) -> bool:
+    return (element.locator.class_name or "").endswith(_PAGERS)
+
+
+def with_sideways(here: str, candidates: list[Candidate], graph: ScreenGraphView) -> list[Candidate]:
+    """Aşağı kaydırması denenip hiçbir şeyi değiştirmeyen öğeye yana kaydırma adayı ekler (ADR 0074).
+
+    Yana kayan sayfalar (Compose `HorizontalPager`, ViewPager2) ağaçta yönünü bildirmiyor; yalnız
+    "kaydırılabilir" görünüyorlar."""
+    out: list[Candidate] = []
+    for c in candidates:
+        out.append(c)
+        if (
+            c.action.type is ActionType.SCROLL
+            and c.action.params.get("direction") == "down"
+            and graph.tried_count(here, c.signature)
+            and not graph.changed_count(here, c.signature)
+        ):
+            action = c.action.model_copy(update={"params": {**c.action.params, "direction": "right"}})
+            out.append(replace(c, action=action, signature=action_signature(action)))
     return out
 
 
