@@ -208,6 +208,9 @@ class Action(ContractModel):
     screen_hash_before: str | None = None
 
 
+TRIM_LEVEL_SPENT = "TRIM_LEVEL_SPENT"  # süreç bu bellek bildirimini ya da daha ağırını zaten aldı
+
+
 class ActionResult(ContractModel):
     action_id: str
     ok: bool

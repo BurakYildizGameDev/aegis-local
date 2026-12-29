@@ -23,7 +23,7 @@ from aegis.core.clock import Clock
 from aegis.core.config import AndroidInputConfig
 from aegis.core.errors import AegisError, DriverError, NotLaunchable
 from aegis.core.intents import IntentExtra, padded_uri
-from aegis.core.models import Action, ActionResult, ActionType, Bounds, ScreenState
+from aegis.core.models import TRIM_LEVEL_SPENT, Action, ActionResult, ActionType, Bounds, ScreenState
 from aegis.drivers.android.adb import AdbClient
 from aegis.drivers.android.components import ComponentError, ComponentLauncher
 from aegis.drivers.android.device_state import DeviceStateGuard
@@ -114,10 +114,17 @@ _ORIENTATIONS = {
 # ---------------------------------------------------------------- locator çözümleme (drivers/locator.py)
 
 
+_EXCEPTION = re.compile(r"(?:Caused by: )?[\w.$]+\.\w*(?:Exception|Error)\b")
+# Android'in bellek bildirimi seviyeleri, hafiften ağıra. Süreç, aldığından ağır olmayanı yeniden almaz.
+_TRIM_LEVELS = ("RUNNING_MODERATE", "RUNNING_LOW", "RUNNING_CRITICAL")
+
+
 def _reason(output: str) -> str:
     """Hatanın nedeni: varsa istisna satırı (çıktının sonu yalnızca çağrı yığınıdır)."""
     lines = [line.strip() for line in output.splitlines() if line.strip()]
-    return next((line for line in lines if "Exception" in line), " ".join(lines)[-200:])[:300]
+    # "Exception occurred while executing" başlığı neden değildir.
+    named = next((line for line in lines if _EXCEPTION.match(line)), None)
+    return (named or next((line for line in lines if "Exception" in line), " ".join(lines)[-200:]))[:300]
 
 
 def parse_total_time(am_start_output: str) -> int | None:
@@ -496,9 +503,12 @@ class InputPerformer:
         if command == "trim_memory":
             level = str(action.params.get("level") or "RUNNING_CRITICAL").upper()
             out = self.adb.shell("am", "send-trim-memory", self.app.package, level, check=False)
+            spent = _TRIM_LEVELS[: _TRIM_LEVELS.index(level) + 1] if level in _TRIM_LEVELS else (level,)
+            if "trim level than current" in out.output:
+                raise _Refused(TRIM_LEVEL_SPENT, f"süreç {level} ya da daha ağırını zaten aldı")
             if out.rc != 0 or "Error" in out.output:
                 raise DriverError(f"send-trim-memory başarısız: {_reason(out.output)}")
-            return {"achieved": {"level": level}}
+            return {"achieved": {"level": level, "spent_levels": list(spent)}}
         if command == "kill_background":
             return self._kill_background()
         raise DriverError(f"bilinmeyen sistem komutu: {command or '?'}")
