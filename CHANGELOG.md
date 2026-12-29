@@ -15,6 +15,7 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 - Aracın panodan yapıştırdığı metni klavyenin loglaması uygulamanın bulgusu sayılmaz; bir donma iki kez bildirilmez.
 - Cihaz kilitlenirse koşu normal bitmiş görünmez: çıkış kodu 2 olur, rapora not düşülür (ADR 0077).
 - Android: ekranın altına uzanan listeyi kaydırmak uygulamayı kapatıp ana ekrana dönmez (ADR 0075).
+- Aracın ekransız açtığı emülatör bazı uygulamalarda çökmez (ADR 0078).
 
 ## [1.5.1] - 2026-12-28
 

@@ -83,4 +83,5 @@ hiçbir ADR değişmezse CI başarısız olur (`scripts/check_schema_adr.py`).
 | [0074](0074-yana-kaydirma.md) | Yana kayan sayfalar da kaydırılır | Önerildi | 26k |
 | [0075](0075-ana-ekran-hareketi.md) | Kaydırma ana ekran hareketinin alanından başlamaz | Önerildi | 26o |
 | [0077](0077-kilitlenen-cihaz.md) | Kilitlenen cihazda koşu yarıda kalmış sayılır | Önerildi | 26r |
+| [0078](0078-emulator-cizim-ayari.md) | Ekransız emülatör `swangle` ile çizer | Önerildi | 26t |
 | [0082](0082-tukenen-faz.md) | Deneyecek şeyi kalmayan faz erken biter, süresi sonrakilere geçer | Önerildi | 27a |
