@@ -22,6 +22,9 @@
 
 1. Sürekli çizim görüldükten sonraki ilk az kareli ölçüm sayacı bozmaz. Art arda ikincisi ya da sıfır kareden sonra geleni
    bozar. Kural ile kurtarma öncesi ölçüm aynı sayacı kullanır (`core.steady_drawing`).
+   Ek (2026-12-29): tek yavaş ölçüm saniyede en az 1 kare gördüyse ve oyun toparlandıysa sayım baştan başlamaz. API 34'te
+   (koşu 52387486146) 75, 27, 83, 35 kareden sonra donan oyun bu yüzden kaçmıştı. Yeni sayaç kare ölçülen 104 kayıtta
+   uyarı üretmedi.
 2. Elenen istek kaynağına gidilmez, ama düğmesi bulunulan ekrandaysa kullanılır.
 
 ## Ölçüm
