@@ -379,31 +379,10 @@ jobs:
         run: uv run python scripts/ci/gercek/indir.py "${{ matrix.uygulama }}" "$RUNNER_TEMP/apk"
       - name: ağı kapat
         if: matrix.bicim == 'cevrimdisi'
-        run: |
-          adb shell cmd connectivity airplane-mode enable
-          adb shell svc wifi disable || true
-          adb shell svc data disable || true
-          sleep 5
-          if adb shell ping -c 1 -W 3 1.1.1.1 >/dev/null 2>&1; then
-            echo "uçak modunda ağ hâlâ açık (ping)" >&2
-            exit 1
-          fi
-          adb shell dumpsys connectivity | grep -i "active default network" || true
-          if ! adb shell dumpsys connectivity | grep -qi "active default network: none"; then
-            echo "uçak modunda varsayılan ağ hâlâ var" >&2
-            exit 1
-          fi
-          echo "ağ kapalı"
+        run: bash scripts/ci/gercek/agi_kapat.sh
       - name: koşu
         run: |
-          ad="${{ matrix.uygulama }}-${{ matrix.bicim }}"
-          mkdir -p "kosu/$ad"
-          ek=()
-          if [ "${{ matrix.bicim }}" = cevrimici ]; then ek=(--enable-proxy); fi
-          set +e
-          uv run aegis run -p android -a "${{ steps.apk.outputs.apk }}" -c "scripts/ci/gercek/${{ matrix.bicim }}.yaml" \
-            -d "$GERCEK_SURE" --mode standard "${ek[@]}" --seed 1 --fail-on none --format html --out "kosu/$ad"
-          echo $? > "kosu/$ad/cikis_kodu"
+          bash scripts/ci/gercek/kos.sh "${{ matrix.uygulama }}" "${{ matrix.bicim }}" "${{ steps.apk.outputs.apk }}"
       # Raporlar üçüncü taraf uygulamalar hakkında; kısa tutulur.
       - if: always()
         uses: actions/upload-artifact@v7.0.2

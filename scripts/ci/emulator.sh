@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# GitHub Actions'ta (Linux + KVM) aegis<API> emülatörünü kurar ve açar; API verilmezse 34. Yerelde: docs/dev-setup-android.md
+# GitHub Actions'ta (Linux + KVM) aegis<API> emülatörünü kurar ve açar; API verilmezse 34.
+# Çizim yolu EMULATOR_GPU ile değişir (ADR 0078). Yerelde: docs/dev-setup-android.md
 set -euo pipefail
 API="${1:-34}"
 AVD="aegis${API}"
@@ -32,7 +33,7 @@ INI
 ADB="$ANDROID_HOME/platform-tools/adb"
 "$ADB" start-server
 nohup "$ANDROID_HOME/emulator/emulator" -avd "$AVD" -no-window -no-audio -no-boot-anim -no-snapshot \
-  -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
+  -gpu "${EMULATOR_GPU:-swiftshader_indirect}" > "$RUNNER_TEMP/emulator.log" 2>&1 &
 for _ in $(seq 150); do
   if [ "$("$ADB" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; then
     # Açılışın artçı işleri (ilk turda yük 12-17 ölçüldü) sürerken koşu başlamasın; en çok 4 dk.
