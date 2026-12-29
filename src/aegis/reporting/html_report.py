@@ -13,6 +13,7 @@ import base64
 import io
 import json
 import math
+import re
 from collections import defaultdict
 from dataclasses import dataclass, field
 from importlib import resources
@@ -20,6 +21,7 @@ from pathlib import Path
 from typing import Any
 
 from jinja2 import Environment, select_autoescape
+from markupsafe import Markup, escape
 
 from aegis.core.events import EventReader, RunEvent
 from aegis.core.findings import EvidenceKind, Finding, Severity
@@ -31,6 +33,7 @@ THUMB_WIDTH = 270
 INLINE_MAX_BYTES = 350_000  # Pillow yoksa bundan büyük görüntü gömülmez (yalnızca bağlantı)
 TEXT_INLINE_MAX = 60_000  # stack trace / log önizlemesinin en fazla karakteri
 MAP_MAX_NODES = 60
+_CODE_SPAN = re.compile(r"`([^`\n]+)`")
 SEVERITY_LABELS = {
     Severity.CRITICAL: "kritik",
     Severity.HIGH: "yüksek",
@@ -66,6 +69,7 @@ def render_html(report: Report, run_dir: RunDir) -> str:
     cards = [_card(f, run_dir, actions) for f in report.findings]
     env = Environment(autoescape=select_autoescape(default=True, default_for_string=True))
     env.filters["tojson_attr"] = lambda value: json.dumps(value, ensure_ascii=False)
+    env.filters["code_spans"] = _code_spans
     template = env.from_string(
         resources.files("aegis.reporting").joinpath("templates/report.html.j2").read_text(encoding="utf-8")
     )
@@ -88,6 +92,11 @@ def render_html(report: Report, run_dir: RunDir) -> str:
         replay=report.replay,
         static=report.static,
     )
+
+
+def _code_spans(text: str) -> Markup:
+    """`Ters tırnak` içini <code> yapar. Metin önce kaçışlanır: uygulamadan gelen HTML yine metin kalır."""
+    return Markup(_CODE_SPAN.sub(r"<code>\1</code>", str(escape(text))))
 
 
 def write_html_report(report: Report, run_dir: RunDir) -> Path:
