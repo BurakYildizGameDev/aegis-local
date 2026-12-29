@@ -68,3 +68,13 @@ def test_dialog_other_window_or_unmeasured_sample_starts_over() -> None:
 def test_freeze_during_an_anr_is_its_symptom() -> None:
     anr = RunEvent(seq=1, ts=1, kind="device_event", data={"event": {"type": "anr"}})
     assert play([*STEADY, *STOPPED], recent=[anr]) == []
+
+
+def test_game_that_slows_down_before_it_freezes_is_reported() -> None:
+    """Koşu 52387486146: yavaş makinede 75, 27, 83, 35 kare, sonra donma."""
+    slow = [(27, 4.4), (83, 13.5), (35, 4.9)]
+    [finding] = play([*STEADY, *slow, *STOPPED])
+    assert finding.rule_id == "UX-FREEZE-001"
+    assert play([*[(27, 4.4)] * 8, *STOPPED]) == []  # hiç sürekli çizmedi
+    assert play([*STEADY, (12, 2.6), (8, 2.5), *STOPPED]) == []  # Unciv, 52341435626: dokununca çiziyor
+    assert play([(80, 12.0), (0, 0.0), (10, 1.6)] * 4 + STOPPED) == []  # dokununca çiziyor
