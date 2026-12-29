@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 
 from aegis.core.clock import FakeClock
-from aegis.core.config import NetworkSection, RunConfig
+from aegis.core.config import NetworkSection, PermissionDialogPolicy, RunConfig
 from aegis.core.errors import DriverError, DriverTimeout, InstallFailed
 from aegis.core.models import (
     Action,
@@ -920,3 +920,30 @@ def test_required_hardware_the_device_lacks_marks_crashes(
     [event] = driver.drain_events()
     assert event.type is DeviceEventType.CRASH_NATIVE
     assert event.metadata.get("missing_features") == missing
+
+
+@pytest.mark.parametrize(("emulator", "choice"), [(True, "allow"), (False, "deny")])
+def test_bluetooth_request_is_answered_and_undone(tmp_path: Path, emulator: bool, choice: str) -> None:
+    """ADR 0079: emülatörde izin politikası, telefonda her zaman ret; açılan Bluetooth sonunda kapatılır."""
+    driver, _, device, target = build(
+        tmp_path,
+        [fixture("ui_bluetooth_enable.xml"), fixture("ui_compose_main.xml")],
+        app=("com.android.settings", ".bluetooth.RequestPermissionActivity"),
+    )
+    driver.setup(target, None)
+    allow = PermissionDialogPolicy(allow=1.0, deny=0.0)
+    driver.cfg = driver.cfg.model_copy(update={"permission_dialog_policy": allow})
+    driver._device = driver.device_info().model_copy(update={"is_emulator": emulator})
+    clicks: list[tuple[int, int]] = []
+
+    def click(x: int, y: int) -> None:
+        clicks.append((x, y))
+        device.app = (PKG, ".MainActivity")
+
+    device.on_click = click
+    assert driver.get_screen().is_target_app
+    event = next(e for e in driver.drain_events() if e.type is DeviceEventType.SYSTEM_DIALOG)
+    assert (event.metadata["dialog"], event.metadata["choice"]) == ("bluetooth", choice)
+    assert len(clicks) == 1
+    assert driver.guard is not None
+    assert [e.kind for e in driver.guard.data.entries].count("bluetooth") == int(emulator)
