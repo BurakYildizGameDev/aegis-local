@@ -3,29 +3,82 @@
 # ag: uygulamanın çalışmak için ağa ihtiyacı (bilgi; iki biçim de koşar).
 # ekran_agaci: false → uygulama erişilebilirlik ağacı vermiyor; kapsam ölçütü yerine sınırlama beklenir.
 uygulamalar:
-  markor:
-    paket: net.gsantner.markor
-    surum_kodu: 164
-    sha256: c29412e02d03e4f0511746a1bcef48c6b73fc1f70c1024fbf04903b0b3f4c485
-    arayuz: "Views (Java), düzenleyici"
+  sun:
+    paket: com.ghisguth.sun
+    surum_kodu: 4
+    dosya: com.ghisguth.sun_4.apk
+    sha256: 4d6ba218ea1af551833bfed14e3ac1b07fa71e4a2a084b131a262ffd9ecfc7ef
+    arayuz: "Wallpaper"
     ag: false
-  fossify-notes:
-    paket: org.fossify.notes
-    surum_kodu: 13
-    sha256: 5a56e0e39cc488e1f3b947d3801006d3b7450ec73c67f03195c64c5fd3b6bced
-    arayuz: "Views (Kotlin)"
-    ag: false
-  antennapod:
-    paket: de.danoeh.antennapod
-    surum_kodu: 3130095
-    sha256: 61ebc5e7fba80c671e227363dd43b62ee0a1b572a5dcb66593877a9131765b95
-    arayuz: "Views, karmaşık gezinme"
+  conceal-authenticator:
+    paket: com.acktarius.concealauthenticator
+    surum_kodu: 42
+    dosya: com.acktarius.concealauthenticator_42.apk
+    sha256: 0633e2a1ff08441b2ea46c201a3ee3d0dc10bb35e4a589f41cbfccd1cfad09bf
+    arayuz: "Password & 2FA"
     ag: true
-  fdroid:
-    paket: org.fdroid.fdroid
-    surum_kodu: 2000053
-    sha256: dac55a0d17b1edf7e7286b48cfbd70c7c52fbb32a00af062c68830a437c47959
-    arayuz: "Views + Compose"
+  lineswallpaper:
+    paket: cxa.lineswallpaper
+    surum_kodu: 14
+    dosya: cxa.lineswallpaper_14.apk
+    sha256: 03465c636033c973525976da249843d3529fd26b20b07870e196e9488cdf15d5
+    arayuz: "Wallpaper"
+    ag: false
+  oneplus-flash-control:
+    paket: com.bartixxx.opflashcontrol
+    surum_kodu: 51
+    dosya: com.bartixxx.opflashcontrol_51.apk
+    sha256: ae89f424e72a5664c148da9493f8bca38296e43526209d43c93a2a6e60e8dfbc
+    arayuz: "Flashlight"
+    ag: true
+  quoteunquote:
+    paket: com.github.jameshnsears.quoteunquote
+    surum_kodu: 2023137
+    dosya: com.github.jameshnsears.quoteunquote_2023137.apk
+    sha256: bb822d3e3f45d8869c391c4a49d47b6da745520ee52fff97b5e38e25cc949f2a
+    arayuz: "Reading"
+    ag: true
+  trackandgraph:
+    paket: com.samco.trackandgraph
+    surum_kodu: 800045
+    dosya: com.samco.trackandgraph_800045.apk
+    sha256: a4c78bd0e10d7370c31126ba2cb6ec91b6e072bc460215e49f9a6ad4895ae9bc
+    arayuz: "Habit Tracker"
+    ag: true
+  deskclock:
+    paket: com.best.deskclock
+    surum_kodu: 2041
+    dosya: com.best.deskclock_2041.apk
+    sha256: 77ff5df28f7ac038df3b47adfe5a1ef2305f4a7c3d4b8ddb4ddf134c514abfab
+    arayuz: "Alarm Clock"
+    ag: false
+  simple-ymd:
+    paket: com.github.eylenburg.simpleymd
+    surum_kodu: 2
+    dosya: com.github.eylenburg.simpleymd_2.apk
+    sha256: 9e74c1694d743a926bba535b3b88f845aafabc22a1da7f1c2f7d165ac855ccd3
+    arayuz: "Calendar & Agenda"
+    ag: false
+  device-watch:
+    paket: org.jarsi.devicewatch
+    surum_kodu: 28
+    dosya: org.jarsi.devicewatch_28.apk
+    sha256: 1f2464d1b6db1bb83d9e39eff309ee6a5c1ce57a651a5ec513aa2df4753b6981
+    arayuz: "Digital Wellbeing"
+    ag: false
+  routingapp:
+    paket: btools.routingapp
+    surum_kodu: 57
+    dosya: btools.routingapp_57.apk
+    sha256: 50e725b0af1e66967e7eec32b006187d35311627e09dec226843831c0aec3d41
+    arayuz: "Navigation"
+    ag: true
+  justplayer:
+    paket: com.brouken.player
+    surum_kodu: 2172
+    dosya: com.brouken.player_2172.apk
+    sha256: 0cf420a8ce401c65c596a558d2adf237aa0c95a9448440f5791f1092741a050a
+    arayuz: "Local Media Player"
     ag: true
   feeder:
     paket: com.nononsenseapps.feeder
@@ -33,34 +86,98 @@ uygulamalar:
     sha256: 6f52c11138b230d81ccaf2a73ffa1d8fcf036e6be90be8622dfa3ae2d8aee2f8
     arayuz: "Compose"
     ag: true
-  libresudoku:
-    paket: com.kaajjo.libresudoku
-    surum_kodu: 22
-    sha256: 1e93d2be2e234cdb2e38c79c539542a72cbe0330a0d1da1eeb0c8ce544e12d57
-    arayuz: "Compose, ızgara"
-    ag: false
+  floccus-bookmark-sync:
+    paket: org.handmadeideas.floccus
+    surum_kodu: 5015000
+    dosya: org.handmadeideas.floccus_5015000.apk
+    sha256: 8b12d29cb111b273ce2b7002217a62886843973af3388512341351b302ceab29
+    arayuz: "Bookmark"
+    ag: true
+  paperless-native:
+    paket: com.paperlessnative.mobile
+    surum_kodu: 254
+    dosya: com.paperlessnative.mobile_254.apk
+    sha256: 9366b7e946b931cb43497566e24c96c5d9e10ab338254f644be1373fb3ed02f4
+    arayuz: "Connectivity"
+    ag: true
+  improvementroll:
+    paket: com.improvement_roll
+    surum_kodu: 14
+    dosya: com.improvement_roll_14.apk
+    sha256: be040ffda8d7d79ef2bc3f3a6ff4140e067b65b2fd0ee192d0e21d9e94d9070b
+    arayuz: "Task"
+    ag: true
   wikipedia:
     paket: org.wikipedia
     surum_kodu: 50622
     sha256: 16741bce50de62cd50dee015d4ff1d48708aabd5233760d36b3601903e37212f
     arayuz: "Views + WebView"
     ag: true
+  vespucci-an-osm-editor:
+    paket: de.blau.android
+    surum_kodu: 3602
+    dosya: de.blau.android_3602.apk
+    sha256: 20501039f3fb00d81a28d993746c4f36cea21269265fe29a779b8522c6790433
+    arayuz: "Navigation"
+    ag: true
+  cpu-info:
+    paket: com.kgurgul.cpuinfo
+    surum_kodu: 60700
+    dosya: com.kgurgul.cpuinfo_60700.apk
+    sha256: add5b106513c85c99689134959f1ed522bbd9ef54478d9e522b7d5658b33849d
+    arayuz: "System"
+    ag: false
+  persiancalendar:
+    paket: com.byagowi.persiancalendar
+    surum_kodu: 1020
+    dosya: com.byagowi.persiancalendar_1020.apk
+    sha256: bbd12819529102bc3849b70d119bb1cef72dbb1cbacb08ba7fee473c8f6167d4
+    arayuz: "Calendar & Agenda"
+    ag: false
   keepassdx:
     paket: com.kunzisoft.keepass.libre
     surum_kodu: 46001
     sha256: cde526a573655712f2de40103bf42933d2379157416438f2ef6b3e8dbb4d4ea4
     arayuz: "Views; gizlilik negatif kontrolü"
     ag: false
-  localsend:
-    paket: org.localsend.localsend_app
-    surum_kodu: 651
-    sha256: 6eabd6a6074b2f03632cf521244d4d972bfdd4b9e9dfd201002cb9240930359b
-    arayuz: "Flutter"
+  photok-secure-photo-vault:
+    paket: dev.leonlatsch.photok
+    surum_kodu: 88
+    dosya: dev.leonlatsch.photok_88.apk
+    sha256: e7342b65374f2bdca41771c673a0aad4e2ad61e177367f41780c83797be51a93
+    arayuz: "Gallery"
     ag: true
-  puzzles:
-    paket: name.boyle.chris.sgtpuzzles
-    surum_kodu: 149
-    sha256: 6b36d5537984523c57984a784156eb853a92c940fded286483687484f3d652e4
-    arayuz: "Özel çizim (canvas)"
+  cryptomator:
+    paket: org.cryptomator.lite
+    surum_kodu: 3263
+    dosya: org.cryptomator.lite_3263.apk
+    sha256: ed5b5a34282486ec1b8903de7f3688e79ce7a11da145475d56af74e696384c53
+    arayuz: "Cloud Storage & File Sync"
+    ag: true
+  randomix:
+    paket: com.minar.randomix
+    surum_kodu: 42
+    dosya: com.minar.randomix_42.apk
+    sha256: 8f137be5228c14766e7ae7063bcb150f34be45aab15dc8ff32f965c029249edd
+    arayuz: "Dice"
     ag: false
-    ekran_agaci: false
+  suntimes:
+    paket: com.forrestguice.suntimeswidget
+    surum_kodu: 136
+    dosya: com.forrestguice.suntimeswidget_136.apk
+    sha256: e740195eb74ff087e258660e0dab4430cb4fe5e4895c86c0c0a305e7e6073a69
+    arayuz: "Alarm Clock"
+    ag: false
+  tasks:
+    paket: org.tasks
+    surum_kodu: 151414
+    dosya: org.tasks_151414.apk
+    sha256: fdd4218676647140275706018a5e8f7ef94047d73bd40a25c4db75cfc0a11611
+    arayuz: "Task"
+    ag: true
+  antennapod:
+    paket: de.danoeh.antennapod
+    surum_kodu: 3130095
+    sha256: 61ebc5e7fba80c671e227363dd43b62ee0a1b572a5dcb66593877a9131765b95
+    arayuz: "Views, karmaşık gezinme"
+    ag: true
