@@ -69,6 +69,7 @@ from aegis.engine.strategies.base import (
 )
 from aegis.engine.strategies.candidates import FORM, ActionPolicy, Candidate, build_candidates, with_sideways
 from aegis.engine.strategies.coordinate_grid import CoordinateGrid
+from aegis.engine.strategies.novelty import Novelty
 
 SATURATION = 2
 FAULTY_PENALTY = 3
@@ -112,6 +113,7 @@ class UnvisitedFirst(ExplorationStrategy):
         self._stale = 0  # yeni aday denemeden art arda verilen karar
         self._retreat_from: str | None = None  # verimsizlik BACK'inin yapıldığı pencere
         self.grid = CoordinateGrid(capabilities, explore)
+        self.novelty = Novelty()
         self.frontier: dict[
             str, int
         ] = {}  # ekran → son görüldüğünde denenmemiş (güvenli) gezinme adayı sayısı
@@ -238,7 +240,9 @@ class UnvisitedFirst(ExplorationStrategy):
                 top = min(c.tier for c in untried)
                 untried = [c for c in untried if c.tier == top]
             self._stale = 0
-            return rng.choice(untried).action
+            chosen = rng.choice(self.novelty.freshest(h, window, untried)).action
+            self.novelty.note(h, window, chosen)
+            return chosen
 
         goal = self._goal_with_frontier(h, graph, self.frontier)
         if goal is not None and (step := self._start_plan(goal, h, graph)) is not None:
