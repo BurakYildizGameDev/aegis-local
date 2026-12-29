@@ -23,8 +23,15 @@ from dataclasses import dataclass
 from aegis.core.models import UIElement
 
 DOCUMENTS = frozenset({"com.android.documentsui", "com.google.android.documentsui"})
-# Android 13'ten beri fotoğraf ve video için ayrı bir seçici var (ADR 0079).
-PHOTOS = frozenset({"com.android.providers.media.module", "com.google.android.providers.media.module"})
+# Android 13'ten beri fotoğraf ve video için ayrı bir seçici var; Android 16'da ayrı bir uygulama (ADR 0079).
+PHOTOS = frozenset(
+    {
+        "com.android.providers.media.module",
+        "com.google.android.providers.media.module",
+        "com.android.photopicker",
+        "com.google.android.photopicker",
+    }
+)
 PACKAGES = DOCUMENTS | PHOTOS
 MAX_STEPS = 8  # boş listeden "İndirilenler"e geçiş (2 bekleme, 2 dokunma), bekleme, 2 kaydırma, seçim
 MAX_WAITS = 2
@@ -130,11 +137,17 @@ def step(elements: Sequence[UIElement], turn: int = 0) -> PickerStep | None:
 
 def _photo_step(own: Sequence[UIElement], turn: int) -> PickerStep | None:
     """Tek seçimde fotoğrafa dokunmak yeter; çoklu seçimde ardından "Ekle" (`button_add`) çıkar. Fotoğrafı
-    "Albümler" sekmesinden ve düğmelerden uzun basılabilmesi ayırır (açıklaması cihazın dilinde)."""
+    "Albümler" sekmesinden ve düğmelerden uzun basılabilmesi ayırır (açıklaması cihazın dilinde).
+
+    Android 16'da kimlik yok: seçilince listenin ardından alt çubuk gelir, son düğmesi "Bitti"dir."""
     add = next((e for e in own if _id(e) == "button_add" and e.enabled), None)
     if add is not None:
         return PickerStep("confirm", add)
     tiles = [e for e in own if e.clickable and e.long_clickable and e.enabled and not _id(e)]
+    if tiles and str(tiles[-1].attributes.get("package", "")).endswith(".photopicker"):
+        bar = [e for e in own[own.index(tiles[-1]) + 1 :] if e.clickable and e.enabled]
+        if bar:
+            return PickerStep("confirm", bar[-1])
     return PickerStep("file", tiles[turn % len(tiles)]) if tiles else None
 
 

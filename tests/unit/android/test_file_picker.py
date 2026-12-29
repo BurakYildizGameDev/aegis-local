@@ -193,6 +193,19 @@ def test_photo_picker_selects_a_photo_and_confirms_multiple_choice() -> None:
     assert chosen.target.text == "Add (1)"
 
 
+def test_photo_picker_of_android_16_has_no_ids() -> None:
+    photo = step(elements("ui_photo_picker_api36.xml"))
+    assert photo is not None
+    assert photo.choice == "file"
+    assert photo.target is not None
+    assert photo.target.bounds.center == (179, 1405)  # fotoğraf
+    done = step(elements("ui_photo_picker_selected_api36.xml"))
+    assert done is not None
+    assert done.choice == "confirm"
+    assert done.target is not None
+    assert done.target.bounds.center == (907, 2139)  # "Bitti"; "Önizle" ya da "Seçimi kaldır" değil
+
+
 def test_photo_picker_without_photos_is_cancelled_without_pressing_its_buttons() -> None:
     empty = [e for e in elements("ui_photo_picker.xml") if not e.long_clickable]
     state = PickerState()
