@@ -9,6 +9,11 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 - Oyun iki ölçümün arasında donarsa da `UX-FREEZE-001` bildirilir (ADR 0072).
 - Ağ kaosu fazı, bir süre ulaşamadığı düğmeyi ekranda yeniden görünce kullanır; faz istek göndermeden bitmez (ADR 0072).
 - Android 13+ fotoğraf seçicisinden fotoğraf seçilir, Bluetooth açma sorusu yanıtlanır (ADR 0079).
+- Kısa koşuda stres senaryoları arama kutusundan önce veri kaydeden formda denenir.
+- Manifest'te kapalı bileşenler "dışa açık" diye bildirilmez ve başlatılmaz; adresi kaynak dosyasında duran veri sağlayıcılar sorgulanır.
+- Aracın panodan yapıştırdığı metni klavyenin loglaması uygulamanın bulgusu sayılmaz; bir donma iki kez bildirilmez.
+- Cihaz kilitlenirse koşu normal bitmiş görünmez: çıkış kodu 2 olur, rapora not düşülür (ADR 0077).
+- Android: ekranın altına uzanan listeyi kaydırmak uygulamayı kapatıp ana ekrana dönmez (ADR 0075).
 
 ## [1.5.1] - 2026-12-28
 

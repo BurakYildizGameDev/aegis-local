@@ -401,6 +401,8 @@ def test_watch_marks_own_and_foreign_processes() -> None:
     assembler.feed("main", f"  2.4  6611  6640 I {dumper}")
     assembler.feed("main", "  2.5  6611  6640 I uidumper: detect toast:[AGC-7f3a saved, Target]")
     assembler.feed("main", "  2.6  6611  6640 W ByMatcher: Node returned null child: text: AGC-7f3a")
+    clip = "AutoPasteSuggestionHelper: Clip items are [ClipItem{ text=AGC-7f3a }]"  # aracın yapıştırdığı
+    assembler.feed("main", f"  2.7  2210  2240 W {clip}")
     own_a, own_b, foreign = assembler.poll(3.0)
     assert own_a.type is DeviceEventType.LOG_MATCH
     assert (own_a.pid, own_a.metadata["value"], own_a.metadata["tag"]) == (4125, "AGC-7f3a", "OkHttp")

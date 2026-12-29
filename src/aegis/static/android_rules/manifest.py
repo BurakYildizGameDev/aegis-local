@@ -8,6 +8,8 @@ Exported mantığı (TDD-2 §8.2 sözde kod, `is_exported`):
 - yoksa provider için `targetSdk <= 16` → TRUE, sonrası FALSE;
 - diğerleri: intent-filter yoksa FALSE; varsa `targetSdk >= 31` → belirsiz (None; Android 12+ kurulum
   zaten reddederdi), `< 31` → TRUE.
+Kapalı bileşen (`android:enabled="false"`) hiçbir kurala girmez: başka uygulama onu başlatamaz. Uygulama
+çalışırken açabilir, bu yüzden adları raporun sınırlamalarına yazılır.
 İzin koruması: bileşenin (yoksa uygulamanın) izni tanımlı ve o iznin düzeyi normal değil.
 """
 
@@ -59,6 +61,20 @@ _FILE_PROVIDER_META = "android.support.FILE_PROVIDER_PATHS"
 
 # "@7F120001" ya da "@xml/paths" → (dosya, kök öğe). Çözülemezse None.
 XmlResolver = Callable[[str], tuple[str, ET.Element] | None]
+# "@7F1301B8" → metin değeri. Çözülemezse ya da cihaza göre değişiyorsa None.
+ValueResolver = Callable[[str], str | None]
+_RESOLVED_ATTRS = (
+    "enabled",
+    "exported",
+    "permission",
+    "authorities",
+    "autoVerify",
+    "scheme",
+    "host",
+    "path",
+    "pathPrefix",
+    "pathPattern",
+)
 
 
 def attr(el: ET.Element, name: str) -> str | None:
@@ -96,10 +112,12 @@ class Manifest:
     target_sdk: int | None = None
     min_sdk: int | None = None
     resolve_xml: XmlResolver | None = None
+    resolve_value: ValueResolver | None = None
     package: str = ""
     permissions: dict[str, str] = field(default_factory=dict)  # bu APK'nın tanımladığı izin → düzey
 
     def __post_init__(self) -> None:
+        self._resolve_references()
         self.package = self.package or (self.root.get("package") or "")
         sdk = self.root.find("uses-sdk")
         if sdk is not None:
@@ -114,6 +132,17 @@ class Manifest:
             if name:
                 self.permissions[name] = protection_level(attr(perm, "protectionLevel"))
 
+    def _resolve_references(self) -> None:
+        """Bileşenlerin kaynaktan gelen değerleri (`authorities="@string/…"`) metne çevrilir."""
+        if self.resolve_value is None:
+            return
+        for component in self.application:
+            for el in component.iter():
+                for name in _RESOLVED_ATTRS:
+                    value = attr(el, name)
+                    if value and value.startswith("@") and (found := self.resolve_value(value)) is not None:
+                        el.set(_A + name if el.get(_A + name) is not None else name, found)
+
     @property
     def application(self) -> ET.Element:
         app = self.root.find("application")
@@ -127,6 +156,18 @@ class Manifest:
         return name
 
     def components(self) -> Iterator[tuple[str, ET.Element]]:
+        """Açık bileşenler."""
+        return ((kind, el) for kind, el in self._declared() if flag(el, "enabled") is not False)
+
+    def disabled_exported(self) -> list[str]:
+        """Dışa açık ama kapalı bileşenler."""
+        return sorted(
+            self.full_name(attr(el, "name") or "?")
+            for kind, el in self._declared()
+            if flag(el, "enabled") is False and is_exported(el, kind, self.target_sdk)
+        )
+
+    def _declared(self) -> Iterator[tuple[str, ET.Element]]:
         for el in self.application:
             tag = el.tag if isinstance(el.tag, str) else ""
             if tag in KINDS:
