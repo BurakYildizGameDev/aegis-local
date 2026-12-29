@@ -27,6 +27,7 @@ from aegis.core.models import TRIM_LEVEL_SPENT, Action, ActionResult, ActionType
 from aegis.drivers.android.adb import AdbClient
 from aegis.drivers.android.components import ComponentError, ComponentLauncher
 from aegis.drivers.android.device_state import DeviceStateGuard
+from aegis.drivers.android.editor_info import editor_info
 from aegis.drivers.android.saves import SaveWatch
 from aegis.drivers.base import UNSUPPORTED
 from aegis.drivers.locator import LocatorResolver as LocatorResolver
@@ -71,6 +72,7 @@ w=$(({interval_ms} - (${{n%.*}}-${{t%.*}})*1000 - (1${{n#*.}}-1${{t#*.}})/1000))
 done
 exit 0"""
 _BURST_STAMP = re.compile(r"^T(\d+\.\d+)\s*$", re.MULTILINE)
+KEYBOARD_WAIT_S, KEYBOARD_TRIES = 0.25, 4  # alana dokunduktan sonra klavyenin açılması
 BURST_TIMEOUT_S = 30.0  # aralıkların toplamına eklenir
 _TOTAL_TIME = re.compile(r"^TotalTime:\s*(\d+)", re.MULTILINE)
 _KEYS = {
@@ -216,7 +218,7 @@ class InputPerformer:
             ActionType.SWIPE: self._swipe,
             ActionType.SCROLL: self._scroll,
             ActionType.BACK: self._back,
-            ActionType.KEY: lambda a, s: self._key(str(a.params.get("key") or a.payload or "enter")),
+            ActionType.KEY: self._press,
             ActionType.ROTATE: self._rotate,
             ActionType.BACKGROUND: self._background,
             ActionType.FOREGROUND: self._foreground,
@@ -407,15 +409,42 @@ class InputPerformer:
                 text_after = str(target.get_text(timeout=1) or "")  # ekran kapandıysa beklenmez
             except Exception:
                 text_after = None
+        editor = self._ask_keyboard(found) if action.params.get("ask_keyboard") else None
         if self.cfg.hide_keyboard_after_input:
             self.hide_keyboard()
         extra: dict[str, Any] = {
             **self._resolved(found),
             "achieved": {"method": method, "length": len(payload)},
         }
+        if editor is not None:
+            extra["achieved"].update(editor)
         if text_after is not None:
             extra["text_after"] = summarize_text(text_after)
             extra["achieved"]["text_after_length"] = len(text_after)  # < length → alan kesti
+        return extra
+
+    def _ask_keyboard(self, found: Resolution) -> dict[str, str] | None:
+        """Alanın türü ve gönderme tuşu. Kimliği olan alana odaklanmadan yazılır, bu yüzden önce dokunulur."""
+        self.d.click(*found.bounds.center)
+        for _ in range(KEYBOARD_TRIES):
+            self.clock.sleep(KEYBOARD_WAIT_S)
+            out = self.adb.query("dumpsys", "input_method", check=False, timeout_s=10).stdout
+            if keyboard_shown(out):
+                return editor_info(out, self.app.package)
+        return None
+
+    def _press(self, action: Action, screen: ScreenState) -> dict[str, Any]:
+        """Tuş; hedef verildiyse önce o alana odaklanılır (klavyenin gönderme tuşu odaktaki alana gider)."""
+        extra: dict[str, Any] = {}
+        if action.target is not None:
+            found = self._resolve(action, screen)
+            self.d.click(*found.bounds.center)
+            self.clock.sleep(KEYBOARD_WAIT_S)
+            extra = self._resolved(found)
+        extra.update(self._key(str(action.params.get("key") or action.payload or "enter")))
+        if action.target is not None and self.cfg.hide_keyboard_after_input:
+            self.clock.sleep(KEYBOARD_WAIT_S)  # gönderim klavyeyi kapatıyorsa BACK basılmasın
+            self.hide_keyboard()
         return extra
 
     def _clear_text(self, action: Action, screen: ScreenState) -> dict[str, Any]:

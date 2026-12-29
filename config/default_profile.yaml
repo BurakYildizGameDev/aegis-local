@@ -42,7 +42,7 @@ fuzz:
     email: "aegis+{canary}@example.com"
     password: "{canary}"
     phone: "+905551112233"
-    number: "42"
+    number: "12"
     search: "aegis"
     url: "https://example.com/aegis"
     chat: "Merhaba"

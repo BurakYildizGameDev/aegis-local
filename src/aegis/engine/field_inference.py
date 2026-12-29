@@ -145,6 +145,15 @@ def is_confirmation(element: UIElement, screen: ScreenState) -> bool:
     )
 
 
+def refine(guess: FieldType, input_type: str, ime_action: str) -> FieldType:
+    """Klavyeye bildirilen tür, addan yapılan tahminden güvenilirdir (ADR 0086). Düz metin alanı bir şey
+    kanıtlamaz: tahmin kalır, yalnız "Ara" tuşu serbest metni arama kutusu yapar."""
+    told = INPUT_TYPES.get(input_type.lower())
+    if told is not None:
+        return guess if guess == "phone" and told == "number" else told
+    return "search" if guess == "free_text" and ime_action == "search" else guess
+
+
 def infer_field_type(element: UIElement, screen: ScreenState | None = None) -> FieldType:
     if element.password:
         return "password"

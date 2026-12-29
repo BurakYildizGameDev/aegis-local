@@ -62,7 +62,8 @@ Giriş adımları (`setup_flows`) için: [İlk koşu](02-ilk-kosu.md).
 | `fuzz.submit_after_input` | `true` | `true`, `false` | Payload yazıldıktan sonra form gönderilir |
 | `fuzz.toggle_options` | `true` | `true`, `false` | (W8) Formun ilk vakasından sonra onay kutuları ve anahtarlar varsayılanın tersine çevrilip öyle bırakılır: seçenek açıkken çalışan kod yolları da (başka ekranlarda da) denensin |
 | `fuzz.inline_cases_per_screen` | `2` | tamsayı (≥ 0) | explore.inline_fuzz: keşif yeni bir form ekranı görünce o ekranda (ve aynı adlı pencerede toplam) hemen çalıştırılan vaka sayısı |
-| `fuzz.valid_values` | `{"email": "aegis+{canary}@example.com", "password": "{can…` | eşleme | Gönderimde diğer alanlara yazılan geçerli değerler; `{canary}` yeni canary ile değişir |
+| `fuzz.valid_cases_per_form` | `2` | tamsayı (≥ 0) | Keşifte form başına, bütün alanları geçerli değerle yapılan gönderim |
+| `fuzz.valid_values` | `{"email": "aegis+{canary}@example.com", "password": "{can…` | eşleme | Gönderimde alanlara yazılan geçerli değerler (sayı, saat ve ay alanında da geçerli olmalı); `{canary}` yeni canary ile değişir |
 
 ## privacy
 

@@ -19,6 +19,11 @@ Satır içi fuzz (`explore.inline_fuzz`): keşif yeni bir form ekranı gördüğ
 sınırlı kalmaz. (W9b) Sınır pencere adı başına da uygulanır: fuzz'ın yazdığı metin aynı diyaloğu yeni ekran
 kimliklerine böler ve alanlarının kararlı kimliği yoksa her biri ayrı form sayılır. W9 turunda keşif
 aksiyonlarının üçte biri aynı birkaç diyaloğun satır içi vakalarına gidiyordu; kalan vakaları fuzz fazı yapar.
+Sınama metinleri bittikten sonra form hâlâ karşıdaysa bütün alanları geçerli değerle doldurulup gönderilir
+(ADR 0086): kaydı oluşmayan formun arkasındaki ekranlar keşifte hiç görülmüyordu.
+
+Alana ilk yazışta sürücüden klavyeye bildirilen tür istenir (`ask_keyboard`); öğrenilen tür sonraki vakaların
+payload'larını ve geçerli değerleri belirler. Gönder düğmesi bulunamazsa klavyenin gönderme tuşuna basılır.
 """
 
 from __future__ import annotations
@@ -41,6 +46,8 @@ from aegis.engine.field_inference import (
     fold,
     infer_field_type,
     is_confirmation,
+    nearby_label,
+    refine,
 )
 from aegis.engine.payloads import Generated, PayloadLibrary, PayloadSpec, generate
 from aegis.engine.screen_graph import action_signature
@@ -68,6 +75,10 @@ CANCEL_WORDS = frozenset(
 _CANCEL_PARTS = ("取消", "关闭", "關閉", "キャンセル", "閉じる", "취소", "닫기", "отмена", "закрыть", "إلغاء")
 _WORD = re.compile(r"[a-z0-9]+")
 MAX_GOAL_FAILURES = 2
+ASKS_PER_WINDOW = 12  # klavye türü sorulan alan; kararlı kimliği olmayan alan her ekranda yeni sayılır
+ENTER_ACTIONS = frozenset({"go", "search", "send", "done"})  # klavyede gönderme tuşu olan alan
+ENTER_FAILURES = 3  # art arda bu kadar etkisiz Enter'dan sonra o pencerede denenmez
+VALID_CASES_PER_WINDOW = 8  # kararlı kimliği olmayan form her ekranda yeni sayılır
 FORM_SLICE = 8  # bir form art arda bu kadar vakadan sonra sırayı daha az denenmiş forma verir
 EXPLORE_SLICE = 32  # ikinci turun iki dilimi arasında keşfe kalan aksiyon
 SECOND_ROUND_PATIENCE = 10  # yolu bilinmeyen form için bu kadar kez keşfe fırsat verilir
@@ -93,6 +104,7 @@ class _ScreenPlan:
     )  # alan başına sınırı aşanlar: ikinci tur
     done: int = 0
     inline_done: int = 0
+    valid_done: int = 0  # bütünüyle geçerli değerle gönderim
     field_types: dict[str, FieldType] = field(default_factory=dict)
     long_sent: dict[str, int] = field(default_factory=dict)  # düğme → aldığı uzun metin sayısı
     unlocked: set[str] = field(default_factory=set)  # yazmadan önce kapalı, yazınca açılan düğmeler
@@ -218,6 +230,18 @@ def _signature(element: UIElement) -> str:
     )
 
 
+_FieldKey = tuple[str, str, str]
+
+
+def _field_key(element: UIElement, screen: ScreenState) -> _FieldKey:
+    """Ekran kimliği içerikle değişse de aynı kalan alan kimliği. Kararlı kimliği olmayan alanı (Compose)
+    ağaçtaki yeri tek başına ayırmaz: etiketi de katılır."""
+    signature = _signature(element)
+    stable = signature.split(":", 1)[1].startswith(("id=", "desc="))
+    label = "" if stable else element.hint or nearby_label(element, screen) or ""
+    return _window_key(screen), signature, label
+
+
 def _long_text_early(chosen: list[PayloadSpec]) -> None:
     """Bu alan tipini hedefleyen en uzun metin en geç ikinci vakadır; ilk vaka tohuma kalır. Ölçüldü (T01, 22
     kısa koşu): 5001 karakter tohum 91'de sona kaldı, dört koşunun ikisinde hata bulunamadan süre bitti."""
@@ -268,6 +292,13 @@ class Fuzzer:
         self.cases = 0
         self.payloads_sent: dict[str, int] = {}
         self._inline_windows: dict[str, int] = {}  # (W9b) pencere adı → satır içi vaka sayısı
+        self._keyboards: dict[_FieldKey, tuple[str, str]] = {}  # alan → (tür, gönderme tuşu)
+        self._asked: set[_FieldKey] = set()
+        self._asking: dict[str, tuple[_FieldKey, str]] = {}  # alan imzası → (alan, form): yanıtı beklenen
+        self._asks: dict[str, int] = {}  # pencere → sorulan alan
+        self._enter_failed: dict[str, int] = {}  # pencere → art arda etkisiz Enter
+        self._entered: tuple[str, str] | None = None  # (pencere, ekran): son Enter'ın sonucu bekleniyor
+        self._valid_windows: dict[str, int] = {}  # pencere adı → geçerli gönderim sayısı
 
     # ------------------------------------------------------------ dış arayüz
     @property
@@ -319,16 +350,31 @@ class Fuzzer:
         if self._unfinished and self._queue_form == form_identity(screen):
             return True
         plan = self._plan_for(screen)
+        return plan is not None and (self._inline_left(screen, plan) or self._valid_left(screen, plan))
+
+    def _inline_left(self, screen: ScreenState, plan: _ScreenPlan) -> bool:
         limit = self.config.inline_cases_per_screen
         return (
-            plan is not None
-            and bool(plan.pending)
+            bool(plan.pending)
             and plan.inline_done < limit
             and self._inline_windows.get(_window_key(screen), 0) < limit
         )
 
+    def _valid_left(self, screen: ScreenState, plan: _ScreenPlan) -> bool:
+        """Yalnız arama kutusu olan ya da gönder düğmesi bulunmayan formda geçerli gönderim yapılmaz."""
+        if (
+            not self.config.submit_after_input
+            or plan.valid_done >= self.config.valid_cases_per_form
+            or self._valid_windows.get(_window_key(screen), 0) >= VALID_CASES_PER_WINDOW
+            or set(plan.field_types.values()) <= {"search"}
+        ):
+            return False
+        enter = any(e.editable and self._has_enter(e, screen) for e in screen.elements)
+        return bool(plan.unlocked) or enter or self._has_submit(screen, self._buttons(screen))
+
     def next_action(self, screen: ScreenState, graph: ScreenGraphView, inline: bool = False) -> Action | None:
         """Sıradaki fuzz aksiyonu; yapacak iş yoksa None."""
+        self._judge_enter(screen)
         if not self.enabled or not screen.is_target_app:
             self.reset_plan()
             return None
@@ -358,6 +404,8 @@ class Fuzzer:
             action = self._navigate(screen, graph, below=plan.done)
             if action is not None:
                 return action
+        if inline and plan is not None and not self._inline_left(screen, plan):
+            return self._start_valid(screen, plan) if self._valid_left(screen, plan) else None
         if plan is not None and plan.pending:
             self._nav = []
             self._goal = None
@@ -423,6 +471,41 @@ class Fuzzer:
         canary = action.params.get("canary")
         if isinstance(canary, str):
             self.registry.bind_action(canary, action.action_id)
+        self._learn(action, result)
+
+    def _learn(self, action: Action, result: ActionResult) -> None:
+        """Alanın gerçek türü: süren planın o alandaki vakaları da yeni türün payload'larıyla değişir."""
+        told, ime = result.achieved.get("input_type"), result.achieved.get("ime_action")
+        signature = action_signature(action)
+        asked = self._asking.pop(signature, None) if action.params.get("ask_keyboard") else None
+        if asked is None or not isinstance(told, str):
+            return
+        key, form = asked
+        self._keyboards[key] = (told, str(ime))
+        plan = self._forms.get(form)
+        old = plan.field_types.get(signature) if plan is not None else None
+        if plan is None or old is None or (new := refine(old, told, str(ime))) == old:
+            return
+        plan.field_types[signature] = new
+        rng = random.Random(derive_seed(self.master_seed, "fuzzer", f"{form}|{signature}|{new}"))
+        chosen = self.library.select(new, self.config.categories, rng, self.config.max_payloads_per_field)
+        _long_text_early(chosen)
+        waiting = iter(chosen)
+        plan.pending = [
+            (s, next(waiting, spec)) if s == signature and spec.category != "dictionary" else (s, spec)
+            for s, spec in plan.pending
+        ]
+        used = {spec.id for s, spec in plan.pending if s == signature}
+        plan.rest = [(s, spec) for s, spec in plan.rest if s != signature] + [
+            (signature, spec) for spec in self._left_out(new, chosen) if spec.id not in used
+        ]
+
+    def _judge_enter(self, screen: ScreenState) -> None:
+        if self._entered is None:
+            return
+        (window, before), self._entered = self._entered, None
+        same = screen.screen_hash == before
+        self._enter_failed[window] = self._enter_failed.get(window, 0) + 1 if same else 0
 
     def summary(self) -> dict[str, int]:
         return {
@@ -444,6 +527,9 @@ class Fuzzer:
                 continue
             seen.add(sig)
             field_type = infer_field_type(element, screen)
+            keyboard = self._keyboards.get(_field_key(element, screen))
+            if keyboard is not None and field_type != "password":
+                field_type = refine(field_type, *keyboard)
             repeats = None
             if field_type in CONFIRMED_TYPES and is_confirmation(element, screen):
                 # En yakın önceki asıl alan: "eski parola, yeni parola, tekrar" formunda yeni parola.
@@ -514,25 +600,87 @@ class Fuzzer:
             self.cases += 1
             steps = [self._input(target, spec, screen)]
             if self.config.submit_after_input:
-                written = {signature: steps[0]}
-                for other in fields.values():
-                    if other.signature == signature:
-                        continue
-                    # Eşinin kendisi sınanıyorsa ya da geçerli değer aldıysa aynısı yazılır.
-                    original = written.get(other.repeats) if other.repeats is not None else None
-                    fill = self._fill(other, screen) if original is None else self._repeat(other, original)
-                    written[other.signature] = fill
-                    steps.append(fill)
+                others = [f for f in fields.values() if f.signature != signature]
+                steps += self._fill_all(others, screen, {signature: steps[0]})
                 if self.config.toggle_options:
                     steps.extend(self._toggles(screen, first_case=plan.done == 1))
                 long = len(steps[0].payload or "") >= LONG_TEXT
                 buttons = self._buttons(screen)
-                expected = any(is_submit(e) for e in buttons) or bool(_near_fields(screen, buttons))
+                expected = self._has_submit(screen, buttons)
                 self._submit_step = _SubmitStep(plan, screen, plan.done, long, expected)
+            steps = self._ask(steps, screen)
             self._queue = steps[1:]
             self._queue_form = form_identity(screen)
             return steps[0]
         return None
+
+    def _fill_all(
+        self, fields: list[_Field], screen: ScreenState, written: dict[str, Action]
+    ) -> list[Action]:
+        steps: list[Action] = []
+        for f in fields:
+            # Eşinin kendisi sınanıyorsa ya da geçerli değer aldıysa aynısı yazılır.
+            original = written.get(f.repeats) if f.repeats is not None else None
+            fill = self._fill(f, screen) if original is None else self._repeat(f, original)
+            written[f.signature] = fill
+            steps.append(fill)
+        return steps
+
+    def _start_valid(self, screen: ScreenState, plan: _ScreenPlan) -> Action | None:
+        """Formu bütünüyle geçerli değerlerle gönderir. Seçeneklere dokunulmaz; yarım kalırsa yinelenmez."""
+        steps = self._fill_all(self.fields(screen), screen, {})
+        if not steps:
+            return None
+        self._nav, self._goal = [], None
+        self._case = self._case_window = None
+        plan.valid_done += 1
+        key = _window_key(screen)
+        self._valid_windows[key] = self._valid_windows.get(key, 0) + 1
+        self._submit_step = _SubmitStep(plan, screen, plan.valid_done, long=False, expected=False)
+        steps = self._ask(steps, screen)
+        self._queue, self._queue_form = steps[1:], form_identity(screen)
+        return steps[0]
+
+    def _ask(self, steps: list[Action], screen: ScreenState) -> list[Action]:
+        """Türü bilinmeyen alana ilk yazışta sürücü klavyeye bakar; parola alanını ağaç zaten söyler."""
+        form, window = form_identity(screen), _window_key(screen)
+        keys = {_signature(e): _field_key(e, screen) for e in screen.elements if e.editable}
+        out: list[Action] = []
+        for step in steps:
+            signature = action_signature(step)
+            key = keys.get(signature) if step.type is ActionType.INPUT_TEXT else None
+            if (
+                key is not None
+                and step.params.get("field_type") != "password"
+                and key not in self._asked
+                and self._asks.get(window, 0) < ASKS_PER_WINDOW
+            ):
+                self._asked.add(key)
+                self._asking[signature] = (key, form)
+                self._asks[window] = self._asks.get(window, 0) + 1
+                step = step.model_copy(update={"params": {**step.params, "ask_keyboard": True}})
+            out.append(step)
+        return out
+
+    def _has_enter(self, element: UIElement, screen: ScreenState) -> bool:
+        return self._keyboards.get(_field_key(element, screen), ("", ""))[1] in ENTER_ACTIONS
+
+    def _enter(self, screen: ScreenState) -> Action | None:
+        """Klavyenin gönderme tuşu ("Ara", "Git", "Bitti"); tuşu olan son alana basılır."""
+        window = _window_key(screen)
+        if self._enter_failed.get(window, 0) >= ENTER_FAILURES:
+            return None
+        ready = [f.element for f in self.fields(screen) if self._has_enter(f.element, screen)]
+        if not ready:
+            return None
+        self._entered = (window, screen.screen_hash)
+        return Action(
+            action_id="",
+            type=ActionType.KEY,
+            target=ready[-1].locator,
+            params={"key": "enter", "submit": True},
+            origin="fuzzer",
+        )
 
     def _input(self, target: _Field, spec: PayloadSpec, screen: ScreenState) -> Action:
         generated = generate(spec, self.master_seed, self._canary_source(target, screen, spec.id))
@@ -621,10 +769,16 @@ class Fuzzer:
         )
         return [e for e in labelled if self.policy.classify(e) == "ok"]
 
+    @staticmethod
+    def _has_submit(screen: ScreenState, buttons: list[UIElement]) -> bool:
+        return any(is_submit(e) for e in buttons) or bool(_near_fields(screen, buttons))
+
     def _submit(self, screen: ScreenState, step: _SubmitStep) -> Action | None:
         """Sıra: adı gönderime benzeyen, metin yazılınca açılan, konumdan tahmin edilen düğme. "İptal"
         tahminle seçilmez. Ölçüldü (Study Tracker): "Oluştur" yazmadan önce kapalıydı, düğme o ekrandan
-        seçildiği için her vakada "İptal"e basıldı. Klavyenin örttüğü düğme önceki ekrandan alınır."""
+        seçildiği için her vakada "İptal"e basıldı. Klavyenin örttüğü düğme önceki ekrandan alınır.
+        Konum tahmininden önce klavyenin gönderme tuşu denenir: AntennaPod'da arama metni "Kuyruk" sekmesine
+        basılarak "gönderiliyordu" (ADR 0086)."""
         buttons = self._buttons(screen)
         visible = {_signature(e) for e in screen.elements}
         hidden = [e for e in self._buttons(step.before) if _signature(e) not in visible]
@@ -633,6 +787,8 @@ class Fuzzer:
         chosen = next((e for e in [*buttons, *hidden] if is_submit(e)), None) or next(
             (e for e in buttons if _signature(e) in step.plan.unlocked), None
         )
+        if chosen is None and (enter := self._enter(screen)) is not None:
+            return enter
         if chosen is None:
             long_sent = step.plan.long_sent if step.long else None
             for where, found in ((screen, buttons), (step.before, hidden)):
