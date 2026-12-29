@@ -6,6 +6,18 @@ raporlar. Hiçbir veriyi dışarı göndermez.
 
 **Son sürüm:** v1.5.1 (Android ve Windows masaüstü; iOS'ta statik analiz ve simülatör).
 
+Sıradaki sürüm için hazır olanlar (`main` dalında, henüz yayınlanmadı):
+
+- **Keşif (Android):** yana kayan sayfalar gezilir, kaydırma uygulamayı kapatıp ana ekrana dönmez, boş ekranda içerik beklenir.
+- **Takılan keşif (Android):** araç, uygulamanın dışarıdan açılabilen ve henüz gezilmemiş bir sayfasından sürer.
+- **Sistem pencereleri (Android):** fotoğraf seçiciden ve Bluetooth sorusundan geçilir.
+- **Formlar:** gönder düğmesi alanlar doldurulduktan sonra seçilir.
+- **Oyunlar:** iki ölçümün arasına düşen ya da yavaşlayarak gelen donma da bulunur.
+- **Kilitlenen cihaz:** koşu normal bitmiş görünmez; çıkış kodu 2 olur ve rapor bunu yazar.
+- **Daha az yanlış uyarı:** klavyenin logladığı metin ve kapalı bileşenler bildirilmez, tek donma iki kez yazılmaz.
+- **Stres:** kısa koşuda senaryolar arama kutusundan önce veri kaydeden formda denenir; uygulamanın zaten aldığı bellek
+  bildirimi yeniden gönderilmez.
+
 1.5.1 ile gelenler:
 
 - **Keşif:** araç, kendisini tekrar tekrar uygulama dışına çıkaran düğmeyi bırakır.
@@ -151,6 +163,10 @@ Geliştirme sürüyor. Bugünkü sınırlar ve iyileştirilecek yerler:
   için eklenmedi ([ADR 0062](docs/adr/0062-iki-parmak.md)).
 - **iOS:** Gerçek iPhone ve ağ yakalama yok, keşif yavaş.
 - **Windows:** WinForms, Electron, Qt, Java ve Flutter ekranları kısmen okunuyor; yetkilendirme testi yok.
+
+- **Android cihazlar:** Geniş turlar emülatörde ve çoğunlukla açık kaynak uygulamalarla yapıldı; farklı marka gerçek
+  telefonlarda denenmedi. Son 497 uygulama koşusunun 14'ü (%2,8) emülatör yanıt vermeyince yarıda kaldı.
+- **Takılan keşif:** Az düğmeli uygulamalarda araç bir süre sonra aynı aksiyonları yineliyor.
 
 ## Etik kullanım
 
