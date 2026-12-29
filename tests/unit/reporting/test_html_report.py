@@ -16,7 +16,7 @@ from aegis.core.rundir import RunDir
 from aegis.oracles.canary_leak import CanaryLeakOracle
 from aegis.oracles.crash import CrashOracle
 from aegis.reporting.builder import LIMITATION_NO_STORAGE, build_report
-from aegis.reporting.html_report import render_html
+from aegis.reporting.html_report import _code_spans, render_html
 
 from ..engine.helpers import config, run_fake
 
@@ -106,6 +106,14 @@ def test_html_is_offline_single_file_and_escapes_untrusted_text(tmp_path: Path) 
     assert "Stack trace" in html or "Ham kayıt" in html
     assert "Keşif haritası" in html
     assert "<svg" in html
+
+
+def test_backticks_become_code_and_untrusted_html_stays_text() -> None:
+    assert _code_spans(f"`a<b>` ve {XSS}") == (
+        "<code>a&lt;b&gt;</code> ve &lt;script&gt;alert(&#34;x&#34;)&lt;/script&gt;"
+    )
+    assert _code_spans(f"`{IMG}`") == "<code>&lt;img src=x onerror=alert(1)&gt;</code>"
+    assert _code_spans("tek ` işaret") == "tek ` işaret"
 
 
 def test_report_command_regenerates_and_rejects_bad_format(tmp_path: Path) -> None:
