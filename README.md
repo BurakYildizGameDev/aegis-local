@@ -12,7 +12,8 @@ Sıradaki sürüm için hazır olanlar (`main` dalında, henüz yayınlanmadı):
 - **Formlar:** gönder düğmesi alanlar doldurulduktan sonra seçilir.
 - **Oyunlar:** iki ölçümün arasına düşen ya da yavaşlayarak gelen donma da bulunur.
 - **Kilitlenen cihaz:** koşu normal bitmiş görünmez; çıkış kodu 2 olur ve rapor bunu yazar.
-- **Daha az yanlış uyarı:** klavyenin logladığı metin bildirilmez, tek donma iki kez yazılmaz.
+- **Daha az yanlış uyarı:** klavyenin logladığı metin ve kapalı bileşenler bildirilmez, tek donma iki kez yazılmaz.
+- **Stres:** kısa koşuda senaryolar arama kutusundan önce veri kaydeden formda denenir.
 
 1.5.1 ile gelenler:
 
