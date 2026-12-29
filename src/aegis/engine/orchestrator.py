@@ -77,6 +77,7 @@ from aegis.engine.blank_watch import BlankWatch
 from aegis.engine.budget import Budget
 from aegis.engine.canary import CanaryFactory, CanaryRegistry, canary_namespace
 from aegis.engine.component_fuzzer import ComponentFuzzer, ComponentSetup, component_context
+from aegis.engine.entry_screens import EntryScreens
 from aegis.engine.evidence_collector import EvidenceCollector
 from aegis.engine.findings_manager import FindingsManager
 from aegis.engine.freeze_probe import PROBE_SAMPLES, PROBE_WAIT_S, PROBE_ZEROS, FreezeProbe
@@ -374,6 +375,7 @@ class Orchestrator:
             ActionPolicy.from_config(config.explore),
             marker=self._stress_marker,
         )
+        self.entries = EntryScreens()  # takılan keşfin açabileceği sayfalar
         self.leaks = LeakProbe()  # sızıntı şüphesi olan ekranı yeniden açar
         # ---- A14: ağ kaosu
         self.chaos = ChaosDriver(config.network.chaos)
@@ -820,6 +822,7 @@ class Orchestrator:
             and sum(fuzzer.stats.crashed.values()) == before
             and action.params.get("kind") not in _WIN_SURFACE_KINDS
         ):
+            self.entries.note(action, after)
             # Temizlik: açılan bileşen (ya da açtığı dış uygulama) kapatılır. Çökmede kapatacak şey yok.
             self._perform(
                 Action(
@@ -1157,6 +1160,11 @@ class Orchestrator:
             action = self.chaos.next_action(screen, self.graph)
         if action is None and self.sm.state is RunState.EXPLORE:
             action = self.leaks.next_action(screen, self.graph)
+            if action is None:
+                now, left = self.ctx.clock.now(), self.budget.phase_remaining()
+                action = self.entries.next_action(screen, now, left)
+                if action is not None:
+                    self.strategy.reset_plan()
         if action is None:
             if self.budget.allow_action(screen.screen_hash):
                 action = self.strategy.next_action(screen, self.graph, self._rng, self.budget)
@@ -1404,6 +1412,7 @@ class Orchestrator:
             self.components is not None
             and action.type in _DIRECT_STARTS
             and not action.params.get("component_cleanup")
+            and not action.params.get("entry_screen")
         ):
             self.components.on_result(action, result)
         self._note_privacy(action, secret)
