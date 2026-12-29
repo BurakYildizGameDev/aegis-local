@@ -80,4 +80,5 @@ hiçbir ADR değişmezse CI başarısız olur (`scripts/check_schema_adr.py`).
 | [0071](0071-form-ornek-dosya-ozel-izin.md) | Gönder düğmesi metin yazıldıktan sonra seçilir, emülatöre örnek dosyalar konur, üç özel izin baştan verilir | Önerildi | 26b |
 | [0072](0072-kacan-donma-ve-ag-kaosu.md) | Ölçüm aralığına düşen donma bildirilir, elenen istek kaynağı ekranına gelinince kullanılır | Önerildi | 26c |
 | [0073](0073-bos-ekranda-bekle.md) | Bomboş ekranda döndürmek yerine içerik beklenir | Önerildi | 26h |
+| [0074](0074-yana-kaydirma.md) | Yana kayan sayfalar da kaydırılır | Önerildi | 26k |
 | [0075](0075-ana-ekran-hareketi.md) | Kaydırma ana ekran hareketinin alanından başlamaz | Önerildi | 26o |
