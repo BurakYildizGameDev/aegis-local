@@ -22,6 +22,7 @@ PERMISSION_PACKAGES = frozenset(
 CRASH_PACKAGES = frozenset({"android", "com.android.systemui"})
 VPN_DIALOGS = "com.android.vpndialogs"
 VPN_CANCEL_ID = "button2"  # `android:id/button2`: "İptal"
+SETTINGS = "com.android.settings"  # "Uygulama Bluetooth'u açmak istiyor" penceresi buradan gelir
 
 _CRASH_TEXT = re.compile(r"keeps stopping|has stopped|durduruldu|durmaya devam", re.IGNORECASE)
 _ANR_TEXT = re.compile(r"isn['’]t responding|is not responding|yanıt vermiyor", re.IGNORECASE)
@@ -42,6 +43,7 @@ class DialogKind(StrEnum):
     PERMISSION = "permission"
     DOCUMENTS_UI = "documents_ui"
     VPN_CONSENT = "vpn_consent"
+    BLUETOOTH = "bluetooth"
 
 
 @dataclass(frozen=True)
@@ -88,6 +90,13 @@ def classify(
         message = _first(" ".join(e.text for e in vpn if e.text and not e.clickable))
         return SystemDialog(DialogKind.VPN_CONSENT, VPN_DIALOGS, message, {VPN_CANCEL_ID: cancel})
 
+    # Ayarlar'ın kendi sayfaları değil, yalnız iki düğmeli soru penceresi (ADR 0079).
+    items = by_pkg.get(SETTINGS, []) if foreground_package == SETTINGS else []
+    message = next((e.text for e in items if e.locator.resource_id == "android:id/message"), "")
+    answers = {_short_id(e): e for e in items if _short_id(e) in {"button1", "button2"}}
+    if "bluetooth" in message.casefold() and len(answers) == 2:
+        return SystemDialog(DialogKind.BLUETOOTH, SETTINGS, _first(message), answers)
+
     for pkg in CRASH_PACKAGES:
         items = by_pkg.get(pkg, [])
         if not items:
@@ -128,6 +137,9 @@ def decide(
                 return DialogDecision("allow" if allow else "deny", buttons[key])
         fallback = next(iter(buttons.values()), None)
         return DialogDecision("allow" if allow else "deny", fallback)
+    if dialog.kind is DialogKind.BLUETOOTH:
+        allow = rng.random() < policy.allow
+        return DialogDecision("allow" if allow else "deny", buttons["button1" if allow else "button2"])
     if dialog.kind is DialogKind.APP_ANR:
         if state.anr_waits < state.max_anr_waits and "aerr_wait" in buttons:
             state.anr_waits += 1

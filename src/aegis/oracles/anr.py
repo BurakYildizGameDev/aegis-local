@@ -2,7 +2,8 @@
 
 Kaynaklar: sürücünün `ANR` cihaz olayı (Android: `am_anr` + `ANR in` bloğu, tekilleştirilmiş) ve
 "yanıt vermiyor" sistem diyaloğu. Diyalog yalnızca **yedek** kaynaktır: aynı ANR'nin log olayı
-`DIALOG_GRACE_S` içinde gelirse diyalog ayrıca bulgu üretmez (bir ANR → bir bulgu). Başka bir uygulamanın
+`DIALOG_GRACE_S` içinde gelirse, ya da diyalog o olaydan sonraki `DIALOG_AFTER_LOG_S` içinde okunursa
+diyalog ayrıca bulgu üretmez (bir ANR → bir bulgu). Başka bir uygulamanın
 diyaloğu (`metadata.other_app`, ör. başlatıcı yanıt vermiyor) hedefin bulgusu değildir (A17).
 Parmak izi: `normalize_anr` (sebep kategorisi + ana thread frame'leri, yoksa Activity).
 
@@ -24,6 +25,8 @@ from aegis.oracles.base import Oracle, OracleContext
 
 RULE = "STAB-ANR-001"
 DIALOG_GRACE_S = 15.0
+# Donan uygulamada ekran okumak uzun sürer. Ölçüldü (myexpenses): diyalog log olayından 20 sn sonra okundu.
+DIALOG_AFTER_LOG_S = 60.0
 EVIDENCE = ("screenshot_now", "ui_tree_now", "log_window:-10s:+2s")
 _ANR_DIALOG = "app_anr"
 ENV_STRESS = frozenset({"theme_change", "dpi_change", "resize", "background"})
@@ -51,7 +54,7 @@ class AnrOracle(Oracle):
         meta = device_event.get("metadata") or {}
         own_dialog = meta.get("dialog") == _ANR_DIALOG and not meta.get("other_app")
         if kind == DeviceEventType.SYSTEM_DIALOG and own_dialog:
-            recent = self._last_anr_ts is not None and event.ts - self._last_anr_ts <= DIALOG_GRACE_S
+            recent = self._last_anr_ts is not None and event.ts - self._last_anr_ts <= DIALOG_AFTER_LOG_S
             if not recent and self._pending_dialog is None:
                 self._pending_dialog = event
         return out
