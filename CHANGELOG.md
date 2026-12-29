@@ -10,6 +10,7 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 - Ağ kaosu fazı, bir süre ulaşamadığı düğmeyi ekranda yeniden görünce kullanır; faz istek göndermeden bitmez (ADR 0072).
 - Android: ekranın altına uzanan listeyi kaydırmak uygulamayı kapatıp ana ekrana dönmez (ADR 0075).
 - Cihaz kilitlenirse koşu normal bitmiş görünmez: çıkış kodu 2 olur, rapora not düşülür (ADR 0077).
+- Kısa koşuda stres senaryoları arama kutusundan önce veri kaydeden formda denenir.
 
 ## [1.5.1] - 2026-12-28
 

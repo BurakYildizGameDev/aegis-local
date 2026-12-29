@@ -134,6 +134,33 @@ def test_button_that_sent_a_request_becomes_the_target() -> None:
     assert engine._target_screens("rapid_tap")[0] == "s:aaa"
 
 
+def test_saving_form_is_stressed_before_a_search_box() -> None:
+    """Koşu 52392982455: tek `tap_rotate` "Ara"ya gitti, "Kaydet" döndürülürken hiç denenmedi (T03)."""
+
+    def form(screen_hash: str, button: str) -> ScreenState:
+        base = _button()
+        locator = base.locator.model_copy(update={"resource_id": f"com.t:id/{button}"})
+        return ScreenState(
+            screen_hash=screen_hash,
+            abstraction_level=1,
+            foreground_app="com.t",
+            window_name=screen_hash,
+            is_target_app=True,
+            elements=(
+                base.model_copy(update={"locator": locator, "text": ""}),
+                base.model_copy(update={"editable": True, "clickable": False}),
+            ),
+            captured_at=0.0,
+        )
+
+    engine = StressEngine(StressSection(), 1, ALL)
+    engine.observe(form("s:a", "search_button"))
+    engine.observe(form("s:b", "save_button"))
+    assert engine._target_screens("tap_rotate") == ["s:b", "s:a"]
+    engine.done_on["tap_rotate", engine._form_of["s:b"]] += 1
+    assert engine._target_screens("tap_rotate") == ["s:a", "s:b"]  # arama kutusu da sırasını alır
+
+
 def test_process_death_is_retried_when_the_form_closed_after_typing() -> None:
     """(T16, tohum 93) Önceki senaryonun geciken kaydı formu kapattı: listede öldürmek formu denemez."""
     engine = StressEngine(StressSection(), 1, ANDROID_CAPS, marker=lambda _: "AGC-1")
