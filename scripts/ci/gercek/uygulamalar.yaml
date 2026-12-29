@@ -3,64 +3,129 @@
 # ag: uygulamanın çalışmak için ağa ihtiyacı (bilgi; iki biçim de koşar).
 # ekran_agaci: false → uygulama erişilebilirlik ağacı vermiyor; kapsam ölçütü yerine sınırlama beklenir.
 uygulamalar:
-  markor:
-    paket: net.gsantner.markor
-    surum_kodu: 164
-    sha256: c29412e02d03e4f0511746a1bcef48c6b73fc1f70c1024fbf04903b0b3f4c485
-    arayuz: "Views (Java), düzenleyici"
+  focal:
+    paket: ch.mydoli.focal
+    surum_kodu: 1
+    dosya: ch.mydoli.focal_1.apk
+    sha256: bbf18ac3b134fb5fe19306043a687508aa25497d83164d22016083af6a3c88db
+    arayuz: "Multimedia"
     ag: false
-  fossify-notes:
-    paket: org.fossify.notes
+  package-manager:
+    paket: com.smartpack.packagemanager
+    surum_kodu: 83
+    dosya: com.smartpack.packagemanager_83.apk
+    sha256: 6b69d77e3a89aa1328f16d69de29440cd046eb98429d2f80be324d8b6bdd3479
+    arayuz: "App Manager"
+    ag: false
+  adaptive-theme:
+    paket: dev.lexip.hecate
+    surum_kodu: 141
+    dosya: dev.lexip.hecate_141.apk
+    sha256: 0545ee7e445f4c66e10702ba3ab60a566e94f470ed71c2e90fad285b26bb3b2b
+    arayuz: "System"
+    ag: false
+  clockwork-2fa-authenticator:
+    paket: io.github.keco216.clockwork
+    surum_kodu: 20001
+    dosya: io.github.keco216.clockwork_20001.apk
+    sha256: 4bb833f06a478c535cfc2a13c9a85db687fc2fa26dcc751028d8e9fcf1fefe98
+    arayuz: "Password & 2FA"
+    ag: false
+  shadereditor:
+    paket: de.markusfisch.android.shadereditor
+    surum_kodu: 94
+    dosya: de.markusfisch.android.shadereditor_94.apk
+    sha256: b357245c84655ac0dee5eddf0815868f5cae9bb48c3393becc99614a78524a15
+    arayuz: "Development"
+    ag: false
+  since-us:
+    paket: app.sinceus
+    surum_kodu: 67
+    dosya: app.sinceus_67.apk
+    sha256: 4f36f2516cdaf294fa15380a08d7437f5e507af278bf0a33f2f43b73c1d37d93
+    arayuz: "Calendar & Agenda"
+    ag: false
+  auraorbit:
+    paket: dev.jaimin.auraorbit
     surum_kodu: 13
-    sha256: 5a56e0e39cc488e1f3b947d3801006d3b7450ec73c67f03195c64c5fd3b6bced
-    arayuz: "Views (Kotlin)"
+    dosya: dev.jaimin.auraorbit_13.apk
+    sha256: 67d3f3dca4be3b9d68e4f357138ae7c1bfdfaa6a24df0e5c133cc0d6089dc095
+    arayuz: "Wallpaper"
     ag: false
-  antennapod:
-    paket: de.danoeh.antennapod
-    surum_kodu: 3130095
-    sha256: 61ebc5e7fba80c671e227363dd43b62ee0a1b572a5dcb66593877a9131765b95
-    arayuz: "Views, karmaşık gezinme"
+  notally:
+    paket: com.omgodse.notally
+    surum_kodu: 57
+    dosya: com.omgodse.notally_57.apk
+    sha256: 545050cd6da0d5ab2b6a3c7c73e8ca26b4de8225db948fa6eb630512ffb0eb56
+    arayuz: "Note"
+    ag: false
+  ocr-tesseract:
+    paket: org.totschnig.ocr.tesseract
+    surum_kodu: 10
+    dosya: org.totschnig.ocr.tesseract_10.apk
+    sha256: 05fc841e5c112b2de9436f572b7a1580a78cd47038d2f3e0eb58345f7a47f514
+    arayuz: "Graphics"
     ag: true
-  fdroid:
-    paket: org.fdroid.fdroid
-    surum_kodu: 2000053
-    sha256: dac55a0d17b1edf7e7286b48cfbd70c7c52fbb32a00af062c68830a437c47959
-    arayuz: "Views + Compose"
+  tournant:
+    paket: eu.zimbelstern.tournant
+    surum_kodu: 41
+    dosya: eu.zimbelstern.tournant_41.apk
+    sha256: 52b0d5633f9a8b5d490701e6a3393a466318f250a914e6a6a4d38e17df4de3dc
+    arayuz: "Recipe Manager"
+    ag: false
+  drinkable:
+    paket: com.moimob.drinkable
+    surum_kodu: 160003
+    dosya: com.moimob.drinkable_160003.apk
+    sha256: 8a106df3260b5623295f327eaa19c7065ea378b8d67a232166c10d9454fa62e7
+    arayuz: "Science & Education"
     ag: true
-  feeder:
-    paket: com.nononsenseapps.feeder
-    surum_kodu: 4191
-    sha256: 6f52c11138b230d81ccaf2a73ffa1d8fcf036e6be90be8622dfa3ae2d8aee2f8
-    arayuz: "Compose"
+  paintroid:
+    paket: org.catrobat.paintroid
+    surum_kodu: 54
+    dosya: org.catrobat.paintroid_54.apk
+    sha256: 79f75adbd84f6da3a6a9bed96e7af12ec5fe7f9209463f22f740f323c364c917
+    arayuz: "Draw"
     ag: true
-  libresudoku:
-    paket: com.kaajjo.libresudoku
+  share-to-inputstick:
+    paket: me.hackerchick.sharetoinputstick
+    surum_kodu: 27
+    dosya: me.hackerchick.sharetoinputstick_27.apk
+    sha256: d5dc0f70769ef9847bfad34a37d21aae77dfc631544c7d8a566dc3655fea044c
+    arayuz: "Connectivity"
+    ag: false
+  openscale:
+    paket: com.health.openscale
+    surum_kodu: 78
+    dosya: com.health.openscale_78.apk
+    sha256: 9dfb9b276ff19c60e6ad8dd6923118f89521ecf121b0f3f47e4d87f0cec9a3e6
+    arayuz: "Health Manager"
+    ag: false
+  crazyflie-client:
+    paket: se.bitcraze.crazyfliecontrol2
     surum_kodu: 22
-    sha256: 1e93d2be2e234cdb2e38c79c539542a72cbe0330a0d1da1eeb0c8ce544e12d57
-    arayuz: "Compose, ızgara"
-    ag: false
-  wikipedia:
-    paket: org.wikipedia
-    surum_kodu: 50622
-    sha256: 16741bce50de62cd50dee015d4ff1d48708aabd5233760d36b3601903e37212f
-    arayuz: "Views + WebView"
+    dosya: se.bitcraze.crazyfliecontrol2_22.apk
+    sha256: 5cdf118db5d2e57c9c7ff3eb8b4de744762bf7e5ca8652b20dc3d0159f1627d8
+    arayuz: "Connectivity"
     ag: true
-  keepassdx:
-    paket: com.kunzisoft.keepass.libre
-    surum_kodu: 46001
-    sha256: cde526a573655712f2de40103bf42933d2379157416438f2ef6b3e8dbb4d4ea4
-    arayuz: "Views; gizlilik negatif kontrolü"
+  lighthouse-power-management:
+    paket: com.jeroen1602.lighthouse_pm
+    surum_kodu: 15
+    dosya: com.jeroen1602.lighthouse_pm_15.apk
+    sha256: af556c29095f9e1bf202994ab582b4e15e25bc12bc1c48a7ed98c69e9fd34230
+    arayuz: "Connectivity"
     ag: false
-  localsend:
-    paket: org.localsend.localsend_app
-    surum_kodu: 651
-    sha256: 6eabd6a6074b2f03632cf521244d4d972bfdd4b9e9dfd201002cb9240930359b
-    arayuz: "Flutter"
-    ag: true
-  puzzles:
-    paket: name.boyle.chris.sgtpuzzles
-    surum_kodu: 149
-    sha256: 6b36d5537984523c57984a784156eb853a92c940fded286483687484f3d652e4
-    arayuz: "Özel çizim (canvas)"
+  pulsar:
+    paket: ds.pulsar
+    surum_kodu: 10
+    dosya: ds.pulsar_10.apk
+    sha256: 967e9415c354193ffc4344a7247ad89f789a1dd5a90646b31cc19567697a9f7c
+    arayuz: "Health Manager"
     ag: false
-    ekran_agaci: false
+  osram-remote:
+    paket: org.talkingpanda.osram_remote
+    surum_kodu: 11
+    dosya: org.talkingpanda.osram_remote_11.apk
+    sha256: f295dafb7052b1ffb7859e0d44f17ebbd251ab4797ef8cd3f2d79d6ce34a8d6a
+    arayuz: "Remote Controller"
+    ag: false
