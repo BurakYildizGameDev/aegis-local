@@ -37,7 +37,9 @@ class Novelty:
 
 
 def _element(window: str, action: Action) -> tuple[str, ...] | None:
-    """Öğenin ekranın halinden bağımsız kimliği; dokunma dışındaki aksiyonlar sıralanmaz."""
+    """Öğenin ekranın halinden bağımsız kimliği; ekranı döndürmek pencerede bir kez yenidir."""
+    if action.type is ActionType.ROTATE:
+        return window, "rotate"
     target = action.target
     if action.type is not ActionType.TAP or target is None:
         return None
@@ -47,6 +49,7 @@ def _element(window: str, action: Action) -> tuple[str, ...] | None:
 
 def _row(screen_hash: str, action: Action) -> tuple[str, ...]:
     target = action.target
-    assert target is not None
+    if target is None:
+        return screen_hash, "rotate"
     parent = (target.structural_path or "").rpartition("/")[0]
     return screen_hash, parent, target.class_name or "", target.resource_id or ""

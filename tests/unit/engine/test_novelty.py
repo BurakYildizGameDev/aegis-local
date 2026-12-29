@@ -50,11 +50,22 @@ def test_long_list_gives_way_after_a_few_rows() -> None:
     assert novelty.freshest("s1", "Main", [rows[-1], button]) == [button]
 
 
-def test_actions_without_target_are_not_reordered() -> None:
+def test_rotation_is_new_once_per_window() -> None:
     novelty = Novelty()
-    back = Candidate(Action(action_id="", type=ActionType.ROTATE, origin="explorer"), "rotate")
+    rotate = Candidate(Action(action_id="", type=ActionType.ROTATE, origin="explorer"), "rotate")
+    button = _tap("new", "0/2")
+    assert novelty.freshest("s1", "Main", [rotate, button]) == [rotate, button]
+    novelty.note("s1", "Main", rotate.action)
+    assert novelty.freshest("s2", "Main", [rotate, button]) == [button]
+    assert novelty.freshest("s2", "Main", [rotate]) == [rotate]  # atlanmaz, yalnız sona kalır
+    assert novelty.freshest("s3", "Other", [rotate, button]) == [rotate, button]
+
+
+def test_other_actions_are_not_reordered() -> None:
+    novelty = Novelty()
+    back = Candidate(Action(action_id="", type=ActionType.BACK, origin="explorer"), "back")
     novelty.note("s1", "Main", back.action)
-    assert novelty.freshest("s1", "Main", [back]) == [back]
+    assert novelty.freshest("s1", "Main", [back, _tap("new", "0/2")])[0] == back
 
 
 def _app() -> dict[str, Any]:
