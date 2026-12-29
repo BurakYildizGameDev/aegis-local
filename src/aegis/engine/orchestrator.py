@@ -81,6 +81,7 @@ from aegis.engine.evidence_collector import EvidenceCollector
 from aegis.engine.findings_manager import FindingsManager
 from aegis.engine.freeze_probe import PROBE_SAMPLES, PROBE_WAIT_S, PROBE_ZEROS, FreezeProbe
 from aegis.engine.fuzzer import Fuzzer
+from aegis.engine.idle_watch import IdleWatch
 from aegis.engine.leak_probe import LeakProbe
 from aegis.engine.net_chaos import ChaosDriver
 from aegis.engine.network_monitor import NetworkMonitor
@@ -137,6 +138,7 @@ _FAULT_TYPES = frozenset({"crash_managed", "crash_native", "anr"})
 # tohumdan yeniden üretilir, uzunluk ve özet `params`/`achieved`'e yazılır.
 LOG_TEXT_MAX = 1000
 # Ekrandan bağımsız aksiyonlar: bileşeni ya da adresi doğrudan açar (COMPONENTS fazı, A12).
+_HANDS_OVER = frozenset({RunState.EXPLORE, RunState.FUZZ})  # tükenince süresi sonraki fazlara geçer
 _DIRECT_STARTS = frozenset({ActionType.START_COMPONENT, ActionType.OPEN_DEEP_LINK})
 # (W8) Windows yüzey vakaları uygulamayı girdiyle yeniden başlatır: temizlik BACK'i gönderilmez.
 _WIN_SURFACE_KINDS = frozenset({"argv", "uri", "file"})
@@ -374,6 +376,8 @@ class Orchestrator:
             ActionPolicy.from_config(config.explore),
             marker=self._stress_marker,
         )
+        self.idle = IdleWatch()  # deneyecek şeyi kalmayan fazı bulur
+        self._idle_phase: RunState | None = None
         self.leaks = LeakProbe()  # sızıntı şüphesi olan ekranı yeniden açar
         # ---- A14: ağ kaosu
         self.chaos = ChaosDriver(config.network.chaos)
@@ -880,7 +884,25 @@ class Orchestrator:
                 return "budget_exhausted"
             if self.sm.state is not phase:
                 self._go(phase)
+            if self._phase_exhausted(phase):
+                continue
             self._tick()
+
+    def _phase_exhausted(self, phase: RunState) -> bool:
+        """(ADR 0082) Keşif ya da fuzz uzun süredir yeni ekran görmüyor ve yeni bir şey denemiyorsa kalan
+        süresi sonraki fazlara geçer. Süren sızıntı denemesi kesilmez."""
+        now = self.ctx.clock.now()
+        if phase is not self._idle_phase or self.leaks.suspect is not None or self.leaks.wants_sample:
+            self._idle_phase = phase
+            self.idle.restart(now)
+            return False
+        if phase not in _HANDS_OVER or not self.idle.exhausted(now, self.budget.phase_length()):
+            return False
+        handed = self.budget.hand_over()
+        if not handed:
+            return False
+        self._emit("technical", {"name": "phase_exhausted", "phase": phase.value, "handed_s": round(handed)})
+        return True
 
     def _observe_last_action(self) -> None:
         """Süre son eylemin sonucu görülmeden dolabilir. Ölçüldü (T16, 6 koşuda 2): son görevlerden dönüşün
@@ -1255,6 +1277,7 @@ class Orchestrator:
         screen = self.abstraction.apply(raw)
         new_screen = screen.screen_hash != self._last_screen
         self._current = screen
+        self.idle.on_screen(screen.screen_hash, self.ctx.clock.now())
         self._foreign_seen = self._foreign_seen or not screen.is_target_app
         self._observe(screen)
         if self.evidence is not None:
@@ -1408,6 +1431,7 @@ class Orchestrator:
             self.components.on_result(action, result)
         self._note_privacy(action, secret)
         self.budget.record_action(screen.screen_hash)
+        self.idle.on_action(screen.screen_hash, action, self.ctx.clock.now())
         reopened = action.type is ActionType.RESET
         if reopened:  # uygulama sıfırdan açıldı: önceki aksiyonlar artık zincire girmez
             self._since_reset = []
