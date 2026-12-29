@@ -34,3 +34,59 @@ uygulamalar:
     sha256: 0b014b91f2d86e37f6ba01d5138eafcf1cfe22dcf9e3191b38918992ec31b18c
     arayuz: Audiobook
     ag: true
+  countersink:
+    paket: com.superdavelab.countersink
+    surum_kodu: 3003
+    dosya: com.superdavelab.countersink_3003.apk
+    sha256: 4b6a5737ca760cf454676ca339d86fd5560b64e09e6521ce701a2d55c6cacc6a
+    arayuz: "Habit Tracker"
+    ag: false
+  ludo:
+    paket: com.sidhant.ludo
+    surum_kodu: 63
+    dosya: com.sidhant.ludo_63.apk
+    sha256: 89d20032af43a7c8eef497f8bfb107cc1ce3a6bb66147b4d9a4395e4f8fb6bff
+    arayuz: "Flutter"
+    ag: false
+  cypherleaf:
+    paket: io.gitlab.jrock902.cypherleaf
+    surum_kodu: 73
+    dosya: io.gitlab.jrock902.cypherleaf_73.apk
+    sha256: b51a1794d38aa001a75160c48cbadfcca38f55b3642efb09b345c055b203cd94
+    arayuz: "Note"
+    ag: false
+  coppelia:
+    paket: com.matelsky.coppelia
+    surum_kodu: 233
+    dosya: com.matelsky.coppelia_233.apk
+    sha256: 38e8a0390c3468e7a7bcb46a8444de54cfe4e588f765940fcfd4eb20c80f8949
+    arayuz: "Online Media Player"
+    ag: true
+  saber:
+    paket: com.adilhanney.saber
+    surum_kodu: 1370103
+    dosya: com.adilhanney.saber_1370103.apk
+    sha256: bfda6d5a75d54418b2fce0c7124dcacaaa0241f9fae862c81f5e574a806f8745
+    arayuz: "Note"
+    ag: true
+  queens:
+    paket: com.sidhant.queens
+    surum_kodu: 143
+    dosya: com.sidhant.queens_143.apk
+    sha256: 5a4a1e8e47d42aeaae7e5662f18fb70c20948feb14b6356eb7a04dea3f4713d4
+    arayuz: "Flutter"
+    ag: false
+  wger-workout-manager:
+    paket: de.wger.flutter
+    surum_kodu: 290
+    dosya: de.wger.flutter_290.apk
+    sha256: 03bb21ffe71778dd3ae9dac41af20111384420825210c574e5ed9de26ff37753
+    arayuz: "Diet"
+    ag: true
+  mucke:
+    paket: rocks.mucke
+    surum_kodu: 161
+    dosya: rocks.mucke_161.apk
+    sha256: 432a057a757d4af067f5d485a35a1412df0ca472b9f4c3be708333331ee4a1bc
+    arayuz: "Local Media Player"
+    ag: false
