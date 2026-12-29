@@ -12,7 +12,7 @@ from pydantic import ValidationError
 
 from aegis.core.clock import FakeClock
 from aegis.core.config import RunConfig, StressSection
-from aegis.core.models import Action, ActionResult, ActionType, Capability, ScreenState
+from aegis.core.models import TRIM_LEVEL_SPENT, Action, ActionResult, ActionType, Capability, ScreenState
 from aegis.drivers.fake.app_model import FakeAppModel
 from aegis.drivers.fake.driver import FakeDriver
 from aegis.engine.navigation import find_path
@@ -895,3 +895,40 @@ def test_windows_summary_from_achieved() -> None:
     assert windows["theme_toggles"] == 1
     assert windows["second_instance"] == {"runs": 1, "stayed": 1}
     assert windows["paste_chars"] == [3]
+
+
+def _trim(engine: StressEngine, level: str, **result: Any) -> None:
+    action = Action(
+        action_id="",
+        type=ActionType.SYSTEM,
+        params={"command": "trim_memory", "level": level, "stress": "memory_pressure"},
+        origin="stress",
+    )
+    engine.on_result(action, ActionResult(action_id="", started_at=0, ended_at=0, **result))
+
+
+@pytest.mark.parametrize(
+    "result",
+    [
+        {"ok": True, "achieved": {"spent_levels": ["RUNNING_LOW", "RUNNING_CRITICAL"]}},
+        {"ok": False, "error_code": TRIM_LEVEL_SPENT},
+    ],
+)
+def test_memory_levels_the_process_refuses_are_not_repeated(result: dict[str, Any]) -> None:
+    engine = StressEngine(StressSection(), 1, ANDROID_CAPS)
+    engine._first_pass = []
+    _trim(engine, "RUNNING_CRITICAL", **result)
+    if result["ok"]:
+        assert "memory_pressure" not in {engine._pick() for _ in range(300)}
+    else:
+        assert engine._trims() == ["RUNNING_LOW"]
+    engine.abort()  # süreç yeniden başlamış olabilir
+    assert engine._trims() == ["RUNNING_CRITICAL", "RUNNING_LOW"]
+
+
+def test_memory_levels_repeat_where_the_driver_sets_no_limit() -> None:
+    """Windows'ta (iş nesnesi sınırı) aynı seviye her seferinde yeniden uygulanır."""
+    engine = StressEngine(StressSection(), 1, ALL)
+    engine._first_pass = []
+    _trim(engine, "RUNNING_CRITICAL", ok=True, achieved={"level": "RUNNING_CRITICAL"})
+    assert "memory_pressure" in {engine._pick() for _ in range(300)}

@@ -7,7 +7,7 @@ from typing import Any
 
 from aegis.core.clock import FakeClock
 from aegis.core.config import AndroidInputConfig
-from aegis.core.models import ActionType
+from aegis.core.models import TRIM_LEVEL_SPENT, ActionType
 from aegis.drivers.android.input import AppTarget, InputPerformer
 
 from .fakes import FakeAdb, FakeU2, done
@@ -208,11 +208,26 @@ def test_trim_memory_and_unknown_command() -> None:
     performer, _d, adb, world, _m = make_world()
     ok = performer.perform(action(ActionType.SYSTEM, command="trim_memory", level="running_low"), screen())
     assert ok.ok
-    assert ok.achieved == {"level": "RUNNING_LOW"}
+    assert ok.achieved == {"level": "RUNNING_LOW", "spent_levels": ["RUNNING_MODERATE", "RUNNING_LOW"]}
     assert world.timeline[-1] == "am send-trim-memory com.aegis.target RUNNING_LOW"
     adb.shell_handler = lambda argv: done("Error: Unknown level") if argv[1] == "send-trim-memory" else None
     assert not performer.perform(action(ActionType.SYSTEM, command="trim_memory"), screen()).ok
     assert not performer.perform(action(ActionType.SYSTEM, command="reboot"), screen()).ok
+
+
+def test_trim_level_the_process_already_had_is_a_refusal() -> None:
+    """Ölçüldü (497 kayıt): 1109 bildirimin 268'i reddedildi; süreç ağırını almışken hafifi gönderiliyordu."""
+    performer, _d, adb, _w, _m = make_world()
+    trace = (
+        "\nException occurred while executing 'send-trim-memory':\n"
+        "java.lang.IllegalArgumentException: Unable to set a higher trim level than current level\n"
+    )
+    adb.shell_handler = lambda argv: done(trace, rc=255) if argv[1] == "send-trim-memory" else None
+    result = performer.perform(
+        action(ActionType.SYSTEM, command="trim_memory", level="RUNNING_LOW"), screen()
+    )
+    assert not result.ok
+    assert result.error_code == TRIM_LEVEL_SPENT
 
 
 def test_kill_without_foreground_reader_is_unsupported() -> None:
