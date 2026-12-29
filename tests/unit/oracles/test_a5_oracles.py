@@ -8,7 +8,7 @@ import pytest
 
 from aegis.core.events import RunEvent
 from aegis.core.findings import Confidence, FindingCandidate
-from aegis.oracles.anr import DIALOG_GRACE_S, AnrOracle
+from aegis.oracles.anr import DIALOG_AFTER_LOG_S, DIALOG_GRACE_S, AnrOracle
 from aegis.oracles.cpu_hang import CpuHangOracle
 from aegis.oracles.crash import CrashOracle
 from aegis.oracles.memory_trend import MemoryTrendOracle, linear_fit
@@ -86,6 +86,18 @@ def test_anr_dialog_suppressed_when_log_event_seen() -> None:
     assert oracle.on_event(ctx, dev("system_dialog", ts=12.0, dialog="app_anr", package="com.t")) == []
     assert oracle.on_event(ctx, ev("action_performed", ts=40.0)) == []
     assert oracle.finalize(ctx) == []
+
+
+def test_anr_dialog_read_late_belongs_to_the_logged_anr() -> None:
+    """Gerçek uygulama turu (myexpenses): donma loga 580., diyalog 600. saniyede düştü; iki bulgu çıktı."""
+    oracle = AnrOracle()
+    ctx = Ctx()
+    assert len(oracle.on_event(ctx, dev("anr", ts=580.0, reason="Input dispatching timed out"))) == 1
+    assert oracle.on_event(ctx, dev("system_dialog", ts=600.0, dialog="app_anr", package="com.t")) == []
+    assert oracle.finalize(ctx) == []
+    late = 580.0 + DIALOG_AFTER_LOG_S + 1  # bir dakikadan sonraki diyalog başka bir donma
+    oracle.on_event(ctx, dev("system_dialog", ts=late, dialog="app_anr", package="com.t"))
+    assert len(oracle.finalize(ctx)) == 1
 
 
 def test_anr_dialog_alone_emits_after_grace_or_at_finalize() -> None:

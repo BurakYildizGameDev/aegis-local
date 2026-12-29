@@ -8,6 +8,7 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 ### Düzeltildi
 - Oyun iki ölçümün arasında donarsa da `UX-FREEZE-001` bildirilir (ADR 0072).
 - Ağ kaosu fazı, bir süre ulaşamadığı düğmeyi ekranda yeniden görünce kullanır; faz istek göndermeden bitmez (ADR 0072).
+- Aracın panodan yapıştırdığı metni klavyenin loglaması uygulamanın bulgusu sayılmaz; bir donma iki kez bildirilmez.
 - Cihaz kilitlenirse koşu normal bitmiş görünmez: çıkış kodu 2 olur, rapora not düşülür (ADR 0077).
 - Android: ekranın altına uzanan listeyi kaydırmak uygulamayı kapatıp ana ekrana dönmez (ADR 0075).
 
