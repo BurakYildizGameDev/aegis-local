@@ -29,7 +29,16 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from aegis.core.config import StressSection
-from aegis.core.models import Action, ActionResult, ActionType, Capability, Locator, ScreenState, UIElement
+from aegis.core.models import (
+    TRIM_LEVEL_SPENT,
+    Action,
+    ActionResult,
+    ActionType,
+    Capability,
+    Locator,
+    ScreenState,
+    UIElement,
+)
 from aegis.core.seeds import derive_seed
 from aegis.engine.fuzzer import form_identity, is_submit
 from aegis.engine.navigation import find_path
@@ -133,6 +142,7 @@ class StressEngine:
         self._goal: str | None = None
         self._want: str | None = None  # hedef ekran bekleyen senaryo
         self._restore: _Restore | None = None
+        self._spent_trims: set[str] = set()  # süreç bu bellek seviyelerini artık kabul etmez
         self._form_retried = False  # formu kapanan süreç ölümü senaryosu bir kez yinelendi
         self.stats = _Stats()
 
@@ -238,6 +248,7 @@ class StressEngine:
             self.stats.interrupted[self.current] += 1
         if self._restore is not None and self._restore.pending:
             self.stats.restores.append({"restored": False, "same_screen": False, "field_restored": None})
+        self._spent_trims.clear()  # kurtarma süreci yeniden başlatmış olabilir
         self.queue = []
         self.current = None
         self._restore = None
@@ -321,7 +332,12 @@ class StressEngine:
         if self._first_pass:
             return self._first_pass[0]
         names = [n for n in SCENARIOS if self.weights.get(n, 0) > 0]
+        if not self._trims() and len(names) > 1:
+            names = [n for n in names if n != "memory_pressure"]
         return self.rng.choices(names, weights=[self.weights[n] for n in names])[0]
+
+    def _trims(self) -> list[str]:
+        return [level for level in self.config.trim_memory_levels if level not in self._spent_trims]
 
     def _target_screens(self, scenario: str) -> list[str]:
         """Gönderim adaylı (süreç ölümü için: alanlı) ekranlar, en az stres görmüş olandan başlayarak.
@@ -437,7 +453,7 @@ class StressEngine:
                 )
             ]
         if scenario == "memory_pressure":
-            level = self.rng.choice(c.trim_memory_levels)
+            level = self.rng.choice(self._trims() or c.trim_memory_levels)
             return [
                 _Step(
                     _bare(
@@ -567,11 +583,17 @@ class StressEngine:
             )
         elif action.type is ActionType.SYSTEM:
             command = action.params.get("command")
-            if command == "trim_memory" and result.ok:
-                self.stats.trim_levels[str(action.params.get("level"))] += 1
+            if command == "trim_memory":
+                level = str(action.params.get("level"))
+                if result.ok:
+                    self.stats.trim_levels[level] += 1
+                self._spent_trims.update(achieved.get("spent_levels") or ())
+                if result.error_code == TRIM_LEVEL_SPENT:
+                    self._spent_trims.add(level)
             elif command == "kill_background":
                 if result.ok and achieved.get("killed"):
                     self.stats.kills += 1
+                    self._spent_trims.clear()
                 else:
                     self.stats.kill_refused += 1
                     if self._restore is not None:  # öldürülmedi: geri yükleme ölçülmez

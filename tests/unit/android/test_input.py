@@ -443,11 +443,13 @@ def test_dead_app_under_a_foreign_screen_is_started_afresh(pids: str, starts: in
 
 def test_failed_trim_memory_reports_the_reason_not_the_stack() -> None:
     performer, _device, adb = make()
-    trace = "Exception occurred\njava.lang.IllegalArgumentException: Unable to set it\n\tat a.b(C.java:1)"
+    error = "java.lang.IllegalArgumentException: Unable to set it"
+    trace = f"Exception occurred while executing\n{error}\n\tat a.b(C.java:1)"
     adb.shell_handler = lambda argv: done(trace, rc=255) if "send-trim-memory" in argv else None
     result = performer.perform(action(ActionType.SYSTEM, command="trim_memory"), screen())
     assert not result.ok
     assert "at a.b" not in (result.error_detail or "")
+    assert "IllegalArgumentException: Unable to set it" in (result.error_detail or "")
 
 
 def test_launch_without_launcher_and_reset_wait() -> None:
