@@ -17,7 +17,7 @@ Android 14, uçak modu, emülatör 37.3.10:
 
 | Çizim yolu | Eski yolda çöken 5 uygulama | `swangle` ile çöken 29 uygulama |
 |---|---|---|
-| `swiftshader_indirect` (şimdiki) | 5 çöktü (139) | 28 bitti, 1 yarıda kaldı (saber) |
+| `swiftshader_indirect` (şimdiki) | 5 çöktü (139) | 28 bitti; saber bir koşuda yarıda kaldı, sonrakinde bitti |
 | `swangle_indirect` | 5 bitti | 29 çöktü, hepsi ilk açılışta |
 
 `lavapipe` ve Vulkan'ı kapatılmış `swangle_indirect`, ikinci gruptan denenen sekiz uygulamada da çöktü (132,
@@ -35,5 +35,7 @@ ilk koşunun kaydı kalır. Süreç yaşıyorsa (cihaz yalnızca kilitlendiyse) 
 
 ## Sonuçlar
 
-- İki yolda da çöken uygulamanın (saber) raporu yine yarım kalır.
+- Doğrulama (52565205691): eski yolda çöken beş uygulamanın beşi de ikinci denemede bitti; ludo ve saber ilk
+  denemede bitti, yeniden denenmedi.
+- Saber eski yolda bir kez yarıda kalmıştı, `swangle` ile ise çöküyor: yeniden deneme onu kurtaramaz.
 - Kullanıcının bilgisayarındaki davranış değişmez; aracın ekransız başlattığı emülatör eski yolla açılır.
