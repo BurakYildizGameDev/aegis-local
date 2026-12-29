@@ -18,6 +18,7 @@ from aegis.drivers.android.adb import AdbClient
 
 FIRST_PORT = 5554
 LAST_PORT = 5584  # emülatör konsol portları çift sayılardır
+HEADLESS_GPU = "swiftshader_indirect"
 
 
 @dataclass
@@ -106,6 +107,7 @@ def start_avd(
     avd: str,
     *,
     headless: bool = True,
+    gpu: str | None = None,
     writable_system: bool = False,
     read_only: bool = False,
     log_path: Path | None = None,
@@ -129,7 +131,10 @@ def start_avd(
         "full",
     ]
     if headless:
-        args += ["-no-window", "-no-audio", "-gpu", "swiftshader_indirect"]
+        args += ["-no-window", "-no-audio"]
+        gpu = gpu or HEADLESS_GPU
+    if gpu:
+        args += ["-gpu", gpu]
     if writable_system:
         args.append("-writable-system")
     if read_only:
@@ -212,6 +217,19 @@ def _emu_ok(adb: AdbClient, *args: str, timeout_s: float) -> str:
     if command.rc != 0 or any(line.strip().startswith("KO") for line in text.splitlines()):
         raise DriverError(f"emu {' '.join(args)} başarısız: {text[-300:]}")
     return text
+
+
+def death_note(handle: EmulatorHandle, gpu: str | None = None) -> str | None:
+    """Aracın başlattığı emülatör kendiliğinden kapandıysa kullanıcıya açıklama; `kill`den önce çağrılır."""
+    code = handle.process.poll() if handle.owned and handle.process is not None else None
+    if code is None:
+        return None
+    log = f"; günlük: {handle.log_path}" if handle.log_path else ""
+    other = HEADLESS_GPU if gpu == "swangle_indirect" else "swangle_indirect"
+    return (
+        f"emülatör süreci koşu sırasında kapandı (çıkış kodu {code}{log}). Bazı uygulamalar emülatörün çizim "
+        f"yolunu çökertir; `platform.android.emulator_gpu: {other}` ile yeniden deneyin"
+    )
 
 
 def kill(adb: AdbClient, handle: EmulatorHandle, timeout_s: float = 30.0) -> bool:

@@ -38,7 +38,7 @@ from aegis.core.rundir import RunDir, create_run_dir
 from aegis.core.seeds import RunContext
 from aegis.core.severity import load_severity_rules
 from aegis.drivers.android.adb import AdbClient
-from aegis.drivers.android.emulator import EmulatorHandle, kill
+from aegis.drivers.android.emulator import EmulatorHandle, death_note, kill
 from aegis.drivers.android.install import ApkMeta, read_apk_meta
 from aegis.drivers.base import BaseDriver
 from aegis.drivers.fake.app_model import load_app_model
@@ -286,6 +286,8 @@ class _Session:
 
     def close(self) -> None:
         if self._emulator is not None and self._emulator.owned:
+            if note := death_note(self._emulator, self.config.platform.android.emulator_gpu):
+                typer.echo(f"uyarı: {note}", err=True)
             typer.echo(f"emülatör kapatılıyor ({self._emulator.serial}, araç başlatmıştı)", err=True)
             kill(AdbClient(_adb_path()).for_serial(self._emulator.serial), self._emulator)
 

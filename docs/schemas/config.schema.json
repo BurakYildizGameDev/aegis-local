@@ -118,6 +118,24 @@
           "title": "Disable Animations",
           "type": "boolean"
         },
+        "emulator_gpu": {
+          "anyOf": [
+            {
+              "enum": [
+                "auto",
+                "host",
+                "swiftshader_indirect",
+                "swangle_indirect"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Emulator Gpu"
+        },
         "grant_runtime_permissions": {
           "default": true,
           "title": "Grant Runtime Permissions",
