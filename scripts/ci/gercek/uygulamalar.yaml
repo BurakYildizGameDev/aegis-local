@@ -3,64 +3,143 @@
 # ag: uygulamanın çalışmak için ağa ihtiyacı (bilgi; iki biçim de koşar).
 # ekran_agaci: false → uygulama erişilebilirlik ağacı vermiyor; kapsam ölçütü yerine sınırlama beklenir.
 uygulamalar:
-  markor:
-    paket: net.gsantner.markor
-    surum_kodu: 164
-    sha256: c29412e02d03e4f0511746a1bcef48c6b73fc1f70c1024fbf04903b0b3f4c485
-    arayuz: "Views (Java), düzenleyici"
+  blockbuster:
+    paket: org.asafonov.blockbuster
+    surum_kodu: 12
+    dosya: org.asafonov.blockbuster_12.apk
+    sha256: 26d763ba7360fe0b4bde3e571b7bd92d8a2a05e695f5835e12421e38cfc204d1
+    arayuz: "Action Game"
     ag: false
-  fossify-notes:
-    paket: org.fossify.notes
-    surum_kodu: 13
-    sha256: 5a56e0e39cc488e1f3b947d3801006d3b7450ec73c67f03195c64c5fd3b6bced
-    arayuz: "Views (Kotlin)"
+  solitairecg:
+    paket: net.sourceforge.solitaire_cg
+    surum_kodu: 4010
+    dosya: net.sourceforge.solitaire_cg_4010.apk
+    sha256: 39411dd82b0f2b274ef803f48d501fc102ab10bcb19bb7894433d17454765825
+    arayuz: "Android"
     ag: false
-  antennapod:
-    paket: de.danoeh.antennapod
-    surum_kodu: 3130095
-    sha256: 61ebc5e7fba80c671e227363dd43b62ee0a1b572a5dcb66593877a9131765b95
-    arayuz: "Views, karmaşık gezinme"
+  trackandgraph:
+    paket: com.samco.trackandgraph
+    surum_kodu: 800045
+    dosya: com.samco.trackandgraph_800045.apk
+    sha256: a4c78bd0e10d7370c31126ba2cb6ec91b6e072bc460215e49f9a6ad4895ae9bc
+    arayuz: "Habit Tracker"
     ag: true
-  fdroid:
-    paket: org.fdroid.fdroid
-    surum_kodu: 2000053
-    sha256: dac55a0d17b1edf7e7286b48cfbd70c7c52fbb32a00af062c68830a437c47959
-    arayuz: "Views + Compose"
-    ag: true
-  feeder:
-    paket: com.nononsenseapps.feeder
-    surum_kodu: 4191
-    sha256: 6f52c11138b230d81ccaf2a73ffa1d8fcf036e6be90be8622dfa3ae2d8aee2f8
-    arayuz: "Compose"
-    ag: true
-  libresudoku:
-    paket: com.kaajjo.libresudoku
+  greenstash:
+    paket: com.starry.greenstash
+    surum_kodu: 440
+    dosya: com.starry.greenstash_440.apk
+    sha256: 7cc489edc3af0a283670845f2196e088f460efa9be837a870c033380defec0e8
+    arayuz: "Finance Manager"
+    ag: false
+  headphone-indicator:
+    paket: de.cweiske.headphoneindicator
+    surum_kodu: 3
+    dosya: de.cweiske.headphoneindicator_3.apk
+    sha256: 816e49cacfe137c91929a3983a0418fccd8c15c9e94fdb8a58b245f3bc262fb5
+    arayuz: "Connectivity"
+    ag: false
+  deskclock:
+    paket: com.best.deskclock
+    surum_kodu: 2041
+    dosya: com.best.deskclock_2041.apk
+    sha256: 77ff5df28f7ac038df3b47adfe5a1ef2305f4a7c3d4b8ddb4ddf134c514abfab
+    arayuz: "Alarm Clock"
+    ag: false
+  share-to-inputstick:
+    paket: me.hackerchick.sharetoinputstick
+    surum_kodu: 27
+    dosya: me.hackerchick.sharetoinputstick_27.apk
+    sha256: d5dc0f70769ef9847bfad34a37d21aae77dfc631544c7d8a566dc3655fea044c
+    arayuz: "Connectivity"
+    ag: false
+  sudoq:
+    paket: de.sudoq
+    surum_kodu: 65
+    dosya: de.sudoq_65.apk
+    sha256: a53f275455171208d308ba1baf1667011b18fc5ae7e167cb3a837d0317e5a218
+    arayuz: "Puzzle Game"
+    ag: false
+  decibel-volume-booster:
+    paket: com.rr.numio.decibel
+    surum_kodu: 1
+    dosya: com.rr.numio.decibel_1.apk
+    sha256: 672dc4b47d58593c8f1c207be77dff2c6b2117a097461b183585beafc4aff2ed
+    arayuz: "Volume"
+    ag: false
+  toodoo:
+    paket: com.wattwurm.toodoo
+    surum_kodu: 9
+    dosya: com.wattwurm.toodoo_9.apk
+    sha256: c40256aa039e9c37081054fe23163be5d5de79ad9fd223ddaced8c1260ce9ea2
+    arayuz: "Task"
+    ag: false
+  calculate:
+    paket: com.rechnen.app
     surum_kodu: 22
-    sha256: 1e93d2be2e234cdb2e38c79c539542a72cbe0330a0d1da1eeb0c8ce544e12d57
-    arayuz: "Compose, ızgara"
+    dosya: com.rechnen.app_22.apk
+    sha256: fbe87207c770a9df4fdf9231cea459287ca6fe4b38aaf580d08a8d3f7399c410
+    arayuz: "Android"
     ag: false
-  wikipedia:
-    paket: org.wikipedia
-    surum_kodu: 50622
-    sha256: 16741bce50de62cd50dee015d4ff1d48708aabd5233760d36b3601903e37212f
-    arayuz: "Views + WebView"
+  anuto-td:
+    paket: ch.logixisland.anuto
+    surum_kodu: 34
+    dosya: ch.logixisland.anuto_34.apk
+    sha256: 3b57a70201d631d081ff480e8b958a6a7dd6fdc116d611bd1b66e76e3f06ccd9
+    arayuz: "Android"
+    ag: false
+  teyin:
+    paket: com.rama.teyin
+    surum_kodu: 8
+    dosya: com.rama.teyin_8.apk
+    sha256: 5f27bd3775a30955ad1f2a000e3d77cca1851cca28b6fa6a9bc8f2ef26198b8f
+    arayuz: "File Manager"
+    ag: false
+  browser:
+    paket: org.woheller69.browser
+    surum_kodu: 3700
+    dosya: org.woheller69.browser_3700.apk
+    sha256: 0e4dc4c1f5c9ab768048a5126a65da35dd6bb632d25a1e58bb49aa67c3f611cc
+    arayuz: "Browser"
     ag: true
-  keepassdx:
-    paket: com.kunzisoft.keepass.libre
-    surum_kodu: 46001
-    sha256: cde526a573655712f2de40103bf42933d2379157416438f2ef6b3e8dbb4d4ea4
-    arayuz: "Views; gizlilik negatif kontrolü"
-    ag: false
-  localsend:
-    paket: org.localsend.localsend_app
-    surum_kodu: 651
-    sha256: 6eabd6a6074b2f03632cf521244d4d972bfdd4b9e9dfd201002cb9240930359b
-    arayuz: "Flutter"
+  oc:
+    paket: de.moroway.oc
+    surum_kodu: 110003
+    dosya: de.moroway.oc_110003.apk
+    sha256: 6b39fa6b4235664a10ab45903ba4cb92d8323d76806a28e994f44f248a998709
+    arayuz: "Strategy Game"
     ag: true
-  puzzles:
-    paket: name.boyle.chris.sgtpuzzles
-    surum_kodu: 149
-    sha256: 6b36d5537984523c57984a784156eb853a92c940fded286483687484f3d652e4
-    arayuz: "Özel çizim (canvas)"
+  motp:
+    paket: org.cry.otp
+    surum_kodu: 31
+    dosya: org.cry.otp_31.apk
+    sha256: 180cceceb6c0d74fa2ed47b566bedea7946b700654a1eff82c61ac9fa1c92254
+    arayuz: "Password & 2FA"
     ag: false
-    ekran_agaci: false
+  compass:
+    paket: com.bobek.compass
+    surum_kodu: 38
+    dosya: com.bobek.compass_38.apk
+    sha256: 7bc51f7dc4be04e7a3afa19f37763ab82813bbd01f9a7e9b05723251d88e1626
+    arayuz: "Navigation"
+    ag: false
+  paridroid:
+    paket: fr.ubordeaux.math.paridroid
+    surum_kodu: 31
+    dosya: fr.ubordeaux.math.paridroid_31.apk
+    sha256: f39c5d3c002718a5dc9f5b709947a5f495996eba9e1344a5349528981ea39a3c
+    arayuz: "Calculator"
+    ag: false
+  monly:
+    paket: org.asafonov.monly
+    surum_kodu: 53
+    dosya: org.asafonov.monly_53.apk
+    sha256: 75ccfb66b9788290c3b8077d5c95a9c3c2384e153298360f21eace241ccbdf12
+    arayuz: "Finance Manager"
+    ag: true
+  volumex:
+    paket: com.zygisk_enc.volumeX
+    surum_kodu: 3
+    dosya: com.zygisk_enc.volumeX_3.apk
+    sha256: cb32f08a8871ce362487fd0cfa6127e6bb516cbb07897e31c74c4e5c68bac0ec
+    arayuz: "Volume"
+    ag: false
