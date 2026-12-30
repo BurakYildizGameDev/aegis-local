@@ -130,6 +130,7 @@ _TLS_FAILURES = frozenset({"tls_failed_client", "tls_failed_server"})
 UNDELIVERED = frozenset({"OUTSIDE_TARGET", "TARGET_NOT_FOREGROUND"})
 BLANK_SCREEN = "blank_screen"  # (22b) içerik göstermiş oyun ekranı tek renk kaldı
 CHAOS_LOADING = "chaos_loading_stuck"  # (A14) bozuk yanıttan sonra yüklenme göstergesi kaybolmadı
+UNSAMPLED = frozenset({RunState.COMPONENTS, RunState.NET_CHAOS, RunState.AUTHZ})  # bellek örneği alınmaz
 SCREEN_HOLDERS = "activity_holders"  # (22d, ADR 0061) kapatılmış ekranı bellekte tutan
 # `technical` olaylarından oracle'lara verilenler.
 _ORACLE_NOTICES = frozenset({"tls_failed_client", CHAOS_LOADING, BLANK_SCREEN, SCREEN_HOLDERS})
@@ -1132,6 +1133,8 @@ class Orchestrator:
         self._was_target = True
         self._foreign_actions = self._futile_recoveries = 0
         self._recovery_timeouts = []
+        if self._prove_leak():
+            return
         wait, stuck = self.chaos.watch(
             screen,
             self.ctx.clock.now(),
@@ -1184,6 +1187,20 @@ class Orchestrator:
         if action is None:
             action = Action(action_id="", type=ActionType.BACK, origin="explorer")
         self._perform(action, screen)
+
+    def _prove_leak(self) -> bool:
+        """Sızıntı kanıtı başka aksiyondan önce toplanır: sonraki dokunuş süreci öldürebilir (ADR 0084)."""
+        proved = False
+        while self.leaks.wants_sample and self.sm.state not in UNSAMPLED:
+            proved = True
+            self.ctx.clock.sleep(self.leaks.wait_s(self.ctx.clock.now()))
+            snapshot, _ = self._sample_telemetry()
+            if not snapshot.process_alive:
+                self.leaks.abort()
+            self.leaks.on_telemetry(snapshot, may_probe=False)
+            if self._drain(context=None):
+                self.leaks.abort()
+        return proved  # beklerken ekran değişmiş olabilir: yeniden okunur
 
     def _trapped(self, screen_hash: str) -> bool:
         """Çıkışı hiç görülmemiş ekranda çok uzun kalındı mı (ADR 0065)? Ekran başına en çok
@@ -1440,8 +1457,7 @@ class Orchestrator:
         # COMPONENTS ve NET_CHAOS'ta bellek örneği alınmaz: üst üste açılan örnekler ve aracın şişirdiği
         # yanıtlar sızıntı gibi görünür.
         sampled = self.budget.actions_done % self.config.telemetry.sample_every_n_actions == 0
-        sampled = sampled or self.leaks.wants_sample
-        if sampled and self.sm.state not in {RunState.COMPONENTS, RunState.NET_CHAOS, RunState.AUTHZ}:
+        if sampled and self.sm.state not in UNSAMPLED:
             snapshot, _ = self._sample_telemetry()
             suspect = self.leaks.on_telemetry(snapshot, may_probe=self.sm.state is RunState.EXPLORE)
             if suspect is not None:
@@ -1623,7 +1639,9 @@ class Orchestrator:
         text = "\n".join(str(v) for v in (dumped.get("raw"), dumped.get("summary"), *meta.values()) if v)
         culprits = self.chaos.before(min(at, self.ctx.clock.now()), text, self._started_at)
         if not culprits:
-            self._plain_crashes.add(key)
+            # Bozuk yanıtı eski süreç almışsa neden belirsizdir: "ağ değil" denirse sonrakiler de bağlanmaz.
+            if not self.chaos.before(at, text):
+                self._plain_crashes.add(key)
         elif key not in self._plain_crashes:
             data["chaos"] = culprits
 
