@@ -78,6 +78,7 @@ class MemoryTrendOracle(Oracle):
         self._pid: int | None = None
         self._started: float | None = None  # sürecin ilk örneğinin zamanı
         self._window = "?"
+        self._heaps: dict[int, tuple[float, float]] = {}  # seq → (Java, yerel) yığın, KB
         self._stack: list[tuple[int, int]] = []  # (görev yığınındaki Activity, seq)
         self._retained: list[tuple[int, int]] = []  # bu süreçte (tutulan Activity, seq)
         self._floor: int | None = None  # önceki süreçlerde görülen en düşük tutulan Activity sayısı
@@ -117,10 +118,14 @@ class MemoryTrendOracle(Oracle):
             self._started = ts
             self._samples.clear()
             self._stack.clear()
+            self._heaps.clear()
         metrics = snapshot.get("metrics") or {}
         if metrics.get("activity_records") is not None:
             self._stack.append((int(metrics["activity_records"]), event.seq))
         memory = snapshot.get("memory_kb")
+        java, native = metrics.get("java_heap_kb"), metrics.get("native_heap_kb")
+        if java is not None and native is not None:
+            self._heaps[event.seq] = float(java), float(native)
         if memory is not None:
             self._trend(ctx, ts, float(memory), event.seq)
         activities = metrics.get("activities")
@@ -193,7 +198,7 @@ class MemoryTrendOracle(Oracle):
                 f"{len(self._samples)} örnekte ({(last[0] - first[0]) / 60:.0f} dk) PSS "
                 f"{first[1] / 1024:.1f} MB → {last[1] / 1024:.1f} MB; eğim {slope:.0f} KB/dk "
                 f"(eşik {cfg.slope_kb_per_min:.0f}), R²={r2:.2f}. Sürecin ilk {WARMUP_S:.0f} sn'si "
-                "(açılıştaki doğal artış) sayılmadı."
+                f"(açılıştaki doğal artış) sayılmadı.{self._what_grew()}"
             ),
             related_seqs=tuple(s for _, _, s in self._samples),
             extra={
@@ -203,6 +208,24 @@ class MemoryTrendOracle(Oracle):
                 "steady_kb_per_min": round(needed, 1),
             },
         )
+
+    def _what_grew(self) -> str:
+        """Artışın türü ve aynı sürede biriken kapatılmış ekranlar: geliştirici aramaya buradan başlar."""
+        first, last = self._samples[0], self._samples[-1]
+        text = ""
+        if first[2] in self._heaps and last[2] in self._heaps:
+            java, native = (
+                f"{a / 1024:.0f} → {b / 1024:.0f} MB"
+                for a, b in zip(self._heaps[first[2]], self._heaps[last[2]], strict=True)
+            )
+            text += f" Java belleği {java}, yerel (native) bellek {native}."
+        held = [count for count, seq in self._retained if seq >= first[2]]
+        if held and held[-1] - held[0] >= ACTIVITY_MIN_GROWTH:
+            text += (
+                f" Aynı sürede bellekte kalan kapatılmış ekran sayısı {held[0]} → {held[-1]} oldu; artış "
+                "onlardan geliyor olabilir."
+            )
+        return text
 
     def _android_holds(self) -> bool:
         """Artış, yalnız Android'in tuttuğu kapatılmış ekranlardan mı geliyor? (ADR 0061)"""

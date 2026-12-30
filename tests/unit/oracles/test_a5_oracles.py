@@ -198,6 +198,28 @@ def test_memory_trend_after_min_samples() -> None:
     assert oracle.finalize(ctx) == []  # bir kez
 
 
+def test_memory_trend_says_what_grew() -> None:
+    def described(screens: int) -> str:
+        oracle, ctx = MemoryTrendOracle(), Ctx()
+        for i in range(20):
+            heaps = {"java_heap_kb": 10_240 + i * 1024, "native_heap_kb": 20_480}
+            counts = {"activities": 1 + i * screens, "activity_records": 1, "gc_forced": 1.0}
+            snapshot = {
+                "timestamp": i * 30.0,
+                "process_alive": True,
+                "pid": 1,
+                "memory_kb": 100_000 + i * 9000,
+            }
+            event = ev("telemetry", i * 30.0, snapshot={**snapshot, "metrics": {**heaps, **counts}})
+            oracle.on_event(ctx, event.model_copy(update={"seq": i + 1}))
+        return next(c.description for c in oracle.finalize(ctx) if c.rule_id == "PERF-MEM-001")
+
+    # Isınmadan sonraki ilk örnek 4., bulguyu üreten 15.
+    assert "Java belleği 14 → 25 MB, yerel (native) bellek 20 → 20 MB." in described(0)
+    assert "kapatılmış ekran" not in described(0)
+    assert "kapatılmış ekran sayısı 4 → 14 oldu" in described(1)
+
+
 def trend(*processes: list[int], every: float = 10.0) -> list[str]:
     """Süreçlerin bellek serisi (MB) → koşu sonunda bildirilen kurallar."""
     oracle, ctx, now, found = MemoryTrendOracle(), Ctx(), 0.0, []
