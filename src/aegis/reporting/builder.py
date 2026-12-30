@@ -10,6 +10,7 @@ import datetime as dt
 import json
 import re
 from collections import Counter
+from pathlib import Path
 from statistics import median
 from typing import Any
 
@@ -281,6 +282,19 @@ def _run_day(started_at: str) -> dt.date:
         return dt.datetime.now(dt.UTC).date()
 
 
+def _shareable(path: Path) -> str:
+    """Rapor başkasına verilir: mutlak yol (içinde kullanıcı adı geçer) yazılmaz.
+
+    Çalışılan klasörün altındaki koşu göreli yolla, dışındaki yalnız klasör adıyla gösterilir.
+    """
+    if not path.is_absolute():
+        return str(path)
+    try:
+        return str(path.relative_to(Path.cwd()))
+    except ValueError:
+        return path.name
+
+
 def _findings(events: list[RunEvent], run_dir: RunDir) -> list[Finding]:
     found: dict[str, Finding] = {}
     occurrences: dict[str, int] = {}
@@ -305,7 +319,7 @@ def _findings(events: list[RunEvent], run_dir: RunDir) -> list[Finding]:
         if event.data.get("new"):
             finding = Finding.model_validate(event.data["finding"])
             if finding.repro is not None:
-                command = finding.repro.replay_command.replace(RUN_DIR_PLACEHOLDER, str(run_dir.root))
+                command = finding.repro.replay_command.replace(RUN_DIR_PLACEHOLDER, _shareable(run_dir.root))
                 command += consent
                 finding = finding.model_copy(
                     update={"repro": finding.repro.model_copy(update={"replay_command": command})}
