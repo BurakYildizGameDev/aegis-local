@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from aegis.core.errors import DriverTimeout
 from aegis.core.models import ElementType
 from aegis.drivers.windows import jab, win32
 
@@ -47,7 +48,10 @@ def test_jab_reads_swing_controls(tmp_path: Path) -> None:
             windows = win32.enum_top_windows()
             match = next((window for window in windows if window.title == "AegisSwing"), None)
             if match:
-                nodes = client.read_window(match.hwnd, max_depth=20, max_elements=200, timeout_s=2)
+                try:
+                    nodes = client.read_window(match.hwnd, max_depth=20, max_elements=200, timeout_s=2)
+                except DriverTimeout:
+                    continue  # pencere göründü ama Java henüz açılıyor; süre dolana kadar yeniden okunur
                 if any(node.role == "push button" for node in nodes):
                     break
             time.sleep(0.2)
