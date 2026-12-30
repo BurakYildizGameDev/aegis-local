@@ -243,6 +243,11 @@ class UnvisitedFirst(ExplorationStrategy):
             chosen = rng.choice(self.novelty.freshest(h, window, untried)).action
             self.novelty.note(h, window, chosen)
             return chosen
+        if window and Capability.LONG_PRESS in self.capabilities:
+            allowed = [e for e in screen.elements if e.enabled and self.policy.classify(e) == "ok"]
+            if (hold := self.novelty.hold(window, allowed)) is not None:
+                self._stale = 0
+                return hold
 
         goal = self._goal_with_frontier(h, graph, self.frontier)
         if goal is not None and (step := self._start_plan(goal, h, graph)) is not None:
