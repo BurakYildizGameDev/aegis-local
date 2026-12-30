@@ -1,7 +1,9 @@
 """Form metni oracle'ı — ADR 0092 (STAB-STATE-001).
 
 Stres motoru (`engine.stress`, `process_death`) forma metin yazar, uygulamayı arka planda öldürür ve son
-görevlerden açar. Aynı form iki denemede de metinsiz döndüyse `form_text_lost` bildirilir. Son
+görevlerden açar; `setting_change` ise sistem temasını ya da yazı boyutunu değiştirip geri alır (ADR 0093).
+Aynı form iki denemede de metinsiz döndüyse `form_text_lost` bildirilir. Neden aynıdır (ekran yeniden
+kurulurken metin saklanmıyor), bu yüzden iki senaryonun kaybı tek bulguda birleşir. Son
 `CAUSE_WINDOW_S` içinde çökme/ANR olduysa kayıp onun belirtisidir; ayrı bulgu üretilmez.
 """
 
@@ -18,6 +20,23 @@ CAUSE_WINDOW_S = 30.0
 _CAUSES = frozenset({"anr", "crash_managed", "crash_native"})
 
 
+_BY_KILL = (
+    "Arka planda kapatılınca",
+    (
+        "uygulama arka plana alındı ve sistem onu kapattı. Son görevlerden açılınca",
+        "Sistem bellek açmak için arka plandaki uygulamayı her an kapatabilir.",
+    ),
+)
+_BY_SETTING = (
+    "Tema ya da yazı boyutu değişince",
+    (
+        "sistem teması ya da yazı boyutu değiştirilip geri alındı. Ardından",
+        "Android bu değişikliklerde ekranı yeniden kurar; koyu tema belirlenen saatte kendiliğinden de "
+        "açılabilir.",
+    ),
+)
+
+
 class FormStateOracle(Oracle):
     rule_ids: ClassVar[tuple[str, ...]] = (RULE,)
 
@@ -30,19 +49,20 @@ class FormStateOracle(Oracle):
         window = str(event.data.get("window_name") or "")
         name = str(event.data.get("field") or "").rsplit("/", 1)[-1]
         where = f"{window}, {name}" if name else window
+        by_setting = event.data.get("scenario") == "setting_change"
+        what, how = _BY_SETTING if by_setting else _BY_KILL
         return [
             FindingCandidate(
                 rule_id=RULE,
-                title=f"Arka planda kapatılınca formda yazılan metin kayboluyor ({where})",
+                title=f"{what} formda yazılan metin kayboluyor ({where})",
                 category=FindingCategory.STABILITY,
                 confidence=Confidence.LIKELY,
                 fingerprint_key=f"form-text|{window}|{name}",
                 description=(
-                    "Forma metin yazıldı, uygulama arka plana alındı ve sistem onu kapattı. Son görevlerden "
-                    "açılınca aynı form geldi ama yazılan metin yoktu; "
-                    f"{event.data.get('attempts')} denemede de böyle oldu. Sistem bellek açmak için arka "
-                    "plandaki uygulamayı her an kapatabilir. Metni `onSaveInstanceState`, `SavedStateHandle` "
-                    "ya da Compose'da `rememberSaveable` ile saklayın."
+                    f"Forma metin yazıldı, {how[0]} aynı form geldi ama yazılan metin yoktu; "
+                    f"{event.data.get('attempts')} denemede de böyle oldu. {how[1]} "
+                    "Metni `onSaveInstanceState`, `SavedStateHandle` ya da Compose'da "
+                    "`rememberSaveable` ile saklayın."
                 ),
                 related_seqs=(event.seq,),
                 evidence_requests=("screenshot_now", "ui_tree_now"),

@@ -1502,6 +1502,13 @@
           "title": "Second Instance Probability",
           "type": "number"
         },
+        "setting_change_probability": {
+          "default": 0.05,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Setting Change Probability",
+          "type": "number"
+        },
         "theme_change_probability": {
           "default": 0.03,
           "maximum": 1,

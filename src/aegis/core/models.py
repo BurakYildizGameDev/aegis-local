@@ -63,6 +63,7 @@ class Capability(StrEnum):
     HANDLE_METRICS = "handle_metrics"  # Windows handle/GDI sayaçları
     MEMORY_PRESSURE = "memory_pressure"  # bellek baskısı bildirimi (Android send-trim-memory)
     PROCESS_KILL = "process_kill"  # arka plandaki hedef süreci öldür + son görevden geri dön
+    SETTING_CHANGE = "setting_change"  # sistem temasını ya da yazı boyutunu guard'lı değiştir (ADR 0093)
     # (W8, ADR 0046) Windows stres komutları (`ActionType.SYSTEM`)
     WINDOW_RESIZE = "window_resize"  # pencereyi uç boyutlara getir
     DPI_CHANGE = "dpi_change"  # pencereye DPI değişimi bildir (WM_DPICHANGED)
@@ -182,6 +183,7 @@ class ActionType(StrEnum):
 SYSTEM_COMMANDS: dict[str, str] = {
     "trim_memory": "memory_pressure",  # params.level: RUNNING_CRITICAL, BACKGROUND, COMPLETE…
     "kill_background": "process_kill",  # yalnızca hedef ARKA PLANDAYKEN; önde ise reddedilir
+    "change_setting": "setting_change",  # params.setting: "theme" | "font_size"; params.restore: geri al
     # (W8, ADR 0046) Windows
     "resize": "window_resize",  # params.size: "min" | "max" | "restore" | [genişlik, yükseklik]
     "dpi_change": "dpi_change",  # params.dpi: 96…480

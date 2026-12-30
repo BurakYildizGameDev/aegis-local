@@ -5,17 +5,21 @@ from pathlib import Path
 
 import pytest
 
-from aegis.core.config import AndroidSection
+from aegis.core.clock import FakeClock
+from aegis.core.config import AndroidInputConfig, AndroidSection
 from aegis.core.errors import DriverError
-from aegis.core.models import NetworkMode, NetworkSpec
+from aegis.core.models import Action, ActionType, NetworkMode, NetworkSpec
+from aegis.drivers.android.adb import CompletedCommand
 from aegis.drivers.android.device_state import (
     DeviceStateGuard,
     prepare_device,
     route_to_proxy,
     unrestored_guard,
 )
+from aegis.drivers.android.input import AppTarget, InputPerformer
 
-from .fakes import FakeAdb
+from .fakes import FakeAdb, FakeU2, done
+from .test_input import screen
 
 
 def make(tmp_path: Path, adb: FakeAdb) -> DeviceStateGuard:
@@ -208,3 +212,88 @@ def test_bluetooth_opened_for_the_app_is_closed_again(tmp_path: Path) -> None:
     assert ["svc bluetooth disable" in " ".join(c) for c in adb.calls].count(True) == 1
     adb.settings[("global", "bluetooth_on")] = "0"
     assert guard.is_clean()
+
+
+class _Phone(FakeAdb):
+    """Sistem temasını da tutan cihaz."""
+
+    def __init__(self, night: str = "no") -> None:
+        super().__init__()
+        self.night = night
+        self.shell_handler = self._uimode
+
+    def _uimode(self, argv: list[str]) -> CompletedCommand | None:
+        if argv[:3] != ["cmd", "uimode", "night"]:
+            return None
+        if len(argv) > 3:
+            self.night = argv[3]
+        return done(f"Night mode: {self.night}\n")
+
+
+@pytest.mark.parametrize(("original", "changed"), [("no", "yes"), ("yes", "no"), ("auto", "yes")])
+def test_theme_is_changed_and_put_back(tmp_path: Path, original: str, changed: str) -> None:
+    adb = _Phone(original)
+    guard = make(tmp_path, adb)
+    for _ in range(2):
+        assert guard.change_setting("theme", restore=False) == changed == adb.night
+        assert guard.change_setting("theme", restore=True) == original == adb.night
+    assert len(guard.data.entries) == 1  # özgün değer bir kez kaydedilir
+    guard.change_setting("theme", restore=False)  # araç burada kapandı
+    assert not guard.is_clean()
+    assert DeviceStateGuard.load(adb, guard.path).restore_all() == []
+    assert adb.night == original
+    assert guard.is_clean()
+
+
+@pytest.mark.parametrize(("original", "changed"), [(None, "1.3"), ("1.15", "1.3"), ("1.3", "1.0")])
+def test_font_size_is_changed_and_put_back(tmp_path: Path, original: str | None, changed: str) -> None:
+    adb = FakeAdb()
+    key = ("system", "font_scale")
+    if original:
+        adb.settings[key] = original
+    guard = make(tmp_path, adb)
+    for _ in range(2):
+        guard.change_setting("font_size", restore=False)
+        assert adb.settings[key] == changed
+        guard.change_setting("font_size", restore=True)
+        assert adb.settings[key] == (original or "1.0")
+    assert guard.restore_all() == []
+    assert adb.settings.get(key) == original
+
+
+def test_unreadable_theme_is_left_alone(tmp_path: Path) -> None:
+    adb = FakeAdb()
+    guard = make(tmp_path, adb)
+    with pytest.raises(DriverError):
+        guard.change_setting("theme", restore=False)
+    assert guard.data.entries == []
+    assert not any("night yes" in c[-1] for c in adb.calls)
+
+
+def test_half_done_setting_is_undone_before_launch(tmp_path: Path) -> None:
+    adb = _Phone()
+    performer = InputPerformer(
+        FakeU2(),
+        adb,
+        FakeClock(),
+        AndroidInputConfig(),
+        AppTarget("p", ".Main"),
+        (1080, 2400),
+        guard=make(tmp_path, adb),
+    )
+    performer.restore_settings()  # değişen ayar yoksa komut gitmez
+    assert not adb.calls
+    result = performer.perform(
+        Action(
+            action_id="A",
+            type=ActionType.SYSTEM,
+            params={"command": "change_setting", "setting": "theme", "restore": False},
+            origin="stress",
+        ),
+        screen(),
+    )
+    assert result.ok
+    assert adb.night == "yes"
+    performer.restore_settings()
+    assert adb.night == "no"
+    assert performer.changed_settings == set()

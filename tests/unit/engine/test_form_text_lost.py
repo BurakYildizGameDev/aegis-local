@@ -98,7 +98,7 @@ def test_reported_after_two_losses(name: str | None) -> None:
     typed, empty = form(MARKER, name=name), form("", name=name)
     assert play(lambda _: empty, typed, empty=empty, rounds=1)[0] == []
     lost, kinds = play(lambda _: empty, typed, empty=empty)
-    assert lost == [{"window_name": ".Edit", "field": name or "", "attempts": 2}]
+    assert lost == [{"window_name": ".Edit", "field": name or "", "attempts": 2, "scenario": "process_death"}]
     assert kinds.count(ActionType.WAIT) == 2  # her kayıpta bir kez daha bakıldı
 
 
