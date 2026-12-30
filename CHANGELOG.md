@@ -16,6 +16,7 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 - Keşif, basılı tutulabilen öğeleri de dener: menü, seçim ve düzenleme ekranları açılır (ADR 0085).
 - Keşif önce hiç görülmemiş öğeye dokunur; tanıdık menü düğmeleri, uzun listelerin kalan satırları ve yinelenen ekran döndürmeleri sona kalır (ADR 0083).
 - Rapordaki yeniden oynatma komutu koşunun tam yolunu, dolayısıyla bilgisayardaki kullanıcı adını yazmaz.
+- Geri tuşu aynı kimlikli başka bir sayfa açtıysa `UX-STUCK-001` bildirilmez ve uygulama boşuna yeniden başlatılmaz.
 - Oyun iki ölçümün arasında donarsa da `UX-FREEZE-001` bildirilir (ADR 0072).
 - Ağ kaosu fazı, bir süre ulaşamadığı düğmeyi ekranda yeniden görünce kullanır; faz istek göndermeden bitmez (ADR 0072).
 - Keşif takılınca uygulamanın dışarıdan açılabilen, henüz gezilmemiş sayfalarından sürer (ADR 0081).
