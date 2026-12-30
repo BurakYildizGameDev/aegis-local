@@ -43,7 +43,7 @@ extra:      # TDD-2 §15.2 listesinde olmayan, faz kabulü için eklenmiş hatal
   - {id: X11, rule_id: NET-5XX-002, hint: "GET /search?q=': SQL hatası 500 gövdesinde", match: "GET /search", via: fuzz, requires: [network], status: verified, inject: A13, verify: [A13]}
   - {id: X12, rule_id: NET-REFL-001, hint: "GET /search/page?q=<…>: girdi HTML'e kodlanmadan yazılıyor", match: "/search/page", via: fuzz, requires: [network], status: verified, inject: A13, verify: [A13]}
   - {id: X13, rule_id: NET-CHAOS-002, hint: "Arama isteği başarısız olunca yüklenme göstergesi kapanmıyor", match: "SearchActivity", via: net_chaos, requires: [network], status: verified, inject: A14, verify: [A14]}
-  - {id: X14, rule_id: STAB-STATE-001, hint: "ProfileActivity: ad alanı saveEnabled=false → süreç ölünce metin kaybolur", match: "ProfileActivity", via: stress, status: injected, inject: "29d", verify: ["29d"]}
+  - {id: X14, rule_id: STAB-STATE-001, hint: "ProfileActivity: ad alanı saveEnabled=false → süreç ölünce metin kaybolur", match: "ProfileActivity", via: stress, status: verified, inject: "29d", verify: ["29d"]}
 negative:   # BULUNMAMASI gerekenler (yanlış pozitif kontrolü)
   - {rule_id: NET-TLS-001, reason: "debug-overrides ile CA güvenilir olmalı", status: verified}
   - {rule_id: PRIV-STORE-001, match: "secure_prefs", location: "EncryptedSharedPreferences 'secure_prefs'", status: verified}
