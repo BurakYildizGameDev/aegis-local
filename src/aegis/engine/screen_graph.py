@@ -204,6 +204,15 @@ class ScreenGraph:
                     queue.append(nxt)
         return {h: d for h, d in distance.items() if self.is_target(h)}
 
+    def leads_elsewhere(self, start: str) -> bool:
+        """`start`'tan herhangi bir aksiyon (yol planına girmeyen döndürme dahil) başka hedef ekrana götürdü mü?"""
+        return any(
+            target != start and self.is_target(target)
+            for (source, _), targets in self.edges.items()
+            if source == start
+            for target in targets
+        )
+
     def _adjacency(self) -> dict[str, list[tuple[str, str]]]:
         """Yalnızca şablonu olan (tekrar oynatılabilir), hedef-uygulama içi ve güvenilir (`RELIABLE_EDGE`)
         kenarlar; her (kaynak, hedef) için en çok gözlenen imza; sıra deterministik."""

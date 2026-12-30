@@ -266,9 +266,9 @@ class UnvisitedFirst(ExplorationStrategy):
         if safe and self._only_guesses(screen, safe):  # gerisini ağaç bildirmiyor olabilir (ADR 0068)
             return self.grid.next_action(screen, graph, rng, budget)
         if self._nothing_to_tap(screen, candidates) and (
-            not any(e.text for e in screen.elements)
-            or self.grid.has_untried(screen, graph, [c.action for c in safe])
-        ):  # (ADR 0090) kendi çizdiği ekran: yazısızsa ızgara sürer, yazılı sayfada bir tur dokunulur
+            self.grid.has_untried(screen, graph, [c.action for c in safe])
+            or not (any(e.text for e in screen.elements) or graph.leads_elsewhere(h))
+        ):  # (ADR 0090) kendi çizdiği ekran: bir tur dokunulur; yazısız ve gidilecek yer yoksa sürer
             return self.grid.next_action(screen, graph, rng, budget)
 
         goal = self._least_visited(h, graph)

@@ -19,11 +19,14 @@ aksiyonunun hiçbiri dokunuş değildi; oyun hiç oynanmadı.
 
 1. Hedef uygulamanın ekranında dokunma, yazma ya da kaydırma adayı yoksa, öteki adaylar doyduktan ve ulaşılabilen
    denenmemiş iş bittikten sonra koordinat ızgarası kullanılır.
-2. Ekranda yazı yoksa (çizilmiş yüzey) ızgara sürer. Yazı varsa ("Hakkında" sayfası gibi) her hücreye bir kez dokunulur.
+2. Her hücreye bir kez dokunulur. Izgara ancak ekranda yazı yoksa (çizilmiş yüzey) ve oradan uygulamanın başka bir
+   ekranına hiç geçilmediyse bundan sonra da sürer.
 3. Izgara dokunuşunun etkisi ağaçta görünmeyebilir. Ağacı olan ekranda etkisiz görünen ızgara dokunuşu donukluk sayacını
    artırmaz ve seri `UX-STUCK-001` kanıtı sayılmaz.
 
 ## Sonuçlar
 
 - Böyle oyunlarda çökme ve donma artık dokunarak aranır.
-- Yazılı durağan sayfada en çok bir ızgara turu harcanır; yalnız yapılacak başka iş kalmadığında.
+- Öteki ekranlarda en çok bir ızgara turu harcanır; yalnız yapılacak başka iş kalmadığında.
+- İlk sürümde yazısız ekranda ızgara hep sürüyordu. Bir ölçüm uygulamasının boş ara ekranında 476 dokunuş harcandı ve
+  görülen ekran 24'ten 5'e düştü. Kural bu yüzden daraltıldı.
