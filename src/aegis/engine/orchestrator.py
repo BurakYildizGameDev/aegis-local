@@ -1639,7 +1639,9 @@ class Orchestrator:
         text = "\n".join(str(v) for v in (dumped.get("raw"), dumped.get("summary"), *meta.values()) if v)
         culprits = self.chaos.before(min(at, self.ctx.clock.now()), text, self._started_at)
         if not culprits:
-            self._plain_crashes.add(key)
+            # Bozuk yanıtı eski süreç almışsa neden belirsizdir: "ağ değil" denirse sonrakiler de bağlanmaz.
+            if not self.chaos.before(at, text):
+                self._plain_crashes.add(key)
         elif key not in self._plain_crashes:
             data["chaos"] = culprits
 
