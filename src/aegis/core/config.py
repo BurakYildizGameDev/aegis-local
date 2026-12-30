@@ -46,6 +46,7 @@ Phase = Literal["explore", "fuzz", "stress", "net_chaos"]
 ATOMIC_PATHS: frozenset[tuple[str, ...]] = frozenset(
     {("run", "phase_ratios"), ("platform", "android", "permission_dialog_policy")}
 )
+EmulatorGpu = Literal["auto", "host", "swiftshader_indirect", "swangle_indirect"]
 ComponentKind = Literal["activity", "service", "receiver", "provider"]
 DEFAULT_PHASE_RATIOS: dict[Phase, float] = {"explore": 0.40, "fuzz": 0.35, "stress": 0.15, "net_chaos": 0.10}
 ALL_COMPONENT_KINDS: tuple[ComponentKind, ...] = ("activity", "service", "receiver", "provider")
@@ -594,6 +595,9 @@ class AndroidSection(ConfigModel):
     avd_name: str | None = None  # verilirse ve cihaz yoksa emülatör başlatılır (ör. aegis34)
     # Aracın başlattığı emülatör penceresiz açılır
     headless: bool = False
+    # Aracın başlattığı emülatörün çizim yolu (`-gpu`). Verilmezse penceresizde swiftshader_indirect,
+    # pencerelide emülatörün kendi seçimi. Uygulama emülatörü kapatıyorsa swangle_indirect deneyin (ADR 0087)
+    emulator_gpu: EmulatorGpu | None = None
     # Emülatörün açılması için en uzun bekleme
     boot_timeout_s: float = Field(default=180.0, gt=0)
     # Kurtarmada emülatör anlık görüntüsüne dönülür. Her biri ~4 GB disk kullanır; Windows'ta (WHPX) yükleme

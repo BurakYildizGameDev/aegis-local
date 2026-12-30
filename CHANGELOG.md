@@ -5,12 +5,17 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 
 ## [Unreleased]
 
+### Eklendi
+- Android: aracın başlattığı emülatör koşu sırasında kapanırsa nedeni ve çözümü yazılır; çizim yolu `platform.android.emulator_gpu` ile seçilir (ADR 0087).
+
 ### Değişti
 - HTML raporda bulgular teknik tablolardan önce gelir, koyu temada bağlantılar okunur, kod parçaları ayırt edilir.
 
 ### Düzeltildi
 - Bellekte kalan ekran görülünce kanıt başka dokunuştan önce toplanır; uygulama hemen ardından çökerse sızıntı artık kaybolmaz (ADR 0084).
+- Keşif, basılı tutulabilen öğeleri de dener: menü, seçim ve düzenleme ekranları açılır (ADR 0085).
 - Keşif önce hiç görülmemiş öğeye dokunur; tanıdık menü düğmeleri, uzun listelerin kalan satırları ve yinelenen ekran döndürmeleri sona kalır (ADR 0083).
+- Rapordaki yeniden oynatma komutu koşunun tam yolunu, dolayısıyla bilgisayardaki kullanıcı adını yazmaz.
 - Oyun iki ölçümün arasında donarsa da `UX-FREEZE-001` bildirilir (ADR 0072).
 - Ağ kaosu fazı, bir süre ulaşamadığı düğmeyi ekranda yeniden görünce kullanır; faz istek göndermeden bitmez (ADR 0072).
 - Keşif takılınca uygulamanın dışarıdan açılabilen, henüz gezilmemiş sayfalarından sürer (ADR 0081).

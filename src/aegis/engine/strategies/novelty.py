@@ -7,9 +7,12 @@ süresi bütün öğelere yetmiyor, bu yüzden hiç görülmemiş öğe öne al�
 
 from __future__ import annotations
 
-from aegis.core.models import Action, ActionType
+from collections.abc import Iterable
+
+from aegis.core.models import Action, ActionType, UIElement
 from aegis.engine.strategies.candidates import Candidate
 
+HOLDS = 5  # pencere başına basılı tutulan öğe türü
 ROWS_TRIED = 3  # aynı listede bu kadar satır denendiyse kalanlar tanıdık sayılır
 
 
@@ -17,6 +20,7 @@ class Novelty:
     def __init__(self) -> None:
         self._known: set[tuple[str, ...]] = set()
         self._rows: dict[tuple[str, ...], int] = {}
+        self._held: dict[str, set[tuple[str, ...]]] = {}  # pencere → basılı tutulan öğe türleri
 
     def freshest(self, screen_hash: str, window: str, untried: list[Candidate]) -> list[Candidate]:
         """Hiç görülmemiş öğelerin adayları; yoksa hepsi."""
@@ -28,6 +32,22 @@ class Novelty:
         self._known.add(key)
         row = _row(screen_hash, action)
         self._rows[row] = self._rows.get(row, 0) + 1
+
+    def hold(self, window: str, elements: Iterable[UIElement]) -> Action | None:
+        """Basılı tutulabilen ilk yeni öğe türü (ADR 0085). Listenin satırları tek tür sayılır."""
+        held = self._held.setdefault(window, set())
+        if len(held) >= HOLDS:
+            return None
+        for element in elements:
+            target = element.locator
+            kind = (
+                target.class_name,
+                target.resource_id or (target.structural_path or "").rpartition("/")[0],
+            )
+            if element.clickable and element.long_clickable and not element.editable and kind not in held:
+                held.add(kind)
+                return Action(action_id="", type=ActionType.LONG_PRESS, target=target, origin="explorer")
+        return None
 
     def _familiar(self, screen_hash: str, window: str, action: Action) -> bool:
         key = _element(window, action)

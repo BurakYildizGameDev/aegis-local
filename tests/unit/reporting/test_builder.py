@@ -60,10 +60,24 @@ def test_report_from_real_run(tmp_path: Path) -> None:
     assert summary["peak_memory_kb"] is not None
     [finding] = report["findings"]
     assert finding["occurrences"] == summary["crashes"]
-    assert finding["repro"]["replay_command"] == f"aegis replay {run_dir.root} --until F-0001"
+    assert finding["repro"]["replay_command"] == f"aegis replay {run_dir.root.name} --until F-0001"
     assert LIMITATION_FAKE in report["limitations"]
     assert LIMITATION_NO_NETWORK in report["limitations"]
     assert json.loads(run_dir.findings_path.read_text(encoding="utf-8"))[0]["finding_id"] == "F-0001"
+
+
+def test_replay_command_hides_the_absolute_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    run_dir = create_run_dir(tmp_path / "reports", "com.t", datetime(2026, 12, 9, 12, 0, 0))
+    run_fake(run_dir.root, MODEL, seed=3)
+
+    def command() -> str:
+        [finding] = build_report(run_dir).findings
+        assert finding.repro is not None
+        return finding.repro.replay_command
+
+    assert command() == f"aegis replay {run_dir.root.name} --until F-0001"
+    monkeypatch.chdir(tmp_path)
+    assert command() == f"aegis replay {Path('reports') / run_dir.root.name} --until F-0001"
 
 
 def test_report_from_partial_log(tmp_path: Path) -> None:

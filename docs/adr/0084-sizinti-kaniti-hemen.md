@@ -33,6 +33,12 @@ dokunmayı sürdürdüğü için kanıt süreçle birlikte kayboluyordu.
 4. Döküm ekranları uygulamanın tuttuğunu gösterdiyse ve sayı o andan beri başlangıç düzeyine inmediyse, arada bir ölçümlük
    düşüş bulguyu engellemez.
 
+## Ölçüm
+
+- T05 iki tam turun 12 denemesinin 12'sinde ve sürüm koşusunun üç tohumunda bulundu.
+- Aynı 40 gerçek uygulamada yeni sızıntı uyarısı çıkmadı (39 kayıt okundu). Önceki beş bulgunun dördü yinelendi;
+  yinelenmeyen tek bulgu "olası" güvenindeydi.
+
 ## Sonuçlar
 
 - Sızıntı belirtisi olan koşuda keşiften 10 sn ile en çok yarım dakika kadar süre gider; belirti yoksa davranış aynıdır.

@@ -151,6 +151,47 @@ def test_start_avd_new_instance(monkeypatch: pytest.MonkeyPatch, tmp_path: Path)
     assert adb.killed == ["emulator-5558"]
 
 
+@pytest.mark.parametrize(
+    ("headless", "gpu", "expected"),
+    [
+        (True, None, "swiftshader_indirect"),
+        (True, "swangle_indirect", "swangle_indirect"),
+        (False, "host", "host"),
+        (False, None, None),
+    ],
+)
+def test_start_avd_gpu(
+    monkeypatch: pytest.MonkeyPatch, headless: bool, gpu: str | None, expected: str | None
+) -> None:
+    started: list[list[str]] = []
+    monkeypatch.setattr(subprocess, "Popen", lambda args, **_k: started.append(args))
+    emulator.start_avd(Path("emulator"), EmuAdb("", {}), "aegis34", headless=headless, gpu=gpu)
+    [args] = started
+    assert (args[args.index("-gpu") + 1] if "-gpu" in args else None) == expected
+
+
+def test_death_note_only_for_an_emulator_that_closed_by_itself() -> None:
+    class Proc:
+        def __init__(self, code: int | None) -> None:
+            self.code = code
+
+        def poll(self) -> int | None:
+            return self.code
+
+    def note(code: int | None, *, owned: bool = True, gpu: str | None = None) -> str | None:
+        handle = EmulatorHandle("a", "emulator-5554", owned=owned, process=Proc(code), log_path=Path("e.log"))  # type: ignore[arg-type]
+        return emulator.death_note(handle, gpu)
+
+    assert note(None) is None
+    assert note(139, owned=False) is None
+    assert emulator.death_note(EmulatorHandle("a", "emulator-5554", owned=True)) is None
+    text = note(139) or ""
+    assert "139" in text
+    assert "e.log" in text
+    assert "emulator_gpu: swangle_indirect" in text
+    assert "emulator_gpu: swiftshader_indirect" in (note(132, gpu="swangle_indirect") or "")
+
+
 def test_free_port_exhausted() -> None:
     lines = "".join(f"emulator-{p} device\n" for p in range(5554, 5586, 2))
     with pytest.raises(DeviceUnavailable, match="boş"):
