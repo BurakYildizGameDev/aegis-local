@@ -1,8 +1,8 @@
 """Form metni oracle'ı — ADR 0092 (STAB-STATE-001).
 
 Stres motoru (`engine.stress`, `process_death`) forma metin yazar, uygulamayı arka planda öldürür ve son
-görevlerden açar. Aynı form iki denemede de metinsiz döndüyse `form_text_lost` bildirilir. Son
-`CAUSE_WINDOW_S` içinde çökme/ANR olduysa kayıp onun belirtisidir; ayrı bulgu üretilmez.
+görevlerden açar. Aynı form iki denemede de metinsiz döndüyse `form_text_lost` bildirilir. Denemeler
+sırasında çökme/ANR olduysa kayıp onun belirtisidir; ayrı bulgu üretilmez. Denemelerden önceki çökme sayılmaz.
 """
 
 from __future__ import annotations
@@ -14,8 +14,14 @@ from aegis.core.findings import Confidence, FindingCandidate, FindingCategory
 from aegis.oracles.base import Oracle, OracleContext
 
 RULE = "STAB-STATE-001"
-CAUSE_WINDOW_S = 30.0
+CAUSE_WINDOW_S = 60.0  # iki denemeden uzun
 _CAUSES = frozenset({"anr", "crash_managed", "crash_native"})
+
+
+def _writes_marker(event: RunEvent) -> bool:
+    """Denemenin ilk adımı: forma işaret metni yazılması."""
+    action = event.data.get("action") or {}
+    return action.get("type") == "input_text" and "stress" in (action.get("params") or {})
 
 
 class FormStateOracle(Oracle):
@@ -24,8 +30,12 @@ class FormStateOracle(Oracle):
     def on_event(self, ctx: OracleContext, event: RunEvent) -> list[FindingCandidate]:
         if event.kind != "technical" or event.data.get("name") != "form_text_lost":
             return []
-        recent = ctx.recent_events({"device_event"}, CAUSE_WINDOW_S)
-        if any((e.data.get("event") or {}).get("type") in _CAUSES for e in recent):
+        recent = ctx.recent_events({"device_event", "action_planned"}, CAUSE_WINDOW_S)
+        tries = [i for i, e in enumerate(recent) if _writes_marker(e)][
+            -int(event.data.get("attempts") or 1) :
+        ]
+        during = recent[tries[0] :] if tries else recent
+        if any((e.data.get("event") or {}).get("type") in _CAUSES for e in during):
             return []
         window = str(event.data.get("window_name") or "")
         name = str(event.data.get("field") or "").rsplit("/", 1)[-1]
