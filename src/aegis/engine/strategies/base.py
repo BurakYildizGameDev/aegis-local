@@ -45,6 +45,8 @@ class ScreenGraphView(Protocol):
 
     def reachable(self, start: str) -> dict[str, int]: ...
 
+    def leads_elsewhere(self, start: str) -> bool: ...
+
 
 def leaves_app(graph: ScreenGraphView, screen_hash: str, signature: str) -> bool:
     """(W9b) Bu ekranda bu aksiyon daha önce uygulamadan çıkardı mı (hedef dışı bir ekrana geçiş)?

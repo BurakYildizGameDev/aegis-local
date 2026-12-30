@@ -95,6 +95,7 @@ from aegis.engine.state_machine import TEST_PHASES, RunState, StateMachine
 from aegis.engine.static_phase import StaticRunner, emit_static, static_summary
 from aegis.engine.strategies.base import ExplorationStrategy, leaves_app
 from aegis.engine.strategies.candidates import ActionPolicy, trap_exit
+from aegis.engine.strategies.coordinate_grid import GRID_CLASS
 from aegis.engine.stress import StressEngine
 from aegis.engine.visual_screen import VisualScreens, is_visual
 from aegis.engine.win_surface import WinSurfaceFuzzer, WinSurfaceSetup
@@ -1383,6 +1384,11 @@ class Orchestrator:
         if action.type is ActionType.WAIT or action.origin == "recovery":
             return
         if content_digest(screen) == digest:
+            if before.tree_available and action.target and action.target.class_name == GRID_CLASS:
+                # (ADR 0090) Kendi çizdiği ekranda dokunuşun etkisi ağaçta görünmez: sayaca girmez, seri
+                # donukluk kanıtı da sayılmaz.
+                self._undelivered += 1
+                return
             self._no_effect += 1
             self._no_effect_other += action.type is not ActionType.BACK
             self._undelivered += result.error_code in UNDELIVERED
@@ -1626,6 +1632,8 @@ class Orchestrator:
                     self.components.on_crash(component["name"], component["group"], key)
         if is_crash and "component" not in data:
             self._blame_chaos(data, event.timestamp)
+            if context == "launch" and "chaos" in data:
+                self.chaos.launch_crashed()
         if context:
             data["context"] = context
         self._emit("device_event", data)
@@ -1639,7 +1647,9 @@ class Orchestrator:
         text = "\n".join(str(v) for v in (dumped.get("raw"), dumped.get("summary"), *meta.values()) if v)
         culprits = self.chaos.before(min(at, self.ctx.clock.now()), text, self._started_at)
         if not culprits:
-            self._plain_crashes.add(key)
+            # Bozuk yanıtı eski süreç almışsa neden belirsizdir: "ağ değil" denirse sonrakiler de bağlanmaz.
+            if not self.chaos.before(at, text):
+                self._plain_crashes.add(key)
         elif key not in self._plain_crashes:
             data["chaos"] = culprits
 
