@@ -3,8 +3,9 @@
 Proxy bu fazda yanıtları bozar; burası uygulamaya istek göndertir ve olanı bozuk yanıta bağlar:
 
 - **İstek kaynakları:** uygulamanın yeniden açılması (açılışta istek gönderiyorsa) ve koşu boyunca istek
-  tetiklediği görülen dokunuşlar. Uç nokta başına en az denenmiş kaynak öne geçer; aralarda birer keşif
-  aksiyonu yapılır. Kısa fazda rastgele gezinti çoğu uç noktaya hiç istek göndertmezdi.
+  tetiklediği görülen dokunuşlar. Bu fazda hiç denenmemiş uç nokta öne geçer (ADR 0089), sonra uç nokta
+  başına en az denenmiş kaynak. Denenmemişi kalmayınca aralarda birer keşif aksiyonu yapılır.
+  Kısa fazda rastgele gezinti çoğu uç noktaya hiç istek göndertmezdi.
 - **Çökme:** olay zamanından önceki `window_s` içinde bozulan akışlar. Çökme bloğu ~1 sn geç geldiği için
   olayın kendi zamanı esas alınır. İstisna metninde bozulan alanın adı geçiyorsa o akış öne alınır.
 - **Bitmeyen yüklenme:** bozuk yanıttan sonra yüklenme göstergesi `loading_timeout_s` boyunca kaybolmadı.
@@ -31,6 +32,7 @@ MAX_CULPRITS = 3
 MAX_STEPS = 6  # bir kaynağa gitmek için en fazla aksiyon
 MAX_FAILURES = 2  # bu kadar kez ulaşılamayan kaynağa artık gidilmez; ekranına gelinirse kullanılır
 MAX_IDLE_REOPENS = 3  # art arda bu kadar açılışta istek gitmediyse yeniden açmak bırakılır
+MAX_LOOKUPS = 12  # denenmemiş uç noktası olan kaynaklardan bir turda yolu aranan
 WAIT_MS = 1000
 PENDING_S = 7.0  # yanıtı gelmeyen istek bu kadar beklenir: en uzun kural gecikmesi 5 sn
 
@@ -71,6 +73,8 @@ class ChaosDriver:
         self._last_goal: str | None = None
         self._steps = 0
         self._explore = False  # sıradaki aksiyon keşfin
+        self._tried: set[str] = set()  # bu fazda kaosun istettiği uç noktalar
+        self._launch_crashed = False  # bozuk açılış yanıtı uygulamayı çökertti
         self._idle_reopens = 0  # son istekli açılıştan beri kaosun yaptığı açılışlar
         self._returned = False  # bu hedef için uygulama başa döndürüldü
         self._last_spinner: str | None = None  # önceki gözlemde göstergesi olan pencere
@@ -110,9 +114,11 @@ class ChaosDriver:
     # ------------------------------------------------------------ aksiyon seçimi
     def next_action(self, screen: ScreenState, graph: ScreenGraphView) -> Action | None:
         """Sıradaki aksiyon; None → keşif stratejisi."""
+        fresh = self._fresh(screen, graph) if self._goal is None else None
         if self._explore:
             self._explore = False
-            return None
+            if fresh is None:
+                return None
         if self._goal is None:
             # Ölçüldü (WT14, koşu 52209812011): üç kaynak da yolu olmayan bir formdayken elendi,
             # açılış hakkı bitince sayaç sıfırlanmadı. Ana ekrana dönüldü, "Yenile"ye basılmadı.
@@ -130,6 +136,8 @@ class ChaosDriver:
             # Açılış istekleri her kullanıcıda, her açılışta gider: sıranın yarısı onlarındır.
             others = [(k, s) for k, s in live if k != REOPEN]
             reopen = len(others) < len(live) and (not others or self._last_goal != REOPEN)
+            if fresh is not None and self._launch_crashed:
+                reopen = False  # aynı çökme her açılışta ~8 sn alır; önce öteki istekler
             # Ulaşılamayan deneme de sayılır: yoksa hiç kullanılmamış ama yolu olmayan kaynak her turda
             # yeniden seçiliyor, ötekilere sıra gelmiyordu (X13, tohum 91).
             least = (
@@ -137,7 +145,7 @@ class ChaosDriver:
                 if others
                 else ""
             )
-            self._goal = self._last_goal = REOPEN if reopen else least
+            self._goal = self._last_goal = REOPEN if reopen else fresh or least
             self._steps = 0
             self._returned = False
         source = self._sources[self._goal]
@@ -165,6 +173,31 @@ class ChaosDriver:
         self._steps += 1
         return _fresh(path[0])
 
+    def _fresh(self, screen: ScreenState, graph: ScreenGraphView) -> str | None:
+        """Bu ekrandan ulaşılabilen, bu fazda hiç denenmemiş uç noktası olan kaynak.
+
+        Ölçüldü (52619803756 ve 52619809166): 50 sn'lik fazda ana ekrandan tek dokunuş uzaktaki aramaya sıra
+        gelmedi; süre yinelenen açılış çökmelerine ve başka ekranlara giden keşif adımlarına gitti."""
+        found = [
+            (source.missed, -len(source.endpoints - self._tried), key)
+            for key, source in self._sources.items()
+            if source.action is not None and source.endpoints - self._tried
+        ]
+        found.sort(key=lambda item: item[:2])
+        for _, _, key in found[:MAX_LOOKUPS]:
+            source = self._sources[key]
+            if _is_here(source, screen, graph):
+                return key
+            assert source.action is not None
+            path = find_path(graph, screen, str(source.action.screen_hash_before))
+            if path and len(path) <= MAX_STEPS:
+                return key
+            source.missed += 1  # sonraki turda başka adaylara bakılır
+        return None
+
+    def launch_crashed(self) -> None:
+        self._launch_crashed = True
+
     def _restart(self, reason: str) -> Action:
         for source in self._sources.values():
             source.failures = 0  # baş ekrandan yol olabilir
@@ -177,6 +210,7 @@ class ChaosDriver:
 
     def _done(self, source: _Source) -> None:
         source.used += 1
+        self._tried |= source.endpoints
         self.performed[REOPEN if source.action is None else "request"] += 1
         self._goal = None
         self._explore = True

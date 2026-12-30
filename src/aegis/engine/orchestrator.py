@@ -1610,6 +1610,8 @@ class Orchestrator:
                     self.components.on_crash(component["name"], component["group"], key)
         if is_crash and "component" not in data:
             self._blame_chaos(data, event.timestamp)
+            if context == "launch" and "chaos" in data:
+                self.chaos.launch_crashed()
         if context:
             data["context"] = context
         self._emit("device_event", data)
