@@ -59,7 +59,7 @@ jobs:
       - run: uv sync --locked --extra dev --extra android --extra network
       # CA her çalışmada yeniden üretilir ve yalnızca bu çalışmanın işlerine gider.
       - run: uv run aegis cert export -o test-targets/android/AegisTarget/app/src/debugCa/res/raw/aegis_debug_ca.pem
-      - run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+      - run: bash scripts/ci/ndk.sh
       # .aab, önbelleğe giren APK klasörüne konur: cihaz işlerinin önbellek yolu değişmez.
       - run: |
           ./gradlew --no-daemon assembleDebug assembleRelease assembleDirect bundleDebug
@@ -87,7 +87,7 @@ jobs:
           distribution: temurin
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v6.5.0
-      - run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+      - run: bash scripts/ci/ndk.sh
       - run: |
           ./gradlew --no-daemon assembleDebug
           cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/aegis-target-debug.apk"
