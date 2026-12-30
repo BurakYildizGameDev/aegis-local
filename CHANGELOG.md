@@ -18,6 +18,12 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 - Keşif önce hiç görülmemiş öğeye dokunur; tanıdık menü düğmeleri, uzun listelerin kalan satırları ve yinelenen ekran döndürmeleri sona kalır (ADR 0083).
 - Rapordaki yeniden oynatma komutu koşunun tam yolunu, dolayısıyla bilgisayardaki kullanıcı adını yazmaz.
 - Ekranını kendi çizen ve dokunulabilir öğe bildirmeyen uygulamalara da dokunulur; önceden yalnız döndürülüp basılı tutuluyordu (ADR 0090).
+- Ağ kaosu önce hiç denenmemiş uç noktaları bozar; bilinen açılış çökmesini yineleyerek kısa fazı tüketmez (ADR 0089).
+- Geri tuşu aynı kimlikli başka bir sayfa açtıysa `UX-STUCK-001` bildirilmez ve uygulama boşuna yeniden başlatılmaz.
+- Çökme başlığı, çökmenin uygulama kodundaki yerini de yazar (`Sınıf.metot`); aynı istisnanın ayrı çökmeleri listede ayırt edilir.
+- Zamanında öne çıkmayan servisin çökmesi raporda `android.app.StackTrace` yerine gerçek istisna adıyla ve servisi başlatan kodla yazılır.
+- Kendi çökme ekranını açan uygulamanın çökmesi artık düşük şiddetli "hata metni" değil, çökme (`STAB-CRASH-004`) olarak bildirilir (ADR 0091).
+- Bozuk sunucu yanıtından gelen çökme, araç uygulamayı tam o anda yeniden başlatsa da "açılışta çökme" sayılmaz; tek belirsiz çökme sonrakilerin nedenini gizlemez (ADR 0088).
 - "Bellek sürekli artıyor" bulgusu artışın Java mı yerel bellek mi olduğunu ve aynı sürede bellekte biriken kapatılmış ekranları yazar.
 - Oyun iki ölçümün arasında donarsa da `UX-FREEZE-001` bildirilir (ADR 0072).
 - Ağ kaosu fazı, bir süre ulaşamadığı düğmeyi ekranda yeniden görünce kullanır; faz istek göndermeden bitmez (ADR 0072).

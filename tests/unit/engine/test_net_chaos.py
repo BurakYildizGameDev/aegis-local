@@ -389,6 +389,46 @@ def test_culprit_is_the_disruption_named_in_the_exception() -> None:
     assert [c["seq"] for c in driver.before(12.0, "items", started=13.0)] == [1, 2]  # eski sürecin çökmesi
 
 
+def test_crash_right_after_a_restart_belongs_to_the_old_process() -> None:
+    """Ölçüldü (koşu 52619798439, tohum 2): yanıt başlatmadan 0,04 sn önce, çökme 0,01 sn sonra."""
+    driver = ChaosDriver(ChaosConfig())
+    driver.on_flow(flow(chaos=True, field="items"), 9.96, 1, None, launched=False)
+    assert [c["seq"] for c in driver.before(10.01, "items", started=10.0)] == [1]
+    assert driver.before(11.1, "items", started=10.0) == []  # yeni süreç o yanıtı görmedi
+
+
+def test_unclear_crash_does_not_hide_the_next_disrupted_one(tmp_path: Path) -> None:
+    _, _, orch = run_fake(tmp_path, MODEL)
+    now = orch.ctx.clock.now()
+    crash = DeviceEvent(
+        type=DeviceEventType.CRASH_MANAGED, timestamp=now, summary="x", raw=STACK, metadata={}
+    ).model_dump(mode="json")
+
+    def blame(started: float) -> bool:
+        data: dict[str, Any] = {"event": crash}
+        orch._started_at = started
+        orch._blame_chaos(data, now)
+        return "chaos" in data
+
+    orch.chaos.on_flow(flow(chaos=True, field="items"), now - 3.0, 1, None, launched=False)
+    assert not blame(now - 2.0)  # bozuk yanıtı önceki süreç aldı: neden belirsiz
+    orch.chaos.on_flow(flow(chaos=True, field="items", n=2), now - 1.0, 2, None, launched=False)
+    assert blame(now - 2.0)
+
+
+def test_crash_without_any_disruption_is_never_blamed_on_the_network(tmp_path: Path) -> None:
+    _, _, orch = run_fake(tmp_path, MODEL)
+    now = orch.ctx.clock.now()
+    event = DeviceEvent(type=DeviceEventType.CRASH_MANAGED, timestamp=now, summary="x", raw=STACK)
+    first: dict[str, Any] = {"event": event.model_dump(mode="json")}
+    orch._blame_chaos(first, now)
+    orch.chaos.on_flow(flow(chaos=True, field="items"), now - 1.0, 1, None, launched=False)
+    second: dict[str, Any] = {"event": event.model_dump(mode="json")}
+    orch._blame_chaos(second, now)
+    assert "chaos" not in first
+    assert "chaos" not in second
+
+
 def test_unreachable_source_is_given_up() -> None:
     driver = ChaosDriver(ChaosConfig())
     driver.on_flow(flow(), 1.0, 1, tap("far"), launched=False)
@@ -465,7 +505,7 @@ def test_reopening_stops_when_the_app_sends_nothing_at_launch() -> None:
     driver.on_flow(flow(path="/notes"), 1.0, 1, tap("home"), launched=False)
     turns = [driver.next_action(screen("home"), ScreenGraph()) for _ in range(20)]
     kinds = [action.type for action in turns if action is not None]
-    assert kinds == [ActionType.RESET, ActionType.TAP] * 3 + [ActionType.TAP] * 4
+    assert kinds == [ActionType.RESET, ActionType.TAP] * 3 + [ActionType.TAP] * 5
     driver.on_flow(flow(path="/login"), 9.0, 1, None, launched=True)  # açılışta yine istek gitti
     later = [driver.next_action(screen("home"), ScreenGraph()) for _ in range(2)]
     assert ActionType.RESET in [action.type for action in later if action is not None]
@@ -493,7 +533,39 @@ def test_app_is_reopened_every_other_turn() -> None:
         driver.on_flow(flow(path=path), 1.0, 1, tap("search"), launched=False)
     turns = [driver.next_action(screen("search"), ScreenGraph()) for _ in range(12)]
     kinds = [action.type for action in turns if action is not None]
-    assert kinds == [ActionType.RESET, ActionType.TAP] * 3
+    # Açılışta istek gitmediği için üç açılıştan sonra yalnız dokunuş kalır.
+    assert kinds == [ActionType.RESET, ActionType.TAP] * 3 + [ActionType.TAP]
+
+
+def test_untried_endpoints_come_before_exploring_and_repeated_launch_crashes() -> None:
+    """Ölçüldü (X13, tohum 85 ve 92): süre açılış çökmelerine gitti, aramaya hiç sıra gelmedi."""
+    driver, graph = ChaosDriver(ChaosConfig()), ScreenGraph()
+    driver.on_flow(flow(path="/notes"), 1.0, 1, None, launched=True)
+    for where, path in (("far", "/login"), ("home", "/search"), ("home", "/search/page")):
+        driver.on_flow(flow(path=path), 1.0, 1, tap(where), launched=False)
+    first = driver.next_action(screen("home"), graph)
+    assert first is not None
+    assert first.type is ActionType.RESET
+    driver.launch_crashed()
+    driver.abort()
+    second = driver.next_action(screen("home"), graph)
+    assert second is not None
+    assert (second.type, second.screen_hash_before) == (ActionType.TAP, "home")
+    assert driver.next_action(screen("home"), graph) is None  # ulaşılabilen yeni uç nokta yok: keşif
+    third = driver.next_action(screen("home"), graph)
+    assert third is not None
+    assert third.type is ActionType.RESET  # açılış bütünüyle bırakılmaz
+
+
+def test_after_a_launch_crash_all_reachable_endpoints_are_tried_first() -> None:
+    driver, graph = ChaosDriver(ChaosConfig()), ScreenGraph()
+    driver.on_flow(flow(path="/notes"), 1.0, 1, None, launched=True)
+    names = ("a", "b", "c")
+    for name in names:
+        driver.on_flow(flow(path=f"/{name}"), 1.0, 1, tap(name), launched=False)
+    driver.launch_crashed()
+    turns = [driver.next_action(screen(name), graph) for name in names]
+    assert [a.screen_hash_before for a in turns if a is not None] == list(names)
 
 
 def test_loading_is_not_awaited_when_the_phase_ends_first() -> None:
