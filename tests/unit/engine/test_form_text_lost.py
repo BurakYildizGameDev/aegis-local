@@ -210,3 +210,14 @@ def test_loss_reaches_the_report(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     monkeypatch.setattr(StressEngine, "take_lost_text", take)
     result, _, _ = run_fake(tmp_path, GATE, oracles=[FormStateOracle()], severity=rules)
     assert [f.rule_id for f in result.findings] == ["STAB-STATE-001"]
+
+
+@pytest.mark.parametrize(("crash_at", "reported"), [(0, True), (2, False), (3, False)])
+def test_only_a_crash_during_the_tries_explains_the_loss(crash_at: int, reported: bool) -> None:
+    """link-clear: denemeden 4 sn önceki ilgisiz çökme gerçek kaybı gizliyordu (koşu 52842395358)."""
+    typed = {"type": "input_text", "params": {"stress": "process_death"}}
+    recent = [ev("action_planned", action={"type": "input_text", "params": {}})]
+    recent += [ev("action_planned", action=typed), ev("action_planned", action=typed)]
+    recent.insert(crash_at, ev("device_event", event={"type": "crash_managed"}))
+    event = ev("technical", name="form_text_lost", window_name=".Edit", field="", attempts=2)
+    assert bool(FormStateOracle().on_event(RecentCtx(recent), event)) is reported
