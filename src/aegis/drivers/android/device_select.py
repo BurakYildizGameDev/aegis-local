@@ -45,6 +45,7 @@ def select_device(
             adb,
             cfg.avd_name,
             headless=cfg.headless,
+            gpu=cfg.emulator_gpu,
             log_path=log_dir / "emulator.log",
         )
         device = adb.for_serial(handle.serial)

@@ -191,6 +191,7 @@ Giriş adımları (`setup_flows`) için: [İlk koşu](02-ilk-kosu.md).
 | `platform.android.device_serial` | yok | metin | birden çok cihaz varsa zorunlu |
 | `platform.android.avd_name` | yok | metin | verilirse ve cihaz yoksa emülatör başlatılır (ör. aegis34) |
 | `platform.android.headless` | `false` | `true`, `false` | Aracın başlattığı emülatör penceresiz açılır |
+| `platform.android.emulator_gpu` | yok | `auto`, `host`, `swiftshader_indirect`, `swangle_indirect` | Aracın başlattığı emülatörün çizim yolu (`-gpu`). Verilmezse penceresizde swiftshader_indirect, pencerelide emülatörün kendi seçimi. Uygulama emülatörü kapatıyorsa swangle_indirect deneyin |
 | `platform.android.boot_timeout_s` | `180.0` | sayı (> 0) | Emülatörün açılması için en uzun bekleme |
 | `platform.android.use_snapshot` | `false` | `true`, `false` | Kurtarmada emülatör anlık görüntüsüne dönülür. Her biri ~4 GB disk kullanır; Windows'ta (WHPX) yükleme emülatörü çökertebildiği için kapalıdır |
 | `platform.android.disable_animations` | `true` | `true`, `false` | Koşu süresince sistem animasyonları kapatılır; sonunda geri açılır |

@@ -29,6 +29,18 @@ Hızlandırma olmadan emülatör kullanılamayacak kadar yavaştır.
 **"Depolama okunamadı" sınırlaması.**
 - APK `debuggable` değil, yani release derlemesi. Depolama incelemesi için debug derlemesiyle koşun.
 
+**"Emülatör süreci koşu sırasında kapandı" uyarısı.**
+- Bazı uygulamalar emülatörün çizim yolunu çökertir. Yapılandırmada çizim yolunu değiştirip yeniden koşun:
+
+  ```yaml
+  platform:
+    android:
+      emulator_gpu: swangle_indirect
+  ```
+
+- Bu yol başka uygulamalarda daha çok çöker; yalnız bu uyarıyı gördüğünüz uygulama için kullanın.
+- Ayar, aracın `--avd` ile kendi başlattığı emülatörde geçerlidir. Emülatörü siz açıyorsanız `-gpu swangle_indirect` verin.
+
 **Emülatör zamanla yavaşlıyor.**
 - Uzun süre açık kalan emülatörde dokunma gecikmesi artar. Uzun bir koşu serisinden sonra emülatörü
   kapatıp `-no-snapshot` ile yeniden başlatın.

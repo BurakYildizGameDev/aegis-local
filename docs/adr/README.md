@@ -87,3 +87,4 @@ hiçbir ADR değişmezse CI başarısız olur (`scripts/check_schema_adr.py`).
 | [0079](0079-fotograf-secici-bluetooth.md) | Fotoğraf seçiciden ve Bluetooth sorusundan geçilir | Önerildi | 26u |
 | [0081](0081-takilan-kesif.md) | Takılan keşif, bileşen fazında açılan sayfalardan sürer | Önerildi | 26y |
 | [0083](0083-once-yeni-oge.md) | Keşif önce hiç görülmemiş öğeyi dener | Önerildi | 28b |
+| [0087](0087-emulator-cizim-secimi.md) | Emülatörün çizim yolu ayarlanabilir, ölümü adıyla söylenir | Önerildi | 28g |
