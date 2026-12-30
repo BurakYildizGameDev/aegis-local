@@ -505,7 +505,7 @@ def test_reopening_stops_when_the_app_sends_nothing_at_launch() -> None:
     driver.on_flow(flow(path="/notes"), 1.0, 1, tap("home"), launched=False)
     turns = [driver.next_action(screen("home"), ScreenGraph()) for _ in range(20)]
     kinds = [action.type for action in turns if action is not None]
-    assert kinds == [ActionType.RESET, ActionType.TAP] * 3 + [ActionType.TAP] * 4
+    assert kinds == [ActionType.RESET, ActionType.TAP] * 3 + [ActionType.TAP] * 5
     driver.on_flow(flow(path="/login"), 9.0, 1, None, launched=True)  # açılışta yine istek gitti
     later = [driver.next_action(screen("home"), ScreenGraph()) for _ in range(2)]
     assert ActionType.RESET in [action.type for action in later if action is not None]
@@ -533,7 +533,39 @@ def test_app_is_reopened_every_other_turn() -> None:
         driver.on_flow(flow(path=path), 1.0, 1, tap("search"), launched=False)
     turns = [driver.next_action(screen("search"), ScreenGraph()) for _ in range(12)]
     kinds = [action.type for action in turns if action is not None]
-    assert kinds == [ActionType.RESET, ActionType.TAP] * 3
+    # Açılışta istek gitmediği için üç açılıştan sonra yalnız dokunuş kalır.
+    assert kinds == [ActionType.RESET, ActionType.TAP] * 3 + [ActionType.TAP]
+
+
+def test_untried_endpoints_come_before_exploring_and_repeated_launch_crashes() -> None:
+    """Ölçüldü (X13, tohum 85 ve 92): süre açılış çökmelerine gitti, aramaya hiç sıra gelmedi."""
+    driver, graph = ChaosDriver(ChaosConfig()), ScreenGraph()
+    driver.on_flow(flow(path="/notes"), 1.0, 1, None, launched=True)
+    for where, path in (("far", "/login"), ("home", "/search"), ("home", "/search/page")):
+        driver.on_flow(flow(path=path), 1.0, 1, tap(where), launched=False)
+    first = driver.next_action(screen("home"), graph)
+    assert first is not None
+    assert first.type is ActionType.RESET
+    driver.launch_crashed()
+    driver.abort()
+    second = driver.next_action(screen("home"), graph)
+    assert second is not None
+    assert (second.type, second.screen_hash_before) == (ActionType.TAP, "home")
+    assert driver.next_action(screen("home"), graph) is None  # ulaşılabilen yeni uç nokta yok: keşif
+    third = driver.next_action(screen("home"), graph)
+    assert third is not None
+    assert third.type is ActionType.RESET  # açılış bütünüyle bırakılmaz
+
+
+def test_after_a_launch_crash_all_reachable_endpoints_are_tried_first() -> None:
+    driver, graph = ChaosDriver(ChaosConfig()), ScreenGraph()
+    driver.on_flow(flow(path="/notes"), 1.0, 1, None, launched=True)
+    names = ("a", "b", "c")
+    for name in names:
+        driver.on_flow(flow(path=f"/{name}"), 1.0, 1, tap(name), launched=False)
+    driver.launch_crashed()
+    turns = [driver.next_action(screen(name), graph) for name in names]
+    assert [a.screen_hash_before for a in turns if a is not None] == list(names)
 
 
 def test_loading_is_not_awaited_when_the_phase_ends_first() -> None:
