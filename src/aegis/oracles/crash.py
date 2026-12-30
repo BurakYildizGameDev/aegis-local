@@ -62,6 +62,9 @@ _FRAMEWORK = (
     "com.android.",
     "com.google.",
     "dalvik.",
+    "jdk.",
+    "sun.",
+    "libcore.",
     "System.",
 )
 
