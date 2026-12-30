@@ -49,6 +49,7 @@ DEVICE_HANG_NOTE = (
 )
 LOW_ACTIVITY_MIN_S = 120.0
 LOW_ACTIVITY_PER_MIN = 10.0
+SINGLE_SCREEN_ACTIONS = 100  # bu kadar eylemde tek ekran görüldüyse rapor not düşer
 _MERGE_FIELDS = ("origins", "merged", "severity", "linked", "other_messages")
 LIMITATION_FAKE = (
     "Sahte (fake) platform: bulgular modeldeki enjekte hatalardır, gerçek cihaz davranışı değildir."
@@ -265,6 +266,23 @@ def _low_activity(events: list[RunEvent], finished: RunEvent | None) -> list[str
     ]
 
 
+def _single_screen(events: list[RunEvent], finished: RunEvent | None) -> list[str]:
+    """Ekranı hiç değişmeyen uygulamada bulgusuz rapor "sorun yok" gibi okunmasın."""
+    if finished is None or finished.data.get("reason") != "budget_exhausted":
+        return []
+    actions = sum(1 for e in events if e.kind == "action_performed")
+    screens = {
+        e.data["screen_hash"] for e in events if e.kind == "screen_observed" and e.data.get("is_target_app")
+    }
+    if len(screens) != 1 or actions < SINGLE_SCREEN_ACTIONS:
+        return []
+    return [
+        f"Koşu boyunca uygulamanın tek ekranı görüldü ({actions} eylem): gerisi denenmedi, bulgu çıkmaması "
+        "uygulamanın sağlam olduğunu göstermez. Uygulama tek ekranlı değilse elle açıp dokunuşlara tepki "
+        "verdiğine, giriş ya da izin beklemediğine bakın."
+    ]
+
+
 def _order(finding: Finding) -> tuple[int, str]:
     return SEVERITY_ORDER.index(finding.severity), finding.finding_id
 
@@ -439,6 +457,7 @@ def _limitations(events: list[RunEvent], started: RunEvent | None, finished: Run
     if started and started.data.get("platform") == "android" and "app_storage_read" not in capabilities:
         notes.append(LIMITATION_NO_STORAGE)
     notes += _low_activity(events, finished)
+    notes += _single_screen(events, finished)
     if _device_hangs(events):
         notes.append(
             "Koşu sırasında Android'in kendisi yanıt vermedi (yavaş ya da aşırı yüklü cihaz): donma, "

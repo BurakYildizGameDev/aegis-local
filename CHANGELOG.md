@@ -9,6 +9,7 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 - Android: aracın başlattığı emülatör koşu sırasında kapanırsa nedeni ve çözümü yazılır; çizim yolu `platform.android.emulator_gpu` ile seçilir (ADR 0087).
 
 ### Değişti
+- Koşu boyunca uygulamanın tek ekranı görüldüyse rapor bunu sınırlama olarak yazar.
 - HTML raporda bulgular teknik tablolardan önce gelir, koyu temada bağlantılar okunur, kod parçaları ayırt edilir.
 
 ### Düzeltildi
