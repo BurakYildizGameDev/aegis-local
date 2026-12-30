@@ -91,6 +91,7 @@ rules:
   STATIC-AND-SIG-001: medium
   STATIC-AND-SIG-002: high
   STATIC-AND-NATIVE-001: info
+  STATIC-AND-NATIVE-002: medium       # 16 KB bellek sayfası desteği yok
   # ---- Windows statik (ADR 0045)
   STATIC-WIN-001: medium        # ASLR yok
   STATIC-WIN-002: low           # yüksek entropili ASLR yok (64 bit)
