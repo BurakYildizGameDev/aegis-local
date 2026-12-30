@@ -91,3 +91,7 @@ hiçbir ADR değişmezse CI başarısız olur (`scripts/check_schema_adr.py`).
 | [0085](0085-basili-tutma.md) | Keşif dokunulabilen öğeyi basılı da tutar | Önerildi | 28d |
 | [0087](0087-emulator-cizim-secimi.md) | Emülatörün çizim yolu ayarlanabilir, ölümü adıyla söylenir | Önerildi | 28g |
 | [0092](0092-form-metni-kaybi.md) | Süreç ölünce kaybolan form metni bildirilir (`STAB-STATE-001`) | Önerildi | 29b |
+| [0090](0090-kendi-cizen-ekran.md) | Dokunulabilir öğe bildirmeyen ekrana ızgarayla dokunulur | Önerildi | 28m |
+| [0089](0089-kaosta-denenmemis-uc-nokta.md) | Ağ kaosunda denenmemiş uç nokta önce gelir | Önerildi | 28k |
+| [0091](0091-uygulamanin-yakaladigi-cokme.md) | Uygulamanın kendi yakaladığı çökme çökme sayılır | Önerildi | 28n |
+| [0088](0088-kaos-cokmesinin-sureci.md) | Yeniden başlatmanın hemen ardındaki çökme eski sürecindir | Önerildi | 28j |

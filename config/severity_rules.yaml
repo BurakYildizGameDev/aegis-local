@@ -9,6 +9,7 @@ rules:
   STAB-CRASH-001: high          # yönetilen çökme
   STAB-CRASH-002: high          # native çökme
   STAB-CRASH-003: critical      # başlangıçta çökme
+  STAB-CRASH-004: high          # uygulamanın kendi yakalayıp ekranda gösterdiği çökme
   STAB-ANR-001: medium
   STAB-DEATH-001: medium        # sebebi bilinmeyen süreç ölümü
   STAB-OOM-001: medium
@@ -91,6 +92,7 @@ rules:
   STATIC-AND-SIG-001: medium
   STATIC-AND-SIG-002: high
   STATIC-AND-NATIVE-001: info
+  STATIC-AND-NATIVE-002: medium       # 16 KB bellek sayfası desteği yok
   # ---- Windows statik (ADR 0045)
   STATIC-WIN-001: medium        # ASLR yok
   STATIC-WIN-002: low           # yüksek entropili ASLR yok (64 bit)

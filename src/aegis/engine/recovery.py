@@ -26,6 +26,7 @@ from typing import Any, Protocol
 
 from aegis.core.fingerprint import normalize_java_stack, normalize_native_backtrace
 from aegis.core.models import ActionResult, ActionType, Capability, ResetLevel, ScreenState
+from aegis.engine.screen_abstraction import content_digest
 
 MAX_BACKS = 2
 MAX_FUTILE_LAUNCHES = 3  # uygulamayı ekrana getirmeyen bu kadar kurtarmadan sonra LAUNCH yerine RESTART
@@ -152,7 +153,8 @@ class RecoveryLadder:
         if Capability.BACK in self.host.capabilities():
             self.host.rec_act(ActionType.BACK)
             after = self.host.rec_screen()
-            if after.screen_hash != before.screen_hash or after.foreground_app != before.foreground_app:
+            if after.screen_hash != before.screen_hash or content_digest(after) != content_digest(before):
+                # Kimlik yazıları ve liste uzunluğunu içermez: aynı kimlikle bambaşka sayfa açılabilir.
                 self.host.rec_event(reason, "back", back_effective=True, **detail)
                 return RecoveryOutcome(True)
         self.host.rec_event(reason, "back", back_effective=False, **detail)

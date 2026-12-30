@@ -183,3 +183,38 @@ def test_borrowed_back_that_leaves_the_app_is_not_a_path() -> None:
     graph.record("plain", back, "home")
     assert find_path(graph, screen("plain"), "goal") is None
     assert find_path(graph, screen("search"), "goal") is not None
+
+
+class StuckHost(Host):
+    """BACK ekranın kimliğini değiştirmez; `other_page` ise aynı kimlikle başka bir sayfa açar."""
+
+    def __init__(self, other_page: bool) -> None:
+        super().__init__(back_works=True)
+        self.other_page = other_page
+        self.home = True
+        self.told: list[dict[str, Any]] = []
+
+    def rec_screen(self) -> ScreenState:
+        shown = "Takvim" if self.other_page and self.acts else "Kayıt"
+        bounds = Bounds(x1=0, y1=0, x2=9, y2=9)
+        label = UIElement(
+            element_id="t",
+            element_type=ElementType.TEXT,
+            text=shown,
+            bounds=bounds,
+            locator=Locator(class_name="TextView", structural_path="0", bounds=bounds),
+        )
+        return screen("a").model_copy(update={"elements": (label,)})
+
+    def rec_event(self, reason: str, step: str, **data: Any) -> None:
+        super().rec_event(reason, step)
+        self.told.append(data)
+
+
+def test_back_that_opens_another_page_with_the_same_identity_is_effective() -> None:
+    """Ölçüldü (Sunrise Signal): BACK takvimi açtı, kimlik aynı kaldı; "geri dönülemiyor" dendi."""
+    moved, stuck = StuckHost(other_page=True), StuckHost(other_page=False)
+    assert RecoveryLadder(moved).recover(Problem.STUCK).ok
+    assert (moved.events, moved.told[0]["back_effective"]) == (["back"], True)
+    assert RecoveryLadder(stuck).recover(Problem.STUCK).ok
+    assert (stuck.events, stuck.told[0]["back_effective"]) == (["back", "restart"], False)

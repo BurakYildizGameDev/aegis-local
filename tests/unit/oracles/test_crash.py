@@ -54,7 +54,7 @@ def test_managed_crash() -> None:
         c.fingerprint_key == "java.lang.IllegalStateException|com.t.EditorFragment.save"
     )  # uygulama frame'i
     assert c.related_seqs == (9,)
-    assert c.title == "Uygulama çöktü: java.lang.IllegalStateException"
+    assert c.title == "Uygulama çöktü: java.lang.IllegalStateException (EditorFragment.save)"
     assert c.cwe == "CWE-248"
     assert "screenshot_now" in c.evidence_requests
 
@@ -103,7 +103,7 @@ def test_managed_crash_dotnet_dispatch_and_fallback() -> None:
         c.fingerprint_key
         == "System.ArgumentException|AegisTargetWin.EditorForm.Save|AegisTargetWin.Program.Main"
     )
-    assert c.title == "Uygulama çöktü: System.ArgumentException"
+    assert c.title == "Uygulama çöktü: System.ArgumentException (EditorForm.Save)"
     assert c.cwe == "CWE-248"
     assert c.merge_key == f"crash|{c.fingerprint_key}"
 
@@ -190,3 +190,21 @@ def test_anr_under_arm_translation_is_only_possible() -> None:
     assert plain.confidence is Confidence.CONFIRMED
     assert translated.confidence is Confidence.POSSIBLE
     assert translated.fingerprint_key == plain.fingerprint_key
+
+
+def test_service_crash_is_named_after_the_exception_not_the_attached_trace() -> None:
+    """Ölçüldü (LibreFit): başlık `android.app.StackTrace` yazıyordu; o istisna değil, eklenen izdir."""
+    late = "android.app.RemoteServiceException$ForegroundServiceDidNotStartInTimeException"
+    trace = "android.app.StackTrace"
+    raw = (
+        f"FATAL EXCEPTION: main\n{late}: x\n\tat android.app.ActivityThread.main(ActivityThread.java:1)\n"
+        f"Caused by: {trace}: Last startServiceCommon() call for this service was made here\n"
+        "\tat android.app.ContextImpl.startServiceCommon(ContextImpl.java:1952)\n"
+        "\tat com.t.lib.Manager.updateFocus(Manager.kt:48)\n"
+    )
+    meta = {"exception": late, "root_exception": trace}
+    [found] = CrashOracle().on_event(Ctx("com.t.app"), device_event("crash_managed", raw, metadata=meta))
+    assert found.title == f"Uygulama çöktü: {late}"
+    assert found.extra["root_cause"] == late
+    assert "Servisi başlatan kod: `com.t.lib.Manager.updateFocus(Manager.kt:48)`" in found.description
+    assert found.fingerprint_key.startswith(trace)  # eski raporlarla karşılaştırma bozulmaz
