@@ -53,7 +53,23 @@ ON_LAUNCH = "STAB-CRASH-003"
 COMPONENT = "CMP-CRASH-001"
 # Android'in çökmeye eklediği iz: istisna değil, servisi başlatan satır. Yığındaki yeri parmak izinde kalır.
 TRACE_ONLY = "android.app.StackTrace"
-_FRAMEWORK = ("android.", "androidx.", "java.", "kotlin.", "kotlinx.", "com.android.", "dalvik.")
+_FRAMEWORK = (
+    "android.",
+    "androidx.",
+    "java.",
+    "kotlin.",
+    "kotlinx.",
+    "com.android.",
+    "com.google.",
+    "dalvik.",
+    "System.",
+)
+
+
+def _place(key: str) -> str:
+    """Yığındaki ilk uygulama satırı, kısa biçimde (`Sınıf.metot`): aynı istisnalar ayırt edilsin."""
+    own = next((f for f in key.split("|")[1:] if not f.startswith(_FRAMEWORK)), "")
+    return ".".join(own.split(".")[-2:])
 
 
 def _started_at(raw: str) -> str:
@@ -116,7 +132,7 @@ class CrashOracle(Oracle):
         summary = str(device_event.get("summary", "")) or "çökme"
         if event.data.get("ignored"):
             return []  # sistem davranışı: arka plan kısıtı ya da servisin yeniden başlatılması (ADR 0028)
-        started_at = ""
+        started_at = place = ""
         # Aracın bozduğu açılış yanıtı çökerttiyse uygulama "hiç açılmıyor" değildir (ADR 0033).
         on_launch = event.data.get("context") == "launch" and not event.data.get("chaos")
         meta: dict[str, Any] = device_event.get("metadata") or {}
@@ -136,6 +152,8 @@ class CrashOracle(Oracle):
             if root == TRACE_ONLY and meta.get("exception"):
                 root = str(meta["exception"])
                 started_at = _started_at(raw)
+            else:
+                place = _place(key)
             title = f"Uygulama çöktü: {root}"
         else:
             key = normalize_native_backtrace(raw)
@@ -144,8 +162,8 @@ class CrashOracle(Oracle):
             rule = ON_LAUNCH if on_launch else NATIVE
             root = key.split("|", 1)[0]
             title = f"Native çökme: {root}"
-        if on_launch:
-            title += " (başlatma sırasında)"
+        if notes := [note for note in (place, "başlatma sırasında" if on_launch else "") if note]:
+            title += f" ({', '.join(notes)})"
         message = summary
         if started_at:
             summary = f"{summary}\nServisi başlatan kod: `{started_at}`."

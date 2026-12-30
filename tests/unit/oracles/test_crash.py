@@ -54,7 +54,7 @@ def test_managed_crash() -> None:
         c.fingerprint_key == "java.lang.IllegalStateException|com.t.EditorFragment.save"
     )  # uygulama frame'i
     assert c.related_seqs == (9,)
-    assert c.title == "Uygulama çöktü: java.lang.IllegalStateException"
+    assert c.title == "Uygulama çöktü: java.lang.IllegalStateException (EditorFragment.save)"
     assert c.cwe == "CWE-248"
     assert "screenshot_now" in c.evidence_requests
 
@@ -103,7 +103,7 @@ def test_managed_crash_dotnet_dispatch_and_fallback() -> None:
         c.fingerprint_key
         == "System.ArgumentException|AegisTargetWin.EditorForm.Save|AegisTargetWin.Program.Main"
     )
-    assert c.title == "Uygulama çöktü: System.ArgumentException"
+    assert c.title == "Uygulama çöktü: System.ArgumentException (EditorForm.Save)"
     assert c.cwe == "CWE-248"
     assert c.merge_key == f"crash|{c.fingerprint_key}"
 
