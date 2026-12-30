@@ -271,3 +271,36 @@ def test_the_apps_own_crash_screen_is_not_a_second_finding() -> None:
     assert found(main, crash, shown(".Main", *texts)) == 2  # bilinen pencere: çökme ekranı değil
     assert found(crash, shown(".Main", *texts)) == 2  # açılışta çöktü, sıradaki olağan ekran olabilir
     assert found(main, crash, shown(".Next", "Hi"), shown(".Next", *texts)) == 2
+
+
+def test_crash_caught_by_the_app_is_reported_as_a_crash() -> None:
+    """Ölçüldü (Read You): sistem çökme bildirmedi, rapor iki düşük şiddetli "hata metni" yazdı (ADR 0091)."""
+
+    def shown(window: str, *words: str) -> RunEvent:
+        return ev("screen_observed", window_name=window, is_target_app=True, texts=list(words))
+
+    def found(*events: RunEvent) -> list[str]:
+        oracle = ErrorDialogOracle()
+        return [f.rule_id for e in events for f in oracle.on_event(Ctx(), e)]
+
+    main = shown(".Main", "Start")
+    trace = (
+        "Version: 1 Stack trace: be.ceau.opml.OpmlParseException: org.xmlpull.v1.XmlPullParserException: x"
+    )
+    page = shown(".android.CrashReportActivity", "Oops! Something went wrong…", trace)
+    assert found(main, page, page) == ["STAB-CRASH-004"]
+    [finding] = ErrorDialogOracle().on_event(Ctx(), page)
+    assert finding.fingerprint_key == "caught|be.ceau.opml.OpmlParseException"
+    npe = "java.lang.NullPointerException: Attempt to invoke"
+    german = shown(".ErrorActivity", "Absturzprotokoll", npe)
+    assert found(main, german) == ["STAB-CRASH-004"]
+    # Aynı istisna sistemden zaten bildirildi; araya başka ekranlar girse de ikinci bulgu yok.
+    crash = ev(
+        "device_event",
+        event={"type": "crash_managed", "metadata": {"root_exception": "java.lang.NullPointerException"}},
+    )
+    assert found(main, crash, main, german, german) == []
+    # Çökmeden söz etmeyen ham istisna ve bilinen pencere hata metni olarak kalır.
+    assert found(main, shown(".ErrorActivity", npe)) == ["UX-ERRDLG-001"]
+    assert found(main, shown(".Main", "Crash log", npe)) == ["UX-ERRDLG-001"]
+    assert found(main, shown(".CrashReportActivity", "No reports")) == []

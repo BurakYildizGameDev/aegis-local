@@ -9,6 +9,7 @@ rules:
   STAB-CRASH-001: high          # yönetilen çökme
   STAB-CRASH-002: high          # native çökme
   STAB-CRASH-003: critical      # başlangıçta çökme
+  STAB-CRASH-004: high          # uygulamanın kendi yakalayıp ekranda gösterdiği çökme
   STAB-ANR-001: medium
   STAB-DEATH-001: medium        # sebebi bilinmeyen süreç ölümü
   STAB-OOM-001: medium
