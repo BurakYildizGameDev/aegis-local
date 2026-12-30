@@ -395,6 +395,36 @@ def test_heap_dump_decides_whether_the_leak_belongs_to_the_app() -> None:
     assert judged_with(app=0, system=3, pid=8) == []  # ama Android'in tuttuğu biliniyorsa neden aynıdır
 
 
+@pytest.mark.parametrize(
+    ("after_dump", "app", "reported"),
+    [([2, 1, 2], 2, True), ([2, 0, 2], 2, False), ([2, 1, 2], 1, False), ([2, 1, 2], 0, False)],
+)
+def test_one_low_sample_does_not_undo_what_the_heap_dump_proved(
+    after_dump: list[int], app: int, reported: bool
+) -> None:
+    """Ölçüldü (T05, tohum 82): 2, 2, 2, 1, 2 ölçümünden sonra süreç öldü, sızıntı bildirilmedi (ADR 0084)."""
+    oracle, ctx = MemoryTrendOracle(), Ctx()
+    seqs = iter(range(1, 50))
+
+    def sample(count: int) -> None:
+        event = tele(1.0, pid=7, activities=count, activity_records=0, gc_forced=1.0)
+        oracle.on_event(ctx, event.model_copy(update={"seq": next(seqs)}))
+
+    for count in (0, 0, 2):
+        sample(count)
+    path = ["com.t.Prefs.listeners"]
+    holders = [{"activity": ".Leaky", "by_app": True, "count": app, "path": path}] if app else []
+    data = {"name": "activity_holders", "pid": 7, "holders": holders, "confirmed": True}
+    counts = {"held_by_app": app, "held_by_system": 0}
+    oracle.on_event(ctx, RunEvent(seq=next(seqs), ts=1, kind="technical", data={**data, **counts}))
+    for count in after_dump:
+        sample(count)
+    found = oracle.finalize(ctx)
+    assert [c.fingerprint_key for c in found] == (["activity_leak|.Leaky"] if reported else [])
+    if reported:
+        assert "Son ölçümde 2, bellek dökümünden beri en az 1" in found[0].description
+
+
 def test_activity_leak_reported_when_the_process_changes() -> None:
     oracle = MemoryTrendOracle()
     ctx = Ctx()

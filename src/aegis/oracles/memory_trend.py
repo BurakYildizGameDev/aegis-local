@@ -249,9 +249,16 @@ class MemoryTrendOracle(Oracle):
             return []  # bu sürecin dökümü yok; öncekilerde ekranları tutan yalnız Android'di
         held = min(values[-PERSIST_SAMPLES:])
         strong = len(series) > PERSIST_SAMPLES and held - base >= ACTIVITY_MIN_GROWTH
+        proof = f"Son {PERSIST_SAMPLES} ölçümde en az {held}"
+        if not strong and dump is not None and proven >= ACTIVITY_MIN_GROWTH:
+            # (ADR 0084) Döküm uygulamanın tuttuğunu gösterdi, ekranların hepsi hiç bırakılmadı. Yığındaki
+            # kayıt sayısı oynayınca sayı bir ölçümlüğüne düşebiliyor (ölçüldü: T05, tohum 82).
+            after = [count for count, seq in series if seq >= dump["seq"]]
+            if after and min(after) > base:
+                strong, held = True, values[-1]
+                proof = f"Son ölçümde {held}, bellek dökümünden beri en az {min(after)}"
         if strong:
             self._reported.add(ACTIVITY_LEAK)
-            proof = f"Son {PERSIST_SAMPLES} ölçümde en az {held}"
         elif credit and window in self._last_seen and window not in self._let_go:
             held = values[-1]
             proof = f"Son ölçümde {held}, aynı ekran önceki bir süreçte de aynı sonucu verdi"
