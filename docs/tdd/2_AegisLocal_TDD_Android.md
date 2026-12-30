@@ -1368,6 +1368,7 @@ Preflight kesin karar veremez; bu yüzden **çalışma zamanı doğrulaması** y
 | `STATIC-AND-SIG-002` | Release paketi "Android Debug" sertifikasıyla imzalı | HIGH | CONFIRMED |
 | `STATIC-SECRET-*` | Gömülü sırlar (ortak sır tarayıcı) | Desene göre | POSSIBLE/LIKELY |
 | `STATIC-AND-NATIVE-001` | Native kütüphane listesi + ABI (bilgi) | INFO | CONFIRMED |
+| `STATIC-AND-NATIVE-002` | 64 bit native kütüphane 16 KB bellek sayfasını desteklemiyor | MEDIUM | CONFIRMED |
 
 > **Şiddet tablosu notu (A1):** Şiddet `config/severity_rules.yaml`'da kural kimliği başına tektir (ADR 0006). Bu yüzden iki şiddetli kurallar alt kimlikle ayrılır: `STATIC-AND-004-SENSITIVE`, `STATIC-AND-NSC-004-EXPIRED`.
 
