@@ -389,6 +389,46 @@ def test_culprit_is_the_disruption_named_in_the_exception() -> None:
     assert [c["seq"] for c in driver.before(12.0, "items", started=13.0)] == [1, 2]  # eski sürecin çökmesi
 
 
+def test_crash_right_after_a_restart_belongs_to_the_old_process() -> None:
+    """Ölçüldü (koşu 52619798439, tohum 2): yanıt başlatmadan 0,04 sn önce, çökme 0,01 sn sonra."""
+    driver = ChaosDriver(ChaosConfig())
+    driver.on_flow(flow(chaos=True, field="items"), 9.96, 1, None, launched=False)
+    assert [c["seq"] for c in driver.before(10.01, "items", started=10.0)] == [1]
+    assert driver.before(11.1, "items", started=10.0) == []  # yeni süreç o yanıtı görmedi
+
+
+def test_unclear_crash_does_not_hide_the_next_disrupted_one(tmp_path: Path) -> None:
+    _, _, orch = run_fake(tmp_path, MODEL)
+    now = orch.ctx.clock.now()
+    crash = DeviceEvent(
+        type=DeviceEventType.CRASH_MANAGED, timestamp=now, summary="x", raw=STACK, metadata={}
+    ).model_dump(mode="json")
+
+    def blame(started: float) -> bool:
+        data: dict[str, Any] = {"event": crash}
+        orch._started_at = started
+        orch._blame_chaos(data, now)
+        return "chaos" in data
+
+    orch.chaos.on_flow(flow(chaos=True, field="items"), now - 3.0, 1, None, launched=False)
+    assert not blame(now - 2.0)  # bozuk yanıtı önceki süreç aldı: neden belirsiz
+    orch.chaos.on_flow(flow(chaos=True, field="items", n=2), now - 1.0, 2, None, launched=False)
+    assert blame(now - 2.0)
+
+
+def test_crash_without_any_disruption_is_never_blamed_on_the_network(tmp_path: Path) -> None:
+    _, _, orch = run_fake(tmp_path, MODEL)
+    now = orch.ctx.clock.now()
+    event = DeviceEvent(type=DeviceEventType.CRASH_MANAGED, timestamp=now, summary="x", raw=STACK)
+    first: dict[str, Any] = {"event": event.model_dump(mode="json")}
+    orch._blame_chaos(first, now)
+    orch.chaos.on_flow(flow(chaos=True, field="items"), now - 1.0, 1, None, launched=False)
+    second: dict[str, Any] = {"event": event.model_dump(mode="json")}
+    orch._blame_chaos(second, now)
+    assert "chaos" not in first
+    assert "chaos" not in second
+
+
 def test_unreachable_source_is_given_up() -> None:
     driver = ChaosDriver(ChaosConfig())
     driver.on_flow(flow(), 1.0, 1, tap("far"), launched=False)

@@ -89,3 +89,4 @@ hiçbir ADR değişmezse CI başarısız olur (`scripts/check_schema_adr.py`).
 | [0083](0083-once-yeni-oge.md) | Keşif önce hiç görülmemiş öğeyi dener | Önerildi | 28b |
 | [0085](0085-basili-tutma.md) | Keşif dokunulabilen öğeyi basılı da tutar | Önerildi | 28d |
 | [0087](0087-emulator-cizim-secimi.md) | Emülatörün çizim yolu ayarlanabilir, ölümü adıyla söylenir | Önerildi | 28g |
+| [0088](0088-kaos-cokmesinin-sureci.md) | Yeniden başlatmanın hemen ardındaki çökme eski sürecindir | Önerildi | 28j |
