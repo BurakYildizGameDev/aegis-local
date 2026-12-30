@@ -27,7 +27,7 @@ from aegis.core.errors import ConfigError
 from aegis.core.hints import DynamicHints, InputConstant, StaticFinding
 from aegis.core.models import AppInfo, Platform
 from aegis.static.android_rules import code as code_rules
-from aegis.static.android_rules import constants
+from aegis.static.android_rules import constants, page_size
 from aegis.static.android_rules import manifest as manifest_rules
 from aegis.static.android_rules import nsc as nsc_rules
 from aegis.static.android_rules import signature as sig_rules
@@ -93,7 +93,7 @@ class AndroidApkAnalyzer(StaticAnalyzer):
         if len(parts) > 1:
             limitations.append(
                 f"Parçalı uygulama: yalnızca temel APK incelendi, diğer {len(parts) - 1} parça (işlemci, "
-                "dil, özellik modülü) incelenmedi."
+                "dil, özellik modülü) 16 KB sayfa denetimi dışında incelenmedi."
             )
         if bundle:
             limitations.append("App Bundle (.aab) mağaza imzası taşımaz: imza kuralları çalışmadı.")
@@ -125,6 +125,9 @@ class AndroidApkAnalyzer(StaticAnalyzer):
         native = sig_rules.native_libraries(files)
         if native is not None:
             findings.append(native)
+        page = page_size.evaluate(parts, manifest.target_sdk, zip_offsets=not bundle)
+        if page is not None:
+            findings.append(page)
 
         network: dict[str, Any] = {
             "uses_cleartext_traffic": manifest_rules.flag(manifest.application, "usesCleartextTraffic")
