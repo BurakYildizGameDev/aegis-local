@@ -25,6 +25,9 @@ class SettingsActivity : Activity() {
                 throw IllegalStateException("experimental sync without token")
             }
         }
+        findViewById<Button>(R.id.open_profile).setOnClickListener {
+            startActivity(Intent(this, ProfileActivity::class.java))
+        }
         findViewById<Button>(R.id.delete_account).setOnClickListener {
             AlertDialog.Builder(this)
                 .setMessage(R.string.delete_confirm)
