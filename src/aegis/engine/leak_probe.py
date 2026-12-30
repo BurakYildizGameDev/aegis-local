@@ -8,6 +8,9 @@ kalır ve hata kaçar (ölçüldü: T05, iki kabul koşusu). Keşif sırasında 
 Oracle iki ölçüm ister; doğrulama bitince ikisi hemen alınır. Ölçüldü (T05, tohum 82): sayı 1'den 3'e çıktı,
 ikinci ölçümden önce başka bir hata süreci öldürdü. Ölçümde artmayan pencere temize çıkar ve yeniden denenmez;
 sonucu ölçülemeyen pencere sonraki süreçte yine şüpheli olabilir.
+
+Sayı kendiliğinden eşiğe çıktıysa da ölçümler başka aksiyondan önce alınır (ADR 0084). Ölçüldü: T05'in kaçtığı
+yedi koşunun dördünde sayı 2'ye çıkmış, sonraki dokunuşlardan biri süreci öldürmüştü.
 """
 
 from __future__ import annotations
@@ -25,6 +28,8 @@ MAX_PROBES = 3  # koşu başına
 MAX_STEPS = 12  # doğrulama başına aksiyon
 PROOF_SAMPLES = 2  # doğrulama bitince art arda alınan ölçüm
 ENOUGH = 2  # bu artışı oracle zaten sızıntı sayar
+MAX_PROOFS = 2  # kendiliğinden eşiğe çıkan sayı için koşu başına ölçüm turu
+PROOF_SPAN_S = 10.0  # ilk ölçümden sonuncuya: birkaç saniyelik zamanlayıcı bu sürede ekranı bırakır
 MAX_SCREENS = 5  # pencere başına hatırlanan ekran
 
 
@@ -46,10 +51,19 @@ class LeakProbe:
         self._cleared: set[str] = set()  # yeniden açılınca sayısı artmayan pencereler
         self._proof: str | None = None  # doğrulaması bitti, ölçümü bekleniyor
         self._samples_due = 0
+        self._proofs = 0
+        self._proof_from = 0.0  # kanıt ölçümlerinin ilki
 
     @property
     def wants_sample(self) -> bool:
         return self._samples_due > 0
+
+    def wait_s(self, now: float) -> float:
+        """Son ölçümden önce beklenecek süre. Bellek dökümü çoğu zaman bu sürenin büyük bölümünü doldurur."""
+        high = self._floor is not None and self._retained - self._floor >= ENOUGH
+        if not high or self._samples_due != 1:
+            return 0.0
+        return max(0.0, PROOF_SPAN_S - (now - self._proof_from))
 
     def observe(self, screen: ScreenState) -> None:
         if not screen.is_target_app or not screen.window_name:
@@ -85,19 +99,28 @@ class LeakProbe:
             self._pid, self._retained = snapshot.pid, 0
             self.abort()
         if self._samples_due:
+            if self._samples_due == PROOF_SAMPLES:
+                self._proof_from = snapshot.timestamp
             self._samples_due -= 1
             if not self._samples_due and self._proof is not None:
                 if retained <= self._before:
                     self._cleared.add(self._proof)
                 self._proof = None
+            if not self._samples_due and self._floor is not None and retained - self._floor >= ENOUGH:
+                self._proofs = MAX_PROOFS  # kanıt tamam, yeniden beklemeye gerek yok
         self._floor = retained if self._floor is None else min(self._floor, retained)
         windows = self._visited | ({self._window} if self._window else set())
         self._seen.update(windows)
         grew = retained > self._retained
         self._retained, self._visited = retained, set()
-        if not may_probe or not grew or self.suspect is not None or len(self.probed) >= MAX_PROBES:
+        if not may_probe or not grew or self.suspect is not None:
             return None
-        if retained - self._floor >= ENOUGH or len(windows) < 2:
+        if retained - self._floor >= ENOUGH:
+            if not self._samples_due and self._proofs < MAX_PROOFS:
+                self._proofs += 1
+                self._samples_due = PROOF_SAMPLES
+            return None
+        if len(self.probed) >= MAX_PROBES or len(windows) < 2:
             return None
         # Ana ekran neredeyse her ölçümde görülür; şüpheli, artıştan önce görülenlerin en seyrek olanıdır.
         fresh = sorted((w for w in windows if w not in self._cleared), key=lambda w: (self._seen[w], w))

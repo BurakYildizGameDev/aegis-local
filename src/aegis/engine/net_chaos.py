@@ -34,6 +34,7 @@ MAX_FAILURES = 2  # bu kadar kez ulaşılamayan kaynağa artık gidilmez; ekran�
 MAX_IDLE_REOPENS = 3  # art arda bu kadar açılışta istek gitmediyse yeniden açmak bırakılır
 MAX_LOOKUPS = 12  # denenmemiş uç noktası olan kaynaklardan bir turda yolu aranan
 WAIT_MS = 1000
+RESTART_S = 0.5  # yeniden başlatma isteğinden bu kadar sonraki çökme hâlâ eski sürecindir (ADR 0088)
 PENDING_S = 7.0  # yanıtı gelmeyen istek bu kadar beklenir: en uzun kural gecikmesi 5 sn
 
 
@@ -224,9 +225,9 @@ class ChaosDriver:
     # ------------------------------------------------------------ çökme
     def before(self, at: float, text: str = "", started: float = 0.0) -> list[dict[str, Any]]:
         """`at` anındaki çökmeden önceki `window_s` içinde bozulan akışlar; en olası neden başta.
-        `started`: uygulamanın son başlatılışı. Ondan önceki yanıtlar eski süreçteydi; çökme bloğu yeniden
-        başlatmadan sonra gelmiş eski bir çökmeyse sınır uygulanmaz."""
-        since = max(at - self.config.window_s, started if started <= at else 0.0)
+        `started`: uygulamanın son başlatılışı. Ondan önceki yanıtlar eski süreçteydi; çökme de eski
+        sürecinse (başlatmadan önce ya da hemen ardından) sınır uygulanmaz."""
+        since = max(at - self.config.window_s, started if at - started > RESTART_S else 0.0)
         near = [f for f in self._flows if since <= f.at <= at]
         near.sort(key=lambda f: (not _names_field(f.flow, text), at - f.at))
         return [describe(f.seq, f.flow, at - f.at) for f in near[:MAX_CULPRITS]]

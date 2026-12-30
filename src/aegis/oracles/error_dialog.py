@@ -17,6 +17,11 @@ diyen ekran doğru davranıştır (kör oyun turu).
 
 (ADR 0070) Uygulamanın kendi çökme ekranı bildirilmez: çökme zaten ayrı bir bulgudur. Pencere, çökmenin hemen
 ardından ilk kez görüldüyse ve hata metni taşıyorsa çökme ekranıdır.
+
+(ADR 0091) Uygulama çökmesini kendisi yakalayıp kendi çökme ekranını açtıysa sistem çökme bildirmez. İlk kez
+görülen pencere çökmeden söz ediyor ve ham istisnayı gösteriyorsa (ya da adı "crash" taşıyıp hata metni
+gösteriyorsa) bu bir çökmedir: STAB-CRASH-004, ekran başına tek bulgu. Koşuda aynı istisnayla çökme zaten
+bildirildiyse bulgu üretilmez.
 """
 
 from __future__ import annotations
@@ -30,6 +35,7 @@ from aegis.core.models import ActionType
 from aegis.oracles.base import Oracle, OracleContext
 
 RULE = "UX-ERRDLG-001"
+RULE_CAUGHT = "STAB-CRASH-004"
 EVIDENCE = ("screenshot_now", "ui_tree_now", "log_window:-5s:+1s")
 
 # (kimlik, desen) — TR + EN. Tam eşleşme gerektirenler ^…$ ile.
@@ -95,6 +101,15 @@ CAUSE = re.compile(
 )
 
 
+# Uygulamanın kendi çökme ekranı: pencere adı ya da ekrandaki çökme sözü ve nitelikli istisna adı.
+CRASH_WINDOW = re.compile(r"(?i)crash")
+CRASH_TEXT = re.compile(
+    r"(?i)\b(crash(ed|es)?|stack ?trace|absturz\w*|abgestürzt|a planté|plantage|cierre inesperado|"
+    r"çöktü|çökme\w*)\b"
+)
+EXCEPTION = re.compile(r"\b[a-z]\w*(?:\.[A-Za-z_]\w*)*\.[A-Z][\w$]*(?:Exception|Error)\b")
+
+
 def match_error(text: str) -> str | None:
     if LOG_TEXT.search(text):
         return None
@@ -105,17 +120,21 @@ def match_error(text: str) -> str | None:
 
 
 class ErrorDialogOracle(Oracle):
-    rule_ids: ClassVar[tuple[str, ...]] = (RULE,)
+    rule_ids: ClassVar[tuple[str, ...]] = (RULE, RULE_CAUGHT)
 
     def __init__(self) -> None:
         self._windows: set[str] = set()  # görülen pencereler
         self._crash_screens: set[str] = set()
         self._crashed = False  # son ekrandan beri çökme oldu mu
+        self._reported: set[str] = set()  # sistemin bildirdiği çökmelerin istisnaları
 
     def on_event(self, ctx: OracleContext, event: RunEvent) -> list[FindingCandidate]:
         if event.kind == "device_event":
-            kind = str((event.data.get("event") or {}).get("type") or "")
-            self._crashed = self._crashed or kind.startswith("crash")
+            device_event = event.data.get("event") or {}
+            if str(device_event.get("type") or "").startswith("crash"):
+                self._crashed = True
+                meta = device_event.get("metadata") or {}
+                self._reported |= {str(v) for k in ("exception", "root_exception") if (v := meta.get(k))}
             return []
         if event.kind != "screen_observed":
             return []
@@ -125,11 +144,15 @@ class ErrorDialogOracle(Oracle):
         window = str(event.data.get("window_name") or "")
         # Hiç pencere görülmediyse açılışta çökmüştür: sıradaki ekran uygulamanın olağan ekranı olabilir.
         opened_by_crash = crashed and bool(self._windows) and window not in self._windows
+        first_seen = window not in self._windows
         self._windows.add(window)
         if opened_by_crash and any(match_error(str(t)) for t in event.data.get("texts") or []):
             self._crash_screens.add(window)
         if window in self._crash_screens:
             return []
+        if first_seen and (caught := self._caught_crash(event, window)) is not None:
+            self._crash_screens.add(window)
+            return caught
         out: list[FindingCandidate] = []
         seen: set[str] = set()
         injected = _injected_args(ctx)
@@ -175,6 +198,37 @@ class ErrorDialogOracle(Oracle):
                 )
             )
         return out
+
+    def _caught_crash(self, event: RunEvent, window: str) -> list[FindingCandidate] | None:
+        """Uygulamanın kendi yakaladığı çökmenin ekranı mı? None: değil; boş liste: çökme zaten bildirildi."""
+        texts = [str(t) for t in event.data.get("texts") or []]
+        if not any(match_error(t) for t in texts):
+            return None
+        named = CRASH_WINDOW.search(window.rsplit(".", 1)[-1]) is not None
+        names = [m.group(0) for t in texts if (m := EXCEPTION.search(t))]
+        if not named and not (names and any(CRASH_TEXT.search(t) for t in texts)):
+            return None
+        if any(name in text for name in self._reported for text in texts):
+            return []
+        cause = names[0] if names else ""
+        shown = next((t for t in texts if cause and cause in t), next(t for t in texts if match_error(t)))
+        return [
+            FindingCandidate(
+                rule_id=RULE_CAUGHT,
+                title=f"Uygulama çöktü ve kendi hata ekranını açtı: {cause or window}",
+                category=FindingCategory.STABILITY,
+                confidence=Confidence.LIKELY,
+                fingerprint_key=f"caught|{cause or window}",
+                description=(
+                    f"Uygulamanın çökme ekranı (`{window}`) açıldı: {shown[:300]!r}. Uygulama çökmeyi "
+                    "kendisi yakaladığı için sistem çökme bildirmedi; kullanıcının işi yine de yarıda kaldı."
+                ),
+                related_seqs=(event.seq,),
+                evidence_requests=EVIDENCE,
+                cwe="CWE-248",
+                extra={"root_cause": cause or None, "window_name": window, "text": shown[:300]},
+            )
+        ]
 
 
 def _opened_made_up_link(ctx: OracleContext) -> bool:

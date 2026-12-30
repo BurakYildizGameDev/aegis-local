@@ -26,7 +26,8 @@ Activity'lerin kaçı ziyaret edildi). Altındaki renkli çubuk şiddet dağıl�
 **Sınırlamalar.** Aracın bu koşuda **yapamadıkları**. Örneğin:
 
 - ağ yakalama kapalıysa ağ bulguları aranmamıştır;
-- APK debuggable değilse depolama incelenmemiştir.
+- APK debuggable değilse depolama incelenmemiştir;
+- koşu boyunca tek ekran görüldüyse uygulamanın gerisi denenmemiştir.
 
 Bu durumlarda "0 bulgu", "sorun yok" anlamına gelmez. Bu bölümü atlamayın.
 
@@ -79,6 +80,7 @@ da görürsünüz.
 | Kural | Anlamı |
 |---|---|
 | `STAB-CRASH-001` / `-002` | Java/Kotlin çökmesi / native çökme |
+| `STAB-CRASH-004` | Uygulama çöktü, çökmeyi kendisi yakalayıp kendi hata ekranını açtı |
 | `STAB-ANR-001` | Uygulama yanıt vermiyor (ana thread bloklandı) |
 | `STAB-DEATH-001` | Süreç açıklamasız öldü |
 | `PERF-MEM-001` / `-002` | Bellek trendi (açılıştan sonraki ilk 2 dk sayılmaz) / kapatılan Activity'ler süreç bitene kadar bellekte kalıyor (koşu sonunda raporlanır) |
