@@ -66,6 +66,7 @@ stress:                          # senaryo ağırlıkları; kalan pay rapid tap 
   trim_memory_levels: [RUNNING_CRITICAL, RUNNING_LOW]
   process_death_probability: 0.10  # HOME → arka planda öldür → son görevden dön (TDD-2 §10)
   process_death_background_ms: 1000
+  setting_change_probability: 0.05 # koyu tema ya da büyük yazı aç, geri al (ADR 0093)
 telemetry:
   sample_every_n_actions: 5
   memory_trend: {min_samples: 12, slope_kb_per_min: 2048, r2: 0.8}

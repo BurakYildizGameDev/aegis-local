@@ -26,6 +26,8 @@ from aegis.drivers.android.adb import AdbClient
 GUARD_VERSION = 1
 CA_MOUNT = "/mnt/aegis_ca"  # bellekte (tmpfs): sistem CA'larının proxy CA'sı eklenmiş kopyası (ADR 0031)
 VPN_CLIENT = "com.wireguard.android"
+FONT_LARGE = "1.3"  # Android 13 ve öncesinde ayarlar ekranının sunduğu en büyük yazı
+FONT_NORMAL = "1.0"
 NULL = "null"  # `settings get` tanımsız anahtar için bunu döndürür
 Namespace = Literal["global", "system", "secure"]
 
@@ -34,7 +36,7 @@ class GuardEntry(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     seq: int
-    kind: Literal["setting", "reverse", "ca_mount", "vpn", "file", "bluetooth"]
+    kind: Literal["setting", "reverse", "ca_mount", "vpn", "file", "bluetooth", "night_mode"]
     namespace: Namespace | None = None
     key: str | None = None
     spec: str | None = None  # reverse: "tcp:8080 tcp:8080"
@@ -144,6 +146,39 @@ class DeviceStateGuard:
         if not any(e.kind == "bluetooth" and not e.restored for e in self.data.entries):
             self._record(GuardEntry(seq=self._next_seq(), kind="bluetooth", original="0", applied="1"))
 
+    def night_mode(self) -> str:
+        """Sistem teması: `yes`, `no`, `auto`, `custom_schedule`…"""
+        out = self.adb.query("cmd", "uimode", "night", check=False).stdout
+        mode = out.partition("Night mode:")[2].split()
+        if not mode or mode[0] == "unknown":
+            raise DriverError(f"sistem teması okunamadı: {out.strip()[:100]}")
+        return mode[0]
+
+    def change_setting(self, setting: str, restore: bool) -> str:
+        """(ADR 0093) `theme` ya da `font_size` ayarını koşu sırasında değiştirir ya da geri alır.
+        Özgün değer ilk değişiklikten önce bir kez kaydedilir; teardown her durumda geri yükler."""
+        if setting == "theme":
+            entry = next((e for e in self.data.entries if e.kind == "night_mode"), None)
+            if entry is None:
+                original = self.night_mode()
+                applied = "no" if original == "yes" else "yes"
+                entry = GuardEntry(
+                    seq=self._next_seq(), kind="night_mode", original=original, applied=applied
+                )
+                self._record(entry)
+            value = str(entry.original if restore else entry.applied)
+            self.adb.shell("cmd", "uimode", "night", value)
+            return value
+        if setting != "font_size":
+            raise DriverError(f"bilinmeyen ayar: {setting}")
+        original_scale = self.get_setting("system", "font_scale")
+        large = FONT_NORMAL if original_scale == FONT_LARGE else FONT_LARGE
+        self.track_setting("system", "font_scale", large)
+        entry = next(e for e in self.data.entries if e.kind == "setting" and e.key == "font_scale")
+        value = str((entry.original or FONT_NORMAL) if restore else entry.applied)
+        self.adb.shell("settings", "put", "system", "font_scale", value)
+        return value
+
     def record_file(self, remote: str) -> None:
         """Dosya cihaza konmadan ÖNCE çağrılır; koşu bitince silinir."""
         self._record(GuardEntry(seq=self._next_seq(), kind="file", key=remote, original=None))
@@ -227,6 +262,8 @@ class DeviceStateGuard:
             self.adb.shell("am", "force-stop", VPN_CLIENT)  # tüneli de kapatır
         elif entry.kind == "bluetooth":
             self.adb.shell("svc", "bluetooth", "disable")
+        elif entry.kind == "night_mode":
+            self.adb.shell("cmd", "uimode", "night", str(entry.original))
         elif entry.kind == "file":
             assert entry.key is not None
             self.adb.shell("rm", "-f", entry.key)
@@ -258,6 +295,9 @@ class DeviceStateGuard:
                     return False
             elif entry.kind == "bluetooth":
                 if self.get_setting("global", "bluetooth_on") == "1":
+                    return False
+            elif entry.kind == "night_mode":
+                if self.night_mode() != entry.original:
                     return False
             elif entry.kind == "file":
                 assert entry.key is not None

@@ -206,6 +206,7 @@ class InputPerformer:
         self._step_s = NOMINAL_STEP_S  # bir kaydırma adımının ölçülen süresi
         self.save_watch = save_watch  # süreç ölümünde bozulan kayıt dosyası (ADR 0060)
         self._saves: SaveWatch | None = None  # süren senaryonunki
+        self.changed_settings: set[str] = set()  # değiştirilmiş, henüz geri alınmamış sistem ayarları
         self.before_kill = before_kill  # arka plandaki süreç öldürülmeden önce kanıt toplanır
         self.on_tool_kill = on_tool_kill  # süreç ölümü bulgu sayılmasın diye PID'ler önceden işaretlenir
         self.handlers: dict[ActionType, Callable[[Action, ScreenState], dict[str, Any]]] = {
@@ -511,7 +512,24 @@ class InputPerformer:
             return {"achieved": {"level": level, "spent_levels": list(spent)}}
         if command == "kill_background":
             return self._kill_background()
+        if command == "change_setting":
+            return self._change_setting(str(action.params.get("setting")), bool(action.params.get("restore")))
         raise DriverError(f"bilinmeyen sistem komutu: {command or '?'}")
+
+    def _change_setting(self, setting: str, restore: bool) -> dict[str, Any]:
+        if self.guard is None:
+            raise DriverError("ayar değiştirilemez: guard yok")
+        if not restore:
+            self.changed_settings.add(setting)  # komut yarıda kalsa da geri alınsın
+        value = self.guard.change_setting(setting, restore)
+        if restore:
+            self.changed_settings.discard(setting)
+        return {"achieved": {"setting": setting, "value": value, "restored": restore}}
+
+    def restore_settings(self) -> None:
+        """Yarım kalan ayar senaryosu: uygulama yeniden başlatılmadan önce sistem ayarları geri alınır."""
+        for setting in sorted(self.changed_settings):
+            self._change_setting(setting, restore=True)
 
     def _kill_background(self) -> dict[str, Any]:
         """TDD-2 §10 adım 3: `am kill` yalnızca hedef ARKA PLANDAYKEN (görev korunur). Önde ise hiç
