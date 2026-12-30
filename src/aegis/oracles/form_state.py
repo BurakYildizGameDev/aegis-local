@@ -28,9 +28,9 @@ _BY_KILL = (
     ),
 )
 _BY_SETTING = (
-    "Tema ya da yazı boyutu değişince",
+    "Tema ve yazı boyutu değişince",
     (
-        "sistem teması ya da yazı boyutu değiştirilip geri alındı. Ardından",
+        "sistem teması ve yazı boyutu değiştirilip geri alındı. Ardından",
         "Android bu değişikliklerde ekranı yeniden kurar; koyu tema belirlenen saatte kendiliğinden de "
         "açılabilir.",
     ),

@@ -15,8 +15,8 @@ gönderim ve yarış hataları orada anlamlıdır). Senaryolar:
   (sürücü hedef öndeyse reddeder) → son görevlerden `FOREGROUND` → geri yüklenen ekran ve alan
   karşılaştırılır. Yazılan metin aynı formda iki denemede de kaybolduysa bildirilir (ADR 0092).
 
-- `setting_change`: aynı işaret değeri → sistem teması ya da yazı boyutu değişir → geri alınır → form
-  karşılaştırılır (ADR 0093). Kayıp yine iki denemeden sonra bildirilir.
+- `setting_change`: aynı işaret değeri → sistem teması, sonra yazı boyutu değişir → ikisi de geri
+  alınır → form karşılaştırılır (ADR 0093). Kayıp yine iki denemeden sonra bildirilir.
 
 Uygulama arka plandayken (`holds_background`) orkestratör kurtarma yapmaz, sıradaki adımı çalıştırır.
 Gerçekleşen zamanlamalar (`achieved`) özetlenip `run_finished` → `report.stress`'e gider. Saat ya da
@@ -63,7 +63,9 @@ SCENARIOS: tuple[str, ...] = (
     "paste",
     "setting_change",
 )
-SETTINGS = ("theme", "font_size")  # `setting_change` bunları sırayla dener
+# `setting_change` ikisini arka arkaya değiştirir: 10 dakikalık koşuda senaryoya çoğu zaman bir kez sıra
+# geliyor (24 uygulamanın 23'ünde yalnız ilk ayar denenmişti; koşu 52843959420).
+SETTINGS = ("theme", "font_size")
 SETTING_HOLD_MS = 1500  # ayar bu kadar değişik kalır: ekran yeniden kurulabilsin
 _FORM_SCENARIOS = frozenset({"process_death", "setting_change"})  # alanlı ekran ister
 _WINDOWS_SCENARIOS = ("resize", "dpi_change", "theme_change", "second_instance", "paste")
@@ -164,7 +166,6 @@ class StressEngine:
         self._spent_trims: set[str] = set()  # süreç bu bellek seviyelerini artık kabul etmez
         # (senaryo, form, alan) → metnin kaybolduğu deneme
         self._text_losses: Counter[tuple[str, str, str]] = Counter()
-        self._setting = derive_seed(master_seed, "stress_setting") % len(SETTINGS)
         self._changed: list[str] = []  # değiştirilmiş, geri alınmamış ayarlar
         self._lost_text: list[dict[str, Any]] = []  # bildirilmeyi bekleyen kayıplar
         self._form_retried = False  # formu kapanan süreç ölümü senaryosu bir kez yinelendi
@@ -281,8 +282,6 @@ class StressEngine:
         if self._text_losses[key] < TEXT_LOSSES:
             self.done_on[restore.scenario, restore.form] -= 1  # ikinci deneme aynı formda, hemen
             self._want = restore.scenario
-            if restore.scenario == "setting_change":
-                self._setting -= 1  # aynı ayarla
         elif self._text_losses[key] == TEXT_LOSSES:
             self._lost_text.append(
                 {
@@ -557,13 +556,11 @@ class StressEngine:
         if scenario == "process_death":
             return self._process_death(screen)
         if scenario == "setting_change":
-            setting = SETTINGS[self._setting % len(SETTINGS)]
-            self._setting += 1
             return [
                 *self._type_marker(screen, scenario),
-                _Step(_bare(ActionType.SYSTEM, _setting_params(setting, restore=False))),
+                *(_Step(_bare(ActionType.SYSTEM, _setting_params(s, restore=False))) for s in SETTINGS),
                 _Step(_bare(ActionType.WAIT, {"ms": SETTING_HOLD_MS, "stress": scenario})),
-                _Step(_bare(ActionType.SYSTEM, _setting_params(setting, restore=True))),
+                *(_Step(_bare(ActionType.SYSTEM, _setting_params(s, restore=True))) for s in SETTINGS[::-1]),
             ]
         if scenario == "resize":
             size = self.rng.choice(("tiny", "huge", "max", "min", "restore"))
@@ -750,10 +747,10 @@ class StressEngine:
         if setting in self._changed:
             self._changed.remove(setting)
         if self._restore is not None and self._restore.scenario == "setting_change":
-            if result.ok:
-                self._restore.pending = self._restore.kept = True
-            else:
+            if not result.ok:
                 self._restore = None
+            elif not self._changed:  # son ayar da geri geldi
+                self._restore.pending = self._restore.kept = True
 
     def summary(self) -> dict[str, Any]:
         s = self.stats

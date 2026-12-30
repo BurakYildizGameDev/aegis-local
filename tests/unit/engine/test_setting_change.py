@@ -52,53 +52,54 @@ def command(action: Action) -> tuple[Any, Any]:
     return action.params.get("setting"), action.params.get("restore")
 
 
-def once(stress: StressEngine, after: ScreenState) -> tuple[Any, list[dict[str, Any]]]:
-    """Senaryoyu bir kez oynatır; ayar geri gelince `after` görülür."""
+def once(stress: StressEngine, after: ScreenState) -> list[dict[str, Any]]:
+    """Senaryoyu bir kez oynatır; ayarlar geri gelince `after` görülür."""
     stress.observe(form(""))
     assert step(stress, form("")).type is ActionType.INPUT_TEXT
     stress.observe(form(MARKER))
-    changed = command(step(stress, form(MARKER)))
-    stress.observe(form(""))
-    assert step(stress, form("")).type is ActionType.WAIT
-    assert stress.take_lost_text() == []  # ayar değişikken karar verilmez
-    assert command(step(stress, form(""))) == (changed[0], True)
-    stress.observe(after)
+    done = []
+    for _ in range(5):
+        assert stress.take_lost_text() == []  # ayar değişikken karar verilmez
+        action = step(stress, form(""))
+        done.append(command(action) if action.type is ActionType.SYSTEM else action.type)
+        stress.observe(after if len(done) == 5 else form(""))
+    assert done == [
+        ("theme", False),
+        ("font_size", False),
+        ActionType.WAIT,
+        ("font_size", True),
+        ("theme", True),
+    ]
     if stress.queue:
         assert step(stress, after).type is ActionType.WAIT
         stress.observe(after)
-    return changed, stress.take_lost_text()
+    return stress.take_lost_text()
 
 
-def test_lost_text_is_reported_after_two_tries_with_the_same_setting() -> None:
+def test_lost_text_is_reported_after_two_tries() -> None:
     stress = engine()
-    first, lost = once(stress, form(""))
-    assert lost == []
-    second, lost = once(stress, form(""))
-    assert second == first
-    assert lost == [
+    assert once(stress, form("")) == []
+    assert once(stress, form("")) == [
         {"window_name": ".Edit", "field": "p:id/title", "attempts": 2, "scenario": "setting_change"}
     ]
 
 
-def test_settings_take_turns_when_the_text_is_kept() -> None:
+def test_kept_text_is_not_reported() -> None:
     stress = engine()
-    first, lost = once(stress, form(MARKER))
-    second, lost_again = once(stress, form(MARKER))
-    assert {first[0], second[0]} == {"theme", "font_size"}
-    assert lost == lost_again == []
+    assert once(stress, form(MARKER)) == once(stress, form(MARKER)) == []
 
 
 @pytest.mark.parametrize("ok", [True, False])
-def test_setting_is_undone_when_the_scenario_is_cut(ok: bool) -> None:
+def test_settings_are_undone_when_the_scenario_is_cut(ok: bool) -> None:
     stress = engine()
     stress.observe(form(""))
     step(stress, form(""))
-    changed = command(step(stress, form(MARKER), ok))
+    step(stress, form(MARKER))
+    step(stress, form(MARKER), ok)
     if ok:
         stress.abort()  # çökme: kurtarma senaryoyu bıraktı
-    undo = stress.next_action(form(""), ScreenGraph())
-    assert undo is not None
-    assert command(undo) == (changed[0], True)
+    undone = [stress.next_action(form(""), ScreenGraph()) for _ in range(2)]
+    assert [command(a) for a in undone if a] == [("font_size", True), ("theme", True)]
     assert stress.undo_setting() is None  # bir kez denenir
 
 
@@ -114,7 +115,7 @@ def test_both_scenarios_share_one_finding() -> None:
         for s in ("process_death", "setting_change")
     ]
     assert found[0].fingerprint_key == found[1].fingerprint_key
-    assert found[1].title.startswith("Tema ya da yazı boyutu değişince")
+    assert found[1].title.startswith("Tema ve yazı boyutu değişince")
 
 
 @pytest.mark.parametrize("loses", [True, False])
@@ -148,7 +149,7 @@ def test_end_to_end(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, loses: bool
     assert {f.rule_id for f in result.findings} == ({"STAB-STATE-001"} if loses else set())
     assert result.stress is not None
     assert set(result.stress["setting_change"]) == {"theme", "font_size"}
-    # Her değişikliği aynı ayarın geri alınması izler; koşu tam arada bittiyse sonuncuyu teardown geri alır.
-    assert len(settings) >= 4
-    for (setting, restore), (following, undone) in zip(settings[::2], settings[1::2], strict=False):
-        assert (restore, following, undone) == (False, setting, True)
+    # Değiştirilen her ayar geri alınır; koşu tam arada bittiyse kalanı teardown geri alır.
+    order = [("theme", False), ("font_size", False), ("font_size", True), ("theme", True)]
+    assert len(settings) >= 8
+    assert settings == (order * len(settings))[: len(settings)]

@@ -18,7 +18,9 @@ uygulamanın davranışı değişmemelidir.
 Yeni stres senaryosu `setting_change` (ağırlık 0,05):
 
 1. Alanlı bir ekrana gidilir, alana işaret metni yazılır (alan yoksa yalnız ayar değişir).
-2. Sistem teması ya da yazı boyutu (1,3) değişir, 1,5 saniye beklenir, ayar geri alınır. İki ayar sırayla denenir.
+2. Sistem teması, ardından yazı boyutu (1,3) değişir, 1,5 saniye beklenir, ikisi de geri alınır. Ayarlar ayrı adımlardır:
+   çökme hangi değişiklikten sonra olduysa bulgunun aksiyon zincirinde görünür. (İlk sürüm her seferinde tek ayar
+   deniyordu; senaryoya koşu başına çoğu zaman bir kez sıra geldiği için yazı boyutu 24 uygulamanın yalnız birinde denendi.)
 3. Çökme ve donmayı var olan kurallar bildirir. Metin aynı formda iki denemede de kaybolduysa `STAB-STATE-001` bildirilir;
    seçilen alan için ADR 0092'nin koşulları geçerlidir.
 
