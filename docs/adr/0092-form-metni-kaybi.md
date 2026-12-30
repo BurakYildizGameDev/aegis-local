@@ -23,7 +23,11 @@ uygulama başka bir ekranda açılmıştı. O durumda metin kaydedilmiş de olab
 2. Uygulama son görevlerden açıldı. Başlatıcıdan açılışta durumun geri gelmesi beklenmez.
 3. Aynı form geldi, aynı alan ekranda ve metin yok. 1,5 saniye sonra yeniden bakılır.
 4. Aynı form ve alanda iki deneme de böyle bitti. İlk kayıptan sonra ikinci deneme hemen yapılır.
-5. Alan parola ya da arama alanı değil; bunların boş dönmesi olağandır.
+5. Alan parola ya da arama alanı değil; bunların boş dönmesi olağandır. Ekranda yazısı "Ara" olan bir düğme
+   varsa ekran arama penceresi sayılır: oradaki alan çoğu zaman adsızdır.
+6. Alan açılır liste değil: `Spinner` düzenlenebilir görünür ama kullanıcı ona yazmaz.
+
+Ekranda bu koşullara uyan alan varsa işaret metni ilk alana değil ona yazılır.
 
 ## Sonuçlar
 

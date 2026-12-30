@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 import pytest
 
-from aegis.core.config import StressSection
+from aegis.core.config import StressSection, default_config_dir
 from aegis.core.models import (
     ActionResult,
     ActionType,
@@ -18,11 +19,14 @@ from aegis.core.models import (
     ScreenState,
     UIElement,
 )
+from aegis.core.severity import load_severity_rules
 from aegis.engine.screen_graph import ScreenGraph
 from aegis.engine.stress import StressEngine
 from aegis.oracles.form_state import FormStateOracle
 
 from ..oracles.test_a6_oracles import RecentCtx, ev
+from .helpers import run_fake
+from .test_a6_scenarios import GATE
 
 MARKER = "AGC-1"
 
@@ -147,3 +151,62 @@ def test_finding() -> None:
     crash = ev("device_event", event={"type": "crash_managed"})
     assert FormStateOracle().on_event(RecentCtx([crash]), event) == []
     assert FormStateOracle().on_event(RecentCtx([]), ev("technical", name="preflight")) == []
+
+
+def with_element(screen: ScreenState, element: UIElement) -> ScreenState:
+    return screen.model_copy(update={"elements": (element, *screen.elements)})
+
+
+def button(label: str) -> UIElement:
+    bounds = Bounds(x1=0, y1=100, x2=500, y2=180)
+    return UIElement(
+        element_id=label,
+        element_type=ElementType.BUTTON,
+        text=label,
+        bounds=bounds,
+        clickable=True,
+        locator=Locator(text=label, class_name="Button", structural_path="0/2", bounds=bounds),
+    )
+
+
+@pytest.mark.parametrize(("label", "judged"), [("SEARCH", False), ("Ara", False), ("Kaydet", True)])
+def test_field_of_a_search_dialog_is_not_judged(label: str, judged: bool) -> None:
+    engine = StressEngine(StressSection(), 1, frozenset(Capability), marker=lambda _: MARKER)
+    engine._process_death(with_element(form("", name=None), button(label)))
+    assert engine._restore is not None
+    assert (engine._restore.field is not None) is judged
+
+
+def test_dropdown_is_skipped_for_a_field_the_user_types_in() -> None:
+    bounds = Bounds(x1=0, y1=200, x2=500, y2=280)
+    where = Locator(
+        resource_id="p:id/currency",
+        class_name="android.widget.Spinner",
+        structural_path="0/0",
+        bounds=bounds,
+    )
+    dropdown = UIElement(
+        element_id="currency", element_type=ElementType.INPUT, bounds=bounds, editable=True, locator=where
+    )
+    engine = StressEngine(StressSection(), 1, frozenset(Capability), marker=lambda _: MARKER)
+    typed = engine._process_death(with_element(form(""), dropdown))[0].action
+    assert typed.target is not None
+    assert typed.target.resource_id == "p:id/title"
+    engine._process_death(form("").model_copy(update={"elements": (dropdown,)}))
+    assert engine._restore is not None
+    assert engine._restore.field is None
+
+
+def test_loss_reaches_the_report(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Motorun bildirdiği kayıp orkestratörden kurala ulaşır ve bulgu olur."""
+    waiting = [{"window_name": ".Edit", "field": "p:id/title", "attempts": 2}]
+
+    def take(self: StressEngine) -> list[dict[str, Any]]:
+        found = waiting[:]
+        waiting.clear()
+        return found
+
+    rules = load_severity_rules(default_config_dir() / "severity_rules.yaml")
+    monkeypatch.setattr(StressEngine, "take_lost_text", take)
+    result, _, _ = run_fake(tmp_path, GATE, oracles=[FormStateOracle()], severity=rules)
+    assert [f.rule_id for f in result.findings] == ["STAB-STATE-001"]

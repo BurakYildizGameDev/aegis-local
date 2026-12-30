@@ -135,7 +135,9 @@ CHAOS_LOADING = "chaos_loading_stuck"  # (A14) bozuk yanıttan sonra yüklenme g
 UNSAMPLED = frozenset({RunState.COMPONENTS, RunState.NET_CHAOS, RunState.AUTHZ})  # bellek örneği alınmaz
 SCREEN_HOLDERS = "activity_holders"  # (22d, ADR 0061) kapatılmış ekranı bellekte tutan
 # `technical` olaylarından oracle'lara verilenler.
-_ORACLE_NOTICES = frozenset({"tls_failed_client", CHAOS_LOADING, BLANK_SCREEN, SCREEN_HOLDERS})
+_ORACLE_NOTICES = frozenset(
+    {"tls_failed_client", CHAOS_LOADING, BLANK_SCREEN, SCREEN_HOLDERS, FORM_TEXT_LOST}
+)
 _FAULT_TYPES = frozenset({"crash_managed", "crash_native", "anr"})
 # Olay günlüğünde uzun metinler kısaltılır (10.000 karakterlik payload'lar); tam değer payload_id +
 # tohumdan yeniden üretilir, uzunluk ve özet `params`/`achieved`'e yazılır.

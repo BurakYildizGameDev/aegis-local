@@ -40,7 +40,7 @@ from aegis.core.models import (
     UIElement,
 )
 from aegis.core.seeds import derive_seed
-from aegis.engine.field_inference import infer_field_type
+from aegis.engine.field_inference import classify_text, infer_field_type
 from aegis.engine.fuzzer import form_identity, is_submit
 from aegis.engine.navigation import find_path
 from aegis.engine.strategies.base import ScreenGraphView
@@ -65,6 +65,7 @@ MAX_LEAVES = 2  # stres altında bu kadar kez uygulamadan çıkaran düğme bir 
 TEXT_LOSSES = 2  # metin aynı formda bu kadar kez kaybolunca bildirilir
 TEXT_RECHECK_MS = 1500  # geri gelen form alanı geç doldurabilir: boş görünürse bir kez daha bakılır
 _UNKEPT_FIELDS = frozenset({"password", "search"})  # boş dönmesi olağan alanlar
+_DROPDOWN = "android.widget.Spinner"  # açılır liste de düzenlenebilir görünür
 FALLBACK_TAPS_MAX = 10  # RAPID_TAP yeteneği yoksa en fazla bu kadar ardışık TAP
 
 
@@ -594,7 +595,9 @@ class StressEngine:
     def _process_death(self, screen: ScreenState) -> list[_Step]:
         steps: list[_Step] = []
         marker: str | None = None
-        field_el = next((e for e in screen.elements if e.editable and e.enabled), None)
+        fields = [e for e in screen.elements if e.editable and e.enabled]
+        judged = next((e for e in fields if _keeps_text(e, screen)), None)
+        field_el = judged or next(iter(fields), None)
         if field_el is not None and self.marker is not None and Capability.INPUT_TEXT in self.caps:
             marker = self.marker(screen.screen_hash)
             steps.append(
@@ -609,12 +612,11 @@ class StressEngine:
                     )
                 )
             )
-        judged = field_el is not None and infer_field_type(field_el, screen) not in _UNKEPT_FIELDS
         self._restore = _Restore(
             screen.screen_hash,
             form_identity(screen),
             marker,
-            field=field_el.locator if field_el is not None and judged else None,
+            field=judged.locator if judged is not None else None,
         )
         tag = {"stress": "process_death"}
         steps += [
@@ -750,6 +752,17 @@ class StressEngine:
 def _field_key(locator: Locator) -> str:
     """Alanın yazılan metinle değişmeyen kimliği (Compose alanlarının çoğunda resource-id yoktur)."""
     return locator.resource_id or locator.content_desc or f"{locator.class_name}@{locator.structural_path}"
+
+
+def _keeps_text(field: UIElement, screen: ScreenState) -> bool:
+    """Yazılan metnin geri gelmesi beklenir mi? Açılır listeye kullanıcı yazmaz; arama penceresinin alanı
+    çoğu zaman adsızdır, onu "Ara" düğmesi ele verir."""
+    if field.locator.class_name == _DROPDOWN or infer_field_type(field, screen) in _UNKEPT_FIELDS:
+        return False
+    return not any(
+        e.clickable and not e.editable and not e.checkable and classify_text((e.text,)) == "search"
+        for e in screen.elements
+    )
 
 
 def _ident(locator: Locator) -> str:
