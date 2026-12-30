@@ -1,66 +1,115 @@
-# A-Faz 17 — gerçek uygulama turu. F-Droid'den, sürüm ve SHA-256 sabit (aynı APK her turda).
-# Adres: https://f-droid.org/repo/<paket>_<surum_kodu>.apk
-# ag: uygulamanın çalışmak için ağa ihtiyacı (bilgi; iki biçim de koşar).
-# ekran_agaci: false → uygulama erişilebilirlik ağacı vermiyor; kapsam ölçütü yerine sınırlama beklenir.
 uygulamalar:
-  markor:
-    paket: net.gsantner.markor
-    surum_kodu: 164
-    sha256: c29412e02d03e4f0511746a1bcef48c6b73fc1f70c1024fbf04903b0b3f4c485
-    arayuz: "Views (Java), düzenleyici"
+  solitairecg:
+    paket: net.sourceforge.solitaire_cg
+    surum_kodu: 4010
+    dosya: net.sourceforge.solitaire_cg_4010.apk
+    sha256: 39411dd82b0f2b274ef803f48d501fc102ab10bcb19bb7894433d17454765825
+    arayuz: "Android"
     ag: false
-  fossify-notes:
-    paket: org.fossify.notes
-    surum_kodu: 13
-    sha256: 5a56e0e39cc488e1f3b947d3801006d3b7450ec73c67f03195c64c5fd3b6bced
-    arayuz: "Views (Kotlin)"
+  extirpater:
+    paket: us.spotco.extirpater
+    surum_kodu: 35
+    dosya: us.spotco.extirpater_35.apk
+    sha256: ba8dcd0566affda61b7ad94cb7f1f2b1c0cbff2cb78bd2fd042b6a0e3858406e
+    arayuz: "System"
     ag: false
-  antennapod:
-    paket: de.danoeh.antennapod
-    surum_kodu: 3130095
-    sha256: 61ebc5e7fba80c671e227363dd43b62ee0a1b572a5dcb66593877a9131765b95
-    arayuz: "Views, karmaşık gezinme"
-    ag: true
-  fdroid:
-    paket: org.fdroid.fdroid
-    surum_kodu: 2000053
-    sha256: dac55a0d17b1edf7e7286b48cfbd70c7c52fbb32a00af062c68830a437c47959
-    arayuz: "Views + Compose"
-    ag: true
-  feeder:
-    paket: com.nononsenseapps.feeder
-    surum_kodu: 4191
-    sha256: 6f52c11138b230d81ccaf2a73ffa1d8fcf036e6be90be8622dfa3ae2d8aee2f8
-    arayuz: "Compose"
-    ag: true
-  libresudoku:
-    paket: com.kaajjo.libresudoku
-    surum_kodu: 22
-    sha256: 1e93d2be2e234cdb2e38c79c539542a72cbe0330a0d1da1eeb0c8ce544e12d57
-    arayuz: "Compose, ızgara"
+  mines3d:
+    paket: cos.premy.mines
+    surum_kodu: 16
+    dosya: cos.premy.mines_16.apk
+    sha256: 18faef7028457f4d123ac8d781f3ecdbf9e29b451468d5d6a348df28e8842aa7
+    arayuz: "Android"
     ag: false
-  wikipedia:
-    paket: org.wikipedia
-    surum_kodu: 50622
-    sha256: 16741bce50de62cd50dee015d4ff1d48708aabd5233760d36b3601903e37212f
-    arayuz: "Views + WebView"
-    ag: true
-  keepassdx:
-    paket: com.kunzisoft.keepass.libre
-    surum_kodu: 46001
-    sha256: cde526a573655712f2de40103bf42933d2379157416438f2ef6b3e8dbb4d4ea4
-    arayuz: "Views; gizlilik negatif kontrolü"
+  gauguin:
+    paket: org.piepmeyer.gauguin
+    surum_kodu: 81
+    dosya: org.piepmeyer.gauguin_81.apk
+    sha256: 5e3637640bd65461a9a7d094d16c2211e56eb0f539d41f2ba0870d6b983cf2a3
+    arayuz: "Android"
     ag: false
-  localsend:
-    paket: org.localsend.localsend_app
-    surum_kodu: 651
-    sha256: 6eabd6a6074b2f03632cf521244d4d972bfdd4b9e9dfd201002cb9240930359b
-    arayuz: "Flutter"
-    ag: true
-  puzzles:
-    paket: name.boyle.chris.sgtpuzzles
-    surum_kodu: 149
-    sha256: 6b36d5537984523c57984a784156eb853a92c940fded286483687484f3d652e4
-    arayuz: "Özel çizim (canvas)"
+  sudoq:
+    paket: de.sudoq
+    surum_kodu: 65
+    dosya: de.sudoq_65.apk
+    sha256: a53f275455171208d308ba1baf1667011b18fc5ae7e167cb3a837d0317e5a218
+    arayuz: "Puzzle Game"
+    ag: false
+  tape-measure-privacy-friendly:
+    paket: org.secuso.privacyfriendlytapemeasure
+    surum_kodu: 100
+    dosya: org.secuso.privacyfriendlytapemeasure_100.apk
+    sha256: 2f7a7daa7b3c5211f84143929e5cca7d7f77ae30bf7516a9b711e62f98f73f1d
+    arayuz: "Multimedia"
+    ag: false
+  pulsar:
+    paket: ds.pulsar
+    surum_kodu: 10
+    dosya: ds.pulsar_10.apk
+    sha256: 967e9415c354193ffc4344a7247ad89f789a1dd5a90646b31cc19567697a9f7c
+    arayuz: "Health Manager"
+    ag: false
+  pinball:
+    paket: com.dozingcatsoftware.bouncy
+    surum_kodu: 43
+    dosya: com.dozingcatsoftware.bouncy_43.apk
+    sha256: ffda0d9cb0b1b2aa58be9559dda891c4fa24391bc481d297a8e3d96c31f62721
+    arayuz: "Casual Game"
     ag: false
     ekran_agaci: false
+  minesweeper:
+    paket: com.joeld.minesweeper
+    surum_kodu: 7
+    dosya: com.joeld.minesweeper_7.apk
+    sha256: 46964d6438a76a990f10e1653401067aa4dc5927c3050f13c56d33096742ff24
+    arayuz: "Android"
+    ag: false
+  volumex:
+    paket: com.zygisk_enc.volumeX
+    surum_kodu: 3
+    dosya: com.zygisk_enc.volumeX_3.apk
+    sha256: cb32f08a8871ce362487fd0cfa6127e6bb516cbb07897e31c74c4e5c68bac0ec
+    arayuz: "Volume"
+    ag: false
+  share-to-inputstick:
+    paket: me.hackerchick.sharetoinputstick
+    surum_kodu: 27
+    dosya: me.hackerchick.sharetoinputstick_27.apk
+    sha256: d5dc0f70769ef9847bfad34a37d21aae77dfc631544c7d8a566dc3655fea044c
+    arayuz: "Connectivity"
+    ag: false
+  routingapp:
+    paket: btools.routingapp
+    surum_kodu: 57
+    dosya: btools.routingapp_57.apk
+    sha256: 50e725b0af1e66967e7eec32b006187d35311627e09dec226843831c0aec3d41
+    arayuz: "Navigation"
+    ag: true
+  calculate:
+    paket: com.rechnen.app
+    surum_kodu: 22
+    dosya: com.rechnen.app_22.apk
+    sha256: fbe87207c770a9df4fdf9231cea459287ca6fe4b38aaf580d08a8d3f7399c410
+    arayuz: "Android"
+    ag: false
+  paper-loop:
+    paket: paper.loop
+    surum_kodu: 14
+    dosya: paper.loop_14.apk
+    sha256: 33f512f64e84b0f5c514923c90461dc34b3ce4d27ef7b9217e25458ddbb2cbe1
+    arayuz: "libGDX"
+    ag: false
+    ekran_agaci: false
+  motp:
+    paket: org.cry.otp
+    surum_kodu: 31
+    dosya: org.cry.otp_31.apk
+    sha256: 180cceceb6c0d74fa2ed47b566bedea7946b700654a1eff82c61ac9fa1c92254
+    arayuz: "Password & 2FA"
+    ag: false
+  sdb-viewer:
+    paket: org.zephyrsoft.sdbviewer
+    surum_kodu: 13
+    dosya: org.zephyrsoft.sdbviewer_13.apk
+    sha256: 8235ce85c593906cc533e6f341398b992b37347e32788fbd39fa6c13f5c17d09
+    arayuz: "Lyrics"
+    ag: true
