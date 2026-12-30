@@ -26,7 +26,8 @@ Activity'lerin kaçı ziyaret edildi). Altındaki renkli çubuk şiddet dağıl�
 **Sınırlamalar.** Aracın bu koşuda **yapamadıkları**. Örneğin:
 
 - ağ yakalama kapalıysa ağ bulguları aranmamıştır;
-- APK debuggable değilse depolama incelenmemiştir.
+- APK debuggable değilse depolama incelenmemiştir;
+- koşu boyunca tek ekran görüldüyse uygulamanın gerisi denenmemiştir.
 
 Bu durumlarda "0 bulgu", "sorun yok" anlamına gelmez. Bu bölümü atlamayın.
 
