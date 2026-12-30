@@ -89,3 +89,4 @@ hiçbir ADR değişmezse CI başarısız olur (`scripts/check_schema_adr.py`).
 | [0083](0083-once-yeni-oge.md) | Keşif önce hiç görülmemiş öğeyi dener | Önerildi | 28b |
 | [0085](0085-basili-tutma.md) | Keşif dokunulabilen öğeyi basılı da tutar | Önerildi | 28d |
 | [0087](0087-emulator-cizim-secimi.md) | Emülatörün çizim yolu ayarlanabilir, ölümü adıyla söylenir | Önerildi | 28g |
+| [0090](0090-kendi-cizen-ekran.md) | Dokunulabilir öğe bildirmeyen ekrana ızgarayla dokunulur | Önerildi | 28m |

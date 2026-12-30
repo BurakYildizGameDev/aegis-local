@@ -31,6 +31,7 @@ from aegis.engine.strategies.base import (
 )
 from aegis.engine.strategies.candidates import ActionPolicy, build_candidates
 
+GRID_CLASS = "grid"  # hücrenin `Locator.class_name`'i: ağaçta karşılığı olmayan, körlemesine dokunuş
 TOP_MARGIN = 0.08
 DEFAULT_SIZE = (1080, 2400)
 VISIT_ACTIONS = 16
@@ -83,7 +84,7 @@ class CoordinateGrid(ExplorationStrategy):
             Action(
                 action_id="",
                 type=ActionType.TAP,
-                target=Locator(class_name="grid", structural_path=path, bounds=bounds),
+                target=Locator(class_name=GRID_CLASS, structural_path=path, bounds=bounds),
                 origin="explorer",
             )
             for path, bounds in self.cells(viewport)
@@ -94,12 +95,7 @@ class CoordinateGrid(ExplorationStrategy):
     ) -> Action | None:
         candidates = build_candidates(screen, self._capabilities, self._policy, rng, include_back=False)
         known = [c.action for c in candidates if not c.dangerous]
-        covered = [a.target.bounds.center for a in known if a.target is not None]
-        cells = [
-            a
-            for a in self.actions(screen.viewport)
-            if a.target is not None and not any(_inside(point, a.target.bounds) for point in covered)
-        ]
+        cells = self._free_cells(screen, known)
         actions = known + cells
         late = {action_signature(a) for a in cells} if known else set()
         h = screen.screen_hash
@@ -126,6 +122,21 @@ class CoordinateGrid(ExplorationStrategy):
 
         best = min(score(a) for a in actions)
         return rng.choice([a for a in actions if score(a) == best])
+
+    def _free_cells(self, screen: ScreenState, known: list[Action]) -> list[Action]:
+        """Ortasına bilinen bir öğe düşmeyen hücreler."""
+        covered = [a.target.bounds.center for a in known if a.target is not None]
+        return [
+            a
+            for a in self.actions(screen.viewport)
+            if a.target is not None and not any(_inside(point, a.target.bounds) for point in covered)
+        ]
+
+    def has_untried(self, screen: ScreenState, graph: ScreenGraphView, known: list[Action]) -> bool:
+        return any(
+            graph.tried_count(screen.screen_hash, action_signature(a)) == 0
+            for a in self._free_cells(screen, known)
+        )
 
     def _visit_over(self, screen: ScreenState) -> bool:
         """Bu pencerede yeterince kalındı mı? Doğruysa ziyaret kapanır, sonrakinin hakkı belirlenir."""

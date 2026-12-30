@@ -265,6 +265,11 @@ class UnvisitedFirst(ExplorationStrategy):
 
         if safe and self._only_guesses(screen, safe):  # gerisini ağaç bildirmiyor olabilir (ADR 0068)
             return self.grid.next_action(screen, graph, rng, budget)
+        if self._nothing_to_tap(screen, candidates) and (
+            not any(e.text for e in screen.elements)
+            or self.grid.has_untried(screen, graph, [c.action for c in safe])
+        ):  # (ADR 0090) kendi çizdiği ekran: yazısızsa ızgara sürer, yazılı sayfada bir tur dokunulur
+            return self.grid.next_action(screen, graph, rng, budget)
 
         goal = self._least_visited(h, graph)
         if goal is not None and (step := self._start_plan(goal, h, graph)) is not None:
@@ -272,6 +277,12 @@ class UnvisitedFirst(ExplorationStrategy):
         return self._least_tried(h, safe, graph, rng) if safe else None
 
     # ------------------------------------------------------------ yardımcılar
+    @staticmethod
+    def _nothing_to_tap(screen: ScreenState, candidates: list[Candidate]) -> bool:
+        """Hedef uygulamanın ekranında dokunulacak, yazılacak ya da kaydırılacak hiçbir öğe bildirilmedi."""
+        idle = {ActionType.ROTATE, ActionType.BACK, ActionType.LONG_PRESS}
+        return screen.is_target_app and all(c.action.type in idle for c in candidates)
+
     @staticmethod
     def _only_guesses(screen: ScreenState, safe: list[Candidate]) -> bool:
         """Adayların hepsi sürücünün tahminle dokunulabilir saydığı yazılar mı?"""
