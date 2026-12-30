@@ -82,3 +82,22 @@ def test_other_freezes_stay_confirmed(tmp_path: Path, steps: Any) -> None:
 def test_few_actions_are_reported(tmp_path: Path, actions: int, warned: bool) -> None:
     report = _report(tmp_path, actions=actions)
     assert any("eylem yapabildi" in note for note in report.limitations) is warned
+
+
+def _screen(name: str, *, target: bool = True) -> tuple[float, tuple[str, dict[str, Any]]]:
+    data = {"screen_hash": name, "window_name": ".Main", "is_target_app": target, "tree_available": True}
+    return 1.0, ("screen_observed", data)
+
+
+@pytest.mark.parametrize(
+    ("steps", "actions", "warned"),
+    [
+        ((_screen("a"), _screen("a"), _screen("launcher", target=False)), 200, True),
+        ((_screen("a"), _screen("b")), 200, False),
+        ((_screen("a"),), 99, False),
+        ((), 200, False),
+    ],
+)
+def test_a_single_screen_is_reported(tmp_path: Path, steps: Any, actions: int, warned: bool) -> None:
+    report = _report(tmp_path, *steps, actions=actions)
+    assert any("tek ekranı görüldü" in note for note in report.limitations) is warned

@@ -198,6 +198,28 @@ def test_memory_trend_after_min_samples() -> None:
     assert oracle.finalize(ctx) == []  # bir kez
 
 
+def test_memory_trend_says_what_grew() -> None:
+    def described(screens: int) -> str:
+        oracle, ctx = MemoryTrendOracle(), Ctx()
+        for i in range(20):
+            heaps = {"java_heap_kb": 10_240 + i * 1024, "native_heap_kb": 20_480}
+            counts = {"activities": 1 + i * screens, "activity_records": 1, "gc_forced": 1.0}
+            snapshot = {
+                "timestamp": i * 30.0,
+                "process_alive": True,
+                "pid": 1,
+                "memory_kb": 100_000 + i * 9000,
+            }
+            event = ev("telemetry", i * 30.0, snapshot={**snapshot, "metrics": {**heaps, **counts}})
+            oracle.on_event(ctx, event.model_copy(update={"seq": i + 1}))
+        return next(c.description for c in oracle.finalize(ctx) if c.rule_id == "PERF-MEM-001")
+
+    # Isınmadan sonraki ilk örnek 4., bulguyu üreten 15.
+    assert "Java belleği 14 → 25 MB, yerel (native) bellek 20 → 20 MB." in described(0)
+    assert "kapatılmış ekran" not in described(0)
+    assert "kapatılmış ekran sayısı 4 → 14 oldu" in described(1)
+
+
 def trend(*processes: list[int], every: float = 10.0) -> list[str]:
     """Süreçlerin bellek serisi (MB) → koşu sonunda bildirilen kurallar."""
     oracle, ctx, now, found = MemoryTrendOracle(), Ctx(), 0.0, []
@@ -393,6 +415,36 @@ def test_heap_dump_decides_whether_the_leak_belongs_to_the_app() -> None:
     [other] = judged_with(app=0, system=0, pid=8)  # başka süreçteki çöp bunu aklamaz
     assert other.confidence is Confidence.POSSIBLE
     assert judged_with(app=0, system=3, pid=8) == []  # ama Android'in tuttuğu biliniyorsa neden aynıdır
+
+
+@pytest.mark.parametrize(
+    ("after_dump", "app", "reported"),
+    [([2, 1, 2], 2, True), ([2, 0, 2], 2, False), ([2, 1, 2], 1, False), ([2, 1, 2], 0, False)],
+)
+def test_one_low_sample_does_not_undo_what_the_heap_dump_proved(
+    after_dump: list[int], app: int, reported: bool
+) -> None:
+    """Ölçüldü (T05, tohum 82): 2, 2, 2, 1, 2 ölçümünden sonra süreç öldü, sızıntı bildirilmedi (ADR 0084)."""
+    oracle, ctx = MemoryTrendOracle(), Ctx()
+    seqs = iter(range(1, 50))
+
+    def sample(count: int) -> None:
+        event = tele(1.0, pid=7, activities=count, activity_records=0, gc_forced=1.0)
+        oracle.on_event(ctx, event.model_copy(update={"seq": next(seqs)}))
+
+    for count in (0, 0, 2):
+        sample(count)
+    path = ["com.t.Prefs.listeners"]
+    holders = [{"activity": ".Leaky", "by_app": True, "count": app, "path": path}] if app else []
+    data = {"name": "activity_holders", "pid": 7, "holders": holders, "confirmed": True}
+    counts = {"held_by_app": app, "held_by_system": 0}
+    oracle.on_event(ctx, RunEvent(seq=next(seqs), ts=1, kind="technical", data={**data, **counts}))
+    for count in after_dump:
+        sample(count)
+    found = oracle.finalize(ctx)
+    assert [c.fingerprint_key for c in found] == (["activity_leak|.Leaky"] if reported else [])
+    if reported:
+        assert "Son ölçümde 2, bellek dökümünden beri en az 1" in found[0].description
 
 
 def test_activity_leak_reported_when_the_process_changes() -> None:

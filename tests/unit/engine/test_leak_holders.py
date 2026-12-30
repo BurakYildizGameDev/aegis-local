@@ -30,6 +30,7 @@ def test_heap_answer_reaches_the_rule(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, answer: str | None, expected: list[Confidence]
 ) -> None:
     samples = 0
+    told = False
     real = FakeDriver.collect_telemetry
 
     def telemetry(self: FakeDriver) -> TelemetrySnapshot:
@@ -39,8 +40,10 @@ def test_heap_answer_reaches_the_rule(
         return real(self).model_copy(update={"metrics": metrics, "pid": 7})
 
     def notices(self: FakeDriver) -> list[dict[str, Any]]:
-        if answer is None or samples != 4:
+        nonlocal told
+        if answer is None or told or samples < 4:
             return []
+        told = True  # sürücü bildirimi alınana kadar sırada tutar, bir kez verir
         holder = {"activity": ".Main", "by_app": answer == "app", "count": 3, "path": ["com.x.Keep.all"]}
         counts = {f"held_by_{who}": 3 * (who == answer) for who in ("app", "system")}
         return [{"name": "activity_holders", "pid": 7, "confirmed": True, "holders": [holder], **counts}]
