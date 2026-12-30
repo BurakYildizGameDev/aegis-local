@@ -7,6 +7,7 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 
 ### Eklendi
 - Android: aracın başlattığı emülatör koşu sırasında kapanırsa nedeni ve çözümü yazılır; çizim yolu `platform.android.emulator_gpu` ile seçilir (ADR 0087).
+- Android: arka planda kapatılan uygulama geri açılınca formda yazılan metin kaybolduysa bildirilir (`STAB-STATE-001`, ADR 0092).
 
 ### Değişti
 - Koşu boyunca uygulamanın tek ekranı görüldüyse rapor bunu sınırlama olarak yazar.
