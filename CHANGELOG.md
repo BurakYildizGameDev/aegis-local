@@ -17,6 +17,7 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 
 ### Düzeltildi
 - Stres fazı, çökme anına denk gelen düğmeyi "uygulamadan çıkarıyor" sayıp arkasındaki ekranlardan vazgeçmez; süreç ölümü her formu bir kez denemeden aynı forma dönmez.
+- Kaybolan form metni, "Kaydet" gibi bir düğmesi olmayan ya da düğmesinin adı bulunmayan ekranlarda da aranır (ADR 0092).
 - Bellekte kalan ekran görülünce kanıt başka dokunuştan önce toplanır; uygulama hemen ardından çökerse sızıntı artık kaybolmaz (ADR 0084).
 - Keşif, basılı tutulabilen öğeleri de dener: menü, seçim ve düzenleme ekranları açılır (ADR 0085).
 - Keşif önce hiç görülmemiş öğeye dokunur; tanıdık menü düğmeleri, uzun listelerin kalan satırları ve yinelenen ekran döndürmeleri sona kalır (ADR 0083).
