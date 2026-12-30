@@ -1175,7 +1175,7 @@ Canary'nin **görülmemesi gereken** yerler ve oracle'ları:
 | `STAB-DEATH-001` | process_death | PID değişti/kayboldu, çökme olayı yok, sebep `EXIT_INFO`'dan | MEDIUM | LIKELY |
 | `STAB-OOM-001` | process_death | Çıkış sebebi düşük bellek / OOM | MEDIUM | CONFIRMED |
 | `STAB-SAVE-001` | save_file (Android) | Arka planda süreci öldürülen uygulamanın kayıt dosyası boş, bozuk ya da kayıp; yeniden açılınca da onarılmıyor (ADR 0060) | MEDIUM | LIKELY; dosya kayıpsa POSSIBLE |
-| `STAB-STATE-001` | form_state (Android) | Arka planda süreci öldürülen uygulama son görevlerden aynı forma döndü, yazılan metin iki denemede de yoktu (ADR 0092) | LOW | LIKELY |
+| `STAB-STATE-001` | form_state (Android) | Arka planda süreci öldürülen uygulama son görevlerden aynı forma döndü ya da sistem teması / yazı boyutu değişip geri geldi; yazılan metin iki denemede de yoktu (ADR 0092, 0093) | LOW | LIKELY |
 | `PERF-MEM-001` | memory_trend | Kayan pencerede doğrusal regresyon eğimi > eşik ve R² > 0.8, ≥ 12 örnek | MEDIUM | POSSIBLE |
 | `PERF-MEM-002` | memory_trend (Android) | Aynı ekrana dönüldüğü halde `Activities` nesne sayısı artmaya devam ediyor; bellek dökümü ekranı uygulamanın tuttuğunu gösteriyor (ADR 0061) | MEDIUM | CONFIRMED; döküm yoksa POSSIBLE |
 | `PERF-CPU-001` | cpu_hang | CPU > %90 ve UI ağacı 3 ardışık örnekte değişmiyor | MEDIUM | LIKELY |

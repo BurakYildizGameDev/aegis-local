@@ -90,6 +90,7 @@ Giriş adımları (`setup_flows`) için: [İlk koşu](02-ilk-kosu.md).
 | `stress.trim_memory_levels` | `["RUNNING_CRITICAL", "RUNNING_LOW"]` | liste (metin) | Gönderilen bellek baskısı seviyeleri |
 | `stress.process_death_probability` | `0.1` | sayı (≥ 0, ≤ 1) | HOME → kill → son görev |
 | `stress.process_death_background_ms` | `1000` | tamsayı (≥ 0) | Süreç öldürülmeden önce arka planda geçen süre |
+| `stress.setting_change_probability` | `0.05` | sayı (≥ 0, ≤ 1) | Sistem temasını ya da yazı boyutunu değiştirip geri alma . Toplam 1'i aşarsa ağırlıklar orantılı küçülür |
 | `stress.resize_probability` | `0.05` | sayı (≥ 0, ≤ 1) | (W8, ADR 0046) Windows senaryoları. Yalnızca sürücünün yeteneği varsa ağırlığa girer; Android'de seçim dağılımı değişmez. Pencereyi uç boyutlara getirme (en küçük, en büyük, ekrandan büyük) |
 | `stress.dpi_change_probability` | `0.03` | sayı (≥ 0, ≤ 1) | Pencereye DPI değişimi bildirme |
 | `stress.theme_change_probability` | `0.03` | sayı (≥ 0, ≤ 1) | Açık/koyu tema değişimi (geri alınır) |

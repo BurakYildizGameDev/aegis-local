@@ -530,6 +530,8 @@ class FakeDriver(BaseDriver):
             self._in_foreground = False
             self._pid = None
             return {"achieved": {"killed": True, "pid": pid}}
+        if command == "change_setting":  # ekran yeniden kurulur, kayıtlı durum geri gelir
+            return {"achieved": {k: action.params.get(k) for k in ("setting", "restore")}}
         raise _ActionFailed(UNSUPPORTED, f"bilinmeyen sistem komutu: {command}")
 
     def _back(self, action: Action) -> dict[str, Any]:

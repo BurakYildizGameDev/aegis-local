@@ -15,6 +15,9 @@ gönderim ve yarış hataları orada anlamlıdır). Senaryolar:
   (sürücü hedef öndeyse reddeder) → son görevlerden `FOREGROUND` → geri yüklenen ekran ve alan
   karşılaştırılır. Yazılan metin aynı formda iki denemede de kaybolduysa bildirilir (ADR 0092).
 
+- `setting_change`: aynı işaret değeri → sistem teması, sonra yazı boyutu değişir → ikisi de geri
+  alınır → form karşılaştırılır (ADR 0093). Kayıp yine iki denemeden sonra bildirilir.
+
 Uygulama arka plandayken (`holds_background`) orkestratör kurtarma yapmaz, sıradaki adımı çalıştırır.
 Gerçekleşen zamanlamalar (`achieved`) özetlenip `run_finished` → `report.stress`'e gider. Saat ya da
 global rastgelelik kullanılmaz (K3): bütün seçimler `derive_seed(master_seed, "stress")`'ten.
@@ -58,7 +61,14 @@ SCENARIOS: tuple[str, ...] = (
     "theme_change",
     "second_instance",
     "paste",
+    "setting_change",
 )
+# `setting_change` ikisini arka arkaya değiştirir: 10 dakikalık koşuda senaryoya çoğu zaman bir kez sıra
+# geliyor (24 uygulamanın 23'ünde yalnız ilk ayar denenmişti; koşu 52843959420).
+SETTINGS = ("theme", "font_size")
+SETTING_HOLD_MS = 1500  # ayar bu kadar değişik kalır: ekran yeniden kurulabilsin
+_FORM_SCENARIOS = frozenset({"process_death", "setting_change"})  # alanlı ekran ister
+_WINDOWS_SCENARIOS = ("resize", "dpi_change", "theme_change", "second_instance", "paste")
 _NEEDS_TARGET = frozenset({"rapid_tap", "tap_rotate"})
 MAX_NAV_FAILURES = 2
 MAX_LEAVES = 2  # stres altında bu kadar kez uygulamadan çıkaran düğme bir daha hedef olmaz
@@ -77,15 +87,16 @@ class _Step:
 
 @dataclass
 class _Restore:
-    """Süreç ölümü senaryosunun geri yükleme karşılaştırması için bekleyen bilgi."""
+    """Formu karşılaştıracak senaryonun (süreç ölümü, ayar değişimi) bekleyen bilgisi."""
 
     screen_hash: str
     form: str
     marker: str | None
-    pending: bool = False  # FOREGROUND başarılı; bir sonraki ekran karşılaştırılacak
+    scenario: str = "process_death"
+    pending: bool = False  # uygulama ya da ayar geri geldi; bir sonraki ekran karşılaştırılacak
     field: Locator | None = None  # metni korunması beklenen alan
-    typed: bool = False  # metin arka plana alınmadan önce alanda görüldü
-    recents: bool = False  # görev son görevlerden döndü: sistem kayıtlı durumu geri verir
+    typed: bool = False  # metin, uygulama arka plana alınmadan ya da ayar geri gelmeden alanda görüldü
+    kept: bool = False  # sistem kayıtlı durumu geri verir (son görevler ya da yeniden kurulan ekran)
     rechecked: bool = False
 
 
@@ -111,6 +122,7 @@ class _Stats:
     second_runs: int = 0
     second_stayed: int = 0
     paste_chars: list[int] = field(default_factory=list)
+    settings: Counter[str] = field(default_factory=Counter)
 
 
 class StressEngine:
@@ -152,7 +164,9 @@ class StressEngine:
         self._want: str | None = None  # hedef ekran bekleyen senaryo
         self._restore: _Restore | None = None
         self._spent_trims: set[str] = set()  # süreç bu bellek seviyelerini artık kabul etmez
-        self._text_losses: Counter[tuple[str, str]] = Counter()  # (form, alan) → metnin kaybolduğu deneme
+        # (senaryo, form, alan) → metnin kaybolduğu deneme
+        self._text_losses: Counter[tuple[str, str, str]] = Counter()
+        self._changed: list[str] = []  # değiştirilmiş, geri alınmamış ayarlar
         self._lost_text: list[dict[str, Any]] = []  # bildirilmeyi bekleyen kayıplar
         self._form_retried = False  # formu kapanan süreç ölümü senaryosu bir kez yinelendi
         self.stats = _Stats()
@@ -177,6 +191,7 @@ class StressEngine:
             "process_death": c.process_death_probability
             if {Capability.PROCESS_KILL, Capability.BACKGROUND_FOREGROUND} <= caps
             else 0.0,
+            "setting_change": c.setting_change_probability if Capability.SETTING_CHANGE in caps else 0.0,
         }
         windows = {
             "resize": c.resize_probability if Capability.WINDOW_RESIZE in caps else 0.0,
@@ -191,6 +206,7 @@ class StressEngine:
             + c.rapid_back_probability
             + c.memory_pressure_probability
             + c.process_death_probability
+            + others["setting_change"]
         )
         configured += sum(windows.values())
         if configured > 1:
@@ -220,14 +236,16 @@ class StressEngine:
             lost = self._text_lost(screen, restore)
             if lost and not restore.rechecked:
                 restore.rechecked = True
-                self.current = "process_death"
+                self.current = restore.scenario
                 self.queue = [
-                    _Step(_bare(ActionType.WAIT, {"ms": TEXT_RECHECK_MS, "stress": "process_death"}))
+                    _Step(_bare(ActionType.WAIT, {"ms": TEXT_RECHECK_MS, "stress": restore.scenario}))
                 ]
                 return
             self._restore = None
             if lost:
                 self._note_lost_text(screen, restore)
+            if restore.scenario != "process_death":
+                return
             texts = " ".join(e.text or "" for e in screen.elements)
             self.stats.restores.append(
                 {
@@ -254,22 +272,23 @@ class StressEngine:
     def _text_lost(self, screen: ScreenState, restore: _Restore) -> bool:
         """Aynı form geri geldi ama yazılan metin yok. Başka ekran açıldıysa karar verilmez: uygulama metni
         kaydedip formu kapatmış olabilir."""
-        text = self._field_text(screen, restore) if restore.typed and restore.recents else None
+        text = self._field_text(screen, restore) if restore.typed and restore.kept else None
         return text is not None and str(restore.marker) not in text
 
     def _note_lost_text(self, screen: ScreenState, restore: _Restore) -> None:
         assert restore.field is not None
-        key = (restore.form, _field_key(restore.field))
+        key = (restore.scenario, restore.form, _field_key(restore.field))
         self._text_losses[key] += 1
         if self._text_losses[key] < TEXT_LOSSES:
-            self.done_on["process_death", restore.form] -= 1  # ikinci deneme aynı formda, hemen
-            self._want = "process_death"
+            self.done_on[restore.scenario, restore.form] -= 1  # ikinci deneme aynı formda, hemen
+            self._want = restore.scenario
         elif self._text_losses[key] == TEXT_LOSSES:
             self._lost_text.append(
                 {
                     "window_name": screen.window_name,
                     "field": restore.field.resource_id or restore.field.content_desc or "",
                     "attempts": TEXT_LOSSES,
+                    "scenario": restore.scenario,
                 }
             )
 
@@ -307,7 +326,8 @@ class StressEngine:
         """Kurtarma başladı: yarım senaryo bırakılır."""
         if self.current is not None and self.queue:
             self.stats.interrupted[self.current] += 1
-        if self._restore is not None and self._restore.pending:
+        restore = self._restore
+        if restore is not None and restore.pending and restore.scenario == "process_death":
             self.stats.restores.append({"restored": False, "same_screen": False, "field_restored": None})
         self._spent_trims.clear()  # kurtarma süreci yeniden başlatmış olabilir
         self.queue = []
@@ -328,6 +348,8 @@ class StressEngine:
             return step.action
         if not screen.is_target_app or not self.enabled:
             return None
+        if (undo := self.undo_setting()) is not None:
+            return undo
         scenario = self._want or self._pick()
         self._want = None
         for target in self._target_screens(scenario):
@@ -355,6 +377,14 @@ class StressEngine:
         if not self.queue:
             self.current = None
         return steps[0].action
+
+    def undo_setting(self) -> Action | None:
+        """Yarıda kalan senaryonun değiştirdiği ayarı geri alan aksiyon. Bir kez denenir: olmazsa sürücü
+        yeniden başlatırken ve koşu sonunda geri yükler."""
+        if not self._changed:
+            return None
+        self.abort()
+        return _bare(ActionType.SYSTEM, _setting_params(self._changed.pop(), restore=True))
 
     def _form_closed(self, screen: ScreenState) -> bool:
         """Süreç ölümü için metin yazılan form, uygulama arka plana alınmadan kapandı mı? (T16, tohum 93:
@@ -401,11 +431,11 @@ class StressEngine:
         return [level for level in self.config.trim_memory_levels if level not in self._spent_trims]
 
     def _target_screens(self, scenario: str) -> list[str]:
-        """Gönderim adaylı (süreç ölümü için: alanlı) ekranlar, en az stres görmüş olandan başlayarak.
-        Yolda olunan hedef başta kalır."""
+        """Gönderim adaylı (form karşılaştıran senaryoda: alanlı) ekranlar, en az stres görmüş olandan
+        başlayarak. Yolda olunan hedef başta kalır."""
         if scenario in _NEEDS_TARGET:
             pool = [h for h in self.form_screens if self.nav_failures[h] < MAX_NAV_FAILURES]
-        elif scenario == "process_death":
+        elif scenario in _FORM_SCENARIOS:
             pool = [
                 h
                 for h, fields in self.form_screens.items()
@@ -527,6 +557,13 @@ class StressEngine:
             ]
         if scenario == "process_death":
             return self._process_death(screen)
+        if scenario == "setting_change":
+            return [
+                *self._type_marker(screen, scenario),
+                *(_Step(_bare(ActionType.SYSTEM, _setting_params(s, restore=False))) for s in SETTINGS),
+                _Step(_bare(ActionType.WAIT, {"ms": SETTING_HOLD_MS, "stress": scenario})),
+                *(_Step(_bare(ActionType.SYSTEM, _setting_params(s, restore=True))) for s in SETTINGS[::-1]),
+            ]
         if scenario == "resize":
             size = self.rng.choice(("tiny", "huge", "max", "min", "restore"))
             steps = [_Step(_bare(ActionType.SYSTEM, {"command": "resize", "size": size, "stress": scenario}))]
@@ -594,7 +631,8 @@ class StressEngine:
             _Step(_action(ActionType.TAP, element, {**params, "rapid_fallback": True})) for _ in range(taps)
         ]
 
-    def _process_death(self, screen: ScreenState) -> list[_Step]:
+    def _type_marker(self, screen: ScreenState, scenario: str) -> list[_Step]:
+        """Formun bir alanına işaret metni yazar (alan yoksa adım çıkmaz) ve karşılaştırmayı hazırlar."""
         steps: list[_Step] = []
         marker: str | None = None
         fields = [e for e in screen.elements if e.editable and e.enabled]
@@ -609,7 +647,7 @@ class StressEngine:
                         type=ActionType.INPUT_TEXT,
                         target=field_el.locator,
                         payload=marker,
-                        params={"canary": marker, "stress": "process_death"},
+                        params={"canary": marker, "stress": scenario},
                         origin="stress",
                     )
                 )
@@ -619,16 +657,20 @@ class StressEngine:
             form_identity(screen),
             marker,
             field=judged.locator if judged is not None else None,
+            scenario=scenario,
         )
+        return steps
+
+    def _process_death(self, screen: ScreenState) -> list[_Step]:
         tag = {"stress": "process_death"}
-        steps += [
+        return [
+            *self._type_marker(screen, "process_death"),
             _Step(
                 _bare(ActionType.BACKGROUND, {**tag, "duration_ms": self.config.process_death_background_ms})
             ),
             _Step(_bare(ActionType.SYSTEM, {**tag, "command": "kill_background"}), background_ok=True),
             _Step(_bare(ActionType.FOREGROUND, {**tag, "via": "recents"}), background_ok=True),
         ]
-        return steps
 
     # ------------------------------------------------------------ sonuç
     def on_result(self, action: Action, result: ActionResult) -> None:
@@ -668,6 +710,8 @@ class StressEngine:
                     self.stats.kill_refused += 1
                     if self._restore is not None:  # öldürülmedi: geri yükleme ölçülmez
                         self._restore = None
+            elif command == "change_setting":
+                self._note_setting(action, result)
             elif result.ok and command == "resize":
                 self.stats.resize_sizes[str(action.params.get("size"))] += 1
             elif result.ok and command == "dpi_change":
@@ -686,12 +730,29 @@ class StressEngine:
             if self._restore is not None:
                 if result.ok:
                     self._restore.pending = True
-                    self._restore.recents = achieved.get("method") == "recents"
+                    self._restore.kept = achieved.get("method") == "recents"
                 else:
                     self._restore = None
                     self.stats.restores.append(
                         {"restored": False, "same_screen": False, "field_restored": None}
                     )
+
+    def _note_setting(self, action: Action, result: ActionResult) -> None:
+        setting = str(action.params.get("setting"))
+        if not action.params.get("restore"):
+            self._changed.append(setting)  # komut hata verse de uygulanmış olabilir: geri alınır
+            if result.ok:
+                self.stats.settings[setting] += 1
+            else:
+                self.abort()
+            return
+        if setting in self._changed:
+            self._changed.remove(setting)
+        if self._restore is not None and self._restore.scenario == "setting_change":
+            if not result.ok:
+                self._restore = None
+            elif not self._changed:  # son ayar da geri geldi
+                self._restore.pending = self._restore.kept = True
 
     def summary(self) -> dict[str, Any]:
         s = self.stats
@@ -738,9 +799,11 @@ class StressEngine:
                 "same_screen": sum(1 for r in s.restores if r["same_screen"]),
                 "field_lost": sum(1 for r in s.restores if r["field_restored"] is False),
             }
+        if s.settings:
+            out["setting_change"] = dict(sorted(s.settings.items()))
         if s.failures:
             out["failures"] = dict(sorted(s.failures.items()))
-        if any(s.scenarios.get(n) for n in SCENARIOS[6:]):
+        if any(s.scenarios.get(n) for n in _WINDOWS_SCENARIOS):
             out["windows"] = {
                 "resize_sizes": dict(s.resize_sizes),
                 "dpi_values": s.dpi_values,
@@ -786,6 +849,10 @@ def _interval_stats(values: list[int]) -> dict[str, Any]:
 
 def _action(kind: ActionType, element: UIElement, params: dict[str, Any]) -> Action:
     return Action(action_id="", type=kind, target=element.locator, params=params, origin="stress")
+
+
+def _setting_params(setting: str, restore: bool) -> dict[str, Any]:
+    return {"command": "change_setting", "setting": setting, "restore": restore, "stress": "setting_change"}
 
 
 def _bare(kind: ActionType, params: dict[str, Any]) -> Action:

@@ -312,6 +312,9 @@ class StressSection(ConfigModel):
     process_death_probability: float = Field(default=0.10, ge=0, le=1)  # HOME → kill → son görev
     # Süreç öldürülmeden önce arka planda geçen süre
     process_death_background_ms: int = Field(default=1000, ge=0)
+    # Sistem temasını ya da yazı boyutunu değiştirip geri alma (ADR 0093). Toplam 1'i aşarsa ağırlıklar
+    # orantılı küçülür.
+    setting_change_probability: float = Field(default=0.05, ge=0, le=1)
     # (W8, ADR 0046) Windows senaryoları. Yalnızca sürücünün yeteneği varsa ağırlığa girer; Android'de seçim
     # dağılımı değişmez.
     # Pencereyi uç boyutlara getirme (en küçük, en büyük, ekrandan büyük)

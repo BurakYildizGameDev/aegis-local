@@ -1244,7 +1244,7 @@ class Orchestrator:
 
     def _stress_action(self, screen: ScreenState) -> Action | None:
         if self.sm.state is not RunState.STRESS or not self.stress.enabled:
-            return None
+            return self.stress.undo_setting()  # faz, ayar değişikken bitmiş olabilir
         return self.stress.next_action(screen, self.graph)
 
     def _stress_marker(self, screen_hash: str) -> str:

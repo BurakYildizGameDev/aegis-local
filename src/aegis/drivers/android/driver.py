@@ -141,6 +141,7 @@ BASE_CAPABILITIES = frozenset(
     }
 )
 EXIT_INFO_MIN_API = 30
+NIGHT_MODE_MIN_API = 29  # sistem teması Android 10'da geldi
 # `install -g` ile verilmeyen özel izinler (appop) → sorulmaya başlandığı API
 SPECIAL_ACCESS = {"SCHEDULE_EXACT_ALARM": 31, "USE_FULL_SCREEN_INTENT": 34, "SYSTEM_ALERT_WINDOW": 23}
 CLOCK_SAMPLES = 3
@@ -232,6 +233,8 @@ class AndroidDriver(BaseDriver):
             caps.add(Capability.APP_STORAGE_READ)
         if self.cfg.stress.process_death_restore:
             caps.add(Capability.PROCESS_KILL)
+        if self._api_level() >= NIGHT_MODE_MIN_API:
+            caps.add(Capability.SETTING_CHANGE)
         return frozenset(caps)
 
     def _storage_enabled(self) -> bool:
@@ -535,8 +538,16 @@ class AndroidDriver(BaseDriver):
 
     def launch(self) -> None:
         performer, _, _ = self._require()
+        self._hold_settings(performer)
         performer.launch()
         self._hold_orientation()
+
+    def _hold_settings(self, performer: InputPerformer) -> None:
+        """Ayar senaryosu yarıda kaldıysa (ör. koyu temada çökme) uygulama özgün ayarlarla başlar."""
+        try:
+            performer.restore_settings()
+        except DriverError as exc:  # teardown yine dener
+            self._notices.append({"name": "settings_not_restored", "error": str(exc)[:300]})
 
     def _hold_orientation(self) -> None:
         """Uygulama her zaman doğal yönde başlar. Yataydayken çöken uygulama yeniden başlatılınca Android

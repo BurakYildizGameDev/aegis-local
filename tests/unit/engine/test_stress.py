@@ -32,6 +32,7 @@ ANDROID_CAPS = ALL - {
     Capability.WINDOW_RESIZE,
     Capability.DPI_CHANGE,
     Capability.THEME_CHANGE,
+    Capability.SETTING_CHANGE,  # Android 10 öncesi
     Capability.SECOND_INSTANCE,
     Capability.CLIPBOARD,
 }
@@ -505,7 +506,8 @@ def test_stress_finds_rotate_during_save_and_process_death_restore(tmp_path: Pat
 def test_process_death_runs_without_recovery_and_reports_restore(tmp_path: Path) -> None:
     calm = model(bugs=[])
     stress = {"process_death_probability": 1.0, "rotate_probability": 0.0, "background_probability": 0.0,
-              "rapid_back_probability": 0.0, "memory_pressure_probability": 0.0}  # fmt: skip
+              "rapid_back_probability": 0.0, "memory_pressure_probability": 0.0,
+              "setting_change_probability": 0.0}  # fmt: skip
     result, events, _ = run_fake(tmp_path, calm, seed=5, cfg=cfg(stress, duration=60))
     death = result.stress["process_death"] if result.stress else {}
     assert death["runs"] >= 2
