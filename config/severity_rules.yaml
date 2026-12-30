@@ -14,6 +14,7 @@ rules:
   STAB-DEATH-001: medium        # sebebi bilinmeyen süreç ölümü
   STAB-OOM-001: medium
   STAB-SAVE-001: medium         # süreç ölünce bozulan kayıt dosyası
+  STAB-STATE-001: low           # süreç ölünce kaybolan form metni
   # ---- performans / kullanıcı deneyimi
   PERF-MEM-001: medium          # bellek trendi
   PERF-MEM-002: medium          # Activity nesne sayısı artışı

@@ -130,11 +130,14 @@ _TLS_FAILURES = frozenset({"tls_failed_client", "tls_failed_server"})
 # (W9b) Girdi uygulamaya hiç ulaşmadı (üstünde başka pencere vardı): ekranın tepkisizliğine kanıt değildir.
 UNDELIVERED = frozenset({"OUTSIDE_TARGET", "TARGET_NOT_FOREGROUND"})
 BLANK_SCREEN = "blank_screen"  # (22b) içerik göstermiş oyun ekranı tek renk kaldı
+FORM_TEXT_LOST = "form_text_lost"  # (ADR 0092) süreç ölümünden dönen formda yazılan metin yok
 CHAOS_LOADING = "chaos_loading_stuck"  # (A14) bozuk yanıttan sonra yüklenme göstergesi kaybolmadı
 UNSAMPLED = frozenset({RunState.COMPONENTS, RunState.NET_CHAOS, RunState.AUTHZ})  # bellek örneği alınmaz
 SCREEN_HOLDERS = "activity_holders"  # (22d, ADR 0061) kapatılmış ekranı bellekte tutan
 # `technical` olaylarından oracle'lara verilenler.
-_ORACLE_NOTICES = frozenset({"tls_failed_client", CHAOS_LOADING, BLANK_SCREEN, SCREEN_HOLDERS})
+_ORACLE_NOTICES = frozenset(
+    {"tls_failed_client", CHAOS_LOADING, BLANK_SCREEN, SCREEN_HOLDERS, FORM_TEXT_LOST}
+)
 _FAULT_TYPES = frozenset({"crash_managed", "crash_native", "anr"})
 # Olay günlüğünde uzun metinler kısaltılır (10.000 karakterlik payload'lar); tam değer payload_id +
 # tohumdan yeniden üretilir, uzunluk ve özet `params`/`achieved`'e yazılır.
@@ -1103,6 +1106,8 @@ class Orchestrator:
             self.flows.run(["after_launch"])
         screen = self._screen()
         self.stress.observe(screen)
+        for lost in self.stress.take_lost_text():
+            self._emit("technical", {"name": FORM_TEXT_LOST, **lost})
         self.leaks.observe(screen)
         if self.stress.holds_background():
             # Stres senaryosu uygulamayı bilerek arka plana aldı (ör. süreç ölümü): kurtarma yok.
