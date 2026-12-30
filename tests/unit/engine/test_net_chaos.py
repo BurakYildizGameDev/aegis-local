@@ -493,7 +493,8 @@ def test_app_is_reopened_every_other_turn() -> None:
         driver.on_flow(flow(path=path), 1.0, 1, tap("search"), launched=False)
     turns = [driver.next_action(screen("search"), ScreenGraph()) for _ in range(12)]
     kinds = [action.type for action in turns if action is not None]
-    assert kinds == [ActionType.RESET, ActionType.TAP] * 3 + [ActionType.RESET]
+    # Açılışta istek gitmediği için üç açılıştan sonra yalnız dokunuş kalır.
+    assert kinds == [ActionType.RESET, ActionType.TAP] * 3 + [ActionType.TAP]
 
 
 def test_untried_endpoints_come_before_exploring_and_repeated_launch_crashes() -> None:
