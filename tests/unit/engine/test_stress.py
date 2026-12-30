@@ -132,6 +132,12 @@ def test_button_that_sent_a_request_becomes_the_target() -> None:
     assert engine._target_screens("rapid_tap")[0] == "s:fav"
     engine.done_on["rapid_tap", "s:fav"] = 2
     assert engine._target_screens("rapid_tap")[0] == "s:aaa"
+    # Süreç ölümünde istek gönderen form ikinci kez, ötekiler bir kez denenmeden öne geçmez.
+    engine.form_screens["s:fav"] = True
+    engine.done_on["process_death", "s:fav"] = 0
+    assert engine._target_screens("process_death") == ["s:fav", "s:aaa"]
+    engine.done_on["process_death", "s:fav"] = 1
+    assert engine._target_screens("process_death") == ["s:aaa", "s:fav"]
 
 
 def test_saving_form_is_stressed_before_a_search_box() -> None:

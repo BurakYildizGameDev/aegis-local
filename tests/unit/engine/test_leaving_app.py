@@ -21,7 +21,7 @@ from aegis.core.models import (
 )
 from aegis.engine.navigation import find_path
 from aegis.engine.recovery import Problem, RecoveryLadder
-from aegis.engine.screen_graph import ScreenGraph
+from aegis.engine.screen_graph import ScreenGraph, action_signature
 from aegis.engine.stress import StressEngine
 
 LAUNCHER = "com.launcher"
@@ -183,6 +183,34 @@ def test_borrowed_back_that_leaves_the_app_is_not_a_path() -> None:
     graph.record("plain", back, "home")
     assert find_path(graph, screen("plain"), "goal") is None
     assert find_path(graph, screen("search"), "goal") is not None
+
+
+def test_exit_caused_by_a_crash_does_not_close_the_path() -> None:
+    """X14, tohum 3: "Kaydet"in geciken çökmesi "Ayarlar"a basılırken geldi, Ayarlar'a bir daha gidilemedi."""
+    graph = ScreenGraph()
+    for h in ("empty", "listed", "editor", "settings"):
+        graph.observe(h, window_name=".Main" if h in ("empty", "listed") else h, foreground_app="p")
+    graph.observe("home", foreground_app=LAUNCHER, is_target_app=False)
+
+    def tap(name: str) -> Action:
+        return Action(action_id="A", type=ActionType.TAP, target=button(name).locator, origin="explorer")
+
+    back = Action(action_id="A", type=ActionType.BACK, origin="explorer")
+    graph.record("empty", tap("open_settings"), "settings")
+    graph.record("listed", tap("note"), "editor")
+    graph.record("editor", back, "empty")
+    graph.record("listed", tap("open_settings"), "home")
+    here = screen("listed", button("open_settings"), button("note"))
+
+    def first() -> str | None:
+        path = find_path(graph, here, "settings")
+        assert path
+        assert path[0].target is not None
+        return path[0].target.resource_id
+
+    assert first() == "note"  # kendiliğinden çıkaran düğme kullanılmaz
+    graph.mark_faulty("listed", action_signature(tap("open_settings")))
+    assert first() == "open_settings"
 
 
 class StuckHost(Host):
