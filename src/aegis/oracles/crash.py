@@ -19,6 +19,7 @@ bu durumda olayın `metadata.exception` / `metadata.signal` alanından kurulur.
 
 from __future__ import annotations
 
+import re
 from typing import Any, ClassVar
 
 from aegis.core.events import RunEvent
@@ -50,6 +51,19 @@ MISSING_FEATURES = (
 )
 ON_LAUNCH = "STAB-CRASH-003"
 COMPONENT = "CMP-CRASH-001"
+# Android'in çökmeye eklediği iz: istisna değil, servisi başlatan satır. Yığındaki yeri parmak izinde kalır.
+TRACE_ONLY = "android.app.StackTrace"
+_FRAMEWORK = ("android.", "androidx.", "java.", "kotlin.", "kotlinx.", "com.android.", "dalvik.")
+
+
+def _started_at(raw: str) -> str:
+    """İzdeki ilk uygulama satırı: servisi başlatan kod."""
+    frames = re.findall(
+        r"^\s*at\s+(\S+\([^)]*\))", raw.partition(f"Caused by: {TRACE_ONLY}")[2], re.MULTILINE
+    )
+    return next((f for f in frames if not f.startswith(_FRAMEWORK)), "")
+
+
 EVIDENCE = ("screenshot_now", "log_window:-5s:+2s")
 
 
@@ -102,6 +116,7 @@ class CrashOracle(Oracle):
         summary = str(device_event.get("summary", "")) or "çökme"
         if event.data.get("ignored"):
             return []  # sistem davranışı: arka plan kısıtı ya da servisin yeniden başlatılması (ADR 0028)
+        started_at = ""
         # Aracın bozduğu açılış yanıtı çökerttiyse uygulama "hiç açılmıyor" değildir (ADR 0033).
         on_launch = event.data.get("context") == "launch" and not event.data.get("chaos")
         meta: dict[str, Any] = device_event.get("metadata") or {}
@@ -118,6 +133,9 @@ class CrashOracle(Oracle):
                 key = str(meta.get("root_exception") or meta.get("exception") or "unknown")
             rule = ON_LAUNCH if on_launch else MANAGED
             root = key.split("|", 1)[0]
+            if root == TRACE_ONLY and meta.get("exception"):
+                root = str(meta["exception"])
+                started_at = _started_at(raw)
             title = f"Uygulama çöktü: {root}"
         else:
             key = normalize_native_backtrace(raw)
@@ -129,6 +147,8 @@ class CrashOracle(Oracle):
         if on_launch:
             title += " (başlatma sırasında)"
         message = summary
+        if started_at:
+            summary = f"{summary}\nServisi başlatan kod: `{started_at}`."
         component: dict[str, Any] = event.data.get("component") or {}
         origin = "launch" if on_launch else "network" if event.data.get("chaos") else "ui"
         if event.data.get("context") == "component" and component:

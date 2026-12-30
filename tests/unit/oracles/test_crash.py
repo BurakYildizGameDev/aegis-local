@@ -190,3 +190,21 @@ def test_anr_under_arm_translation_is_only_possible() -> None:
     assert plain.confidence is Confidence.CONFIRMED
     assert translated.confidence is Confidence.POSSIBLE
     assert translated.fingerprint_key == plain.fingerprint_key
+
+
+def test_service_crash_is_named_after_the_exception_not_the_attached_trace() -> None:
+    """Ölçüldü (LibreFit): başlık `android.app.StackTrace` yazıyordu; o istisna değil, eklenen izdir."""
+    late = "android.app.RemoteServiceException$ForegroundServiceDidNotStartInTimeException"
+    trace = "android.app.StackTrace"
+    raw = (
+        f"FATAL EXCEPTION: main\n{late}: x\n\tat android.app.ActivityThread.main(ActivityThread.java:1)\n"
+        f"Caused by: {trace}: Last startServiceCommon() call for this service was made here\n"
+        "\tat android.app.ContextImpl.startServiceCommon(ContextImpl.java:1952)\n"
+        "\tat com.t.lib.Manager.updateFocus(Manager.kt:48)\n"
+    )
+    meta = {"exception": late, "root_exception": trace}
+    [found] = CrashOracle().on_event(Ctx("com.t.app"), device_event("crash_managed", raw, metadata=meta))
+    assert found.title == f"Uygulama çöktü: {late}"
+    assert found.extra["root_cause"] == late
+    assert "Servisi başlatan kod: `com.t.lib.Manager.updateFocus(Manager.kt:48)`" in found.description
+    assert found.fingerprint_key.startswith(trace)  # eski raporlarla karşılaştırma bozulmaz
