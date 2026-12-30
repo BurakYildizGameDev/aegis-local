@@ -212,7 +212,7 @@ class StuckHost(Host):
 
 
 def test_back_that_opens_another_page_with_the_same_identity_is_effective() -> None:
-    """Ölçüldü (Sunrise Signal): BACK takvimi açtı, ekran kimliği aynı kaldı; "geri dönülemiyor" bildirildi."""
+    """Ölçüldü (Sunrise Signal): BACK takvimi açtı, kimlik aynı kaldı; "geri dönülemiyor" dendi."""
     moved, stuck = StuckHost(other_page=True), StuckHost(other_page=False)
     assert RecoveryLadder(moved).recover(Problem.STUCK).ok
     assert (moved.events, moved.told[0]["back_effective"]) == (["back"], True)
