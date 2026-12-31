@@ -775,3 +775,25 @@ def test_side_edge_clipping_uses_viewport_edges(x1: int, x2: int) -> None:
         bounds=Bounds(x1=x1, y1=1126, x2=x2, y2=1273),
     )
     assert unnamed_taps(_screen(button, viewport=viewport)) == []
+
+
+@pytest.mark.parametrize(
+    ("x1", "x2", "reported"),
+    [
+        pytest.param(0, 93, False, id="left-edge"),
+        pytest.param(1, 94, True, id="inside-left-edge"),
+    ],
+)
+def test_left_edge_clipping_without_viewport_uses_screen_size(
+    x1: int,
+    x2: int,
+    reported: bool,
+) -> None:
+    """Viewport yokken sol kenar screen_size ile belirlenir."""
+    button = _elem(
+        class_name="android.view.View",
+        bounds=Bounds(x1=x1, y1=1126, x2=x2, y2=1273),
+    )
+    assert unnamed_taps(_screen(button, viewport=None), screen_size=(1080, 2400)) == (
+        [button] if reported else []
+    )
