@@ -11,6 +11,7 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 - Android: stres fazı sistem temasını ve yazı boyutunu değiştirip geri alır; çökme, donma ve kaybolan form metni bildirilir (`stress.setting_change_probability`, ADR 0093).
 - Android statik analizi, 16 KB bellek sayfasını desteklemeyen 64 bit native kütüphaneleri bildirir (`STATIC-AND-NATIVE-002`).
 - Android: ekran okuyucunun adını okuyamadığı düğmeler uygulama başına tek bulguda bildirilir (`UX-A11Y-001`, ADR 0094).
+- iOS statik analizi eksik gizlilik bildirimini, eski SDK'yı ve çok eski en düşük iOS sürümünü bildirir (`STATIC-IOS-015…017`, ADR 0095).
 
 ### Değişti
 - Koşu boyunca uygulamanın tek ekranı görüldüyse rapor bunu sınırlama olarak yazar.

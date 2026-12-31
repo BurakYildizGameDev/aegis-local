@@ -8,7 +8,7 @@ from pathlib import Path
 
 # STATIC-IOS-006 yok: bağlayıcı iOS'ta PIE'yi kapatmaya izin vermez.
 BEKLENEN = {
-    "hatali": {f"STATIC-IOS-0{n}" for n in ("01", "02", "04", "05", "07", "08", "09", "10", "11", "12", "13")}
+    "hatali": {f"STATIC-IOS-0{n:02}" for n in (1, 2, 4, 5, 7, 8, 9, 10, 11, 12, 13, 15, 16, 17)}
     | {"STATIC-SECRET-AWS"},
     "duzgun": set(),
     "simulator": set(),

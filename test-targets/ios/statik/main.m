@@ -15,6 +15,7 @@ static NSString *const kAnahtar = @"AKIAQ7R2M9X4T8W6Z3LP";  // sahte
 @implementation Uygulama
 - (BOOL)application:(UIApplication *)app didFinishLaunchingWithOptions:(NSDictionary *)options {
     char hedef[64];
+    [NSUserDefaults.standardUserDefaults setBool:YES forKey:@"acildi"];  // nedeni gizlilik bildiriminde yazılmalı
     const char *ad = app.description.UTF8String;
 #ifdef HATALI
     strcpy(hedef, ad);  // SDK bunu __strcpy_chk'ye çevirir: denetimli sürüm STATIC-IOS-012 değildir

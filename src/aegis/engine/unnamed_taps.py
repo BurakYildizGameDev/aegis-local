@@ -45,6 +45,7 @@ def unnamed_taps(screen: ScreenState, screen_size: tuple[int, int] | None = None
         and e.bounds.area < MAX_COVER * area
         and not _clipped(e, lists, bottom)
         and not _squeezed(e)
+        and (_names_itself(e) or not _cut_at_side(e, screen, screen_size))
         and not any(_inside(e.locator.structural_path, path) for path in web)
         and not any(
             _inside(n.locator.structural_path, e.locator.structural_path) or _within(n.bounds, e.bounds)
@@ -102,14 +103,31 @@ def _bottom(screen: ScreenState, size: tuple[int, int] | None) -> int | None:
 def _squeezed(element: UIElement) -> bool:
     """Yer yetmeyince düğme ezilir ya da kesilir; alt öğedeki yazısı ağaçtan da düşer. Adını kendi taşıyan
     öğe (resim düğmesi, kimlikli Button) bu yolla adını yitirmez; kimliksiz Button Compose'dur."""
-    name = element.locator.class_name or ""
-    if name.endswith(("ImageButton", "ImageView")):
-        return False
-    if element.locator.resource_id and name.endswith("Button"):
+    if _names_itself(element):
         return False
     box = element.bounds
     short, long = sorted((box.x2 - box.x1, box.y2 - box.y1))
     return short < SQUEEZED_SIDE_PX or long > SQUEEZED_RATIO * short
+
+
+def _names_itself(element: UIElement) -> bool:
+    name = element.locator.class_name or ""
+    if name.endswith(("ImageButton", "ImageView")):
+        return True
+    return bool(element.locator.resource_id) and name.endswith("Button")
+
+
+def _cut_at_side(element: UIElement, screen: ScreenState, size: tuple[int, int] | None) -> bool:
+    """Ekranın yan kenarına değen, eninden uzun öğe: bir bölümü ekranın dışında kalmış olabilir."""
+    box = element.bounds
+    if box.x2 - box.x1 >= box.y2 - box.y1:
+        return False
+    if screen.viewport is not None:
+        return box.x1 <= screen.viewport.x1 or box.x2 >= screen.viewport.x2
+    if size is None:
+        return box.x1 <= 0
+    turned = max((e.bounds.x2 for e in screen.elements), default=0) > size[0]
+    return box.x1 <= 0 or box.x2 >= (size[1] if turned else size[0])
 
 
 def _screen_area(screen: ScreenState) -> int:

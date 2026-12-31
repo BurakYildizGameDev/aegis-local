@@ -92,6 +92,7 @@ hiçbir ADR değişmezse CI başarısız olur (`scripts/check_schema_adr.py`).
 | [0087](0087-emulator-cizim-secimi.md) | Emülatörün çizim yolu ayarlanabilir, ölümü adıyla söylenir | Önerildi | 28g |
 | [0094](0094-adsiz-dugme.md) | Adı olmayan düğmeler bildirilir (`UX-A11Y-001`) | Önerildi | 30 |
 | [0093](0093-ayar-degistir-geri-al.md) | Stres fazı sistem ayarını değiştirip geri alır | Önerildi | 29c |
+| [0095](0095-ios-magaza-denetimi.md) | iOS paketinde gizlilik bildirimi, SDK ve en düşük sürüm denetlenir (`STATIC-IOS-015…017`) | Önerildi | 31 |
 | [0092](0092-form-metni-kaybi.md) | Süreç ölünce kaybolan form metni bildirilir (`STAB-STATE-001`) | Önerildi | 29b |
 | [0090](0090-kendi-cizen-ekran.md) | Dokunulabilir öğe bildirmeyen ekrana ızgarayla dokunulur | Önerildi | 28m |
 | [0089](0089-kaosta-denenmemis-uc-nokta.md) | Ağ kaosunda denenmemiş uç nokta önce gelir | Önerildi | 28k |

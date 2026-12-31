@@ -125,6 +125,9 @@ rules:
   STATIC-IOS-012: info          # riskli C işlevleri
   STATIC-IOS-013: info          # Documents klasörü paylaşılıyor
   STATIC-IOS-014: medium        # kSecAttrAccessibleAlways
+  STATIC-IOS-015: low           # gizlilik bildiriminde eksik neden
+  STATIC-IOS-016: low           # eski SDK ile derlenmiş
+  STATIC-IOS-017: low           # en düşük iOS sürümü çok eski
   # ---- ortak sır tarayıcı (desene göre özelleştirilebilir, ör. STATIC-SECRET-AWS: critical)
   STATIC-SECRET-*: high
   STATIC-SECRET-GOOGLE-API: low     # istemcide olağan; kısıtlamaları kontrol edin (TDD-1 §13.5)
