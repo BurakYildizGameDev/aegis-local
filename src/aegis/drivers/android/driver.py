@@ -539,7 +539,7 @@ class AndroidDriver(BaseDriver):
     def launch(self) -> None:
         performer, _, _ = self._require()
         self._hold_settings(performer)
-        performer.launch()
+        self._record_app_start(performer.launch())
         self._hold_orientation()
 
     def _hold_settings(self, performer: InputPerformer) -> None:
@@ -596,8 +596,16 @@ class AndroidDriver(BaseDriver):
             performer, _, _ = self._require()
         else:
             raise DriverError(f"sıfırlama seviyesi desteklenmiyor: {level.value}")
-        performer.launch()
+        self._record_app_start(performer.launch())
         self._hold_orientation()
+
+    def _record_app_start(self, result: dict[str, Any]) -> None:
+        achieved = result.get("achieved", {})
+        total = achieved.get("total_time_ms")
+        if total is not None:
+            self._notices.append(
+                {"name": "app_start", "total_ms": int(total), "state": achieved.get("launch_state")}
+            )
 
     def _load_snapshot(self, name: str) -> None:
         """Snapshot'a döner: logcat okuyucuları ve uiautomator2 bağlantısı yeniden kurulur. Cihaz

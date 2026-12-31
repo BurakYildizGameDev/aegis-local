@@ -73,6 +73,7 @@ exit 0"""
 _BURST_STAMP = re.compile(r"^T(\d+\.\d+)\s*$", re.MULTILINE)
 BURST_TIMEOUT_S = 30.0  # aralıkların toplamına eklenir
 _TOTAL_TIME = re.compile(r"^TotalTime:\s*(\d+)", re.MULTILINE)
+_LAUNCH_STATE = re.compile(r"^LaunchState:\s*(COLD|WARM|HOT)\s*$", re.MULTILINE)
 _KEYS = {
     "enter": "enter",
     "tab": "tab",
@@ -679,7 +680,13 @@ class InputPerformer:
                 output = self._start_launcher("--activity-clear-task")
                 if "Error" in output:
                     raise DriverError(f"başlatılamadı: {output.strip()[-300:]}")
-            return {"achieved": {"total_time_ms": parse_total_time(output)}}
+            state_match = _LAUNCH_STATE.search(output)
+            return {
+                "achieved": {
+                    "total_time_ms": parse_total_time(output),
+                    "launch_state": state_match.group(1) if state_match else None,
+                }
+            }
         result = self.adb.shell(
             "monkey", "-p", self.app.package, "-c", "android.intent.category.LAUNCHER", "1", check=False
         )
