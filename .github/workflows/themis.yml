@@ -15,6 +15,9 @@ on:
       tohumlar:
         description: "Tohumlar (JSON)"
         default: "[1, 2, 3]"
+      araclar:
+        description: "Araçlar (JSON)"
+        default: '["aegis", "monkey"]'
   push:
     branches: ["tur/themis-*"]
 
@@ -94,7 +97,7 @@ jobs:
       matrix:
         tohum: ${{ fromJSON(inputs.tohumlar || '[1, 2, 3]') }}
         uygulama: ${{ fromJSON(needs.liste.outputs.uygulamalar) }}
-        arac: [aegis, monkey]
+        arac: ${{ fromJSON(inputs.araclar || '["aegis", "monkey"]') }}
     env:
       SURE: ${{ inputs.sure || '1800' }}
     steps:
