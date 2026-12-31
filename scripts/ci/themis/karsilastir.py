@@ -2,8 +2,9 @@
 
 Kullanım: python scripts/ci/themis/karsilastir.py <indirilen_dizin> [--md cikti.md]
 
-Dizinde `<uygulama>-<araç>-<tohum>` ve `<uygulama>-betik-<hata>` koşuları aranır. Çökme iki araçta da telefonun
-günlüğünden okunur, araçların kendi raporundan değil. AegisLocal için ayrıca hatanın rapora girip girmediği yazılır.
+Dizinde `<uygulama>-<araç>-<tohum>` ve `<uygulama>-betik-<hata>` koşuları aranır. Çökme iki araçta da
+telefonun günlüğünden okunur, araçların kendi raporundan değil. AegisLocal için ayrıca hatanın rapora girip
+girmediği yazılır.
 """
 
 from __future__ import annotations
