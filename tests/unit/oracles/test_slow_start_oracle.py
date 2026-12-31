@@ -95,3 +95,8 @@ def test_ignores_non_cold_and_other_events() -> None:
         )
         == []
     )
+
+
+def test_three_other_events_do_not_count() -> None:
+    """Başka adlı üç teknik olay açılış ölçümü sayılmaz."""
+    assert result(*[("other", "COLD", 9000)] * 3) == []
