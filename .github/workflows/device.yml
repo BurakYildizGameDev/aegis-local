@@ -114,7 +114,7 @@ jobs:
       - run: uv run pytest -m device -k "slow_cold or loses_its_save or broken_game" -q -rs --basetemp="$RUNNER_TEMP/pytest"
       - if: always()
         run: bash scripts/ci/speed.sh
-      - if: failure()
+      - if: always()
         uses: actions/upload-artifact@v7.0.2
         with:
           name: cihaz-testi-kayitlari
