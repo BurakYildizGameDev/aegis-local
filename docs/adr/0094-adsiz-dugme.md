@@ -37,3 +37,9 @@ satırlar ve boş metin alanları yanlışlıkla bildirilmişti.
 - Öğe kesinleştiği anda ekran görüntüsü alınır ve düğmeler kırmızı çerçeveyle işaretlenir (koşu başına en çok 6 görüntü).
 - Dokunma alanı boyutu, yinelenen adlar ve renk karşıtlığı bu kararın dışında.
 - Bulgu olmaması uygulamanın erişilebilir olduğunu göstermez; bulgu metni bunu söyler.
+
+## Ölçüm
+
+Daraltılmış kural 24 gerçek uygulamanın 14'ünde bulgu üretti (koşu 52878766178). 48 çerçeveli görüntüye elle bakıldı: işaretlenen
+düğmeler gerçekten adsızdı. İki istisna var: lablog'da içi boş bir kayıt kartı işaretlendi (tartışmalı), freeotp ekran
+görüntüsünü yasakladığı için doğrulanamadı.
