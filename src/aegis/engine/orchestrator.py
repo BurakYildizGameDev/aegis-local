@@ -136,7 +136,7 @@ UNSAMPLED = frozenset({RunState.COMPONENTS, RunState.NET_CHAOS, RunState.AUTHZ})
 SCREEN_HOLDERS = "activity_holders"  # (22d, ADR 0061) kapatılmış ekranı bellekte tutan
 # `technical` olaylarından oracle'lara verilenler.
 _ORACLE_NOTICES = frozenset(
-    {"tls_failed_client", CHAOS_LOADING, BLANK_SCREEN, SCREEN_HOLDERS, FORM_TEXT_LOST}
+    {"tls_failed_client", CHAOS_LOADING, BLANK_SCREEN, SCREEN_HOLDERS, FORM_TEXT_LOST, "app_start"}
 )
 _FAULT_TYPES = frozenset({"crash_managed", "crash_native", "anr"})
 # Olay günlüğünde uzun metinler kısaltılır (10.000 karakterlik payload'lar); tam değer payload_id +

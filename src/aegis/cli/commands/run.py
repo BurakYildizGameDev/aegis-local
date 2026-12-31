@@ -96,6 +96,7 @@ from aegis.oracles.offline_ads import OfflineAdsOracle
 from aegis.oracles.process_death import ProcessDeathOracle
 from aegis.oracles.provider import ProviderLeakOracle
 from aegis.oracles.save_file import SaveFileOracle
+from aegis.oracles.slow_start import SlowStartOracle
 from aegis.oracles.storage_plaintext import StoragePlaintextOracle
 from aegis.oracles.ui_stuck import UiStuckOracle
 from aegis.reporting.builder import SEVERITY_ORDER, build_report
@@ -143,6 +144,7 @@ def default_oracles(network: bool = False, first_party: Sequence[str] = ()) -> l
         AnrOracle(),
         ProcessDeathOracle(),
         MemoryTrendOracle(),
+        SlowStartOracle(),
         HandleTrendOracle(),
         CpuHangOracle(),
         UiStuckOracle(),
