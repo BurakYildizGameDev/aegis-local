@@ -43,7 +43,7 @@ def play(
             [
                 *(sys.executable, "-m", "aegis", "run", "-p", "android"),
                 *("-a", str(APKS / f"oyun-{flavor}-debug.apk"), "-c", str(config), "-d", str(duration)),
-                *("--seed", "1", "--fail-on", "none", "--out", str(tmp_path / "kosu")),
+                *("--seed", "2", "--fail-on", "none", "--out", str(tmp_path / "kosu")),
             ],
             cwd=ROOT,
             capture_output=True,
