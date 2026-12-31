@@ -14,11 +14,18 @@ Araç uygulamayı `am start -W` ile başlatıyor ve açılış süresini zaten o
 
 ## Karar
 
-- `PERF-START-001` (LOW, POSSIBLE) koşu sonunda, en az üç soğuk açılışın ortancası 5 saniye ya da üstündeyse bir kez bildirilir.
+- `PERF-START-001` (LOW, POSSIBLE) koşu sonunda, soğuk açılışların ortancası 5 saniye ya da üstündeyse bir kez bildirilir. Yalnız iki ölçüm
+  varsa ikisi de 5 saniyeye ulaşmalıdır.
 - Yalnız Android'in `LaunchState: COLD` dediği açılışlar sayılır; bu satırı yazmayan sürümlerde kural çalışmaz.
-- Koşuda kendiliğinden olan açılışlar ölçülür, ölçüm için ek açılış yapılmaz. Üçten az soğuk açılış varsa karar verilmez.
+- Koşuda kendiliğinden olan açılışlar ölçülür, ölçüm için ek açılış yapılmaz. Tek soğuk açılışla karar verilmez.
 
 ## Sınırlar
 
 - Emülatör telefondan yavaştır; bulgu bu yüzden "olası" sayılır ve açıklaması bunu yazar.
 - Süre ilk karenin çizilmesine kadardır; içeriğin sonradan yüklenmesi ölçülmez.
+
+## Ölçüm
+
+24 gerçek uygulama (koşu 52881303237): on dakikalık koşuların 19'unda yalnız iki soğuk açılış oldu; en az üç ölçüm isteyen
+ilk kural oralarda hiç karar veremiyordu, bu yüzden iki ölçüm de kabul edildi. Ortancalar 0,6 ile 2,0 saniye arasında, en
+yavaş tek açılış 2,3 saniye: yanlış bulgu yok. Yavaş açılan gerçek bir uygulamaya rastlanmadı.

@@ -25,8 +25,8 @@ class SlowStartOracle(Oracle):
 
     def finalize(self, ctx: OracleContext) -> list[FindingCandidate]:
         values = [value for _, value in self._measurements]
-        if len(values) < 3:
-            return []
+        if len(values) < 2 or (len(values) == 2 and min(values) < 5000):
+            return []  # iki ölçümde ortanca tek sıçramadan etkilenir: ikisi de yavaş olmalı
         ordered = sorted(values)
         middle = len(ordered) // 2
         median_ms = ordered[middle] if len(ordered) % 2 else (ordered[middle - 1] + ordered[middle]) / 2

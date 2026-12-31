@@ -27,10 +27,22 @@ def result(*items: tuple[str, str | None, int]) -> list[FindingCandidate]:
     return oracle.finalize(ctx)
 
 
-def test_requires_three_and_reports_at_threshold() -> None:
-    """Üçten az ölçümde bulgu yok; ortanca eşiğe ulaşınca bulgu üretilir."""
-    assert result(("app_start", "COLD", 6000), ("app_start", "COLD", 7000)) == []
-    found = result(("app_start", "COLD", 4999), ("app_start", "COLD", 5000), ("app_start", "COLD", 5001))
+def test_two_measurements_require_both_at_threshold() -> None:
+    """Tek ölçüm yetmez; iki ölçümün ikisi de 5000 ms olmalı."""
+    assert result(("app_start", "COLD", 9000)) == []
+    [finding] = result(("app_start", "COLD", 5000), ("app_start", "COLD", 5000))
+    assert "2 soğuk açılış" in finding.description
+    for values in ((4999, 9000), (9000, 4999), (4999, 5001)):
+        assert result(*(("app_start", "COLD", ms) for ms in values)) == []
+
+
+def test_three_measurements_use_median_threshold() -> None:
+    """Üç ölçümde ortanca 5000 ms ise bulgu üretilir."""
+    found = result(
+        ("app_start", "COLD", 4999),
+        ("app_start", "COLD", 5000),
+        ("app_start", "COLD", 9000),
+    )
     assert len(found) == 1
 
 
