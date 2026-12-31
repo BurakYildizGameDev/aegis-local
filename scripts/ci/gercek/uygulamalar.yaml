@@ -1,49 +1,163 @@
-# A-Faz 17 — gerçek uygulama turu. F-Droid'den, sürüm ve SHA-256 sabit (aynı APK her turda).
-# Adres: https://f-droid.org/repo/<paket>_<surum_kodu>.apk
-# ag: uygulamanın çalışmak için ağa ihtiyacı (bilgi; iki biçim de koşar).
-# ekran_agaci: false → uygulama erişilebilirlik ağacı vermiyor; kapsam ölçütü yerine sınırlama beklenir.
 uygulamalar:
-  markor:
-    paket: net.gsantner.markor
-    surum_kodu: 164
-    sha256: c29412e02d03e4f0511746a1bcef48c6b73fc1f70c1024fbf04903b0b3f4c485
-    arayuz: "Views (Java), düzenleyici"
+  persiancalendar:
+    paket: com.byagowi.persiancalendar
+    surum_kodu: 1020
+    dosya: com.byagowi.persiancalendar_1020.apk
+    sha256: bbd12819529102bc3849b70d119bb1cef72dbb1cbacb08ba7fee473c8f6167d4
+    arayuz: "Calendar & Agenda"
     ag: false
-  fossify-notes:
-    paket: org.fossify.notes
+  moneytracker:
+    paket: com.blogspot.e_kanivets.moneytracker
+    surum_kodu: 46
+    dosya: com.blogspot.e_kanivets.moneytracker_46.apk
+    sha256: faf689193af5f3db940091132f063913331144e63c258dca6d27216a73ae50c3
+    arayuz: "Finance Manager"
+    ag: true
+  quillpad:
+    paket: io.github.quillpad
+    surum_kodu: 58
+    dosya: io.github.quillpad_58.apk
+    sha256: 2a04f693f760084058896551f7cb1dd6b6c0149ea8ddfabde8a09aeb8960996d
+    arayuz: "Note"
+    ag: true
+  timetracker:
+    paket: com.razeeman.util.simpletimetracker
+    surum_kodu: 157
+    dosya: com.razeeman.util.simpletimetracker_157.apk
+    sha256: 89330e8372d24402ce8db45c9a225c80069f9b95e7c4859088765fd07edbf836
+    arayuz: "Time Tracker"
+    ag: false
+  chess:
+    paket: jwtc.android.chess
+    surum_kodu: 336
+    dosya: jwtc.android.chess_336.apk
+    sha256: 93eb5ccb04247b0a1ede0a34b08397fdc3b7e279ffcaf0e81433cb388e9b0a9c
+    arayuz: "Board Game"
+    ag: true
+  deskclock:
+    paket: com.best.deskclock
+    surum_kodu: 2041
+    dosya: com.best.deskclock_2041.apk
+    sha256: 77ff5df28f7ac038df3b47adfe5a1ef2305f4a7c3d4b8ddb4ddf134c514abfab
+    arayuz: "Alarm Clock"
+    ag: false
+  quickdic:
+    paket: de.reimardoeffinger.quickdic
+    surum_kodu: 136
+    dosya: de.reimardoeffinger.quickdic_136.apk
+    sha256: 1f6d707595819af838e2961902453206c9203dacbd295c9f0500f251b3720231
+    arayuz: "Reading"
+    ag: true
+  tasks:
+    paket: org.tasks
+    surum_kodu: 151414
+    dosya: org.tasks_151414.apk
+    sha256: fdd4218676647140275706018a5e8f7ef94047d73bd40a25c4db75cfc0a11611
+    arayuz: "Task"
+    ag: true
+  imagepipe:
+    paket: de.kaffeemitkoffein.imagepipe
+    surum_kodu: 57
+    dosya: de.kaffeemitkoffein.imagepipe_57.apk
+    sha256: 7967bc32210508dc6a71494c80f04fd947a5317d7b18e01b920503d59a4a4d7c
+    arayuz: "Graphics"
+    ag: false
+  monly:
+    paket: org.asafonov.monly
+    surum_kodu: 53
+    dosya: org.asafonov.monly_53.apk
+    sha256: 75ccfb66b9788290c3b8077d5c95a9c3c2384e153298360f21eace241ccbdf12
+    arayuz: "Finance Manager"
+    ag: true
+  privacyfriendlynotes:
+    paket: org.secuso.privacyfriendlynotes
+    surum_kodu: 105
+    dosya: org.secuso.privacyfriendlynotes_105.apk
+    sha256: 71e874f45fa4655f14296fce13791a82f994ea9bc26699f433383f0b4d334037
+    arayuz: "Note"
+    ag: false
+  paseo:
+    paket: ca.chancehorizon.paseo
+    surum_kodu: 10801
+    dosya: ca.chancehorizon.paseo_10801.apk
+    sha256: d14085e8a7db405c84348813628c4777525e8b48610fda24145da9d9f8286203
+    arayuz: "Sports & Health"
+    ag: false
+  vibecheck-private-mood-tracker:
+    paket: com.aradar.vibecheck
+    surum_kodu: 4
+    dosya: com.aradar.vibecheck_4.apk
+    sha256: e147b7591c8276f3e817ebe785c71a25ca2540ac5d1c3d97b62ad1116091b3a1
+    arayuz: "Health Manager"
+    ag: false
+  halachic-prayer-times:
+    paket: net.sf.times
+    surum_kodu: 1501
+    dosya: net.sf.times_1501.apk
+    sha256: 6f257de13d3ffb0e72f5d703f6575fd52c6e3e61995c5777c0c5c85f69935913
+    arayuz: "Religion"
+    ag: true
+  lablog:
+    paket: si.uni_lj.fe.lablog
+    surum_kodu: 16
+    dosya: si.uni_lj.fe.lablog_16.apk
+    sha256: 994ca5ff311f6caef80adfa325c60f0561524f44a324e96b1a5246e762a4dfc2
+    arayuz: "Writing"
+    ag: true
+  graded-grade-tracker:
+    paket: com.NightDreamGames.Grade.ly
+    surum_kodu: 322
+    dosya: com.NightDreamGames.Grade.ly_322.apk
+    sha256: c05003a177b5898763dbff1dcd4ae85022bcee8733897acb6e2ef594f15fdfbe
+    arayuz: "Science & Education"
+    ag: false
+  pocket-sense:
+    paket: ace.software.pocketsense
+    surum_kodu: 15313
+    dosya: ace.software.pocketsense_15313.apk
+    sha256: 54240e80f241fd1f986a6d91074ff2af714ec201bae26a70036419b7ec67b64c
+    arayuz: "Finance Manager"
+    ag: true
+  bined-hex-editor:
+    paket: org.exbin.bined.editor.android
+    surum_kodu: 21
+    dosya: org.exbin.bined.editor.android_21.apk
+    sha256: edee52e42c3fdaf2b1371ad61d0a5a143da488215a3793c303049d53f408ef7e
+    arayuz: "Development"
+    ag: false
+  podcini-a-extensible-media-instrument:
+    paket: ac.mdiq.Podcini.A
+    surum_kodu: 173
+    dosya: ac.mdiq.Podcini.A_173.apk
+    sha256: 10d320ee55694ccac5afac07cb6d2bb00401c7536e65124cfb4c9518344ced04
+    arayuz: "Podcast"
+    ag: true
+  soothing-noise-player:
+    paket: ie.delilahsthings.soothingloop
+    surum_kodu: 18
+    dosya: ie.delilahsthings.soothingloop_18.apk
+    sha256: 8c37de51cd8532e84bd8968e140730f26227ff0879bc10c5904b9784fe7592df
+    arayuz: "Ambient Sound"
+    ag: false
+  autu-mandu:
+    paket: org.juanro.autumandu
+    surum_kodu: 610
+    dosya: org.juanro.autumandu_610.apk
+    sha256: 734fd240b2f026007fc4f4434f2c75207456f5d2934d49930947eb4c0246418c
+    arayuz: "Finance Manager"
+    ag: true
+  malarm:
+    paket: com.malarm
     surum_kodu: 13
-    sha256: 5a56e0e39cc488e1f3b947d3801006d3b7450ec73c67f03195c64c5fd3b6bced
-    arayuz: "Views (Kotlin)"
+    dosya: com.malarm_13.apk
+    sha256: 5fded41cbfd1cdc4691f102a092d9b67e15dd03e99627f1f7c7c3da9c078cb43
+    arayuz: "Alarm Clock"
     ag: false
-  antennapod:
-    paket: de.danoeh.antennapod
-    surum_kodu: 3130095
-    sha256: 61ebc5e7fba80c671e227363dd43b62ee0a1b572a5dcb66593877a9131765b95
-    arayuz: "Views, karmaşık gezinme"
-    ag: true
-  fdroid:
-    paket: org.fdroid.fdroid
-    surum_kodu: 2000053
-    sha256: dac55a0d17b1edf7e7286b48cfbd70c7c52fbb32a00af062c68830a437c47959
-    arayuz: "Views + Compose"
-    ag: true
   feeder:
     paket: com.nononsenseapps.feeder
     surum_kodu: 4191
     sha256: 6f52c11138b230d81ccaf2a73ffa1d8fcf036e6be90be8622dfa3ae2d8aee2f8
     arayuz: "Compose"
-    ag: true
-  libresudoku:
-    paket: com.kaajjo.libresudoku
-    surum_kodu: 22
-    sha256: 1e93d2be2e234cdb2e38c79c539542a72cbe0330a0d1da1eeb0c8ce544e12d57
-    arayuz: "Compose, ızgara"
-    ag: false
-  wikipedia:
-    paket: org.wikipedia
-    surum_kodu: 50622
-    sha256: 16741bce50de62cd50dee015d4ff1d48708aabd5233760d36b3601903e37212f
-    arayuz: "Views + WebView"
     ag: true
   keepassdx:
     paket: com.kunzisoft.keepass.libre
@@ -51,16 +165,3 @@ uygulamalar:
     sha256: cde526a573655712f2de40103bf42933d2379157416438f2ef6b3e8dbb4d4ea4
     arayuz: "Views; gizlilik negatif kontrolü"
     ag: false
-  localsend:
-    paket: org.localsend.localsend_app
-    surum_kodu: 651
-    sha256: 6eabd6a6074b2f03632cf521244d4d972bfdd4b9e9dfd201002cb9240930359b
-    arayuz: "Flutter"
-    ag: true
-  puzzles:
-    paket: name.boyle.chris.sgtpuzzles
-    surum_kodu: 149
-    sha256: 6b36d5537984523c57984a784156eb853a92c940fded286483687484f3d652e4
-    arayuz: "Özel çizim (canvas)"
-    ag: false
-    ekran_agaci: false
