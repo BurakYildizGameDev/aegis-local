@@ -1,7 +1,9 @@
 package com.aegis.oyun
 
 import android.app.Activity
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -21,6 +23,8 @@ import org.json.JSONObject
 class OyunActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (BuildConfig.HATA == "yavas" && ilkEkran) Thread.sleep(YAVAS_MS)
+        ilkEkran = false
         Kayit.ac(filesDir)
         setContentView(OyunView(this))
     }
@@ -32,6 +36,11 @@ class OyunActivity : Activity() {
 
     @Deprecated("Oyun geri tuşunu kendisi yutar")
     override fun onBackPressed() = Unit
+}
+
+/** Gelen yayını sessizce kabul eder. */
+class OdulReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) = Unit
 }
 
 /** İlerleme kaydı. Bozuk sürüm dosyayı önce boşaltır, içeriği çok sonra yazar: arada kapatılırsa kayıt kaybolur. */
@@ -84,6 +93,8 @@ private object Kayit {
 private const val DONMA_MS = 75_000L
 private const val SIYAH_MS = 30_000L
 private const val KARE_MS = 50L
+private const val YAVAS_MS = 7_000L
+private var ilkEkran = true // süreç başına bir kez: yalnız soğuk açılış yavaşlar
 private val BASLANGIC = SystemClock.elapsedRealtime()
 
 private class OyunView(context: Context) : SurfaceView(context), SurfaceHolder.Callback {

@@ -16,6 +16,9 @@
     <string name="cancel">Vazgeç</string>
     <string name="profile_button">Profil</string>
     <string name="profile_hint">Görünen ad</string>
+    <string name="profile_info">Profil hakkında</string>
+    <string name="profile_info_text">Ad yalnız bu telefonda görünür</string>
+    <string name="profile_photo_text">Fotoğraf eklenemiyor</string>
     <string name="logout">Çıkış</string>
     <string name="login_error">E-posta veya parola hatalı</string>
     <string name="search_hint">Notlarda ara</string>

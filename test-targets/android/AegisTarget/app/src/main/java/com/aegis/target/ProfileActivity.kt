@@ -3,11 +3,13 @@ package com.aegis.target
 import android.app.Activity
 import android.os.Bundle
 import android.widget.Button
+import android.widget.ImageButton
 import android.widget.Toast
 
 /**
  * BİLEREK HATALI — **X14** (Faz 29d): ad alanının durumu saklanmaz (`saveEnabled="false"`). Arka planda
  * kapatılan ya da yeniden kurulan ekran boş döner → STAB-STATE-001.
+ * **X16** (Faz 34): fotoğraf düğmesinin adı yok → UX-A11Y-001. **X17** (Faz 34): bilgi düğmesi 32 dp → UX-A11Y-002.
  */
 class ProfileActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -15,6 +17,12 @@ class ProfileActivity : Activity() {
         setContentView(R.layout.activity_profile)
         findViewById<Button>(R.id.profile_save).setOnClickListener {
             Toast.makeText(this, R.string.saved, Toast.LENGTH_SHORT).show()
+        }
+        findViewById<ImageButton>(R.id.profile_photo).setOnClickListener {
+            Toast.makeText(this, R.string.profile_photo_text, Toast.LENGTH_SHORT).show()
+        }
+        findViewById<ImageButton>(R.id.profile_info).setOnClickListener {
+            Toast.makeText(this, R.string.profile_info_text, Toast.LENGTH_SHORT).show()
         }
     }
 }

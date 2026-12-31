@@ -45,6 +45,8 @@ extra:      # TDD-2 §15.2 listesinde olmayan, faz kabulü için eklenmiş hatal
   - {id: X13, rule_id: NET-CHAOS-002, hint: "Arama isteği başarısız olunca yüklenme göstergesi kapanmıyor", match: "SearchActivity", via: net_chaos, requires: [network], status: verified, inject: A14, verify: [A14]}
   - {id: X14, rule_id: STAB-STATE-001, hint: "ProfileActivity: ad alanı saveEnabled=false → süreç ölünce metin kaybolur", match: "ProfileActivity", via: stress, status: verified, inject: "29d", verify: ["29d"]}
   - {id: X15, rule_id: STAB-STATE-001, hint: "NativeActivity: Compose alanı remember ile tutuluyor (rememberSaveable değil) → süreç ölünce metin kaybolur", match: "NativeActivity", via: stress, status: verified, inject: A6, verify: ["29e"]}
+  - {id: X16, rule_id: UX-A11Y-001, hint: "ProfileActivity: fotoğraf düğmesinin contentDescription'ı yok", match: "profile_photo", via: explore, status: injected, inject: "34", verify: ["34"]}
+  - {id: X17, rule_id: UX-A11Y-002, hint: "ProfileActivity: bilgi düğmesi 32×32 dp", match: "profile_info", via: explore, status: injected, inject: "34", verify: ["34"]}
 negative:   # BULUNMAMASI gerekenler (yanlış pozitif kontrolü)
   - {rule_id: NET-TLS-001, reason: "debug-overrides ile CA güvenilir olmalı", status: verified}
   - {rule_id: PRIV-STORE-001, match: "secure_prefs", location: "EncryptedSharedPreferences 'secure_prefs'", status: verified}
@@ -53,3 +55,5 @@ negative:   # BULUNMAMASI gerekenler (yanlış pozitif kontrolü)
   - {rule_id: AUTHZ-IDOR-002, match: "GET /admin/stats", reason: "kayıt göstermeyen istek ikinci kullanıcıyla denenmez", status: verified}
   - {rule_id: STAB-STATE-001, match: ".MainActivity", reason: "not düzenleyici yazılanı saklar", status: verified}
   - {rule_id: STAB-STATE-001, match: "SearchActivity", reason: "arama alanı değerlendirilmez", status: verified}
+  - {rule_id: UX-A11Y-001, match: "profile_info", reason: "küçük düğmenin adı var", status: verified}
+  - {rule_id: UX-A11Y-002, match: "profile_photo", reason: "adsız düğme 56 dp", status: verified}
