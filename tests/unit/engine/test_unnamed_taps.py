@@ -63,8 +63,9 @@ def _screen(
     foreground_app: str = APP,
     is_target_app: bool = True,
     tree_available: bool = True,
+    viewport: Bounds | None = VIEWPORT,
 ) -> ScreenState:
-    """1080x2400 görünüm alanıyla ScreenState üretir."""
+    """Varsayılan 1080x2400 görünüm alanıyla ScreenState üretir."""
     return ScreenState(
         screen_hash=screen_hash,
         abstraction_level=1,
@@ -74,7 +75,7 @@ def _screen(
         elements=elements,
         tree_available=tree_available,
         captured_at=0.0,
-        viewport=VIEWPORT,
+        viewport=viewport,
     )
 
 
@@ -189,14 +190,14 @@ def test_non_button_or_inactive_elements_are_skipped(
 @pytest.mark.parametrize(
     ("bounds", "reported"),
     [
-        pytest.param(Bounds(x1=100, y1=100, x2=115, y2=200), False, id="width-15px"),
-        pytest.param(Bounds(x1=100, y1=100, x2=200, y2=115), False, id="height-15px"),
-        pytest.param(Bounds(x1=100, y1=100, x2=116, y2=200), True, id="width-16px"),
-        pytest.param(Bounds(x1=100, y1=100, x2=116, y2=116), True, id="square-16px"),
+        pytest.param(Bounds(x1=100, y1=100, x2=123, y2=200), False, id="width-23px"),
+        pytest.param(Bounds(x1=100, y1=100, x2=200, y2=123), False, id="height-23px"),
+        pytest.param(Bounds(x1=100, y1=100, x2=124, y2=200), True, id="width-24px"),
+        pytest.param(Bounds(x1=100, y1=100, x2=124, y2=124), True, id="square-24px"),
     ],
 )
 def test_minimum_short_side_threshold(bounds: Bounds, reported: bool) -> None:
-    """Kısa kenarı 15 px olan elenir, 16 px olan bildirilir."""
+    """Kısa kenarı 23 px olan elenir, 24 px olan bildirilir."""
     button = _elem(bounds=bounds)
     expected = [button] if reported else []
     assert unnamed_taps(_screen(button)) == expected
@@ -206,8 +207,9 @@ def test_minimum_short_side_threshold(bounds: Bounds, reported: bool) -> None:
     ("bounds", "reported"),
     [
         # 1080x2400 = 2_592_000 px²; dörtte biri 648_000 px² (540x1200).
-        pytest.param(Bounds(x1=0, y1=0, x2=540, y2=1200), False, id="exact-quarter"),
-        pytest.param(Bounds(x1=0, y1=0, x2=540, y2=1199), True, id="just-under-quarter"),
+        # y1=100 ile üst kenardan uzak tutulur; yalnızca alan eşiği sınanır.
+        pytest.param(Bounds(x1=0, y1=100, x2=540, y2=1300), False, id="exact-quarter"),
+        pytest.param(Bounds(x1=0, y1=100, x2=540, y2=1299), True, id="just-under-quarter"),
     ],
 )
 def test_maximum_screen_coverage_threshold(bounds: Bounds, reported: bool) -> None:
@@ -215,6 +217,89 @@ def test_maximum_screen_coverage_threshold(bounds: Bounds, reported: bool) -> No
     button = _elem(bounds=bounds)
     expected = [button] if reported else []
     assert unnamed_taps(_screen(button)) == expected
+
+
+def test_empty_clickable_text_view_is_not_reported() -> None:
+    """Boş metinli dokunulabilir TextView (ElementType.TEXT) bildirilmez."""
+    label = _elem(
+        element_type=ElementType.TEXT,
+        class_name="android.widget.TextView",
+        text="",
+        clickable=True,
+    )
+    assert unnamed_taps(_screen(label)) == []
+
+
+@pytest.mark.parametrize(
+    ("bounds", "reported"),
+    [
+        pytest.param(Bounds(x1=40, y1=0, x2=140, y2=100), False, id="touching-top"),
+        pytest.param(Bounds(x1=40, y1=1, x2=140, y2=101), True, id="inside-top"),
+        pytest.param(Bounds(x1=40, y1=2300, x2=140, y2=2400), False, id="touching-bottom"),
+        pytest.param(Bounds(x1=40, y1=2299, x2=140, y2=2399), True, id="inside-bottom"),
+    ],
+)
+def test_screen_edge_clipping(bounds: Bounds, reported: bool) -> None:
+    """Ekranın üst ya da alt kenarına değen öğe bildirilmez; 1 px içerideki bildirilir."""
+    button = _elem(bounds=bounds)
+    expected = [button] if reported else []
+    assert unnamed_taps(_screen(button)) == expected
+
+
+def test_bottom_edge_without_viewport_uses_screen_size_and_orientation() -> None:
+    """viewport=None iken screen_size ve yön alt kenarı belirler; ikisi de yoksa denetlenmez."""
+    size = (1080, 2400)
+
+    # Dikey yön: alt kenar 2400.
+    portrait_edge = _elem(bounds=Bounds(x1=40, y1=2300, x2=140, y2=2400))
+    portrait_inside = _elem(bounds=Bounds(x1=40, y1=2299, x2=140, y2=2399))
+    assert unnamed_taps(_screen(portrait_edge, viewport=None), screen_size=size) == []
+    assert unnamed_taps(_screen(portrait_inside, viewport=None), screen_size=size) == [portrait_inside]
+
+    # Yatay yön: bir öğenin x2'si 1080'i geçince alt kenar 1080 olur.
+    wide = _elem(
+        path="0/0",
+        element_type=ElementType.CONTAINER,
+        class_name="android.view.ViewGroup",
+        clickable=False,
+        bounds=Bounds(x1=0, y1=0, x2=1200, y2=100),
+    )
+    landscape_edge = _elem(path="0/1", bounds=Bounds(x1=40, y1=980, x2=140, y2=1080))
+    landscape_inside = _elem(path="0/1", bounds=Bounds(x1=40, y1=979, x2=140, y2=1079))
+    assert unnamed_taps(_screen(wide, landscape_edge, viewport=None), screen_size=size) == []
+    assert unnamed_taps(_screen(wide, landscape_inside, viewport=None), screen_size=size) == [
+        landscape_inside
+    ]
+
+    # viewport ve screen_size yoksa alt kenar denetlenmez.
+    assert unnamed_taps(_screen(portrait_edge, viewport=None), screen_size=None) == [portrait_edge]
+
+
+@pytest.mark.parametrize(
+    ("path", "bounds", "reported"),
+    [
+        pytest.param("0/2/0", Bounds(x1=200, y1=200, x2=400, y2=300), False, id="touching-top"),
+        pytest.param("0/2/0", Bounds(x1=200, y1=1700, x2=400, y2=1800), False, id="touching-bottom"),
+        pytest.param("0/2/0", Bounds(x1=200, y1=201, x2=400, y2=301), True, id="inside-clear"),
+        pytest.param("0/2/0", Bounds(x1=100, y1=400, x2=300, y2=500), False, id="touching-left-only"),
+        pytest.param("0/2/0", Bounds(x1=700, y1=400, x2=900, y2=500), False, id="touching-right-only"),
+        pytest.param("0/2/0", Bounds(x1=100, y1=400, x2=900, y2=500), True, id="full-width-row"),
+        pytest.param("0/3", Bounds(x1=200, y1=200, x2=400, y2=300), True, id="outside-list"),
+    ],
+)
+def test_scrollable_container_edge_clipping(path: str, bounds: Bounds, reported: bool) -> None:
+    """Kaydırılan kap kenarına değen düğme elenir; tam genişlikte satır ve dışındaki düğme bildirilir."""
+    scroller = _elem(
+        path="0/2",
+        element_type=ElementType.LIST,
+        class_name="androidx.recyclerview.widget.RecyclerView",
+        clickable=False,
+        scrollable=True,
+        bounds=Bounds(x1=100, y1=200, x2=900, y2=1800),
+    )
+    button = _elem(path=path, bounds=bounds)
+    expected = [button] if reported else []
+    assert unnamed_taps(_screen(scroller, button)) == expected
 
 
 def test_element_inside_webview_is_not_reported() -> None:
@@ -277,6 +362,7 @@ def test_tracker_requires_two_sightings_and_reports_item_fields() -> None:
             "resource_id": "com.example.app:id/btn_close",
             "class_name": "android.widget.ImageButton",
             "bounds": {"x1": 20, "y1": 40, "x2": 100, "y2": 120},
+            "count": 1,
         }
     ]
 
@@ -384,3 +470,86 @@ def test_tracker_caps_reported_items_at_twenty() -> None:
     assert summary is not None
     assert summary["total"] == 25
     assert len(summary["items"]) == 20
+
+
+def test_tracker_groups_idless_buttons_in_same_container() -> None:
+    """Kimliksiz, aynı kap ve sınıftaki 12 düğme tek küme (count=12) olur."""
+    buttons = tuple(
+        _elem(
+            path=f"0/1/{i}",
+            resource_id=None,
+            class_name="android.widget.ImageButton",
+            bounds=Bounds(
+                x1=40 + (i % 4) * 120,
+                y1=100 + (i // 4) * 120,
+                x2=120 + (i % 4) * 120,
+                y2=180 + (i // 4) * 120,
+            ),
+        )
+        for i in range(12)
+    )
+    screen = _screen(*buttons, screen_hash="h_pad")
+    tracker = UnnamedTaps()
+
+    tracker.observe(screen)
+    tracker.observe(screen)
+
+    summary = tracker.summary()
+    assert summary is not None
+    assert summary["total"] == 1
+    assert len(summary["items"]) == 1
+    assert summary["items"][0]["count"] == 12
+
+
+def test_tracker_separates_different_containers_and_resource_ids() -> None:
+    """Farklı kaptaki kimliksiz düğmeler ve farklı resource_id'li düğmeler ayrı kümedir."""
+    first_box = _elem(path="0/1/0", resource_id=None, bounds=Bounds(x1=40, y1=100, x2=120, y2=180))
+    other_box = _elem(path="0/2/0", resource_id=None, bounds=Bounds(x1=40, y1=220, x2=120, y2=300))
+    screen_containers = _screen(first_box, other_box, screen_hash="h_containers")
+    container_tracker = UnnamedTaps()
+    container_tracker.observe(screen_containers)
+    container_tracker.observe(screen_containers)
+
+    container_summary = container_tracker.summary()
+    assert container_summary is not None
+    assert container_summary["total"] == 2
+    assert [item["count"] for item in container_summary["items"]] == [1, 1]
+
+    btn_a = _elem(
+        path="0/1/0",
+        resource_id="com.example.app:id/btn_a",
+        bounds=Bounds(x1=40, y1=100, x2=120, y2=180),
+    )
+    btn_b = _elem(
+        path="0/1/1",
+        resource_id="com.example.app:id/btn_b",
+        bounds=Bounds(x1=160, y1=100, x2=240, y2=180),
+    )
+    screen_ids = _screen(btn_a, btn_b, screen_hash="h_ids")
+    id_tracker = UnnamedTaps()
+    id_tracker.observe(screen_ids)
+    id_tracker.observe(screen_ids)
+
+    id_summary = id_tracker.summary()
+    assert id_summary is not None
+    assert id_summary["total"] == 2
+    assert [item["count"] for item in id_summary["items"]] == [1, 1]
+
+
+def test_observe_returns_confirmed_elements_once_and_skips_named() -> None:
+    """observe() ilk görülmede [], ikincide kesinleşeni, üçüncüde yine [] döner; adlı öğe dönmez."""
+    button = _elem(path="0/1", resource_id="com.example.app:id/btn_only_once")
+    screen = _screen(button, screen_hash="h_once")
+    tracker = UnnamedTaps()
+
+    assert tracker.observe(screen) == []
+    assert tracker.observe(screen) == [button]
+    assert tracker.observe(screen) == []
+
+    # Önceden adıyla görülen öğe sonraki adsız gözlemlerde kesinleşmiş olarak dönmez.
+    named_btn = _elem(path="0/2", resource_id="com.example.app:id/btn_named", content_desc="Tamam")
+    unnamed_btn = _elem(path="0/2", resource_id="com.example.app:id/btn_named")
+    named_tracker = UnnamedTaps()
+    assert named_tracker.observe(_screen(named_btn, screen_hash="h_named")) == []
+    assert named_tracker.observe(_screen(unnamed_btn, screen_hash="h_named")) == []
+    assert named_tracker.observe(_screen(unnamed_btn, screen_hash="h_named")) == []

@@ -52,7 +52,7 @@ def unnamed_taps(screen: ScreenState, screen_size: tuple[int, int] | None = None
 
 def _is_button(element: UIElement, app: str) -> bool:
     """Onay kutusu ve anahtarın adı çoğu zaman yanındaki yazıdır; yazı alanının adı ipucudur. İkisi de ayrı
-    kural ister, burada sayılmaz. Yazısı boş metin öğesi de sayılmaz: içeriği o an boştur, adı eksik değildir."""
+    kural ister, burada sayılmaz. Yazısı boş metin öğesi de sayılmaz: içeriği o an boştur."""
     return (
         element.clickable
         and element.enabled
@@ -75,7 +75,7 @@ def _within(inner: Bounds, outer: Bounds) -> bool:
 
 
 def _clipped(element: UIElement, lists: list[UIElement], bottom: int | None) -> bool:
-    """Öğenin bir kısmı kaydırılan alanın ya da ekranın dışında mı kaldı? Yazısı görünmeyen kısımda olabilir."""
+    """Öğe kaydırılan alanın ya da ekranın kenarında mı kesildi? Yazısı görünmeyen kısımda olabilir."""
     box = element.bounds
     if box.y1 <= 0 or (bottom is not None and box.y2 >= bottom):
         return True

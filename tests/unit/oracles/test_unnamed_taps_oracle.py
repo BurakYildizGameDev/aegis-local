@@ -16,13 +16,18 @@ from .test_a6_oracles import RecentCtx, ev
 
 
 def item(
-    resource_id: str | None = "p:id/action", class_name: str = "android.widget.Button", index: int = 0
+    resource_id: str | None = "p:id/action",
+    class_name: str = "android.widget.Button",
+    index: int = 0,
+    count: int = 1,
 ) -> dict[str, Any]:
+    """Sınama için tek bir adsız öğe sözlüğü üretir."""
     return {
         "window_name": ".Home",
         "resource_id": resource_id or "",
         "class_name": class_name,
         "bounds": {"x1": index * 30, "y1": 20, "x2": index * 30 + 24, "y2": 44},
+        "count": count,
     }
 
 
@@ -73,19 +78,43 @@ def test_description_shows_window_identity_and_bounds() -> None:
 
 
 def test_description_limits_items_but_extra_keeps_all_and_total() -> None:
+    """Açıklama ilk 10 yeri yazar, fazlasını 'yer daha' der; başlık düğme sayısını gösterir."""
     rows = [item(f"p:id/tap_{n}", index=n) for n in range(12)]
     [candidate] = UnnamedTapsOracle().on_event(
         RecentCtx([]), ev("technical", name="unnamed_taps", total=12, items=rows)
     )
     assert "12 öğe" in candidate.title
-    assert "2 öğe daha" in candidate.description
+    assert "2 yer daha" in candidate.description
     assert "tap_9" in candidate.description
     assert "tap_10" not in candidate.description
     assert candidate.extra["items"] == rows
+    assert candidate.extra["buttons"] == 12
     [larger] = UnnamedTapsOracle().on_event(
         RecentCtx([]), ev("technical", name="unnamed_taps", total=15, items=rows)
     )
     assert "15 öğe" in larger.title
+    assert larger.extra["buttons"] == 15
+
+
+def test_grouped_item_count_is_shown_in_title_description_and_extra() -> None:
+    """count=12 olan tek öğe başlık ve açıklamada belirtilir; count=1 iken küme sözü geçmez."""
+    oracle = UnnamedTapsOracle()
+    grouped_item = item(None, "android.widget.ImageButton", count=12)
+    [grouped] = oracle.on_event(
+        RecentCtx([]), ev("technical", name="unnamed_taps", total=1, items=[grouped_item])
+    )
+    assert "12 öğe" in grouped.title
+    assert "aynı yerde 12 düğme" in grouped.description
+    assert grouped.extra["buttons"] == 12
+    assert grouped.extra["total"] == 1
+
+    single_item = item("p:id/close", count=1)
+    [single] = oracle.on_event(
+        RecentCtx([]), ev("technical", name="unnamed_taps", total=1, items=[single_item])
+    )
+    assert "1 öğe" in single.title
+    assert "aynı yerde" not in single.description
+    assert single.extra["buttons"] == 1
 
 
 def test_description_does_not_claim_legal_compliance() -> None:
