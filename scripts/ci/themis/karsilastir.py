@@ -174,7 +174,7 @@ def _hucre(kosular: list[Kosu], hata: str) -> str:
 
 def tablo(kosular: list[Kosu], liste: dict[str, Any]) -> str:
     cikti = [
-        "| Hata | Uygulama | Betikle üretildi | AegisLocal | Rapora girdi | Monkey |",
+        "| Hata | Uygulama | Android 11'de üretildi | AegisLocal | Rapora girdi | Monkey |",
         "|---|---|---|---|---|---|",
     ]
     en_az_bir: dict[str, set[str]] = {arac: set() for arac in ARACLAR}

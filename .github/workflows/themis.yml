@@ -1,7 +1,7 @@
 name: Themis
 
 # Dış ölçüm (ADR 0098): Themis'in bilinen çökmelerinde AegisLocal ile Monkey yan yana. Elle ya da `tur/themis-*` dalından.
-#   betik: her hata Themis'in kendi betiğiyle bu Android sürümünde yeniden üretiliyor mu?
+#   betik: her hata Themis'in betiği ya da kendi adımlarımızla bu Android sürümünde yeniden üretiliyor mu?
 #   kosu: uygulama × araç × tohum; iki araç aynı süre, aynı emülatör, aynı izinler ve dosyalar, ağ kapalı.
 on:
   workflow_dispatch:
@@ -49,7 +49,7 @@ jobs:
           {
             echo "asama=$ASAMA"
             echo "uygulamalar=$(jq -c 'keys' liste.json)"
-            echo "betikler=$(jq -c '[to_entries[] | .key as $u | .value.hatalar | to_entries[] | select(.value.betik) | {uygulama: $u, hata: .key}]' liste.json)"
+            echo "betikler=$(jq -c '[to_entries[] | .key as $u | .value.hatalar | to_entries[] | {uygulama: $u, hata: .key}]' liste.json)"
           } | tee -a "$GITHUB_OUTPUT"
 
   betik:
