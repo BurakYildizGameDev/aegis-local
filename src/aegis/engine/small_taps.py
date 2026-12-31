@@ -2,7 +2,8 @@
 
 Android erişilebilirlik yönergesi dokunma hedeflerinin en az 48x48 dp olmasını bekler. `small_taps` tek bir
 ekrandaki küçük hedefleri seçer, `SmallTaps` koşu boyunca izler. Kırpılmış kenar öğeleri, çok ince
-çizgiler, metin içi bağlantılar, WebView içeriği ve yeterince büyük dokunulabilir üst öğelerin içindeki alt öğeler sayılmaz.
+çizgiler, metin içi bağlantılar, WebView içeriği ve yeterince büyük dokunulabilir üst öğelerin içindeki
+alt öğeler sayılmaz.
 """
 
 from __future__ import annotations
