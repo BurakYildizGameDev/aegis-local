@@ -8,7 +8,7 @@ import yaml
 
 PATH = Path(__file__).resolve().parents[2] / "test-targets/android/AegisTarget/expected_findings.yaml"
 STATUSES = {"planned", "injected", "verified"}
-PHASES = {f"A{n}" for n in range(17)} | {"29d", "29e", "34"}
+PHASES = {f"A{n}" for n in range(17)} | {"29d", "29e", "34", "36"}
 
 
 def _load() -> dict[str, Any]:
@@ -74,3 +74,14 @@ def test_profile_accessibility_layout_matches_findings() -> None:
     assert f"{namespace}contentDescription" in info
     assert int(info[f"{namespace}layout_width"].removesuffix("dp")) < 48
     assert int(info[f"{namespace}layout_height"].removesuffix("dp")) < 48
+
+
+def test_profile_volume_key_finding_matches_source() -> None:
+    """X18 kaydı ProfileActivity.onKeyDown ses artırma çökmesiyle eşleşir."""
+    extra = {item["id"]: item for item in _load()["extra"]}
+    assert extra["X18"]["rule_id"] == "STAB-CRASH-001"
+    assert extra["X18"]["match"] == "ProfileActivity.onKeyDown"
+    activity = PATH.parents[0] / "app/src/main/java/com/aegis/target/ProfileActivity.kt"
+    source = activity.read_text(encoding="utf-8")
+    assert "onKeyDown" in source
+    assert "KEYCODE_VOLUME_UP" in source
