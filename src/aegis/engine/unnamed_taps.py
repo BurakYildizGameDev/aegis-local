@@ -5,8 +5,8 @@ yalnız "düğme" duyar. `UnnamedTaps` koşu boyunca görülen ekranları izler,
 bir kez verir.
 
 Kaçan bulgu, yanlış uyarıya tercih edildi: üstünde ya da içinde yazı duran öğe, büyük kaplama (menü
-arkasındaki karartma), kenarda kırpılan satır, boş metin alanı, web içeriği ve yalnız bir kez adsız görülen
-öğe sayılmaz.
+arkasındaki karartma), kenarda kırpılan satır, ezilmiş olabilecek basık öğe, boş metin alanı, web
+içeriği ve yalnız bir kez adsız görülen öğe sayılmaz.
 """
 
 from __future__ import annotations
@@ -20,6 +20,8 @@ from aegis.engine.visual_screen import is_visual
 
 MIN_SIGHTINGS = 2  # ekran yüklenirken okunan ağaçta yazılar henüz olmayabilir
 MIN_SIDE_PX = 24  # daha küçüğü dokunulacak bir öğe değil, yerleşim kalıntısıdır
+SQUEEZED_SIDE_PX = 48  # yazısı alt öğede duran düğme bundan kısaysa ezilmiş ya da kesilmiş olabilir
+SQUEEZED_RATIO = 2  # uzun kenarı kısa kenarının bu katını aşan böyle bir öğe de yazılı satır olabilir
 MAX_COVER = 0.25  # ekranın bu kadarını kaplayan öğe düğme değil, kaplama ya da kaptır
 MAX_ITEMS = 20  # olay günlüğüne yazılan öğe sayısı; toplam ayrıca verilir
 
@@ -42,6 +44,7 @@ def unnamed_taps(screen: ScreenState, screen_size: tuple[int, int] | None = None
         and min(e.bounds.x2 - e.bounds.x1, e.bounds.y2 - e.bounds.y1) >= MIN_SIDE_PX
         and e.bounds.area < MAX_COVER * area
         and not _clipped(e, lists, bottom)
+        and not _squeezed(e)
         and not any(_inside(e.locator.structural_path, path) for path in web)
         and not any(
             _inside(n.locator.structural_path, e.locator.structural_path) or _within(n.bounds, e.bounds)
@@ -94,6 +97,19 @@ def _bottom(screen: ScreenState, size: tuple[int, int] | None) -> int | None:
         return None
     turned = max((e.bounds.x2 for e in screen.elements), default=0) > size[0]
     return size[0] if turned else size[1]
+
+
+def _squeezed(element: UIElement) -> bool:
+    """Yer yetmeyince düğme ezilir ya da kesilir; alt öğedeki yazısı ağaçtan da düşer. Adını kendi taşıyan
+    öğe (resim düğmesi, kimlikli Button) bu yolla adını yitirmez; kimliksiz Button Compose'dur."""
+    name = element.locator.class_name or ""
+    if name.endswith(("ImageButton", "ImageView")):
+        return False
+    if element.locator.resource_id and name.endswith("Button"):
+        return False
+    box = element.bounds
+    short, long = sorted((box.x2 - box.x1, box.y2 - box.y1))
+    return short < SQUEEZED_SIDE_PX or long > SQUEEZED_RATIO * short
 
 
 def _screen_area(screen: ScreenState) -> int:

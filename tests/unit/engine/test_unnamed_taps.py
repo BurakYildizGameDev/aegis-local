@@ -553,3 +553,107 @@ def test_observe_returns_confirmed_elements_once_and_skips_named() -> None:
     assert named_tracker.observe(_screen(named_btn, screen_hash="h_named")) == []
     assert named_tracker.observe(_screen(unnamed_btn, screen_hash="h_named")) == []
     assert named_tracker.observe(_screen(unnamed_btn, screen_hash="h_named")) == []
+
+
+@pytest.mark.parametrize(
+    ("width", "height", "reported"),
+    [
+        pytest.param(47, 47, False, id="below-short-side"),
+        pytest.param(48, 48, True, id="minimum-square"),
+        pytest.param(200, 100, True, id="maximum-ratio"),
+        pytest.param(201, 100, False, id="over-maximum-ratio"),
+        pytest.param(100, 200, True, id="maximum-ratio-tall"),
+        pytest.param(100, 201, False, id="over-maximum-ratio-tall"),
+    ],
+)
+def test_generic_view_squeezed_size_threshold(
+    width: int,
+    height: int,
+    reported: bool,
+) -> None:
+    """Kimliksiz View kısa kenar ve oran eşiğini sağlamalıdır."""
+    button = _elem(
+        class_name="android.view.View",
+        bounds=Bounds(x1=100, y1=100, x2=100 + width, y2=100 + height),
+    )
+    assert unnamed_taps(_screen(button)) == ([button] if reported else [])
+
+
+@pytest.mark.parametrize(
+    ("class_name", "resource_id"),
+    [
+        pytest.param("android.widget.ImageButton", None, id="idless-image-button"),
+        pytest.param("android.widget.ImageView", None, id="idless-image-view"),
+        pytest.param("android.widget.Button", "app:id/button", id="identified-button"),
+    ],
+)
+@pytest.mark.parametrize(
+    ("width", "height"),
+    [pytest.param(201, 100, id="wide"), pytest.param(47, 47, id="small")],
+)
+def test_named_class_exemptions_report_squeezed_sizes(
+    class_name: str,
+    resource_id: str | None,
+    width: int,
+    height: int,
+) -> None:
+    """Resim öğeleri ve kimlikli Button sıkışık boyutta da bildirilir."""
+    button = _elem(
+        class_name=class_name,
+        resource_id=resource_id,
+        bounds=Bounds(x1=100, y1=100, x2=100 + width, y2=100 + height),
+    )
+    assert unnamed_taps(_screen(button)) == [button]
+
+
+@pytest.mark.parametrize(
+    ("class_name", "resource_id"),
+    [
+        pytest.param("android.widget.Button", None, id="idless-compose-button"),
+        pytest.param("android.widget.LinearLayout", "app:id/layout", id="identified-layout"),
+        pytest.param("android.view.View", "app:id/view", id="identified-view"),
+    ],
+)
+def test_other_classes_skip_overwide_squeezed_size(class_name: str, resource_id: str | None) -> None:
+    """İstisna olmayan öğeler iki kat oranını aşınca bildirilmez."""
+    button = _elem(
+        class_name=class_name,
+        resource_id=resource_id,
+        bounds=Bounds(x1=100, y1=100, x2=301, y2=200),
+    )
+    assert unnamed_taps(_screen(button)) == []
+
+
+@pytest.mark.parametrize(
+    ("width", "reported"),
+    [pytest.param(201, False, id="over-maximum-ratio"), pytest.param(200, True, id="maximum-ratio")],
+)
+def test_generic_view_size_threshold_on_landscape_screen(width: int, reported: bool) -> None:
+    """Viewport yokken ekran yönü screen_size ile belirlenir."""
+    orientation_marker = _elem(
+        path="0/0",
+        class_name="android.view.View",
+        clickable=False,
+        bounds=Bounds(x1=2300, y1=100, x2=2400, y2=200),
+    )
+    button = _elem(
+        path="0/1",
+        class_name="android.view.View",
+        bounds=Bounds(x1=100, y1=300, x2=100 + width, y2=400),
+    )
+    screen = _screen(orientation_marker, button, viewport=None)
+    assert unnamed_taps(screen, screen_size=(1080, 2400)) == ([button] if reported else [])
+
+
+def test_tracker_does_not_confirm_generic_view_overwide_twice() -> None:
+    """Aşırı geniş kimliksiz View iki gözlemde de bildirilmez."""
+    button = _elem(
+        class_name="android.view.View",
+        bounds=Bounds(x1=100, y1=100, x2=301, y2=200),
+    )
+    screen = _screen(button, screen_hash="h_overwide")
+    tracker = UnnamedTaps()
+
+    assert tracker.observe(screen) == []
+    assert tracker.observe(screen) == []
+    assert tracker.summary() is None
