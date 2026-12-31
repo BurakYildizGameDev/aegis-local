@@ -1,0 +1,87 @@
+"""48 dp altındaki dokunulabilir öğeler.
+
+Android erişilebilirlik yönergesi dokunma hedeflerinin en az 48x48 dp olmasını bekler. Bu saf modül tek bir
+ekran görüntüsündeki küçük hedefleri seçer; kırpılmış kenar öğelerini, çok ince çizgileri, metin içi
+bağlantıları, WebView içeriğini ve yeterince büyük dokunulabilir üst öğelerin içindeki alt öğeleri eler.
+"""
+
+from __future__ import annotations
+
+from aegis.core.models import ElementType, ScreenState, UIElement
+from aegis.engine.unnamed_taps import _bottom, _clipped, _inside
+from aegis.engine.visual_screen import is_visual
+
+MIN_TARGET_DP = 48  # dokunma hedefi için önerilen en küçük kenar (dp)
+MIN_SIDE_DP = 8  # bundan kısa kenarlı öğe çizgi ya da gizli öğedir
+BASELINE_DPI = 160  # 1 dp = 1 px taban ekran yoğunluğu
+ROUNDING_PX = 1  # dp → px yuvarlama payı
+
+
+def small_taps(
+    screen: ScreenState,
+    dpi: int,
+    screen_size: tuple[int, int] | None = None,
+) -> list[UIElement]:
+    """Bir kenarı 48 dp'den kısa olan dokunulabilir öğeler (yalnız hedef uygulamanın kendi ağacı).
+
+    `dpi`: cihazın ekran yoğunluğu (<= 0 ise boş liste döner). `screen_size`: cihazın doğal yöndeki boyutu;
+    viewport yokken alt kenarda kırpılan öğeyi tanımak için.
+    """
+    if dpi <= 0 or not screen.is_target_app or not screen.tree_available:
+        return []
+    min_target_px = _dp_to_px(MIN_TARGET_DP, dpi)
+    min_side_px = _dp_to_px(MIN_SIDE_DP, dpi)
+    app = screen.foreground_app
+    web = [e.locator.structural_path for e in screen.elements if e.element_type is ElementType.WEBVIEW]
+    lists = [e for e in screen.elements if e.scrollable]
+    large_parents = [
+        e.locator.structural_path for e in screen.elements if _is_large_parent(e, app, min_target_px)
+    ]
+    bottom = _bottom(screen, screen_size)
+    return [
+        e
+        for e in screen.elements
+        if _is_target(e, app)
+        and _is_small_target(e, min_side_px, min_target_px)
+        and not _clipped(e, lists, bottom)
+        and not any(_inside(e.locator.structural_path, path) for path in web)
+        and not any(_inside(e.locator.structural_path, path) for path in large_parents)
+    ]
+
+
+def _dp_to_px(dp: int, dpi: int) -> float:
+    return dp * dpi / BASELINE_DPI
+
+
+def _short_side(element: UIElement) -> int:
+    box = element.bounds
+    return min(box.x2 - box.x1, box.y2 - box.y1)
+
+
+def _is_target(element: UIElement, app: str) -> bool:
+    """Hedef uygulamaya ait, etkin ve dokunulabilir hedef mi? Metin içi bağlantı, yazı alanı, kaydırılan
+    öğe ve WebView sayılmaz."""
+    return (
+        element.clickable
+        and element.enabled
+        and element.element_type not in (ElementType.TEXT, ElementType.WEBVIEW)
+        and not (element.editable or element.scrollable or is_visual(element))
+        and element.attributes.get("package", app) == app
+    )
+
+
+def _is_small_target(element: UIElement, min_side_px: float, min_target_px: float) -> bool:
+    """Kısa kenarı 8 dp ve üzeri olup 1 px yuvarlama payıyla bile 48 dp'ye ulaşmayan öğeler."""
+    side = _short_side(element)
+    return side >= min_side_px and side + ROUNDING_PX < min_target_px
+
+
+def _is_large_parent(element: UIElement, app: str, min_target_px: float) -> bool:
+    """Dokunuşu üstlenebilecek kadar büyük ve etkin bir üst öğe mi?"""
+    return (
+        element.clickable
+        and element.enabled
+        and not (element.scrollable or is_visual(element))
+        and element.attributes.get("package", app) == app
+        and _short_side(element) + ROUNDING_PX >= min_target_px
+    )
