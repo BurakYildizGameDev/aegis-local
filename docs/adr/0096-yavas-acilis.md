@@ -32,3 +32,5 @@ yavaş tek açılış 2,3 saniye: yanlış bulgu yok. Yavaş açılan gerçek bi
 
 Bilerek yavaşlatılan oyun (`oyun`, `yavas` sürümü; koşu 53021560323): iki soğuk açılış 7,8 ve 8,0 saniye, bildirildi. Aynı oyunun sağlam
 sürümü 0,8 ve 0,9 saniye, bildirilmedi.
+İki tohumla daha yinelendi: 7,6 ve 7,8 saniyeye karşı 0,5 ve 0,7 (koşu 53027949187); 7,6 ve 7,9 saniyeye karşı 0,7 ve 1,0
+(koşu 53027958890). Üç koşuda da yalnız yavaş sürüm bildirildi.
