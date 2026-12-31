@@ -1,9 +1,10 @@
 """48 dp altındaki dokunulabilir öğeler — ADR 0097 (UX-A11Y-002).
 
 Android erişilebilirlik yönergesi dokunma hedeflerinin en az 48x48 dp olmasını bekler. `small_taps` tek bir
-ekrandaki küçük hedefleri seçer, `SmallTaps` koşu boyunca izler. Kırpılmış kenar öğeleri, çok ince
-çizgiler, metin içi bağlantılar, WebView içeriği ve yeterince büyük dokunulabilir üst öğelerin içindeki
-alt öğeler sayılmaz.
+ekrandaki küçük hedefleri seçer, `SmallTaps` koşu boyunca izler. Yalnız iki kenarı da kısa olan öğe
+bildirilir: alçak ama geniş satıra isabet ettirmek kolaydır. Kırpılmış kenar öğeleri, çok ince çizgiler,
+onay kutuları ve anahtarlar, metin içi bağlantılar, WebView içeriği ve yeterince büyük dokunulabilir üst
+öğelerin içindeki alt öğeler sayılmaz.
 """
 
 from __future__ import annotations
@@ -26,7 +27,7 @@ def small_taps(
     dpi: int,
     screen_size: tuple[int, int] | None = None,
 ) -> list[UIElement]:
-    """Bir kenarı 48 dp'den kısa olan dokunulabilir öğeler (yalnız hedef uygulamanın kendi ağacı).
+    """İki kenarı da 48 dp'den kısa olan dokunulabilir öğeler (yalnız hedef uygulamanın kendi ağacı).
 
     `dpi`: cihazın ekran yoğunluğu (<= 0 ise boş liste döner). `screen_size`: cihazın doğal yöndeki boyutu;
     viewport yokken alt kenarda kırpılan öğeyi tanımak için.
@@ -62,22 +63,26 @@ def _short_side(element: UIElement) -> int:
     return min(box.x2 - box.x1, box.y2 - box.y1)
 
 
+def _long_side(element: UIElement) -> int:
+    box = element.bounds
+    return max(box.x2 - box.x1, box.y2 - box.y1)
+
+
 def _is_target(element: UIElement, app: str) -> bool:
     """Hedef uygulamaya ait, etkin ve dokunulabilir hedef mi? Metin içi bağlantı, yazı alanı, kaydırılan
-    öğe ve WebView sayılmaz."""
+    öğe ve WebView sayılmaz. Onay kutusu ve anahtarda dokunuşu çoğu zaman yanındaki satır da alır."""
     return (
         element.clickable
         and element.enabled
         and element.element_type not in (ElementType.TEXT, ElementType.WEBVIEW)
-        and not (element.editable or element.scrollable or is_visual(element))
+        and not (element.editable or element.checkable or element.scrollable or is_visual(element))
         and element.attributes.get("package", app) == app
     )
 
 
 def _is_small_target(element: UIElement, min_side_px: float, min_target_px: float) -> bool:
-    """Kısa kenarı 8 dp ve üzeri olup 1 px yuvarlama payıyla bile 48 dp'ye ulaşmayan öğeler."""
-    side = _short_side(element)
-    return side >= min_side_px and side + ROUNDING_PX < min_target_px
+    """Kısa kenarı 8 dp ve üzeri olup uzun kenarı 1 px yuvarlama payıyla bile 48 dp'ye ulaşmayan öğeler."""
+    return _short_side(element) >= min_side_px and _long_side(element) + ROUNDING_PX < min_target_px
 
 
 def _is_large_parent(element: UIElement, app: str, min_target_px: float) -> bool:
@@ -105,7 +110,7 @@ class SmallTaps:
             return []
         target = _dp_to_px(MIN_TARGET_DP, dpi)
         small = small_taps(screen, dpi, screen_size)
-        big = [e for e in screen.elements if e.clickable and _short_side(e) + ROUNDING_PX >= target]
+        big = [e for e in screen.elements if e.clickable and _long_side(e) + ROUNDING_PX >= target]
 
         def size(element: UIElement) -> dict[str, Any]:
             box = element.bounds

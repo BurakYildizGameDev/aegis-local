@@ -7,9 +7,12 @@ import zlib
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 from aegis.core.clock import FakeClock
 from aegis.core.config import default_config_dir
 from aegis.core.findings import Severity
+from aegis.core.models import Bounds
 from aegis.core.severity import SeverityRules, load_severity_rules
 from aegis.drivers.fake.app_model import FakeAppModel
 from aegis.drivers.fake.driver import FakeDriver
@@ -19,8 +22,19 @@ from aegis.oracles.unnamed_taps import UnnamedTapsOracle
 
 from .helpers import config, run_fake
 
-# FakeDriver düğmeleri 120 px yüksekliğindedir; 480 dpi'de 40 dp (< 48 dp) olur.
+# Düğmeler 120x120 px'tir; 480 dpi'de 40 dp (< 48 dp) olur.
 SMALL_DPI = 480
+
+
+@pytest.fixture(autouse=True)
+def _square_buttons(monkeypatch: pytest.MonkeyPatch) -> None:
+    """FakeDriver düğmesi ekran genişliğindedir; burada iki yönde de küçük kare olur."""
+
+    def bounds(_driver: FakeDriver, index: int) -> Bounds:
+        top = 200 + index * 160
+        return Bounds(x1=40, y1=top, x2=160, y2=top + 120)
+
+    monkeypatch.setattr(FakeDriver, "_bounds", bounds)
 
 
 def _png_chunk(kind: bytes, data: bytes) -> bytes:

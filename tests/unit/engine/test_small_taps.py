@@ -82,23 +82,26 @@ def _screen(
 @pytest.mark.parametrize(
     ("dpi", "width", "height", "reported"),
     [
-        # 160 dpi: 48 dp = 48 px; 1 px yuvarlama payıyla 47 px yeterli, 46 px küçük.
+        # 160 dpi: her iki kenar da 48 px'ten küçük olmalı; 1 px payla 47 px sınırda kalır.
         pytest.param(160, 46, 46, True, id="dpi160-square-46px-small"),
-        pytest.param(160, 46, 200, True, id="dpi160-narrow-46px-small"),
-        pytest.param(160, 200, 46, True, id="dpi160-short-46px-small"),
+        pytest.param(160, 46, 47, False, id="dpi160-46x47-not-small"),
+        pytest.param(160, 47, 46, False, id="dpi160-47x46-not-small"),
+        pytest.param(160, 46, 8, True, id="dpi160-46x8-small"),
+        pytest.param(160, 46, 7, False, id="dpi160-46x7-line"),
+        pytest.param(160, 400, 30, False, id="dpi160-wide-row-not-small"),
+        pytest.param(160, 30, 400, False, id="dpi160-tall-column-not-small"),
         pytest.param(160, 47, 47, False, id="dpi160-square-47px-rounding-ok"),
-        pytest.param(160, 47, 200, False, id="dpi160-width-47px-rounding-ok"),
         pytest.param(160, 48, 48, False, id="dpi160-exact-48px-ok"),
         # 420 dpi: 48 dp = 126 px; 1 px yuvarlama payıyla 125 px yeterli, 124 px küçük.
         pytest.param(420, 124, 124, True, id="dpi420-square-124px-small"),
-        pytest.param(420, 124, 300, True, id="dpi420-narrow-124px-small"),
-        pytest.param(420, 300, 124, True, id="dpi420-short-124px-small"),
+        pytest.param(420, 124, 300, False, id="dpi420-narrow-124px-not-small"),
+        pytest.param(420, 300, 124, False, id="dpi420-short-124px-not-small"),
         pytest.param(420, 125, 125, False, id="dpi420-square-125px-rounding-ok"),
         pytest.param(420, 126, 126, False, id="dpi420-exact-126px-ok"),
         # 440 dpi: 48 dp = 132 px; 1 px yuvarlama payıyla 131 px yeterli, 130 px küçük.
         pytest.param(440, 130, 130, True, id="dpi440-square-130px-small"),
-        pytest.param(440, 130, 300, True, id="dpi440-narrow-130px-small"),
-        pytest.param(440, 300, 130, True, id="dpi440-short-130px-small"),
+        pytest.param(440, 130, 300, False, id="dpi440-narrow-130px-not-small"),
+        pytest.param(440, 300, 130, False, id="dpi440-short-130px-not-small"),
         pytest.param(440, 131, 131, False, id="dpi440-square-131px-rounding-ok"),
         pytest.param(440, 132, 132, False, id="dpi440-exact-132px-ok"),
     ],
@@ -200,7 +203,7 @@ def test_package_ownership_filtering(attributes: dict[str, Any], reported: bool)
     ("clickable", "enabled", "editable", "scrollable", "checkable", "reported"),
     [
         pytest.param(True, True, False, False, False, True, id="clickable-enabled-button"),
-        pytest.param(True, True, False, False, True, True, id="small-checkable-reported"),
+        pytest.param(True, True, False, False, True, False, id="small-checkable-excluded"),
         pytest.param(False, True, False, False, False, False, id="not-clickable"),
         pytest.param(True, False, False, False, False, False, id="disabled"),
         pytest.param(True, True, True, False, False, False, id="editable"),
@@ -227,13 +230,34 @@ def test_element_state_and_role_flags(
     assert small_taps(_screen(element), dpi=160) == expected
 
 
+def test_checkable_small_target_is_excluded_but_plain_target_is_reported() -> None:
+    """30x30 px onay kutusu elenir; aynı boyuttaki sıradan hedef bildirilir."""
+    checkable = _elem(checkable=True)
+    plain = _elem(path="0/2")
+
+    assert small_taps(_screen(checkable), dpi=160) == []
+    assert small_taps(_screen(plain), dpi=160) == [plain]
+
+
+def test_large_checkable_parent_absorbs_small_child() -> None:
+    """Yeterince büyük onay kutusu üst öğe, içindeki küçük hedefi kapsar."""
+    parent = _elem(
+        path="0/1",
+        bounds=Bounds(x1=20, y1=100, x2=80, y2=160),
+        checkable=True,
+    )
+    child = _elem(path="0/1/0")
+
+    assert small_taps(_screen(parent, child), dpi=160) == []
+
+
 @pytest.mark.parametrize(
     ("element_type", "class_name", "reported"),
     [
         pytest.param(ElementType.TEXT, "android.widget.TextView", False, id="inline-text-excluded"),
         pytest.param(ElementType.BUTTON, "android.widget.Button", True, id="button-reported"),
         pytest.param(ElementType.IMAGE, "android.widget.ImageView", True, id="image-reported"),
-        pytest.param(ElementType.CHECKBOX, "android.widget.CheckBox", True, id="checkbox-reported"),
+        pytest.param(ElementType.CHECKBOX, "android.widget.CheckBox", False, id="checkbox-excluded"),
     ],
 )
 def test_inline_text_element_exception(
@@ -242,7 +266,14 @@ def test_inline_text_element_exception(
     reported: bool,
 ) -> None:
     """ElementType.TEXT metin içi bağlantı istisnası olarak sayılmaz; diğer türler sayılır."""
-    element = _elem(element_type=element_type, class_name=class_name, text="Bağlantı")
+    bounds = Bounds(x1=40, y1=100, x2=70, y2=130) if element_type is ElementType.CHECKBOX else DEFAULT_BOUNDS
+    element = _elem(
+        element_type=element_type,
+        class_name=class_name,
+        text="Bağlantı",
+        bounds=bounds,
+        checkable=element_type is ElementType.CHECKBOX,
+    )
     expected = [element] if reported else []
     assert small_taps(_screen(element), dpi=160) == expected
 
@@ -358,7 +389,7 @@ def test_bottom_clipping_without_viewport_uses_screen_size(
         pytest.param("0/2/0", Bounds(x1=100, y1=400, x2=130, y2=430), False, id="touching-left-only"),
         pytest.param("0/2/0", Bounds(x1=870, y1=400, x2=900, y2=430), False, id="touching-right-only"),
         pytest.param("0/2/0", Bounds(x1=200, y1=201, x2=230, y2=231), True, id="inside-clear"),
-        pytest.param("0/2/0", Bounds(x1=100, y1=400, x2=900, y2=430), True, id="full-width-short-row"),
+        pytest.param("0/2/0", Bounds(x1=100, y1=400, x2=900, y2=430), False, id="full-width-short-row"),
         pytest.param("0/3", Bounds(x1=200, y1=200, x2=230, y2=230), True, id="outside-scroller"),
     ],
 )

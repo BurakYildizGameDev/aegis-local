@@ -184,6 +184,26 @@ def test_element_seen_large_once_on_same_screen_is_dropped(
     assert watch.summary() is None
 
 
+def test_small_taps_drops_element_seen_twice_small_and_once_wide() -> None:
+    """İki küçük ve bir geniş görünüm, aynı ekrandaki öğeyi özetten düşürür."""
+    small_btn = _elem(
+        path="0/1",
+        resource_id="com.example.app:id/action",
+        bounds=Bounds(x1=40, y1=100, x2=70, y2=130),
+    )
+    wide_btn = _elem(
+        path="0/1",
+        resource_id="com.example.app:id/action",
+        bounds=Bounds(x1=40, y1=100, x2=100, y2=130),
+    )
+    watch = SmallTaps()
+
+    assert watch.observe(_screen(small_btn, screen_hash="h_mixed"), dpi=160) == []
+    assert watch.observe(_screen(small_btn, screen_hash="h_mixed"), dpi=160) == [small_btn]
+    assert watch.observe(_screen(wide_btn, screen_hash="h_mixed"), dpi=160) == []
+    assert watch.summary() is None
+
+
 def test_edge_clipped_sighting_is_not_treated_as_large_and_does_not_drop_element() -> None:
     """Kenarda kırpılmış küçük görülme 'büyük' sayılmaz ve öğeyi düşürmez."""
     small_btn = _elem(
