@@ -10,6 +10,7 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 - Android: arka planda kapatılan uygulama geri açılınca formda yazılan metin kaybolduysa bildirilir (`STAB-STATE-001`, ADR 0092).
 - Android: stres fazı sistem temasını ve yazı boyutunu değiştirip geri alır; çökme, donma ve kaybolan form metni bildirilir (`stress.setting_change_probability`, ADR 0093).
 - Android statik analizi, 16 KB bellek sayfasını desteklemeyen 64 bit native kütüphaneleri bildirir (`STATIC-AND-NATIVE-002`).
+- Android: en az üç soğuk açılışın ortancası 5 saniye ya da üstündeyse bildirilir (`PERF-START-001`, ADR 0096).
 
 ### Değişti
 - Koşu boyunca uygulamanın tek ekranı görüldüyse rapor bunu sınırlama olarak yazar.

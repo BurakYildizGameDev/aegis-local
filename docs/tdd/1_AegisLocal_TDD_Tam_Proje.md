@@ -1179,6 +1179,7 @@ Canary'nin **görülmemesi gereken** yerler ve oracle'ları:
 | `PERF-MEM-001` | memory_trend | Kayan pencerede doğrusal regresyon eğimi > eşik ve R² > 0.8, ≥ 12 örnek | MEDIUM | POSSIBLE |
 | `PERF-MEM-002` | memory_trend (Android) | Aynı ekrana dönüldüğü halde `Activities` nesne sayısı artmaya devam ediyor; bellek dökümü ekranı uygulamanın tuttuğunu gösteriyor (ADR 0061) | MEDIUM | CONFIRMED; döküm yoksa POSSIBLE |
 | `PERF-CPU-001` | cpu_hang | CPU > %90 ve UI ağacı 3 ardışık örnekte değişmiyor | MEDIUM | LIKELY |
+| `PERF-START-001` | slow_start (Android) | En az 3 soğuk açılışın ortancası ≥ 5 sn (ADR 0096) | LOW | POSSIBLE |
 | `PERF-HANDLE-001` | memory_trend (Windows) | Handle/GDI sayısı sürekli artış | MEDIUM | POSSIBLE |
 | `UX-STUCK-001` | ui_stuck | N aksiyon boyunca ekran hash'i değişmiyor ve hiçbir aksiyon etki etmiyor | LOW | POSSIBLE |
 | `UX-BLANK-001` | blank_screen | Daha önce içerik göstermiş ağaçsız ekran (oyun) ≥ 10 sn ve ≥ 5 aksiyon boyunca tek renk (ADR 0057) | LOW | POSSIBLE |
