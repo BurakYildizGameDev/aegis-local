@@ -97,6 +97,7 @@ from aegis.oracles.process_death import ProcessDeathOracle
 from aegis.oracles.provider import ProviderLeakOracle
 from aegis.oracles.save_file import SaveFileOracle
 from aegis.oracles.slow_start import SlowStartOracle
+from aegis.oracles.small_taps import SmallTapsOracle
 from aegis.oracles.storage_plaintext import StoragePlaintextOracle
 from aegis.oracles.ui_stuck import UiStuckOracle
 from aegis.oracles.unnamed_taps import UnnamedTapsOracle
@@ -155,6 +156,7 @@ def default_oracles(network: bool = False, first_party: Sequence[str] = ()) -> l
         SaveFileOracle(),
         FormStateOracle(),
         UnnamedTapsOracle(),
+        SmallTapsOracle(),
         ErrorDialogOracle(),
         InputLengthOracle(),
         CanaryLeakOracle(),

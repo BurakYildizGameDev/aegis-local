@@ -323,6 +323,7 @@ class DeviceInfo(ContractModel):
     abi: str = ""
     screen_width: int
     screen_height: int
+    density_dpi: int | None = None  # 1 dp = density_dpi / 160 piksel; bilinmiyorsa None
     is_emulator: bool
     is_rooted: bool | None = None
     clock_offset_ms: float = 0.0  # cihaz_saati - host_saati

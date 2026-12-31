@@ -27,6 +27,7 @@ rules:
   UX-ERRDLG-001: low
   UX-ADS-001: low
   UX-A11Y-001: low              # adı olmayan düğme
+  UX-A11Y-002: low              # küçük dokunma alanı
   INP-LEN-001: info
   # ---- gizlilik
   PRIV-LOG-001: high            # parola canary'si logda

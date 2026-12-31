@@ -68,6 +68,7 @@ from aegis.core.models import (
     ScreenState,
     TargetSpec,
     TelemetrySnapshot,
+    UIElement,
 )
 from aegis.core.network import MUTATING_METHODS, FlowSummary, NetworkCapture, TrafficOwner
 from aegis.core.redaction import Redactor, redaction_token
@@ -92,6 +93,7 @@ from aegis.engine.replay import ReplayMode, ReplayPlan, ReplayStep
 from aegis.engine.screen_abstraction import ScreenAbstraction, content_digest, observed_texts
 from aegis.engine.screen_graph import ScreenGraph, action_signature
 from aegis.engine.setup_flows import SetupFlowRunner
+from aegis.engine.small_taps import SmallTaps
 from aegis.engine.state_machine import TEST_PHASES, RunState, StateMachine
 from aegis.engine.static_phase import StaticRunner, emit_static, static_summary
 from aegis.engine.strategies.base import ExplorationStrategy, leaves_app
@@ -134,6 +136,8 @@ UNDELIVERED = frozenset({"OUTSIDE_TARGET", "TARGET_NOT_FOREGROUND"})
 BLANK_SCREEN = "blank_screen"  # (22b) içerik göstermiş oyun ekranı tek renk kaldı
 UNNAMED_TAPS = "unnamed_taps"  # (ADR 0094) koşuda görülen adsız düğmeler, sonda bir kez
 MAX_UNNAMED_SHOTS = 6
+SMALL_TAPS = "small_taps"  # (ADR 0097) koşuda görülen küçük dokunma alanları, sonda bir kez
+MAX_SMALL_SHOTS = 6
 FORM_TEXT_LOST = "form_text_lost"  # (ADR 0092) süreç ölümünden dönen formda yazılan metin yok
 CHAOS_LOADING = "chaos_loading_stuck"  # (A14) bozuk yanıttan sonra yüklenme göstergesi kaybolmadı
 UNSAMPLED = frozenset({RunState.COMPONENTS, RunState.NET_CHAOS, RunState.AUTHZ})  # bellek örneği alınmaz
@@ -147,6 +151,7 @@ _ORACLE_NOTICES = frozenset(
         SCREEN_HOLDERS,
         FORM_TEXT_LOST,
         UNNAMED_TAPS,
+        SMALL_TAPS,
         "app_start",
     }
 )
@@ -395,6 +400,8 @@ class Orchestrator:
         self.entries = EntryScreens()  # takılan keşfin açabileceği sayfalar
         self.unnamed = UnnamedTaps()  # ekran okuyucunun adını okuyamadığı düğmeler
         self._unnamed_shots: list[dict[str, Any]] = []  # onların çerçeveli ekran görüntüleri
+        self.small = SmallTaps()  # 48 dp'den küçük dokunma alanları
+        self._small_shots: list[dict[str, Any]] = []
         self.leaks = LeakProbe()  # sızıntı şüphesi olan ekranı yeniden açar
         # ---- A14: ağ kaosu
         self.chaos = ChaosDriver(config.network.chaos)
@@ -1123,7 +1130,7 @@ class Orchestrator:
         for lost in self.stress.take_lost_text():
             self._emit("technical", {"name": FORM_TEXT_LOST, **lost})
         if self.driver.platform in (Platform.ANDROID, Platform.FAKE):
-            self._watch_unnamed(screen)
+            self._watch_taps(screen)
         self.leaks.observe(screen)
         if self.stress.holds_background():
             # Stres senaryosu uygulamayı bilerek arka plana aldı (ör. süreç ölümü): kurtarma yok.
@@ -1309,13 +1316,20 @@ class Orchestrator:
         self._settle(screen)
         return screen
 
-    def _watch_unnamed(self, screen: ScreenState) -> None:
+    def _watch_taps(self, screen: ScreenState) -> None:
+        """Adsız düğmeler ve küçük dokunma alanları: kesinleşen öğenin görüntüsü ekrandayken alınır."""
         size = (self.device.screen_width, self.device.screen_height) if self.device else None
-        found = self.unnamed.observe(screen, size)
-        if found and self.evidence is not None and len(self._unnamed_shots) < MAX_UNNAMED_SHOTS:
+        dpi = self.device.density_dpi if self.device else None
+        self._mark_taps(screen, self.unnamed.observe(screen, size), self._unnamed_shots, MAX_UNNAMED_SHOTS)
+        self._mark_taps(screen, self.small.observe(screen, dpi, size), self._small_shots, MAX_SMALL_SHOTS)
+
+    def _mark_taps(
+        self, screen: ScreenState, found: list[UIElement], shots: list[dict[str, Any]], limit: int
+    ) -> None:
+        if found and self.evidence is not None and len(shots) < limit:
             shot = self.evidence.keep_marked(screen, [e.bounds for e in found])
             if shot is not None:
-                self._unnamed_shots.append(shot)
+                shots.append(shot)
 
     def _watch_blank(self, screen: ScreenState, blank: bool | None) -> None:
         """Oyun ekranı boş kaldıysa bildirilir; öncesindeki son yaşam döngüsü aksiyonu da yazılır."""
@@ -1746,7 +1760,7 @@ class Orchestrator:
         anchor = self._anchor(event)
         related = [a.action_id for t, a in self.action_log if anchor - window <= t <= anchor]
         # İsteği araç gönderdi ya da bulgu bütün koşunun özeti: aksiyon zinciri yok.
-        direct = event.kind == "authz_check" or event.data.get("name") == UNNAMED_TAPS
+        direct = event.kind == "authz_check" or event.data.get("name") in (UNNAMED_TAPS, SMALL_TAPS)
         # Bileşen/deep link bulgusu tek başına tekrarlanır: zincir yalnızca o başlatmadır.
         component = event.data.get("component")
         chain = [component["action_id"]] if component else list(self._since_reset)
@@ -1808,10 +1822,12 @@ class Orchestrator:
             if self._stop_requests < 2:
                 self._drain_last_events()
                 self._finalize_oracles(self.recent[-1])
-                if (unnamed := self.unnamed.summary()) is not None:
-                    self._emit(
-                        "technical", {"name": UNNAMED_TAPS, **unnamed, "evidence": self._unnamed_shots}
-                    )
+                for name, watch, shots in (
+                    (UNNAMED_TAPS, self.unnamed, self._unnamed_shots),
+                    (SMALL_TAPS, self.small, self._small_shots),
+                ):
+                    if (summary := watch.summary()) is not None:
+                        self._emit("technical", {"name": name, **summary, "evidence": shots})
         if self._can_scan and self.app is not None and self._stop_requests < 2:
             try:
                 self._drain(context=None)

@@ -141,6 +141,7 @@ class FakeDriver(BaseDriver):
             model="FakeDevice",
             screen_width=width,
             screen_height=height,
+            density_dpi=self.model.density_dpi,
             is_emulator=True,
         )
 

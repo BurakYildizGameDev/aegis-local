@@ -213,6 +213,7 @@ class FakeAppModel(_Strict):
     telemetry: TelemetryCurve = Field(default_factory=TelemetryCurve)
     screen_width: int = 1080
     screen_height: int = 2400
+    density_dpi: int | None = None
     action_cost_ms: int = Field(default=120, ge=0)  # her aksiyonun sanal süresi
     launch_cost_ms: int = Field(default=800, ge=0)
 
