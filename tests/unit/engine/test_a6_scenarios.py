@@ -74,16 +74,23 @@ def recoveries(events: list[RunEvent]) -> list[dict[str, Any]]:
 
 # ---------------------------------------------------------------- setup flow'lar
 def test_hidden_crash_behind_login_found_only_with_setup_flow(tmp_path: Path) -> None:
-    with_flow, events, _ = run_fake(
-        tmp_path, GATE, strategy=UnvisitedFirst(CAPS), cfg=cfg(120, LOGIN_FLOW), name="with.jsonl"
-    )
-    without, _, _ = run_fake(
-        tmp_path, GATE, strategy=UnvisitedFirst(CAPS), cfg=cfg(120), name="without.jsonl"
-    )
+    """Gizli çökme tek koşuda yaklaşık yarı yarıya bulunuyor: tek tohum yerine dört tohuma bakılır."""
     hidden = "experimental sync without token"
-    assert any(hidden in f.description for f in with_flow.findings)
-    assert not any(hidden in f.description for f in without.findings)
-    assert tech(events, "setup_flow_done")
+    found: dict[bool, list[bool]] = {True: [], False: []}
+    for seed in range(1, 5):
+        for flow in (True, False):
+            result, events, _ = run_fake(
+                tmp_path,
+                GATE,
+                strategy=UnvisitedFirst(CAPS),
+                cfg=cfg(120, LOGIN_FLOW if flow else None),
+                seed=seed,
+                name=f"{seed}-{flow}.jsonl",
+            )
+            found[flow].append(any(hidden in f.description for f in result.findings))
+            assert bool(tech(events, "setup_flow_done")) is flow
+    assert any(found[True])
+    assert not any(found[False])
 
 
 def test_secret_value_masked_in_events(tmp_path: Path) -> None:
