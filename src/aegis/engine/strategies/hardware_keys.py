@@ -56,7 +56,7 @@ class HardwareKeys:
 
     def _is_menu(self, screen: ScreenState) -> bool:
         """Ekranı kaplamayan pencerede liste: açılır menü ya da seçim listesi."""
-        if not self._short_side or not any(e.element_type is ElementType.LIST for e in screen.elements):
+        if not any(e.element_type is ElementType.LIST for e in screen.elements):
             return False
         left = min(e.bounds.x1 for e in screen.elements)
         right = max(e.bounds.x2 for e in screen.elements)

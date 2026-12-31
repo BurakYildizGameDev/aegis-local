@@ -799,7 +799,7 @@ class EventAssembler:
         """Bu PID'nin ölümü zaten bir çökme/ANR/önceki ölüm olayıyla açıklandı mı (ya da bekleniyor mu)?"""
         if any(e.pid == pid for e in self._emitted):
             return True
-        if any(am.pid == pid for am in self._am_pending) or any(e.pid == pid for e in self._acra):
+        if any(am.pid == pid for am in self._am_pending):
             return True
         if any(int(m["pid"]) == pid for _, m in self._libc):
             return True
