@@ -66,9 +66,16 @@ def amaze_2647(d: Any, paket: str) -> None:
 
 def amaze_2736(d: Any, paket: str) -> None:
     """Ayarlar ekranı yeniden kurulunca eldeki sayfa null kalır; ardından yukarı düğmesi."""
+    d.app_start(
+        paket, "com.amaze.filemanager.ui.activities.MainActivity", stop=True
+    )  # LeakCanary da açılabiliyor
+    time.sleep(6)
     tikla(d, description="Navigate up")
-    if not d(text="Settings").exists:
-        d.swipe_ext("up", 0.6)
+    for _ in range(4):
+        if d(text="Settings").exists:
+            break
+        d.swipe(0.3, 0.8, 0.3, 0.3)
+        time.sleep(1)
     tikla(d, text="Settings")
     for yon in ("left", "natural"):
         d.set_orientation(yon)
@@ -93,9 +100,11 @@ def amaze_3207(d: Any, paket: str) -> None:
 def amaze_3333(d: Any, paket: str) -> None:
     """Seçim açıkken dosya çıkarılır, süren iş ekranına geçilir: liste sekme yokken yenilenir."""
     _indirilenler(d, paket)
-    d(text="android-studio-2020.3.1.22-windows.zip").long_click()
+    buyuk = "android-studio-2020.3.1.22-windows.zip"
+    d(text="gz.tar.gz").long_click()
     time.sleep(1)
-    _menu(d, paket, "gz.tar.gz")
+    d(text=buyuk).click()
+    _menu(d, paket, buyuk)
     d(text="Extract").click(timeout=10)
     d.open_notification()
     time.sleep(1)
@@ -104,7 +113,20 @@ def amaze_3333(d: Any, paket: str) -> None:
     time.sleep(8)
 
 
+def expenses_giris(d: Any, paket: str) -> None:
+    """İlk açılıştaki tanıtım ekranları."""
+    for _ in range(6):
+        for ad in ("suw_navbar_next", "suw_navbar_done"):
+            if d(resourceId=f"{paket}:id/{ad}").exists:
+                tikla(d, resourceId=f"{paket}:id/{ad}")
+                break
+        else:
+            break
+    time.sleep(3)
+
+
 def expenses_744(d: Any, paket: str) -> None:
+    expenses_giris(d, paket)
     tikla(d, resourceId=f"{paket}:id/MANAGE_TEMPLATES_COMMAND")
     tikla(d, resourceId=f"{paket}:id/CREATE_COMMAND")
     d(resourceId=f"{paket}:id/Title").set_text("test")
@@ -119,6 +141,7 @@ def expenses_744(d: Any, paket: str) -> None:
 
 
 def expenses_825(d: Any, paket: str) -> None:
+    expenses_giris(d, paket)
     tikla(d, description="More options")
     tikla(d, text="Settings")
     tikla(d, text="Categories")

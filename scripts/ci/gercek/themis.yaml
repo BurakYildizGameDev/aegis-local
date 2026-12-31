@@ -95,7 +95,7 @@ uygulamalar:
     hatalar:
       "9164":
         imza:
-          - "ViewerCommand.ordinal()' on a null object reference"
+          - ".ordinal()' on a null object reference"  # yayımlanan APK sıkıştırılmış: java.lang.Enum.ordinal()
           - "com.ichi2.anki.AbstractFlashcardViewer.executeCommand("
         betik: https://raw.githubusercontent.com/the-themis-benchmarks/home/5d68e96f1fa38e5c242813e37ef3ba546106f326/AnkiDroid/script-%239164.py
         betik_sha256: 87e620061344f8be0924fd710bf7a35ecdd9b9c27b96174cb4096b46e9648412
