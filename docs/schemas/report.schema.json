@@ -116,6 +116,18 @@
           "title": "Clock Offset Ms",
           "type": "number"
         },
+        "density_dpi": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Density Dpi"
+        },
         "device_id": {
           "title": "Device Id",
           "type": "string"
