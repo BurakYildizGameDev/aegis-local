@@ -5,7 +5,7 @@ set -euo pipefail
 apk="$1"
 paket="$2"
 adb logcat -G 16M || true
-adb install -r -g "$apk"
+adb install -r -g -t "$apk"  # -t: MyExpenses "yalnız test" işaretli
 # Android 11'in "bütün dosyalara erişim" izni; istemeyen uygulamada komut etkisizdir.
 adb shell appops set "$paket" MANAGE_EXTERNAL_STORAGE allow || true
 
