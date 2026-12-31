@@ -27,12 +27,13 @@ class UnnamedTapsOracle(Oracle):
         if not items:
             return []
         total = int(event.data.get("total") or len(items))
+        buttons = max(total, sum(int(i.get("count") or 1) for i in items))
         listed = "; ".join(_describe(i) for i in items[:SHOWN])
-        more = f"; ve {total - SHOWN} öğe daha" if total > SHOWN else ""
+        more = f"; ve {total - SHOWN} yer daha" if total > SHOWN else ""
         return [
             FindingCandidate(
                 rule_id=RULE,
-                title=f"Ekran okuyucunun adını okuyamadığı düğme: {total} öğe",
+                title=f"Ekran okuyucunun adını okuyamadığı düğme: {buttons} öğe",
                 category=FindingCategory.STABILITY,
                 confidence=Confidence.LIKELY,
                 fingerprint_key="unnamed-taps",
@@ -44,7 +45,7 @@ class UnnamedTapsOracle(Oracle):
                     "mevzuatına uygunluğu göstermez."
                 ),
                 related_seqs=(event.seq,),
-                extra={"total": total, "items": items},
+                extra={"total": total, "buttons": buttons, "items": items},
             )
         ]
 
@@ -54,4 +55,6 @@ def _describe(item: dict[str, Any]) -> str:
     kind = str(item.get("class_name") or "").rsplit(".", 1)[-1]
     box = item.get("bounds") or {}
     place = f"x={box.get('x1')}–{box.get('x2')}, y={box.get('y1')}–{box.get('y2')}"
-    return f"{item.get('window_name')}: {name or kind} ({place})"
+    count = int(item.get("count") or 1)
+    alike = f", aynı yerde {count} düğme" if count > 1 else ""
+    return f"{item.get('window_name')}: {name or kind} ({place}{alike})"

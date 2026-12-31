@@ -18,17 +18,22 @@ Compose düğmelerinin çoğuna yanlışlıkla "adsız" der.
 `UX-A11Y-001` (LOW, LIKELY) yalnız Android'de, koşu sonunda ve uygulama başına tek bulgu olarak bildirilir. Öğe şu koşulların
 hepsini sağlamalıdır:
 
-1. Dokunulabilir ve etkin; yazı alanı, onay kutusu, anahtar ya da kaydırılan liste değil.
+1. Dokunulabilir ve etkin; yazı alanı, onay kutusu, anahtar ya da kaydırılan liste değil. Boş metin alanı da sayılmaz: içeriği o an boştur.
 2. Kendi metni, açıklaması ve ipucu yok. İçinde ya da sınırlarının içinde yazısı olan başka öğe de yok.
-3. Kısa kenarı en az 16 piksel ve ekranın dörtte birinden küçük: menü arkasındaki karartma düğme sayılmaz.
-4. Web içeriğinde değil.
+3. Kısa kenarı en az 24 piksel ve ekranın dörtte birinden küçük: menü arkasındaki karartma düğme sayılmaz.
+4. Web içeriğinde değil; ekranın ya da kaydırılan alanın kenarında kırpılmamış. Kırpılan satırın yazısı görünmeyen
+   kısımda kalmış olabilir.
 5. Aynı ekranda en az iki kez adsız görüldü ve hiç adıyla görülmedi: yüklenirken okunan ağaçta yazı eksik olabilir.
 
-Aynı `resource-id`'yi taşıyan liste satırları tek öğe sayılır.
+Aynı `resource-id`'yi taşıyan liste satırları tek öğe sayılır. Kimliği olmayan ve aynı kapta duran benzer düğmeler (tuş
+takımı, simge ızgarası) tek kümede, sayısıyla yazılır.
+
+2, 3 ve 4. maddelerin kırpılma, boş metin ve boyut koşulları ilk turdan geldi (24 uygulama, koşu 52873889166): kenarda kalan
+satırlar ve boş metin alanları yanlışlıkla bildirilmişti.
 
 ## Sonuçlar
 
 - Rapor öğelerin penceresini, kimliğini ve ekrandaki yerini yazar; ilk 10'u açıklamada, ilk 20'si veride durur.
-- Bulgu koşu sonunda üretildiği için ekran görüntüsü eklenmez.
+- Öğe kesinleştiği anda ekran görüntüsü alınır ve düğmeler kırmızı çerçeveyle işaretlenir (koşu başına en çok 6 görüntü).
 - Dokunma alanı boyutu, yinelenen adlar ve renk karşıtlığı bu kararın dışında.
 - Bulgu olmaması uygulamanın erişilebilir olduğunu göstermez; bulgu metni bunu söyler.

@@ -133,6 +133,7 @@ _TLS_FAILURES = frozenset({"tls_failed_client", "tls_failed_server"})
 UNDELIVERED = frozenset({"OUTSIDE_TARGET", "TARGET_NOT_FOREGROUND"})
 BLANK_SCREEN = "blank_screen"  # (22b) içerik göstermiş oyun ekranı tek renk kaldı
 UNNAMED_TAPS = "unnamed_taps"  # (ADR 0094) koşuda görülen adsız düğmeler, sonda bir kez
+MAX_UNNAMED_SHOTS = 6
 FORM_TEXT_LOST = "form_text_lost"  # (ADR 0092) süreç ölümünden dönen formda yazılan metin yok
 CHAOS_LOADING = "chaos_loading_stuck"  # (A14) bozuk yanıttan sonra yüklenme göstergesi kaybolmadı
 UNSAMPLED = frozenset({RunState.COMPONENTS, RunState.NET_CHAOS, RunState.AUTHZ})  # bellek örneği alınmaz
@@ -385,6 +386,7 @@ class Orchestrator:
         )
         self.entries = EntryScreens()  # takılan keşfin açabileceği sayfalar
         self.unnamed = UnnamedTaps()  # ekran okuyucunun adını okuyamadığı düğmeler
+        self._unnamed_shots: list[dict[str, Any]] = []  # onların çerçeveli ekran görüntüleri
         self.leaks = LeakProbe()  # sızıntı şüphesi olan ekranı yeniden açar
         # ---- A14: ağ kaosu
         self.chaos = ChaosDriver(config.network.chaos)
@@ -1113,7 +1115,7 @@ class Orchestrator:
         for lost in self.stress.take_lost_text():
             self._emit("technical", {"name": FORM_TEXT_LOST, **lost})
         if self.driver.platform in (Platform.ANDROID, Platform.FAKE):
-            self.unnamed.observe(screen)
+            self._watch_unnamed(screen)
         self.leaks.observe(screen)
         if self.stress.holds_background():
             # Stres senaryosu uygulamayı bilerek arka plana aldı (ör. süreç ölümü): kurtarma yok.
@@ -1298,6 +1300,14 @@ class Orchestrator:
             self.evidence.on_screen(screen, new_screen)
         self._settle(screen)
         return screen
+
+    def _watch_unnamed(self, screen: ScreenState) -> None:
+        size = (self.device.screen_width, self.device.screen_height) if self.device else None
+        found = self.unnamed.observe(screen, size)
+        if found and self.evidence is not None and len(self._unnamed_shots) < MAX_UNNAMED_SHOTS:
+            shot = self.evidence.keep_marked(screen, [e.bounds for e in found])
+            if shot is not None:
+                self._unnamed_shots.append(shot)
 
     def _watch_blank(self, screen: ScreenState, blank: bool | None) -> None:
         """Oyun ekranı boş kaldıysa bildirilir; öncesindeki son yaşam döngüsü aksiyonu da yazılır."""
@@ -1791,7 +1801,9 @@ class Orchestrator:
                 self._drain_last_events()
                 self._finalize_oracles(self.recent[-1])
                 if (unnamed := self.unnamed.summary()) is not None:
-                    self._emit("technical", {"name": UNNAMED_TAPS, **unnamed})
+                    self._emit(
+                        "technical", {"name": UNNAMED_TAPS, **unnamed, "evidence": self._unnamed_shots}
+                    )
         if self._can_scan and self.app is not None and self._stop_requests < 2:
             try:
                 self._drain(context=None)
