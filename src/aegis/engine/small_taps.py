@@ -1,13 +1,16 @@
-"""48 dp altındaki dokunulabilir öğeler.
+"""48 dp altındaki dokunulabilir öğeler — ADR 0097 (UX-A11Y-002).
 
-Android erişilebilirlik yönergesi dokunma hedeflerinin en az 48x48 dp olmasını bekler. Bu saf modül tek bir
-ekran görüntüsündeki küçük hedefleri seçer; kırpılmış kenar öğelerini, çok ince çizgileri, metin içi
-bağlantıları, WebView içeriğini ve yeterince büyük dokunulabilir üst öğelerin içindeki alt öğeleri eler.
+Android erişilebilirlik yönergesi dokunma hedeflerinin en az 48x48 dp olmasını bekler. `small_taps` tek bir
+ekrandaki küçük hedefleri seçer, `SmallTaps` koşu boyunca izler. Kırpılmış kenar öğeleri, çok ince
+çizgiler, metin içi bağlantılar, WebView içeriği ve yeterince büyük dokunulabilir üst öğelerin içindeki alt öğeler sayılmaz.
 """
 
 from __future__ import annotations
 
+from typing import Any
+
 from aegis.core.models import ElementType, ScreenState, UIElement
+from aegis.engine.tap_watch import TapWatch
 from aegis.engine.unnamed_taps import _bottom, _clipped, _inside
 from aegis.engine.visual_screen import is_visual
 
@@ -85,3 +88,32 @@ def _is_large_parent(element: UIElement, app: str, min_target_px: float) -> bool
         and element.attributes.get("package", app) == app
         and _short_side(element) + ROUNDING_PX >= min_target_px
     )
+
+
+class SmallTaps:
+    """Koşuda görülen küçük hedefler: aynı ekranda en az iki kez küçük, hiç yeterince büyük görülmeyenler."""
+
+    def __init__(self) -> None:
+        self._watch = TapWatch()
+
+    def observe(
+        self, screen: ScreenState, dpi: int | None, screen_size: tuple[int, int] | None = None
+    ) -> list[UIElement]:
+        """İlk kez kesinleşen kümelerin öğeleri: ekran görüntüsü şimdi alınmalı. Yoğunluk bilinmiyorsa boş."""
+        if not dpi or not screen.is_target_app or not screen.tree_available:
+            return []
+        target = _dp_to_px(MIN_TARGET_DP, dpi)
+        small = small_taps(screen, dpi, screen_size)
+        big = [e for e in screen.elements if e.clickable and _short_side(e) + ROUNDING_PX >= target]
+
+        def size(element: UIElement) -> dict[str, Any]:
+            box = element.bounds
+            return {
+                "width_dp": round((box.x2 - box.x1) * BASELINE_DPI / dpi),
+                "height_dp": round((box.y2 - box.y1) * BASELINE_DPI / dpi),
+            }
+
+        return self._watch.record(screen, small, big, size)
+
+    def summary(self) -> dict[str, Any] | None:
+        return self._watch.summary()

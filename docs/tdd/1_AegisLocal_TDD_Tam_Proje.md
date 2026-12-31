@@ -1184,6 +1184,7 @@ Canary'nin **görülmemesi gereken** yerler ve oracle'ları:
 | `UX-BLANK-001` | blank_screen | Daha önce içerik göstermiş ağaçsız ekran (oyun) ≥ 10 sn ve ≥ 5 aksiyon boyunca tek renk (ADR 0057) | LOW | POSSIBLE |
 | `UX-ADS-001` | offline_ads (Android) | İnternet izni olmayan uygulama ekranda ödüllü reklam ya da reklam izleme sunuyor (ADR 0063) | LOW | LIKELY |
 | `UX-A11Y-001` | unnamed_taps (Android) | Dokunulabilir öğenin metni, açıklaması ve içinde yazısı yok; uygulama başına tek bulgu (ADR 0094) | LOW | LIKELY |
+| `UX-A11Y-002` | small_taps (Android) | Dokunulabilir öğenin kısa kenarı 48 dp'den küçük; uygulama başına tek bulgu (ADR 0097) | LOW | LIKELY |
 | `UX-FREEZE-001` | frozen_picture (Android) | Sürekli çizen oyun yüzeyi ≥ 10 sn ve ≥ 3 ölçüm boyunca hiç yeni kare üretmiyor (ADR 0058) | MEDIUM | POSSIBLE |
 | `UX-ERRDLG-001` | error_dialog | Ekranda "beklenmeyen hata / something went wrong / null" metinli diyalog | LOW | LIKELY |
 | `INP-LEN-001` | input_length | Alan 10.000 karakteri kesmeden kabul etti | INFO | CONFIRMED |

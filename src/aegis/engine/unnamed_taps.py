@@ -11,17 +11,14 @@ arkasındaki karartma), kenarda kırpılan satır, boş metin alanı, web içeri
 
 from __future__ import annotations
 
-from collections import Counter
-from dataclasses import dataclass, field
 from typing import Any
 
 from aegis.core.models import Bounds, ElementType, ScreenState, UIElement
+from aegis.engine.tap_watch import TapWatch, ident
 from aegis.engine.visual_screen import is_visual
 
-MIN_SIGHTINGS = 2  # ekran yüklenirken okunan ağaçta yazılar henüz olmayabilir
 MIN_SIDE_PX = 24  # daha küçüğü dokunulacak bir öğe değil, yerleşim kalıntısıdır
 MAX_COVER = 0.25  # ekranın bu kadarını kaplayan öğe düğme değil, kaplama ya da kaptır
-MAX_ITEMS = 20  # olay günlüğüne yazılan öğe sayısı; toplam ayrıca verilir
 
 
 def unnamed_taps(screen: ScreenState, screen_size: tuple[int, int] | None = None) -> list[UIElement]:
@@ -104,71 +101,20 @@ def _screen_area(screen: ScreenState) -> int:
     return right * bottom
 
 
-@dataclass
 class UnnamedTaps:
-    """Koşu boyunca toplar. Aynı ekranda sonradan adıyla görülen öğe elenir."""
+    """Koşuda görülen adsız öğeler: aynı ekranda en az iki kez adsız, hiç adlı görülmeyenler."""
 
-    _sightings: Counter[tuple[str, str]] = field(default_factory=Counter)  # (ekran, öğe) → adsız görülme
-    _named: set[tuple[str, str]] = field(default_factory=set)
-    _items: dict[tuple[str, str], dict[str, Any]] = field(default_factory=dict)
-    _shown: set[tuple[str, str]] = field(default_factory=set)  # (pencere, küme) → görüntüsü istendi
+    def __init__(self) -> None:
+        self._watch = TapWatch()
 
     def observe(self, screen: ScreenState, screen_size: tuple[int, int] | None = None) -> list[UIElement]:
         """Bu ekranda ilk kez kesinleşen kümelerin öğeleri: ekran görüntüsü şimdi alınmalı."""
         if not screen.is_target_app or not screen.tree_available:
             return []
-        unnamed = {_ident(e): e for e in unnamed_taps(screen, screen_size)}
-        for element in screen.elements:
-            ident = _ident(element)
-            if element.clickable and ident not in unnamed:
-                self._named.add((screen.screen_hash, ident))
-        for ident, element in unnamed.items():
-            key = (screen.screen_hash, ident)
-            self._sightings[key] += 1
-            self._items.setdefault(
-                key,
-                {
-                    "window_name": screen.window_name,
-                    "resource_id": element.locator.resource_id or "",
-                    "class_name": element.locator.class_name or "",
-                    "bounds": element.bounds.model_dump(),
-                    "group": _group(element),
-                },
-            )
-        sure = [
-            (ident, e)
-            for ident, e in unnamed.items()
-            if self._sightings[screen.screen_hash, ident] >= MIN_SIGHTINGS
-            and (screen.screen_hash, ident) not in self._named
-        ]
-        fresh = {_group(e) for _, e in sure if (screen.window_name, _group(e)) not in self._shown}
-        self._shown.update((screen.window_name, g) for g in fresh)
-        return [e for _, e in sure if _group(e) in fresh]
+        unnamed = unnamed_taps(screen, screen_size)
+        idents = {ident(e) for e in unnamed}
+        named = [e for e in screen.elements if e.clickable and ident(e) not in idents]
+        return self._watch.record(screen, unnamed, named)
 
     def summary(self) -> dict[str, Any] | None:
-        """Bildirilecek öğeler; yoksa None. Aynı kaptaki benzer düğmeler (tuş takımı, simge ızgarası) tek
-        kümedir; `count` kümede kaç ayrı düğme olduğudur."""
-        found: dict[tuple[str, str], dict[str, Any]] = {}
-        members: dict[tuple[str, str], set[str]] = {}
-        for key, item in self._items.items():
-            if self._sightings[key] >= MIN_SIGHTINGS and key not in self._named:
-                group = (item["window_name"], item["group"])
-                found.setdefault(group, {k: v for k, v in item.items() if k != "group"})
-                members.setdefault(group, set()).add(key[1])
-        if not found:
-            return None
-        items = [{**found[k], "count": len(members[k])} for k in sorted(found)]
-        return {"total": len(items), "items": items[:MAX_ITEMS]}
-
-
-def _ident(element: UIElement) -> str:
-    """Listedeki satırların düğmeleri aynı resource-id'yi taşır: tek öğe sayılır."""
-    locator = element.locator
-    return locator.resource_id or f"{locator.class_name}@{locator.structural_path}"
-
-
-def _group(element: UIElement) -> str:
-    """Kimliği olmayan öğede kap ve sınıf: tuş takımının tuşları ayrı ayrı listelenmez."""
-    locator = element.locator
-    parent = (locator.structural_path or "").rpartition("/")[0]
-    return locator.resource_id or f"{locator.class_name}@{parent}/*"
+        return self._watch.summary()

@@ -9,6 +9,7 @@ from aegis.drivers.android.adb import AdbClient
 
 _PROP = re.compile(r"^\[(?P<key>[^\]]+)\]: \[(?P<value>.*)\]$")
 _WM_SIZE = re.compile(r"(?:Override|Physical) size: (?P<w>\d+)x(?P<h>\d+)")
+_WM_DENSITY = re.compile(r"(?P<kind>Override|Physical) density: (?P<dpi>\d+)")
 
 
 def parse_getprop(text: str) -> dict[str, str]:
@@ -26,7 +27,15 @@ def parse_wm_size(text: str) -> tuple[int, int] | None:
     return sizes.get("Override") or sizes.get("Physical")
 
 
-def device_info_from(serial: str, props: dict[str, str], size: tuple[int, int] | None) -> DeviceInfo:
+def parse_wm_density(text: str) -> int | None:
+    """`wm density`: geçersiz kılma varsa onu, yoksa fiziksel yoğunluğu döndürür."""
+    densities = {m["kind"]: int(m["dpi"]) for m in _WM_DENSITY.finditer(text)}
+    return densities.get("Override") or densities.get("Physical")
+
+
+def device_info_from(
+    serial: str, props: dict[str, str], size: tuple[int, int] | None, density_dpi: int | None = None
+) -> DeviceInfo:
     sdk = props.get("ro.build.version.sdk", "")
     width, height = size or (0, 0)
     is_emulator = (
@@ -44,6 +53,7 @@ def device_info_from(serial: str, props: dict[str, str], size: tuple[int, int] |
         abi=props.get("ro.product.cpu.abi", ""),
         screen_width=width,
         screen_height=height,
+        density_dpi=density_dpi,
         is_emulator=is_emulator,
         is_rooted=rooted,
     )
@@ -52,4 +62,5 @@ def device_info_from(serial: str, props: dict[str, str], size: tuple[int, int] |
 def read_device_info(adb: AdbClient) -> DeviceInfo:
     props = parse_getprop(adb.query("getprop").stdout)
     size = parse_wm_size(adb.query("wm", "size", check=False).stdout)
-    return device_info_from(adb.serial or "", props, size)
+    density = parse_wm_density(adb.query("wm", "density", check=False).stdout)
+    return device_info_from(adb.serial or "", props, size, density)
