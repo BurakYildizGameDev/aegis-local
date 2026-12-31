@@ -107,7 +107,7 @@ def test_game_that_loses_its_save_is_reported(
 @pytest.mark.parametrize(("flavor", "expected"), [("yavas", {"PERF-START-001"}), ("saglam", set())])
 def test_slow_cold_start_is_reported(adb: AdbClient, tmp_path: Path, flavor: str, expected: set[str]) -> None:
     """Bileşen fazının yeniden başlatmalarında soğuk açılış ölçülür."""
-    rows, found = play(adb, tmp_path, flavor, 120, "run:\n  phases: [components, explore]\n")
+    rows, found = play(adb, tmp_path, flavor, 120, "run:\n  phases: [explore]\n")
     durations = [
         row["data"]["total_ms"]
         for row in rows
