@@ -23,13 +23,19 @@ hepsini sağlamalıdır:
 3. Kısa kenarı en az 24 piksel ve ekranın dörtte birinden küçük: menü arkasındaki karartma düğme sayılmaz.
 4. Web içeriğinde değil; ekranın ya da kaydırılan alanın kenarında kırpılmamış. Kırpılan satırın yazısı görünmeyen
    kısımda kalmış olabilir.
-5. Aynı ekranda en az iki kez adsız görüldü ve hiç adıyla görülmedi: yüklenirken okunan ağaçta yazı eksik olabilir.
+5. Resim düğmesi (`ImageButton`, `ImageView`) ya da `resource-id`'li `Button` değilse kısa kenarı en az 48 piksel, uzun kenarı
+   kısa kenarının en çok iki katı. Böyle öğelerin yazısı alt öğede durur; yer yetmeyince düğme ezilir ya da kesilir ve
+   yazı ağaçtan da düşer.
+6. Aynı ekranda en az iki kez adsız görüldü ve hiç adıyla görülmedi: yüklenirken okunan ağaçta yazı eksik olabilir.
 
 Aynı `resource-id`'yi taşıyan liste satırları tek öğe sayılır. Kimliği olmayan ve aynı kapta duran benzer düğmeler (tuş
 takımı, simge ızgarası) tek kümede, sayısıyla yazılır.
 
 2, 3 ve 4. maddelerin kırpılma, boş metin ve boyut koşulları ilk turdan geldi (24 uygulama, koşu 52873889166): kenarda kalan
-satırlar ve boş metin alanları yanlışlıkla bildirilmişti.
+satırlar ve boş metin alanları yanlışlıkla bildirilmişti. 5. madde geniş listelerden geldi (koşu 52879151762,
+52879160855, 52879169760, 52879179630): yazılı düğmeler yan çevrilmiş ekranda ve taşan iletişim kutularında adsız
+sayılmıştı. Madde 517 kümenin 46'sını eler. Bedeli, geniş ve gerçekten adsız kutuların (takvim satırı, simgeli sekme)
+bildirilmemesidir.
 
 ## Sonuçlar
 
