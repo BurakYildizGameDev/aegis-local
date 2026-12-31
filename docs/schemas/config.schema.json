@@ -1371,6 +1371,18 @@
           "title": "Ignore Packages",
           "type": "array"
         },
+        "required_ios_min": {
+          "default": 13,
+          "exclusiveMinimum": 0,
+          "title": "Required Ios Min",
+          "type": "integer"
+        },
+        "required_ios_sdk": {
+          "default": 26,
+          "exclusiveMinimum": 0,
+          "title": "Required Ios Sdk",
+          "type": "integer"
+        },
         "required_target_sdk": {
           "default": 36,
           "exclusiveMinimum": 0,

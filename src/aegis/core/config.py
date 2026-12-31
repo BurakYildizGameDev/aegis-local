@@ -500,6 +500,10 @@ class StaticSection(ConfigModel):
     # `depth: full` analizinin süre sınırı
     timeout_s: float = Field(default=300.0, gt=0)
     required_target_sdk: int = Field(default=36, gt=0)  # STATIC-AND-011 (Play zorunlu seviyesi, 2026-12)
+    # STATIC-IOS-016 (App Store'un kabul ettiği en eski iOS SDK'sı, 2026-12)
+    required_ios_sdk: int = Field(default=26, gt=0)
+    # STATIC-IOS-017 (App Store'un kabul ettiği en düşük hedef iOS sürümü, 2026-12)
+    required_ios_min: int = Field(default=13, gt=0)
     # Kod kurallarında atlanan kitaplık paketleri
     ignore_packages: list[str] = Field(
         default_factory=lambda: [
