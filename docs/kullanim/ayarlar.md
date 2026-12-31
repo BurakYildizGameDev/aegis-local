@@ -177,6 +177,8 @@ Giriş adımları (`setup_flows`) için: [İlk koşu](02-ilk-kosu.md).
 | `static.depth` | `manifest` | `manifest`, `full` | manifest \| full (DEX kod kuralları, zaman sınırlı) |
 | `static.timeout_s` | `300.0` | sayı (> 0) | `depth: full` analizinin süre sınırı |
 | `static.required_target_sdk` | `36` | tamsayı (> 0) | STATIC-AND-011 (Play zorunlu seviyesi, 2026-12) |
+| `static.required_ios_sdk` | `26` | tamsayı (> 0) | STATIC-IOS-016 (App Store'un kabul ettiği en eski iOS SDK'sı, 2026-12) |
+| `static.required_ios_min` | `13` | tamsayı (> 0) | STATIC-IOS-017 (App Store'un kabul ettiği en düşük hedef iOS sürümü, 2026-12) |
 | `static.ignore_packages` | `["androidx.", "android.support.", "com.google.", "kotlin.…` | liste (metin) | Kod kurallarında atlanan kitaplık paketleri A17: kripto/yardımcı kütüphanelerin kendi şifre kipi ve EST istemcisi uygulamanın kararı değil |
 
 ## report
