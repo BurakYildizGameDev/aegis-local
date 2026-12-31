@@ -152,6 +152,7 @@ _ORACLE_NOTICES = frozenset(
         FORM_TEXT_LOST,
         UNNAMED_TAPS,
         SMALL_TAPS,
+        "app_start",
     }
 )
 _FAULT_TYPES = frozenset({"crash_managed", "crash_native", "anr"})

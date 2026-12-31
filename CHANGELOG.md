@@ -13,6 +13,7 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 - Android: ekran okuyucunun adını okuyamadığı düğmeler uygulama başına tek bulguda bildirilir (`UX-A11Y-001`, ADR 0094).
 - Android: iki kenarı da 48 dp'den küçük dokunma alanları uygulama başına tek bulguda bildirilir (`UX-A11Y-002`, ADR 0097).
 - iOS statik analizi eksik gizlilik bildirimini, eski SDK'yı ve çok eski en düşük iOS sürümünü bildirir (`STATIC-IOS-015…017`, ADR 0095).
+- Android: soğuk açılışların ortancası 5 saniye ya da üstündeyse bildirilir (`PERF-START-001`, ADR 0096).
 
 ### Değişti
 - Koşu boyunca uygulamanın tek ekranı görüldüyse rapor bunu sınırlama olarak yazar.
