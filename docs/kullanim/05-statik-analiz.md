@@ -99,6 +99,10 @@ Mac ya da ek paket gerekmez. Yalnız dosya incelenir; çalıştırmak için: [iO
 | `STATIC-IOS-009`, `-010` | İstenen izinler; eksik ya da boş izin açıklaması |
 | `STATIC-IOS-012` | Riskli C işlevleri (`strcpy`, `MD5` …) |
 | `STATIC-IOS-013` | Belgeler klasörü dışarıya açık |
+| `STATIC-IOS-014` | Anahtarlık kaydı aygıt kilitliyken de okunabilir (`kSecAttrAccessibleAlways`) |
+| `STATIC-IOS-015` | Nedeni bildirilmesi gereken işlev kullanılıyor, `PrivacyInfo.xcprivacy` içinde nedeni yok |
+| `STATIC-IOS-016` | iOS SDK sürümü `static.required_ios_sdk` altında |
+| `STATIC-IOS-017` | En düşük iOS sürümü `static.required_ios_min` altında |
 
 - App Store'dan indirilen paketin kodu şifrelidir: ayarlar ve izinler denetlenir, koddaki sırlar aranamaz. Rapor bunu
   yazar. En iyi sonuç kendi derlediğiniz IPA ile alınır.

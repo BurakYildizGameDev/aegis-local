@@ -18,7 +18,7 @@ from aegis.core.findings import Confidence
 from aegis.core.hints import DynamicHints, StaticFinding, StaticLocation, StaticResult
 from aegis.core.models import AppInfo, Platform
 from aegis.static.base import StaticAnalyzer, StaticContext, UnsafeArchive, check_zip_infos, finding
-from aegis.static.ios import macho, plists
+from aegis.static.ios import macho, plists, store
 from aegis.static.secrets import SecretScanner, SecretSource, load_patterns
 from aegis.static.windows.strings import extract_strings, find_urls
 
@@ -131,6 +131,17 @@ class IosStaticAnalyzer(StaticAnalyzer):
             st.notes.append(
                 "Simülatör için derlenmiş: aygıt sürümünün imzası, yetkileri ve ayarları farklı olabilir."
             )
+        else:
+            store_findings, store_skipped = store.store_rules(
+                info,
+                st.binaries,
+                bundle.sizes,
+                lambda rel: _read(bundle, rel, st, MAX_TEXT_BYTES),
+                required_sdk=ctx.config.required_ios_sdk,
+                required_min=ctx.config.required_ios_min,
+            )
+            st.findings += store_findings
+            st.skipped += store_skipped
 
         scanner = SecretScanner(load_patterns(ctx.secret_patterns))
         st.findings += scanner.scan(st.sources)
