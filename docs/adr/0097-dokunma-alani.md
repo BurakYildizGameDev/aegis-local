@@ -42,6 +42,7 @@ temizleme düğmesiydi; 5 ve 6. maddeler bundan geldi.
 ## Sınırlar
 
 - Yalnız bir kenarı kısa olan öğe önerinin altında kalsa da bildirilmez.
+- Kutuları eş boylu olmayan ya da tek hafta gösteren takvim ızgara sayılmaz, günleri bildirilir (persiancalendar, koşu 53000707951).
 - 28 ve daha çok eş boylu düğmesi olan tuş takımı ya da renk paleti de ızgara sayılır ve kaçar.
 - Görünüm tabanlı uygulamada `TouchDelegate` ile genişletilen alan ağaçta görünmez; bulgu yanlış olabilir.
 - Bu tek bir kuraldır, erişilebilirlik mevzuatına uygunluğu göstermez.
