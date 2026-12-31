@@ -27,10 +27,11 @@ from aegis.core.clock import Clock
 from aegis.core.config import EvidenceSection
 from aegis.core.events import RunEvent
 from aegis.core.findings import EvidenceKind, EvidenceRef, Finding
-from aegis.core.models import AppLogLine, Capability, ScreenState
+from aegis.core.models import AppLogLine, Bounds, Capability, ScreenState
 from aegis.drivers.base import BaseDriver
 from aegis.engine.authz_phase import put_check
 from aegis.engine.screen_abstraction import content_digest
+from aegis.evidence.boxes import mark_boxes
 from aegis.evidence.log_window import LogBuffer, parse_window
 from aegis.evidence.screenshots import SECURE_NOTE, ScreenshotPolicy, looks_black
 from aegis.evidence.store import EvidenceStore
@@ -120,6 +121,14 @@ class EvidenceCollector:
             )
             self._attach(item.finding_id, [ref])
 
+    def keep_marked(self, screen: ScreenState, boxes: Sequence[Bounds]) -> dict[str, Any] | None:
+        """Ekran görüntüsünde `boxes`'ı çerçeveleyip kalıcı saklar. Bulgu koşu sonunda üretilecekse kanıt, öğe
+        ekrandayken alınmalıdır; dönen başvuru olayın `evidence` alanına yazılır."""
+        if not self._can_shot:
+            return None
+        ref = self._screenshot(screen, pinned=True, boxes=boxes)
+        return ref.model_dump(mode="json") if ref is not None else None
+
     # ------------------------------------------------------------ bulgu
     def on_finding(
         self,
@@ -159,6 +168,7 @@ class EvidenceCollector:
                         pinned=True,
                     )
                 )
+        refs += [EvidenceRef.model_validate(ref) for ref in event.data.get("evidence") or []]
         if event.kind == "authz_check":
             refs.append(put_check(self.store, event.data, now))
         for related in (*flows, *((event,) if event.kind == "network_flow" else ())):
@@ -210,7 +220,9 @@ class EvidenceCollector:
         self._attach(finding.finding_id, refs)
 
     # ------------------------------------------------------------ yardımcılar
-    def _screenshot(self, screen: ScreenState | None, pinned: bool) -> EvidenceRef | None:
+    def _screenshot(
+        self, screen: ScreenState | None, pinned: bool, boxes: Sequence[Bounds] = ()
+    ) -> EvidenceRef | None:
         try:
             path = self.driver.capture_screenshot(self._tmp)
             data = path.read_bytes()
@@ -220,6 +232,8 @@ class EvidenceCollector:
         if looks_black(data):
             caption = f"{caption} — {SECURE_NOTE}"
             self.secure_screens += 1
+        elif boxes:
+            data = mark_boxes(data, boxes)
         return self.store.put(
             data,
             EvidenceKind.SCREENSHOT,

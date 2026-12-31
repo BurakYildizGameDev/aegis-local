@@ -63,6 +63,7 @@ from aegis.core.models import (
     EntryPoints,
     NetworkMode,
     NetworkSpec,
+    Platform,
     ResetLevel,
     ScreenState,
     TargetSpec,
@@ -97,6 +98,7 @@ from aegis.engine.strategies.base import ExplorationStrategy, leaves_app
 from aegis.engine.strategies.candidates import ActionPolicy, trap_exit
 from aegis.engine.strategies.coordinate_grid import GRID_CLASS
 from aegis.engine.stress import StressEngine
+from aegis.engine.unnamed_taps import UnnamedTaps
 from aegis.engine.visual_screen import VisualScreens, is_visual
 from aegis.engine.win_surface import WinSurfaceFuzzer, WinSurfaceSetup
 from aegis.oracles.base import CanaryLookup, Oracle
@@ -130,13 +132,23 @@ _TLS_FAILURES = frozenset({"tls_failed_client", "tls_failed_server"})
 # (W9b) Girdi uygulamaya hiç ulaşmadı (üstünde başka pencere vardı): ekranın tepkisizliğine kanıt değildir.
 UNDELIVERED = frozenset({"OUTSIDE_TARGET", "TARGET_NOT_FOREGROUND"})
 BLANK_SCREEN = "blank_screen"  # (22b) içerik göstermiş oyun ekranı tek renk kaldı
+UNNAMED_TAPS = "unnamed_taps"  # (ADR 0094) koşuda görülen adsız düğmeler, sonda bir kez
+MAX_UNNAMED_SHOTS = 6
 FORM_TEXT_LOST = "form_text_lost"  # (ADR 0092) süreç ölümünden dönen formda yazılan metin yok
 CHAOS_LOADING = "chaos_loading_stuck"  # (A14) bozuk yanıttan sonra yüklenme göstergesi kaybolmadı
 UNSAMPLED = frozenset({RunState.COMPONENTS, RunState.NET_CHAOS, RunState.AUTHZ})  # bellek örneği alınmaz
 SCREEN_HOLDERS = "activity_holders"  # (22d, ADR 0061) kapatılmış ekranı bellekte tutan
 # `technical` olaylarından oracle'lara verilenler.
 _ORACLE_NOTICES = frozenset(
-    {"tls_failed_client", CHAOS_LOADING, BLANK_SCREEN, SCREEN_HOLDERS, FORM_TEXT_LOST, "app_start"}
+    {
+        "tls_failed_client",
+        CHAOS_LOADING,
+        BLANK_SCREEN,
+        SCREEN_HOLDERS,
+        FORM_TEXT_LOST,
+        UNNAMED_TAPS,
+        "app_start",
+    }
 )
 _FAULT_TYPES = frozenset({"crash_managed", "crash_native", "anr"})
 # Olay günlüğünde uzun metinler kısaltılır (10.000 karakterlik payload'lar); tam değer payload_id +
@@ -381,6 +393,8 @@ class Orchestrator:
             marker=self._stress_marker,
         )
         self.entries = EntryScreens()  # takılan keşfin açabileceği sayfalar
+        self.unnamed = UnnamedTaps()  # ekran okuyucunun adını okuyamadığı düğmeler
+        self._unnamed_shots: list[dict[str, Any]] = []  # onların çerçeveli ekran görüntüleri
         self.leaks = LeakProbe()  # sızıntı şüphesi olan ekranı yeniden açar
         # ---- A14: ağ kaosu
         self.chaos = ChaosDriver(config.network.chaos)
@@ -1108,6 +1122,8 @@ class Orchestrator:
         self.stress.observe(screen)
         for lost in self.stress.take_lost_text():
             self._emit("technical", {"name": FORM_TEXT_LOST, **lost})
+        if self.driver.platform in (Platform.ANDROID, Platform.FAKE):
+            self._watch_unnamed(screen)
         self.leaks.observe(screen)
         if self.stress.holds_background():
             # Stres senaryosu uygulamayı bilerek arka plana aldı (ör. süreç ölümü): kurtarma yok.
@@ -1292,6 +1308,14 @@ class Orchestrator:
             self.evidence.on_screen(screen, new_screen)
         self._settle(screen)
         return screen
+
+    def _watch_unnamed(self, screen: ScreenState) -> None:
+        size = (self.device.screen_width, self.device.screen_height) if self.device else None
+        found = self.unnamed.observe(screen, size)
+        if found and self.evidence is not None and len(self._unnamed_shots) < MAX_UNNAMED_SHOTS:
+            shot = self.evidence.keep_marked(screen, [e.bounds for e in found])
+            if shot is not None:
+                self._unnamed_shots.append(shot)
 
     def _watch_blank(self, screen: ScreenState, blank: bool | None) -> None:
         """Oyun ekranı boş kaldıysa bildirilir; öncesindeki son yaşam döngüsü aksiyonu da yazılır."""
@@ -1721,7 +1745,8 @@ class Orchestrator:
         window = self.config.run.correlation_window_s + self._lookback(event)
         anchor = self._anchor(event)
         related = [a.action_id for t, a in self.action_log if anchor - window <= t <= anchor]
-        direct = event.kind == "authz_check"  # isteği araç gönderdi: aksiyon zinciri yok
+        # İsteği araç gönderdi ya da bulgu bütün koşunun özeti: aksiyon zinciri yok.
+        direct = event.kind == "authz_check" or event.data.get("name") == UNNAMED_TAPS
         # Bileşen/deep link bulgusu tek başına tekrarlanır: zincir yalnızca o başlatmadır.
         component = event.data.get("component")
         chain = [component["action_id"]] if component else list(self._since_reset)
@@ -1783,6 +1808,10 @@ class Orchestrator:
             if self._stop_requests < 2:
                 self._drain_last_events()
                 self._finalize_oracles(self.recent[-1])
+                if (unnamed := self.unnamed.summary()) is not None:
+                    self._emit(
+                        "technical", {"name": UNNAMED_TAPS, **unnamed, "evidence": self._unnamed_shots}
+                    )
         if self._can_scan and self.app is not None and self._stop_requests < 2:
             try:
                 self._drain(context=None)

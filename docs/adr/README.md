@@ -90,6 +90,7 @@ hiçbir ADR değişmezse CI başarısız olur (`scripts/check_schema_adr.py`).
 | [0084](0084-sizinti-kaniti-hemen.md) | Sızıntı kanıtı başka aksiyondan önce toplanır | Önerildi | 28c |
 | [0085](0085-basili-tutma.md) | Keşif dokunulabilen öğeyi basılı da tutar | Önerildi | 28d |
 | [0087](0087-emulator-cizim-secimi.md) | Emülatörün çizim yolu ayarlanabilir, ölümü adıyla söylenir | Önerildi | 28g |
+| [0094](0094-adsiz-dugme.md) | Adı olmayan düğmeler bildirilir (`UX-A11Y-001`) | Önerildi | 30 |
 | [0093](0093-ayar-degistir-geri-al.md) | Stres fazı sistem ayarını değiştirip geri alır | Önerildi | 29c |
 | [0095](0095-ios-magaza-denetimi.md) | iOS paketinde gizlilik bildirimi, SDK ve en düşük sürüm denetlenir (`STATIC-IOS-015…017`) | Önerildi | 31 |
 | [0096](0096-yavas-acilis.md) | Yavaş soğuk açılış bildirilir (`PERF-START-001`) | Önerildi | 32 |
