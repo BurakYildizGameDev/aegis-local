@@ -657,3 +657,121 @@ def test_tracker_does_not_confirm_generic_view_overwide_twice() -> None:
     assert tracker.observe(screen) == []
     assert tracker.observe(screen) == []
     assert tracker.summary() is None
+
+
+@pytest.mark.parametrize(
+    ("bounds", "reported"),
+    [
+        pytest.param(Bounds(x1=987, y1=1126, x2=1080, y2=1273), False, id="right-edge"),
+        pytest.param(Bounds(x1=986, y1=1126, x2=1079, y2=1273), True, id="inside-right-edge"),
+        pytest.param(Bounds(x1=0, y1=1126, x2=93, y2=1273), False, id="left-edge"),
+        pytest.param(Bounds(x1=1, y1=1126, x2=94, y2=1273), True, id="inside-left-edge"),
+        pytest.param(Bounds(x1=0, y1=1137, x2=126, y2=1263), True, id="left-square-edge"),
+        pytest.param(Bounds(x1=954, y1=1137, x2=1080, y2=1263), True, id="right-square-edge"),
+        pytest.param(Bounds(x1=0, y1=1153, x2=147, y2=1246), True, id="left-wide-edge"),
+        pytest.param(Bounds(x1=933, y1=1153, x2=1080, y2=1246), True, id="right-wide-edge"),
+    ],
+)
+def test_generic_view_side_edge_clipping(bounds: Bounds, reported: bool) -> None:
+    """Adsız View'in kenarda duran uzun kutusu kırpılmış sayılır."""
+    button = _elem(class_name="android.view.View", bounds=bounds)
+    assert unnamed_taps(_screen(button)) == ([button] if reported else [])
+
+
+@pytest.mark.parametrize(
+    ("class_name", "resource_id", "reported"),
+    [
+        pytest.param("android.widget.ImageButton", None, True, id="idless-image-button"),
+        pytest.param("android.widget.ImageView", None, True, id="idless-image-view"),
+        pytest.param("android.widget.Button", "app:id/button", True, id="identified-button"),
+        pytest.param("android.widget.Button", None, False, id="idless-button"),
+    ],
+)
+def test_named_class_exemptions_at_side_edge(
+    class_name: str,
+    resource_id: str | None,
+    reported: bool,
+) -> None:
+    """Resim öğeleri ve kimlikli Button yan kenarda kırpılmış sayılmaz."""
+    button = _elem(
+        class_name=class_name,
+        resource_id=resource_id,
+        bounds=Bounds(x1=987, y1=1126, x2=1080, y2=1273),
+    )
+    assert unnamed_taps(_screen(button)) == ([button] if reported else [])
+
+
+@pytest.mark.parametrize(
+    ("landscape", "x2", "reported"),
+    [
+        pytest.param(False, 1080, False, id="portrait-right-edge"),
+        pytest.param(True, 1080, True, id="landscape-portrait-width"),
+        pytest.param(True, 2400, False, id="landscape-right-edge"),
+    ],
+)
+def test_side_edge_clipping_without_viewport(
+    landscape: bool,
+    x2: int,
+    reported: bool,
+) -> None:
+    """Viewport yokken yan kenar screen_size ve ekran yönünden bulunur."""
+    elements: tuple[UIElement, ...] = ()
+    if landscape:
+        marker = _elem(
+            path="0/0",
+            element_type=ElementType.CONTAINER,
+            class_name="android.view.ViewGroup",
+            clickable=False,
+            bounds=Bounds(x1=2200, y1=100, x2=2400, y2=200),
+        )
+        elements = (marker,)
+    button = _elem(
+        path="0/1" if landscape else "0/0",
+        class_name="android.view.View",
+        bounds=Bounds(
+            x1=x2 - 93,
+            y1=426 if landscape else 1126,
+            x2=x2,
+            y2=573 if landscape else 1273,
+        ),
+    )
+    assert unnamed_taps(_screen(*elements, button, viewport=None), screen_size=(1080, 2400)) == (
+        [button] if reported else []
+    )
+
+
+@pytest.mark.parametrize(
+    ("x1", "x2", "reported"),
+    [
+        pytest.param(0, 93, False, id="left-edge"),
+        pytest.param(987, 1080, True, id="right-edge"),
+    ],
+)
+def test_side_edge_clipping_without_viewport_or_screen_size(
+    x1: int,
+    x2: int,
+    reported: bool,
+) -> None:
+    """Viewport ve boyut yokken yalnız sol kenar kesilme kabul edilir."""
+    button = _elem(
+        class_name="android.view.View",
+        bounds=Bounds(x1=x1, y1=1126, x2=x2, y2=1273),
+    )
+    assert unnamed_taps(_screen(button, viewport=None), screen_size=None) == ([button] if reported else [])
+
+
+@pytest.mark.parametrize(
+    ("x1", "x2"),
+    [
+        pytest.param(100, 193, id="left-edge"),
+        pytest.param(807, 900, id="right-edge"),
+    ],
+)
+def test_side_edge_clipping_uses_viewport_edges(x1: int, x2: int) -> None:
+    """Viewport'in yan kenarına değen uzun adsız View bildirilmez."""
+    viewport = Bounds(x1=100, y1=0, x2=900, y2=2400)
+    button = _elem(
+        class_name="android.view.View",
+        bounds=Bounds(x1=x1, y1=1126, x2=x2, y2=1273),
+    )
+    assert unnamed_taps(_screen(button, viewport=viewport)) == []
