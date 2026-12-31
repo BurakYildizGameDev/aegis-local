@@ -98,6 +98,7 @@ from aegis.oracles.provider import ProviderLeakOracle
 from aegis.oracles.save_file import SaveFileOracle
 from aegis.oracles.storage_plaintext import StoragePlaintextOracle
 from aegis.oracles.ui_stuck import UiStuckOracle
+from aegis.oracles.unnamed_taps import UnnamedTapsOracle
 from aegis.reporting.builder import SEVERITY_ORDER, build_report
 from aegis.static.android_apk import AndroidApkAnalyzer
 from aegis.static.base import StaticAnalyzer, StaticContext
@@ -151,6 +152,7 @@ def default_oracles(network: bool = False, first_party: Sequence[str] = ()) -> l
         FrozenPictureOracle(),
         SaveFileOracle(),
         FormStateOracle(),
+        UnnamedTapsOracle(),
         ErrorDialogOracle(),
         InputLengthOracle(),
         CanaryLeakOracle(),
