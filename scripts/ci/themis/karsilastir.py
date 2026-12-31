@@ -119,7 +119,7 @@ def benzersiz_cokmeler(kayit: list[Satir], paket: str) -> set[tuple[str, str]]:
 def raporda(rapor: Path, imza: list[str]) -> bool:
     """Çökme bulgularından birinin açıklaması ve yığın kanıtı imzanın bütün parçalarını taşıyor mu?"""
     for bulgu in json.loads(rapor.read_text(encoding="utf-8")).get("findings") or []:
-        if not str(bulgu["rule_id"]).startswith("STAB-"):
+        if not str(bulgu["rule_id"]).startswith(("STAB-", "CMP-")):
             continue
         metin = "\n".join([bulgu.get("title") or "", bulgu.get("description") or ""])
         for kanit in bulgu.get("evidence") or []:
