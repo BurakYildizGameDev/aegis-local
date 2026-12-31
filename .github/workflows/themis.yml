@@ -1,0 +1,123 @@
+name: Themis
+
+# Dış ölçüm (ADR 0098): Themis'in bilinen çökmelerinde AegisLocal ile Monkey yan yana. Elle ya da `tur/themis-*` dalından.
+#   betik: her hata Themis'in kendi betiğiyle bu Android sürümünde yeniden üretiliyor mu?
+#   kosu: uygulama × araç × tohum; iki araç aynı süre, aynı emülatör, aynı izinler ve dosyalar, ağ kapalı.
+on:
+  workflow_dispatch:
+    inputs:
+      asama:
+        description: "betik ya da kosu"
+        default: kosu
+      sure:
+        description: "Bir koşunun süresi (sn)"
+        default: "1800"
+      tohumlar:
+        description: "Tohumlar (JSON)"
+        default: "[1, 2, 3]"
+  push:
+    branches: ["tur/themis-*"]
+
+concurrency:
+  group: themis-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  PYTHONUTF8: "1"
+  GERCEK_LISTE: themis
+  API: "30"  # aracın desteklediği en eski sürüm; Themis hataları Android 10'da doğruladı
+
+jobs:
+  liste:
+    name: liste
+    runs-on: ubuntu-latest
+    outputs:
+      asama: ${{ steps.liste.outputs.asama }}
+      uygulamalar: ${{ steps.liste.outputs.uygulamalar }}
+      betikler: ${{ steps.liste.outputs.betikler }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - id: liste
+        env:
+          ASAMA: ${{ inputs.asama || (contains(github.ref_name, 'betik') && 'betik') || 'kosu' }}
+        run: |
+          case "$ASAMA" in betik|kosu) ;; *) echo "bilinmeyen aşama: $ASAMA" >&2; exit 1;; esac
+          yq -o=json -I=0 '.uygulamalar' scripts/ci/gercek/themis.yaml > liste.json
+          {
+            echo "asama=$ASAMA"
+            echo "uygulamalar=$(jq -c 'keys' liste.json)"
+            echo "betikler=$(jq -c '[to_entries[] | .key as $u | .value.hatalar | to_entries[] | select(.value.betik) | {uygulama: $u, hata: .key}]' liste.json)"
+          } | tee -a "$GITHUB_OUTPUT"
+
+  betik:
+    name: betik · ${{ matrix.is.uygulama }} · ${{ matrix.is.hata }}
+    needs: liste
+    if: needs.liste.outputs.asama == 'betik'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        is: ${{ fromJSON(needs.liste.outputs.betikler) }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - run: uv sync --locked --extra dev --extra android --extra network
+      - run: |
+          bash scripts/ci/emulator.sh "$API"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+      - id: apk
+        run: uv run python scripts/ci/gercek/indir.py "${{ matrix.is.uygulama }}" "$RUNNER_TEMP/apk"
+      - run: bash scripts/ci/themis/hazirla.sh "${{ steps.apk.outputs.apk }}" "${{ steps.apk.outputs.paket }}"
+      - run: bash scripts/ci/themis/betik.sh "${{ matrix.is.uygulama }}" "${{ matrix.is.hata }}" "${{ steps.apk.outputs.paket }}"
+      - if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: themis-${{ matrix.is.uygulama }}-betik-${{ matrix.is.hata }}
+          path: kosu
+          retention-days: 14
+
+  kosu:
+    name: ${{ matrix.uygulama }} · ${{ matrix.arac }} · ${{ matrix.tohum }}
+    needs: liste
+    if: needs.liste.outputs.asama == 'kosu'
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        tohum: ${{ fromJSON(inputs.tohumlar || '[1, 2, 3]') }}
+        uygulama: ${{ fromJSON(needs.liste.outputs.uygulamalar) }}
+        arac: [aegis, monkey]
+    env:
+      SURE: ${{ inputs.sure || '1800' }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - run: uv sync --locked --extra dev --extra android --extra network
+      - run: |
+          bash scripts/ci/emulator.sh "$API"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+      - id: apk
+        run: uv run python scripts/ci/gercek/indir.py "${{ matrix.uygulama }}" "$RUNNER_TEMP/apk"
+      - run: bash scripts/ci/themis/hazirla.sh "${{ steps.apk.outputs.apk }}" "${{ steps.apk.outputs.paket }}"
+      - run: bash scripts/ci/gercek/agi_kapat.sh
+      - name: koşu
+        run: |
+          bash scripts/ci/themis/kos.sh "${{ matrix.uygulama }}" "${{ matrix.arac }}" "${{ matrix.tohum }}" \
+            "${{ steps.apk.outputs.apk }}" "${{ steps.apk.outputs.paket }}" "$SURE"
+      - if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: themis-${{ matrix.uygulama }}-${{ matrix.arac }}-${{ matrix.tohum }}
+          path: kosu
+          retention-days: 14

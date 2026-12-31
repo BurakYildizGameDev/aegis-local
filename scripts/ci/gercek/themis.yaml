@@ -1,0 +1,146 @@
+# Themis ölçütü (ADR 0098): gerçek uygulamalardan, geliştiricilerin kritik saydığı bilinen çökmeler.
+# Seçim koşudan önce yapıldı: Themis'in Android 10'da doğruladığı, ağ, giriş ve sistem ayarı istemeyen 14 hatadan
+# ikisi çıkarıldı. Markor #264 ve AnkiDroid #10840'ın çökme kaydı başka bir uygulamaya ait, bulunup bulunmadığı denetlenemez.
+# Dosyalar depoya konmaz; sabit commit'ten iner, SHA-256 denetlenir.
+# imza: ikisi de aynı çökme kaydında geçmeli (satır numarası yok). betik: Themis'in hatayı üreten betiği.
+uygulamalar:
+  amaze-3-6-1:
+    paket: com.amaze.filemanager
+    surum_kodu: 95
+    dosya: amaze-3-6-1.apk
+    adres: https://raw.githubusercontent.com/the-themis-benchmarks/home/5d68e96f1fa38e5c242813e37ef3ba546106f326/AmazeFileManager/AmazeFileManager-3.6.1-%232647.apk
+    sha256: 6cf3a79bdf9f304bfb750462f4885f2d7f084a4b67acc66ef68990fd8c416a04
+    hatalar:
+      "2647":
+        imza:
+          - "java.lang.NoSuchMethodException: org.apache.commons.compress.compressors.gzip.GzipCompressorInputStream"
+          - "extractcontents.helpers.GzipExtractor.<init>("
+        betik: https://raw.githubusercontent.com/the-themis-benchmarks/home/5d68e96f1fa38e5c242813e37ef3ba546106f326/AmazeFileManager/script-%232647.py
+        betik_sha256: 238f9c60cb6d4ef10daff9c0a8256565e96a1132197ea16f0292b53156fd004b
+  amaze-3-6-1-debug:
+    paket: com.amaze.filemanager.debug
+    surum_kodu: 95
+    dosya: amaze-3-6-1-debug.apk
+    adres: https://raw.githubusercontent.com/the-themis-benchmarks/home/5d68e96f1fa38e5c242813e37ef3ba546106f326/AmazeFileManager/AmazeFileManager-3.6.1-%232736.apk
+    sha256: 165bfcbf495634aa4f645382123f6feb6599b04c8baf72efc570cc1f11e26ee5
+    hatalar:
+      "2736":
+        imza:
+          - "PreferenceFragmentCompat.onOptionsItemSelected("
+          - "ui.activities.PreferencesActivity.onOptionsItemSelected("
+  amaze-3-6-7:
+    paket: com.amaze.filemanager
+    surum_kodu: 106
+    dosya: amaze-3-6-7.apk
+    adres: https://raw.githubusercontent.com/the-themis-benchmarks/home/5d68e96f1fa38e5c242813e37ef3ba546106f326/AmazeFileManager/AmazeFileManager-3.6.7-%233207.apk
+    sha256: ac25eed953aa2d1fdce3d92e8abe4ded6e89741ec5e43dc3eab102c0c7a1cbe9
+    hatalar:
+      "3207":
+        imza:
+          - "java.lang.NullPointerException: Attempt to read from field 'java.lang.String com.amaze.filemanager.adapter"
+          - "adapters.RecyclerAdapter.onBindViewHolder("
+        betik: https://raw.githubusercontent.com/the-themis-benchmarks/home/5d68e96f1fa38e5c242813e37ef3ba546106f326/AmazeFileManager/script-%233207.py
+        betik_sha256: 8791ca21eff3debbb93257ac68eb651faac73491fc0ddf715fe185bea99d3fff
+  amaze-3-7-0:
+    paket: com.amaze.filemanager
+    surum_kodu: 108
+    dosya: amaze-3-7-0.apk
+    adres: https://raw.githubusercontent.com/the-themis-benchmarks/home/5d68e96f1fa38e5c242813e37ef3ba546106f326/AmazeFileManager/AmazeFileManager-3.7.0-%233333.apk
+    sha256: aa94412b01bd9f73314e004369e54242a030cbd125a0afb0e75a0cd86b1068c4
+    hatalar:
+      "3333":
+        imza:
+          - "TabFragment.setPagingEnabled(boolean)' on a null object reference"
+          - "ui.activities.MainActivity.setPagingEnabled("
+        betik: https://raw.githubusercontent.com/the-themis-benchmarks/home/5d68e96f1fa38e5c242813e37ef3ba546106f326/AmazeFileManager/script-%233333.py
+        betik_sha256: 73af4eebbcfd57c1ef487b5febc8015f9ec48edfee16de2981a22528074db966
+  anki-2-15a39:
+    paket: com.ichi2.anki
+    surum_kodu: 221500139
+    dosya: anki-2-15a39.apk
+    adres: https://raw.githubusercontent.com/the-themis-benchmarks/home/5d68e96f1fa38e5c242813e37ef3ba546106f326/AnkiDroid/AnkiDroid-2.15alpha39-%238460.apk
+    sha256: 986465878c0673817f0aee754587ca28e9e3e4f17cf40a883da5b8a08ceb64f4
+    hatalar:
+      "8460":
+        imza:
+          - "'android.view.View android.view.View.findViewById(int)' on a null object reference"
+          - "com.ichi2.anki.CardBrowser.lambda$onCollectionLoaded$"
+        betik: https://raw.githubusercontent.com/the-themis-benchmarks/home/5d68e96f1fa38e5c242813e37ef3ba546106f326/AnkiDroid/script-%238460.py
+        betik_sha256: 8c0f51a30fe88dceef1012062d1dbd1cf0850d6398da761557ad3307eeb69cfe
+  anki-2-15-1:
+    paket: com.ichi2.anki
+    surum_kodu: 221501300
+    dosya: anki-2-15-1.apk
+    adres: https://raw.githubusercontent.com/the-themis-benchmarks/home/5d68e96f1fa38e5c242813e37ef3ba546106f326/AnkiDroid/AnkiDroid-2.15.1-%238973.apk
+    sha256: 47eba2c65a3ce36e7703b90b4485eedd96c808aa093a9f47221dbb0c9699145c
+    hatalar:
+      "8973":
+        imza:
+          - "java.lang.IllegalStateException: Fragment TagsDialog"
+          - "dialogs.tags.TagsDialog.addTag("
+        betik: https://raw.githubusercontent.com/the-themis-benchmarks/home/5d68e96f1fa38e5c242813e37ef3ba546106f326/AnkiDroid/script-%238973.py
+        betik_sha256: c980ad014bf5fc371038331696834512f2e0e77b72c091e49e9a10698e285a48
+      "8972":
+        imza:
+          - "java.lang.IllegalStateException: Fragment DeckSelectionDialog"
+          - "dialogs.DeckSelectionDialog.requireAnkiActivity("
+        betik: https://raw.githubusercontent.com/the-themis-benchmarks/home/5d68e96f1fa38e5c242813e37ef3ba546106f326/AnkiDroid/script-%238972.py
+        betik_sha256: fbbcf17bbfb7f2d1fe44bf37e3a4fb0245aa44360aac2d58308facdc6c97bf57
+  anki-2-16a2:
+    paket: com.ichi2.anki
+    surum_kodu: 221600102
+    dosya: anki-2-16a2.apk
+    adres: https://raw.githubusercontent.com/the-themis-benchmarks/home/5d68e96f1fa38e5c242813e37ef3ba546106f326/AnkiDroid/AnkiDroid-2.16alpha2-%239164.apk
+    sha256: 034189a400a6e3eb1f11e3e2d94703f5bc58db0ebe375fe990e7004b8a8a33c7
+    hatalar:
+      "9164":
+        imza:
+          - "ViewerCommand.ordinal()' on a null object reference"
+          - "com.ichi2.anki.AbstractFlashcardViewer.executeCommand("
+        betik: https://raw.githubusercontent.com/the-themis-benchmarks/home/5d68e96f1fa38e5c242813e37ef3ba546106f326/AnkiDroid/script-%239164.py
+        betik_sha256: 87e620061344f8be0924fd710bf7a35ecdd9b9c27b96174cb4096b46e9648412
+  anki-2-16a33:
+    paket: com.ichi2.anki
+    surum_kodu: 221600133
+    dosya: anki-2-16a33.apk
+    adres: https://raw.githubusercontent.com/the-themis-benchmarks/home/5d68e96f1fa38e5c242813e37ef3ba546106f326/AnkiDroid/AnkiDroid-2.16alpha33-%239914.apk
+    sha256: ce0240be2ca550e5c3714638e4a2fb987a9bc9d9ae986bd9977871936bb62448
+    hatalar:
+      "9914":
+        imza:
+          - "android.widget.Spinner.getSelectedItem()' on a null object reference"
+          - "DeckSelectionDialog$DecksArrayAdapter.onBindViewHolder("
+        betik: https://raw.githubusercontent.com/the-themis-benchmarks/home/5d68e96f1fa38e5c242813e37ef3ba546106f326/AnkiDroid/script-%239914.py
+        betik_sha256: 5c12bce309a1ddb24bb0a4b772309748794a1cf2c359757d6ac601887fa2e1a8
+  anki-2-16a54:
+    paket: com.ichi2.anki
+    surum_kodu: 221600154
+    dosya: anki-2-16a54.apk
+    adres: https://raw.githubusercontent.com/the-themis-benchmarks/home/5d68e96f1fa38e5c242813e37ef3ba546106f326/AnkiDroid/AnkiDroid-2.16alpha54-%2310687.apk
+    sha256: f6079f6609f3b8ef84defa5da27e715e3f4b52af78fd4300ba4566f6b20609f3
+    hatalar:
+      "10687":
+        imza:
+          - "checkNotNullParameter, parameter defaultValue"
+          - "com.ichi2.ui.SeekBarPreference.onSetInitialValue("
+        betik: https://raw.githubusercontent.com/the-themis-benchmarks/home/5d68e96f1fa38e5c242813e37ef3ba546106f326/AnkiDroid/script-%2310687.py
+        betik_sha256: d22a735390c97e33ee6a878b7d22c3f75a44745e427efb8ca566e58776ab6c6b
+  myexpenses-r454:
+    paket: org.totschnig.myexpenses.debug
+    surum_kodu: 454
+    dosya: myexpenses-r454.apk
+    adres: https://raw.githubusercontent.com/the-themis-benchmarks/home/5d68e96f1fa38e5c242813e37ef3ba546106f326/MyExpenses/myExpenses-r454-debug-%23744.apk
+    sha256: 16f3cfa0b0fd4a22d5487b41594c6c935258e1573fee3ff39a3c8e3da38bcc0f
+    hatalar:
+      "744":
+        imza:
+          - "java.io.NotSerializableException: org.totschnig.myexpenses.viewmodel.data.PlanInstance"
+          - "java.io.ObjectOutputStream.writeObject0("
+        betik: https://raw.githubusercontent.com/the-themis-benchmarks/home/5d68e96f1fa38e5c242813e37ef3ba546106f326/MyExpenses/script-%23744.py
+        betik_sha256: b128024282607590a6515119dc5161527b9a675a785b23cfcbaa88a9d3cbcbe4
+      "825":
+        imza:
+          - "java.lang.IllegalStateException: Cannot move main category if it has children"
+          - "org.totschnig.myexpenses.model.Category.move("
+        betik: https://raw.githubusercontent.com/the-themis-benchmarks/home/5d68e96f1fa38e5c242813e37ef3ba546106f326/MyExpenses/script-%23825.py
+        betik_sha256: dc787bf5824578f24fc3486ac89bff27038fff637ccc09d78d97b4152f7afeb1
