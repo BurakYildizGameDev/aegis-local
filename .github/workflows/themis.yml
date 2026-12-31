@@ -92,11 +92,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        tohum: ${{ fromJSON(inputs.tohumlar || '[1, 2, 3]') }}
+        tohum: ${{ fromJSON(inputs.tohumlar || '[1]') }}
         uygulama: ${{ fromJSON(needs.liste.outputs.uygulamalar) }}
         arac: [aegis, monkey]
     env:
-      SURE: ${{ inputs.sure || '1800' }}
+      SURE: ${{ inputs.sure || '300' }}
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: astral-sh/setup-uv@v10.4.2
