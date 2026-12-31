@@ -14,6 +14,8 @@ from aegis.core.findings import Confidence
 from aegis.static.base import StaticFinding, StaticLocation, finding
 from aegis.static.ios import macho, plists
 
+CATEGORY_PREFIX = "NSPrivacyAccessedAPICategory"
+MAX_LINES = 40
 # Nedeni bildirilmesi gereken API türü → MachOSlice.imports içindeki semboller (baştaki alt çizgiyle).
 REQUIRED_REASON_APIS: Mapping[str, frozenset[str]] = {
     "NSPrivacyAccessedAPICategoryFileTimestamp": frozenset(
@@ -99,35 +101,41 @@ def privacy_manifest_rules(
                 if matched := item.imports & symbols:
                     used.setdefault(owner, {}).setdefault(category, set()).update(matched)
 
-    out: list[StaticFinding] = []
+    lines: list[str] = []
+    files_hit: list[str] = []
     for owner, categories in sorted(used.items()):
         have = declared.get(owner, set())
+        if owner.lower().endswith(
+            ".appex"
+        ):  # Apple'ın uzantı için ne istediği açık değil: ikisinden biri yeter
+            have = have | declared.get("", set())
         missing = {cat: syms for cat, syms in sorted(categories.items()) if cat not in have}
         if not missing:
             continue
-        lines = [f"- {cat}: {', '.join(sorted(syms))}" for cat, syms in missing.items()]
-        where = f"{owner}/PrivacyInfo.xcprivacy" if owner else "PrivacyInfo.xcprivacy"
-        title = (
-            f"Gizlilik bildiriminde eksik API nedeni: {owner}"
-            if owner
-            else "Gizlilik bildiriminde eksik API nedeni"
+        files_hit.append(f"{owner}/PrivacyInfo.xcprivacy" if owner else "PrivacyInfo.xcprivacy")
+        lines.append(f"- {owner or 'Ana uygulama'}")
+        lines += [
+            f"  - {cat.removeprefix(CATEGORY_PREFIX)}: {', '.join(sorted(syms))}"
+            for cat, syms in missing.items()
+        ]
+    if not files_hit:
+        return [], skipped
+    shown = "\n".join(lines[:MAX_LINES])
+    more = f"\n… ve {len(lines) - MAX_LINES} satır daha" if len(lines) > MAX_LINES else ""
+    return [
+        finding(
+            "STATIC-IOS-015",
+            f"Gizlilik bildiriminde eksik API nedeni: {len(files_hit)} paket",
+            "Nedeni bildirilmesi gereken sistem işlevleri kullanılıyor, ancak paketin PrivacyInfo.xcprivacy "
+            "dosyasında ilgili tür ya da neden kodu yok. App Store Connect yüklemede ITMS-91053 uyarısı "
+            "verebilir. Kütüphanelerdeki eksik, çoğu zaman kütüphanenin güncel sürümüyle giderilir.\n\n"
+            f"Eksik türler ve bulunan semboller:\n{shown}{more}",
+            StaticLocation(file=files_hit[0], element="NSPrivacyAccessedAPITypes"),
+            confidence=Confidence.LIKELY,
+            key="privacy-manifest",
+            masvs="MASVS-PRIVACY-1",
         )
-        scope = owner or "Ana uygulama"
-        out.append(
-            finding(
-                "STATIC-IOS-015",
-                title,
-                f"{scope} nedeni bildirilmesi gereken API sembollerini içe aktarıyor, ancak "
-                "PrivacyInfo.xcprivacy dosyasında ilgili tür ya da neden kodu eksik. "
-                "App Store Connect yüklemede ITMS-91053 uyarısı verebilir.\n\n"
-                "Eksik türler ve bulunan semboller:\n" + "\n".join(lines),
-                StaticLocation(file=where, element="NSPrivacyAccessedAPITypes"),
-                confidence=Confidence.LIKELY,
-                key=f"privacy-manifest|{owner or 'app'}",
-                masvs="MASVS-PRIVACY-1",
-            )
-        )
-    return out, skipped
+    ], skipped
 
 
 def sdk_and_min_os_rules(
