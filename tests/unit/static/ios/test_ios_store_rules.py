@@ -57,7 +57,7 @@ def test_missing_privacy_manifest_for_each_category(tmp_path: Path, category: st
     assert rules(result) == {"STATIC-IOS-015"}
     (found,) = result.findings
     assert found.candidate.confidence is Confidence.LIKELY
-    assert category in found.candidate.description
+    assert category.removeprefix("NSPrivacyAccessedAPICategory") in found.candidate.description
     assert symbol in found.candidate.description
     assert "ITMS-91053" in found.candidate.description
     assert symbol not in found.candidate.fingerprint_key
@@ -89,7 +89,7 @@ def test_empty_reasons_list_reports_finding(tmp_path: Path) -> None:
     result = analyze(make_ipa(tmp_path / "a.ipa", binary=binary, files={"PrivacyInfo.xcprivacy": manifest}))
     assert rules(result) == {"STATIC-IOS-015"}
     (found,) = result.findings
-    assert "NSPrivacyAccessedAPICategoryUserDefaults" in found.candidate.description
+    assert "UserDefaults" in found.candidate.description
     assert "_OBJC_CLASS_$_NSUserDefaults" in found.candidate.description
 
 
@@ -106,7 +106,7 @@ def test_framework_and_app_manifests_do_not_cover_each_other(tmp_path: Path) -> 
     fw_result = analyze(fw_missing)
     assert rules(fw_result) == {"STATIC-IOS-015"}
     (fw_found,) = fw_result.findings
-    assert "Frameworks/OrnekKit.framework" in fw_found.candidate.fingerprint_key
+    assert "Frameworks/OrnekKit.framework" in fw_found.candidate.description
     assert "_stat" not in fw_found.candidate.fingerprint_key
 
     # Tersi: çerçevenin bildirimi ana uygulama için sayılmaz.
@@ -121,7 +121,7 @@ def test_framework_and_app_manifests_do_not_cover_each_other(tmp_path: Path) -> 
     app_result = analyze(app_missing)
     assert rules(app_result) == {"STATIC-IOS-015"}
     (app_found,) = app_result.findings
-    assert "Frameworks/OrnekKit.framework" not in app_found.candidate.fingerprint_key
+    assert "- Ana uygulama" in app_found.candidate.description
 
 
 def test_resource_bundle_manifest_counts_for_app(tmp_path: Path) -> None:
@@ -138,7 +138,7 @@ def test_resource_bundle_manifest_counts_for_app(tmp_path: Path) -> None:
     assert rules(result) == set()
 
 
-def test_appex_is_separate_package(tmp_path: Path) -> None:
+def test_appex_manifest_is_covered_by_app_manifest(tmp_path: Path) -> None:
     user_defaults = _privacy_manifest(("NSPrivacyAccessedAPICategoryUserDefaults", ["CA92.1"]))
     missing = make_ipa(
         tmp_path / "missing.ipa",
@@ -148,9 +148,7 @@ def test_appex_is_separate_package(tmp_path: Path) -> None:
         },
     )
     res_missing = analyze(missing)
-    assert rules(res_missing) == {"STATIC-IOS-015"}
-    (found,) = res_missing.findings
-    assert "PlugIns/Paylas.appex" in found.candidate.fingerprint_key
+    assert rules(res_missing) == set()
 
     declared = make_ipa(
         tmp_path / "declared.ipa",
@@ -160,6 +158,88 @@ def test_appex_is_separate_package(tmp_path: Path) -> None:
         },
     )
     assert rules(analyze(declared)) == set()
+
+
+def test_appex_manifest_does_not_cover_app(tmp_path: Path) -> None:
+    user_defaults = _privacy_manifest(("NSPrivacyAccessedAPICategoryUserDefaults", ["CA92.1"]))
+    ipa = make_ipa(
+        tmp_path / "appex-only.ipa",
+        binary=build_macho((*SAFE_IMPORTS, "_OBJC_CLASS_$_NSUserDefaults")),
+        files={
+            "PlugIns/Paylas.appex/Paylas": build_macho(),
+            "PlugIns/Paylas.appex/PrivacyInfo.xcprivacy": user_defaults,
+        },
+    )
+    result = analyze(ipa)
+    assert rules(result) == {"STATIC-IOS-015"}
+    assert "- Ana uygulama" in result.findings[0].candidate.description
+
+
+def test_appex_manifest_does_not_cover_nested_framework(tmp_path: Path) -> None:
+    user_defaults = _privacy_manifest(("NSPrivacyAccessedAPICategoryUserDefaults", ["CA92.1"]))
+    ipa = make_ipa(
+        tmp_path / "appex-framework.ipa",
+        files={
+            "PlugIns/Paylas.appex/PrivacyInfo.xcprivacy": user_defaults,
+            "PlugIns/Paylas.appex/Frameworks/Kit.framework/Kit": build_macho(
+                (*SAFE_IMPORTS, "_OBJC_CLASS_$_NSUserDefaults")
+            ),
+        },
+    )
+    result = analyze(ipa)
+    assert rules(result) == {"STATIC-IOS-015"}
+    assert "PlugIns/Paylas.appex/Frameworks/Kit.framework" in result.findings[0].candidate.description
+
+
+def test_app_and_two_frameworks_are_one_three_package_finding(tmp_path: Path) -> None:
+    ipa = make_ipa(
+        tmp_path / "three.ipa",
+        binary=build_macho((*SAFE_IMPORTS, "_stat")),
+        files={
+            "Frameworks/A.framework/A": build_macho((*SAFE_IMPORTS, "_mach_absolute_time")),
+            "Frameworks/B.framework/B": build_macho((*SAFE_IMPORTS, "_statfs")),
+        },
+    )
+    result = analyze(ipa)
+    assert rules(result) == {"STATIC-IOS-015"}
+    assert len(result.findings) == 1
+    finding = result.findings[0].candidate
+    assert "3 paket" in finding.title
+    description = finding.description
+    assert "- Ana uygulama" in description
+    assert "- Frameworks/A.framework" in description
+    assert "- Frameworks/B.framework" in description
+
+
+def test_privacy_fingerprint_is_stable_when_missing_packages_change(tmp_path: Path) -> None:
+    app = make_ipa(tmp_path / "app.ipa", binary=build_macho((*SAFE_IMPORTS, "_stat")))
+    with_framework = make_ipa(
+        tmp_path / "with-framework.ipa",
+        binary=build_macho((*SAFE_IMPORTS, "_stat")),
+        files={"Frameworks/A.framework/A": build_macho((*SAFE_IMPORTS, "_statfs"))},
+    )
+    first = analyze(app).findings[0].candidate.fingerprint_key
+    second = analyze(with_framework).findings[0].candidate.fingerprint_key
+    assert first == second
+
+
+def test_privacy_list_truncates_after_forty_lines(tmp_path: Path) -> None:
+    imports = (*SAFE_IMPORTS, "_stat", "_mach_absolute_time", "_statfs", "_OBJC_CLASS_$_NSUserDefaults")
+    files = {f"Frameworks/Kit{index}.framework/Kit{index}": build_macho(imports) for index in range(9)}
+    result = analyze(make_ipa(tmp_path / "many.ipa", files=files))
+    description = result.findings[0].candidate.description
+    assert "… ve 5 satır daha" in description
+    assert "Frameworks/Kit7.framework" in description
+    assert "Frameworks/Kit8.framework" not in description
+
+
+def test_privacy_list_keeps_forty_lines_without_truncation(tmp_path: Path) -> None:
+    imports = (*SAFE_IMPORTS, "_stat", "_mach_absolute_time", "_statfs", "_OBJC_CLASS_$_NSUserDefaults")
+    files = {f"Frameworks/Kit{index}.framework/Kit{index}": build_macho(imports) for index in range(8)}
+    result = analyze(make_ipa(tmp_path / "forty.ipa", files=files))
+    description = result.findings[0].candidate.description
+    assert "… ve" not in description
+    assert "Frameworks/Kit7.framework" in description
 
 
 def test_broken_privacy_manifest_skips_package_and_adds_limitation(tmp_path: Path) -> None:
@@ -182,7 +262,7 @@ def test_broken_privacy_manifest_skips_package_and_adds_limitation(tmp_path: Pat
     mixed_res = analyze(mixed)
     assert rules(mixed_res) == {"STATIC-IOS-015"}
     (found,) = mixed_res.findings
-    assert "NSPrivacyAccessedAPICategorySystemBootTime" in found.candidate.description
+    assert "SystemBootTime" in found.candidate.description
     assert "Bozuk.framework" not in found.candidate.fingerprint_key
     assert any("Frameworks/Bozuk.framework/PrivacyInfo.xcprivacy" in line for line in mixed_res.limitations)
 
@@ -196,8 +276,8 @@ def test_two_binaries_in_same_package_produce_single_finding(tmp_path: Path) -> 
     result = analyze(ipa)
     assert rules(result) == {"STATIC-IOS-015"}
     (found,) = result.findings
-    assert "NSPrivacyAccessedAPICategoryFileTimestamp" in found.candidate.description
-    assert "NSPrivacyAccessedAPICategorySystemBootTime" in found.candidate.description
+    assert "FileTimestamp" in found.candidate.description
+    assert "SystemBootTime" in found.candidate.description
     assert "_stat" in found.candidate.description
     assert "_mach_absolute_time" in found.candidate.description
     assert "_stat" not in found.candidate.fingerprint_key
@@ -280,3 +360,12 @@ def test_app_folder_and_ipa_produce_identical_store_findings(tmp_path: Path) -> 
     folder_result = analyze(folder)
     assert rules(ipa_result) == {"STATIC-IOS-015", "STATIC-IOS-016", "STATIC-IOS-017"}
     assert folder_result.findings == ipa_result.findings
+
+
+def test_broken_app_manifest_also_silences_extension(tmp_path: Path) -> None:
+    """Uygulamanın bildirimi okunamıyorsa uzantıyı karşılayıp karşılamadığı bilinemez."""
+    files = {
+        "PrivacyInfo.xcprivacy": b"bozuk",
+        "PlugIns/Paylas.appex/Paylas": build_macho((*SAFE_IMPORTS, "_stat")),
+    }
+    assert rules(analyze(make_ipa(tmp_path / "a.ipa", files=files))) == set()

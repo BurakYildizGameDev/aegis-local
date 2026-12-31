@@ -105,9 +105,10 @@ def privacy_manifest_rules(
     files_hit: list[str] = []
     for owner, categories in sorted(used.items()):
         have = declared.get(owner, set())
-        if owner.lower().endswith(
-            ".appex"
-        ):  # Apple'ın uzantı için ne istediği açık değil: ikisinden biri yeter
+        if owner.lower().endswith(".appex"):
+            # Apple'ın uzantı için ne istediği açık değil: kendi bildirimi ya da uygulamanınki yeter.
+            if "" in broken:
+                continue
             have = have | declared.get("", set())
         missing = {cat: syms for cat, syms in sorted(categories.items()) if cat not in have}
         if not missing:
