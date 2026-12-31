@@ -7,7 +7,7 @@ import yaml
 
 PATH = Path(__file__).resolve().parents[2] / "test-targets/android/AegisTarget/expected_findings.yaml"
 STATUSES = {"planned", "injected", "verified"}
-PHASES = {f"A{n}" for n in range(17)}
+PHASES = {f"A{n}" for n in range(17)} | {"29d"}
 
 
 def _load() -> dict[str, Any]:

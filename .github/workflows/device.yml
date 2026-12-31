@@ -333,6 +333,9 @@ jobs:
         run: |
           uv run python scripts/detection_matrix.py indirilen/surum-1 indirilen/surum-2 indirilen/surum-3 \
             --ids T01,T02,T03,T04,T05,T06,T07,T08,T09,T10,T11,T12,T13,T14,T15,T16,T17,T18
+      - name: X14 kaybolan form metni, 3 koşunun 2'sinde
+        if: ${{ !cancelled() }}
+        run: uv run python scripts/detection_matrix.py indirilen/surum-1 indirilen/surum-2 indirilen/surum-3 --ids X14
 
   # A-Faz 17: gerçek uygulama turu (Doküman 4). Listedeki açık kaynak uygulamalar × 2 biçim, elle (`only: gercek`,
   # `liste: uygulamalar | genis | kor | oyunlar | motorlar | unity | koroyun | koroyun2 | koroyun3 | koroyun4 | kor2 |

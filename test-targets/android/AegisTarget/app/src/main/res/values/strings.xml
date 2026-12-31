@@ -14,6 +14,8 @@
     <string name="delete_confirm">Tüm notlar silinsin mi?</string>
     <string name="delete_yes">Sil</string>
     <string name="cancel">Vazgeç</string>
+    <string name="profile_button">Profil</string>
+    <string name="profile_hint">Görünen ad</string>
     <string name="logout">Çıkış</string>
     <string name="login_error">E-posta veya parola hatalı</string>
     <string name="search_hint">Notlarda ara</string>

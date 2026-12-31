@@ -30,6 +30,11 @@
             android:name=".SettingsActivity"
             android:exported="false" />
 
+        <!-- X14 (29d): yazılan metin ekran yeniden kurulunca kaybolur. -->
+        <activity
+            android:name=".ProfileActivity"
+            android:exported="false" />
+
         <activity
             android:name=".HeavyActivity"
             android:exported="false" />

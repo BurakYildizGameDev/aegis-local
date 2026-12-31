@@ -447,9 +447,12 @@ class StressEngine:
         # İstek gönderdiği görülen ekran bir senaryo önde başlar; diğerleri yine sıraya girer. Eşitlikte arama
         # kutusu sona kalır. Ölçüldü (52392982455): kısa koşuda `tap_rotate` bir kez yapılabiliyor, üç koşuda
         # da "Ara"ya gitti; "Kaydet"ten hemen sonra döndürünce çöken form ikisinde hiç denenmedi (T03).
+        # Form karşılaştıran senaryoda istek göndermek fark etmez ve faza 1–4 deneme sığar: her form önce bir
+        # kez denenir.
         def order(h: str) -> tuple[bool, int, bool, bool, str]:
             sends = h in self.senders
-            done = self.done_on[scenario, self._form_of.get(h, h)] - sends
+            ahead = sends and scenario not in _FORM_SCENARIOS
+            done = self.done_on[scenario, self._form_of.get(h, h)] - ahead
             return h != self._goal, done, not sends, h in self._search_only, h
 
         return sorted(pool, key=order)

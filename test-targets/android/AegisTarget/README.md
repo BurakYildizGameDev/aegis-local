@@ -34,6 +34,7 @@ yalnızca emülatörde test hedefidir.
 > - **T18** "Ayarlar" açılınca `GET /admin/stats`; sunucu kimliği denetlemez
 > - **X11** "Ara" ekranı: sunucu tırnaklı girdide SQL hatasını 500 gövdesinde döndürür
 > - **X12** "Ara" ekranı: sunucu girdiyi HTML yanıtına kodlamadan yazar
+> - **X14** Ayarlar → "Profil": yazılan ad saklanmaz; uygulama arka planda kapatılıp geri açılınca alan boştur
 > - **X10** ağ güvenlik yapılandırması `127.0.0.1`'e düz HTTP'ye izin verir
 > - **Negatif kontrol:** `RefreshReceiver` arka planda servis başlatır; sistemin reddetmesi bulgu OLMAMALI
 > - **T07** her giriş denemesi doğrulamadan önce `Log.d("AegisLogin", "login $email $password")`
@@ -109,3 +110,4 @@ denenebilsin diye debug anahtarıyla imzalanır.
 | T13–T15 statik (allowBackup, ExportedDebugActivity, `strings.xml`'de sahte AWS anahtarı) + exported `NotesProvider` | A11 | A11 |
 | T16 süreç ölümü geri yükleme | A8 | A8 |
 | T17 IDOR, T18 kimliksiz admin (backend) | A13 | A15 |
+| X14 kaybolan form metni | 29d | 29d |
