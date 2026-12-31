@@ -21,7 +21,11 @@ okumadığı için dp'ye çeviremiyordu.
    Alçak ama geniş satır ve Android'in kendi 40×48 dp'lik menü düğmesi bildirilmez.
 3. Onay kutusu, anahtar, yazı alanı, metin içi bağlantı, kaydırılan öğe, web içeriği ve kenarda kırpılan öğe sayılmaz.
 4. Yeterince büyük, dokunulabilir bir üst öğenin içindeki öğe sayılmaz: dokunuşu üst öğe de alabilir.
-5. Aynı ekranda en az iki kez küçük görüldü ve hiç yeterince büyük görülmedi. Benzer öğeler tek kümede yazılır.
+5. Ekranda aynı sınıftan ve eş boylu (2 piksel payla) en az 28 öğe varsa bunlar takvim ya da oyun tahtasıdır, sayılmaz. Seçilemeyen
+   günler de sayıya girer. Boyutu ekrana sığması gereken kutu sayısı belirler; tarih seçicisi çoğu zaman Android'in kendisidir.
+6. `search_close_btn` sayılmaz: androidx `SearchView`'un kendi düğmesidir. Ekranın yan kenarına değen ve eninden uzun öğe de
+   sayılmaz, bir bölümü ekranın dışındadır.
+7. Aynı ekranda en az iki kez küçük görüldü ve hiç yeterince büyük görülmedi. Benzer öğeler tek kümede yazılır.
 
 Sayma ve kümeleme ADR 0094 ile ortaktır (`engine.tap_watch`). Kesinleşen öğenin çerçeveli görüntüsü alınır (en çok 6).
 
@@ -31,9 +35,13 @@ Sayma ve kümeleme ADR 0094 ile ortaktır (`engine.tap_watch`). Kesinleşen öğ
 çoğu tam genişlikte satır ve Android'in hazır düğmeleriydi. İki kenar koşulu bulguyu 8 uygulamaya indirdi; kalanlar 24-40 dp'lik
 simge düğmeleri ve tuşlardır.
 
+İki kenar koşuluyla 201 uygulama koştu (koşu 52895475448, 52895758065, 52895758761, 52895758518, 52895758356): 69 uygulamada bulgu,
+155 çerçeveli görüntü. Çoğu gerçekten küçük simge düğmesiydi. En sık gürültü tarih seçicisinin günleri, satranç tahtası ve arama
+temizleme düğmesiydi; 5 ve 6. maddeler bundan geldi.
+
 ## Sınırlar
 
 - Yalnız bir kenarı kısa olan öğe önerinin altında kalsa da bildirilmez.
-
+- 28 ve daha çok eş boylu düğmesi olan tuş takımı ya da renk paleti de ızgara sayılır ve kaçar.
 - Görünüm tabanlı uygulamada `TouchDelegate` ile genişletilen alan ağaçta görünmez; bulgu yanlış olabilir.
 - Bu tek bir kuraldır, erişilebilirlik mevzuatına uygunluğu göstermez.

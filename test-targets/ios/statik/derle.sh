@@ -18,6 +18,7 @@ derle() { # ad sdk hedef bayraklar...
 derle hatali iphoneos arm64-apple-ios15.0 -DHATALI -fno-objc-arc -fno-stack-protector
 codesign -s - --entitlements "$kaynak/hatali.entitlements" --generate-entitlement-der "$cikti/hatali/Payload/Ornek.app"
 derle duzgun iphoneos arm64-apple-ios15.0 -fobjc-arc -fstack-protector-all
+cp "$kaynak/duzgun.xcprivacy" "$cikti/duzgun/Payload/Ornek.app/PrivacyInfo.xcprivacy"
 codesign -s - --entitlements "$kaynak/duzgun.entitlements" --generate-entitlement-der "$cikti/duzgun/Payload/Ornek.app"
 derle simulator iphonesimulator arm64-apple-ios15.0-simulator -fobjc-arc -fstack-protector-all
 codesign -s - "$cikti/simulator/Payload/Ornek.app"

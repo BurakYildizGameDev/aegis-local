@@ -25,7 +25,7 @@ hepsini sağlamalıdır:
    kısımda kalmış olabilir.
 5. Resim düğmesi (`ImageButton`, `ImageView`) ya da `resource-id`'li `Button` değilse kısa kenarı en az 48 piksel, uzun kenarı
    kısa kenarının en çok iki katı. Böyle öğelerin yazısı alt öğede durur; yer yetmeyince düğme ezilir ya da kesilir ve
-   yazı ağaçtan da düşer.
+   yazı ağaçtan da düşer. Bu öğelerden ekranın yan kenarına değen ve eninden uzun olan da sayılmaz: bir bölümü ekranın dışındadır.
 6. Aynı ekranda en az iki kez adsız görüldü ve hiç adıyla görülmedi: yüklenirken okunan ağaçta yazı eksik olabilir.
 
 Aynı `resource-id`'yi taşıyan liste satırları tek öğe sayılır. Kimliği olmayan ve aynı kapta duran benzer düğmeler (tuş
@@ -49,3 +49,9 @@ bildirilmemesidir.
 Daraltılmış kural 24 gerçek uygulamanın 14'ünde bulgu üretti (koşu 52878766178). 48 çerçeveli görüntüye elle bakıldı: işaretlenen
 düğmeler gerçekten adsızdı. İki istisna var: lablog'da içi boş bir kayıt kartı işaretlendi (tartışmalı), freeotp ekran
 görüntüsünü yasakladığı için doğrulanamadı.
+
+Son hâli 201 uygulamada koştu (koşu 52895475448, 52895758065, 52895758761, 52895758518, 52895758356): 93 uygulamada bulgu,
+270 çerçeveli görüntü. Büyük çoğunluğu gerçekten adsız düğmedir. Feeder'da ekranın yanında kesilen iki öğe yanlıştı; 5. maddenin
+yan kenar koşulu bundan geldi. Kalan yanlışlar: yer darlığında ezilen ama oranı sınırın altında kalan yazılı düğmeler (wikipedia,
+guessiron, zangbundel, pocketcheck). Sınırı daraltmak daha çok gerçek bulguyu (libresudoku, bloodpressure, saber) götürürdü.
+Görüntü ağaçtan sonra alındığı için çerçeve bazen değişmiş ekranın üstüne düşer (malarm, mushotoku).

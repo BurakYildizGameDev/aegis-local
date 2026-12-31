@@ -4,7 +4,8 @@ Android erişilebilirlik yönergesi dokunma hedeflerinin en az 48x48 dp olmasın
 ekrandaki küçük hedefleri seçer, `SmallTaps` koşu boyunca izler. Yalnız iki kenarı da kısa olan öğe
 bildirilir: alçak ama geniş satıra isabet ettirmek kolaydır. Kırpılmış kenar öğeleri, çok ince çizgiler,
 onay kutuları ve anahtarlar, metin içi bağlantılar, WebView içeriği ve yeterince büyük dokunulabilir üst
-öğelerin içindeki alt öğeler sayılmaz.
+öğelerin içindeki alt öğeler sayılmaz. Takvim ve oyun tahtası gibi eş boylu kutulardan oluşan ızgara ile
+Android kütüphanesinin arama temizleme düğmesi de sayılmaz: boyutlarını uygulama seçmez.
 """
 
 from __future__ import annotations
@@ -13,13 +14,16 @@ from typing import Any
 
 from aegis.core.models import ElementType, ScreenState, UIElement
 from aegis.engine.tap_watch import TapWatch
-from aegis.engine.unnamed_taps import _bottom, _clipped, _inside
+from aegis.engine.unnamed_taps import _bottom, _clipped, _cut_at_side, _inside
 from aegis.engine.visual_screen import is_visual
 
 MIN_TARGET_DP = 48  # dokunma hedefi için önerilen en küçük kenar (dp)
 MIN_SIDE_DP = 8  # bundan kısa kenarlı öğe çizgi ya da gizli öğedir
 BASELINE_DPI = 160  # 1 dp = 1 px taban ekran yoğunluğu
 ROUNDING_PX = 1  # dp → px yuvarlama payı
+GRID_CELLS = 28  # ekranda bu kadar eş boylu öğe varsa takvim ya da tahtadır (en kısa ay 28 gün)
+GRID_SLACK_PX = 2  # ızgara sütunları yuvarlamayla bu kadar farklı olabilir
+LIBRARY_IDS = (":id/search_close_btn",)  # androidx SearchView'un kendi düğmesi
 
 
 def small_taps(
@@ -43,15 +47,18 @@ def small_taps(
         e.locator.structural_path for e in screen.elements if _is_large_parent(e, app, min_target_px)
     ]
     bottom = _bottom(screen, screen_size)
-    return [
+    found = [
         e
         for e in screen.elements
         if _is_target(e, app)
         and _is_small_target(e, min_side_px, min_target_px)
         and not _clipped(e, lists, bottom)
+        and not _cut_at_side(e, screen, screen_size)
+        and not (e.locator.resource_id or "").endswith(LIBRARY_IDS)
         and not any(_inside(e.locator.structural_path, path) for path in web)
         and not any(_inside(e.locator.structural_path, path) for path in large_parents)
     ]
+    return [e for e in found if not _in_grid(e, screen.elements)]
 
 
 def _dp_to_px(dp: int, dpi: int) -> float:
@@ -59,13 +66,31 @@ def _dp_to_px(dp: int, dpi: int) -> float:
 
 
 def _short_side(element: UIElement) -> int:
-    box = element.bounds
-    return min(box.x2 - box.x1, box.y2 - box.y1)
+    return min(_size(element))
 
 
 def _long_side(element: UIElement) -> int:
+    return max(_size(element))
+
+
+def _in_grid(element: UIElement, elements: tuple[UIElement, ...]) -> bool:
+    """Aynı sınıftan, eş boylu en az 28 öğeden biri mi? Seçilemeyen günler de sayılır."""
+    width, height = _size(element)
+    cells = 0
+    for other in elements:
+        w, h = _size(other)
+        if (
+            other.locator.class_name == element.locator.class_name
+            and abs(w - width) <= GRID_SLACK_PX
+            and abs(h - height) <= GRID_SLACK_PX
+        ):
+            cells += 1
+    return cells >= GRID_CELLS
+
+
+def _size(element: UIElement) -> tuple[int, int]:
     box = element.bounds
-    return max(box.x2 - box.x1, box.y2 - box.y1)
+    return box.x2 - box.x1, box.y2 - box.y1
 
 
 def _is_target(element: UIElement, app: str) -> bool:

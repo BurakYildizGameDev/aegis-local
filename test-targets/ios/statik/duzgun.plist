@@ -16,5 +16,7 @@
 	<string>1</string>
 	<key>MinimumOSVersion</key>
 	<string>15.0</string>
+	<key>DTPlatformVersion</key>
+	<string>26.0</string>
 </dict>
 </plist>
