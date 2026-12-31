@@ -491,3 +491,195 @@ def test_clickable_large_ancestor_rule(
     if expect_child:
         expected.append(child)
     assert small_taps(_screen(parent, child), dpi=160) == expected
+
+
+def test_grid_requires_at_least_28_equal_sized_views() -> None:
+    """28 eş boylu View ızgara sayılır; 27 öğe bildirilir."""
+
+    def cells(count: int) -> list[UIElement]:
+        return [
+            _elem(
+                path=f"0/{index}",
+                class_name="android.view.View",
+                bounds=Bounds(
+                    x1=100 + (index % 7) * 45,
+                    y1=300 + (index // 7) * 50,
+                    x2=135 + (index % 7) * 45,
+                    y2=340 + (index // 7) * 50,
+                ),
+            )
+            for index in range(count)
+        ]
+
+    twenty_seven = cells(27)
+    twenty_eight = cells(28)
+    assert small_taps(_screen(*twenty_seven), dpi=160) == twenty_seven
+    assert small_taps(_screen(*twenty_eight), dpi=160) == []
+
+
+@pytest.mark.parametrize(
+    ("variant_width", "variant_height", "reported"),
+    [
+        pytest.param(37, 42, False, id="both-dimensions-within-slack"),
+        pytest.param(38, 40, True, id="width-outside-slack"),
+        pytest.param(35, 43, True, id="height-outside-slack"),
+    ],
+)
+def test_grid_size_slack_requires_both_dimensions_to_match(
+    variant_width: int,
+    variant_height: int,
+    reported: bool,
+) -> None:
+    """2 px pay içinde eş sayılan hücrelerle 28 eşleşme gerekir."""
+    cells = [
+        _elem(
+            path=f"0/{index}",
+            class_name="android.view.View",
+            bounds=Bounds(
+                x1=100 + (index % 7) * 45,
+                y1=300 + (index // 7) * 50,
+                x2=135 + (index % 7) * 45,
+                y2=340 + (index // 7) * 50,
+            ),
+        )
+        for index in range(27)
+    ]
+    variant = _elem(
+        path="0/27",
+        class_name="android.view.View",
+        bounds=Bounds(x1=100, y1=500, x2=100 + variant_width, y2=500 + variant_height),
+    )
+    all_cells = [*cells, variant]
+    expected = [] if not reported else all_cells
+    assert small_taps(_screen(*all_cells), dpi=160) == expected
+
+
+def test_different_class_28th_element_is_reported_with_grid() -> None:
+    """Başka sınıftaki 28. hedef ızgaraya dahil edilmez."""
+    cells = [
+        _elem(
+            path=f"0/{index}",
+            class_name="android.view.View",
+            bounds=Bounds(
+                x1=100 + (index % 7) * 45,
+                y1=300 + (index // 7) * 50,
+                x2=135 + (index % 7) * 45,
+                y2=340 + (index // 7) * 50,
+            ),
+        )
+        for index in range(27)
+    ]
+    button = _elem(
+        path="0/27",
+        class_name="android.widget.Button",
+        bounds=Bounds(x1=500, y1=500, x2=535, y2=540),
+    )
+    assert small_taps(_screen(*cells, button), dpi=160) == [*cells, button]
+
+
+def test_disabled_grid_cells_still_suppress_touchable_cell() -> None:
+    """Seçilemeyen hücreler de 28 sayısına girer."""
+    cells = [
+        _elem(
+            path=f"0/{index}",
+            class_name="android.view.View",
+            clickable=index == 27,
+            enabled=index == 27,
+            bounds=Bounds(
+                x1=100 + (index % 7) * 45,
+                y1=300 + (index // 7) * 50,
+                x2=135 + (index % 7) * 45,
+                y2=340 + (index // 7) * 50,
+            ),
+        )
+        for index in range(28)
+    ]
+    assert small_taps(_screen(*cells), dpi=160) == []
+
+
+def test_image_button_next_to_grid_is_reported() -> None:
+    """İzgaranın yanındaki farklı boyutlu ImageButton bildirilir."""
+    cells = [
+        _elem(
+            path=f"0/{index}",
+            class_name="android.view.View",
+            bounds=Bounds(
+                x1=100 + (index % 7) * 45,
+                y1=300 + (index // 7) * 50,
+                x2=135 + (index % 7) * 45,
+                y2=340 + (index // 7) * 50,
+            ),
+        )
+        for index in range(28)
+    ]
+    image_button = _elem(
+        path="0/28",
+        bounds=Bounds(x1=500, y1=600, x2=530, y2=630),
+    )
+    assert small_taps(_screen(*cells, image_button), dpi=160) == [image_button]
+
+
+@pytest.mark.parametrize(
+    ("resource_id", "reported"),
+    [
+        pytest.param("com.x:id/search_close_btn", False, id="library-search-close"),
+        pytest.param("com.x:id/search_close_btn2", True, id="search-close-suffix"),
+        pytest.param("com.x:id/close_btn", True, id="unrelated-close-id"),
+    ],
+)
+def test_only_search_close_button_id_is_excluded(resource_id: str, reported: bool) -> None:
+    """Yalnızca search_close_btn kaynak kimliği elenir."""
+    image = _elem(
+        element_type=ElementType.IMAGE,
+        class_name="android.widget.ImageView",
+        resource_id=resource_id,
+        bounds=Bounds(x1=100, y1=300, x2=140, y2=346),
+    )
+    expected = [image] if reported else []
+    assert small_taps(_screen(image), dpi=160) == expected
+
+
+@pytest.mark.parametrize(
+    ("bounds", "reported"),
+    [
+        pytest.param(Bounds(x1=1050, y1=300, x2=1080, y2=343), False, id="right-edge-43px"),
+        pytest.param(Bounds(x1=1049, y1=300, x2=1079, y2=343), True, id="near-right-edge"),
+        pytest.param(Bounds(x1=0, y1=300, x2=30, y2=343), False, id="left-edge-43px"),
+        pytest.param(Bounds(x1=0, y1=300, x2=30, y2=330), True, id="left-edge-30px"),
+    ],
+)
+def test_viewport_side_edge_exclusion_depends_on_height(
+    bounds: Bounds,
+    reported: bool,
+) -> None:
+    """Yan kenara değen eninden uzun hedef elenir; diğer küçük hedefler sayılır."""
+    image = _elem(element_type=ElementType.IMAGE, class_name="android.widget.ImageView", bounds=bounds)
+    expected = [image] if reported else []
+    assert small_taps(_screen(image), dpi=160) == expected
+
+
+@pytest.mark.parametrize(
+    ("bounds", "reported"),
+    [
+        pytest.param(Bounds(x1=2370, y1=100, x2=2400, y2=143), False, id="landscape-natural-right"),
+        pytest.param(Bounds(x1=1050, y1=100, x2=1080, y2=143), True, id="screen-width-edge"),
+    ],
+)
+def test_side_edge_without_viewport_uses_natural_screen_size(
+    bounds: Bounds,
+    reported: bool,
+) -> None:
+    """viewport=None iken yatay yöndeki doğal ekran boyutu yan kenarı belirler."""
+    image = _elem(element_type=ElementType.IMAGE, class_name="android.widget.ImageView", bounds=bounds)
+    landscape_marker = _elem(
+        path="0/2",
+        element_type=ElementType.CONTAINER,
+        class_name="android.view.ViewGroup",
+        clickable=False,
+        bounds=Bounds(x1=0, y1=0, x2=2400, y2=100),
+    )
+    expected = [image] if reported else []
+    assert (
+        small_taps(_screen(image, landscape_marker, viewport=None), dpi=160, screen_size=(1080, 2400))
+        == expected
+    )
