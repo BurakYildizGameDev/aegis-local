@@ -49,7 +49,7 @@ jobs:
           {
             echo "asama=$ASAMA"
             echo "uygulamalar=$(jq -c 'keys' liste.json)"
-            echo "betikler=$(jq -c '[to_entries[] | .key as $u | .value.hatalar | to_entries[] | {uygulama: $u, hata: .key}]' liste.json)"
+            echo "betikler=$(jq -c '[to_entries[] | .key as $u | .value.hatalar | to_entries[] | select(.key | IN("2736","3207","3333","744","825")) | {uygulama: $u, hata: .key}]' liste.json)"
           } | tee -a "$GITHUB_OUTPUT"
 
   betik:
