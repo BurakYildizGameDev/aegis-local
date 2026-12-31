@@ -1,8 +1,9 @@
-"""Faz 22b cihaz ölçütleri — bilerek bozulan oyunla uçtan uca koşu (ADR 0057, 0058, 0060).
+"""Faz 22b cihaz ölçütleri — oyun koşuları (ADR 0057, 0058, 0060, 0096).
 
 - çizimi duran oyun `UX-FREEZE-001`, tek renk kalan oyun `UX-BLANK-001` verir,
 - arka planda öldürülünce kaydını yitiren oyun `STAB-SAVE-001` verir (ADR 0060),
 - aynı oyunun sağlam sürümü hiçbirini vermez.
+- yavaş açılan oyun soğuk başlangıçta `PERF-START-001` verir (ADR 0096).
 """
 
 from __future__ import annotations
@@ -101,3 +102,19 @@ def test_game_that_loses_its_save_is_reported(
     assert any(r.get("killed") for r in results), results
     assert any(checked), checked  # dosya okundu: sessizlik ölçüm eksikliğinden değil
     assert found & {"STAB-SAVE-001"} == expected, results
+
+
+@pytest.mark.parametrize(("flavor", "expected"), [("yavas", {"PERF-START-001"}), ("saglam", set())])
+def test_slow_cold_start_is_reported(adb: AdbClient, tmp_path: Path, flavor: str, expected: set[str]) -> None:
+    """Bileşen fazının yeniden başlatmalarında soğuk açılış ölçülür."""
+    rows, found = play(adb, tmp_path, flavor, 120, "run:\n  phases: [components, explore]\n")
+    durations = [
+        row["data"]["total_ms"]
+        for row in rows
+        if row["kind"] == "technical"
+        and row["data"].get("name") == "app_start"
+        and row["data"].get("state") == "COLD"
+    ]
+    assert len(durations) >= 2, f"Soğuk başlangıç ölçüm sayısı yetersiz: {durations}"
+    assert found & {"PERF-START-001"} == expected, f"Soğuk başlangıç süreleri: {durations}"
+    assert found & {"STAB-ANR-001"} == set(), f"Soğuk başlangıç süreleri: {durations}"
