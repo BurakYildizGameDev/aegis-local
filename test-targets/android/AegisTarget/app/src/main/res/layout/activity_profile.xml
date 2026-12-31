@@ -20,4 +20,23 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:text="@string/save_button" />
+
+    <!-- X16: contentDescription yok → ekran okuyucu adını okuyamaz. Boyutu yeterli (56 dp). -->
+    <ImageButton
+        android:id="@+id/profile_photo"
+        android:layout_width="56dp"
+        android:layout_height="56dp"
+        android:layout_marginTop="24dp"
+        android:src="@android:drawable/ic_menu_camera" />
+
+    <!-- X17: 32 dp → dokunma alanı küçük. Adı var. -->
+    <ImageButton
+        android:id="@+id/profile_info"
+        android:layout_width="32dp"
+        android:layout_height="32dp"
+        android:layout_marginTop="24dp"
+        android:contentDescription="@string/profile_info"
+        android:padding="0dp"
+        android:scaleType="fitCenter"
+        android:src="@android:drawable/ic_menu_info_details" />
 </LinearLayout>

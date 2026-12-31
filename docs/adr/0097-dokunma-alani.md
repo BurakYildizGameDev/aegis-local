@@ -46,3 +46,6 @@ temizleme düğmesiydi; 5 ve 6. maddeler bundan geldi.
 - 28 ve daha çok eş boylu düğmesi olan tuş takımı ya da renk paleti de ızgara sayılır ve kaçar.
 - Görünüm tabanlı uygulamada `TouchDelegate` ile genişletilen alan ağaçta görünmez; bulgu yanlış olabilir.
 - Bu tek bir kuraldır, erişilebilirlik mevzuatına uygunluğu göstermez.
+
+Bilerek konan hata (X17, 32 dp, AegisTarget "Profil" ekranı): sürüm matrisinde 3/3 (koşu 53014239310), 56 dp'lik komşu düğme
+bildirilmedi.

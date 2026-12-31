@@ -29,3 +29,6 @@ Araç uygulamayı `am start -W` ile başlatıyor ve açılış süresini zaten o
 24 gerçek uygulama (koşu 52881303237): on dakikalık koşuların 19'unda yalnız iki soğuk açılış oldu; en az üç ölçüm isteyen
 ilk kural oralarda hiç karar veremiyordu, bu yüzden iki ölçüm de kabul edildi. Ortancalar 0,6 ile 2,0 saniye arasında, en
 yavaş tek açılış 2,3 saniye: yanlış bulgu yok. Yavaş açılan gerçek bir uygulamaya rastlanmadı.
+
+Bilerek yavaşlatılan oyun (`oyun`, `yavas` sürümü; koşu 53021560323): iki soğuk açılış 7,8 ve 8,0 saniye, bildirildi. Aynı oyunun sağlam
+sürümü 0,8 ve 0,9 saniye, bildirilmedi.

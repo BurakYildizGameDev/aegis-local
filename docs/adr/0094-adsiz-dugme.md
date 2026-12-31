@@ -55,3 +55,5 @@ Son hâli 201 uygulamada koştu (koşu 52895475448, 52895758065, 52895758761, 52
 yan kenar koşulu bundan geldi. Kalan yanlışlar: yer darlığında ezilen ama oranı sınırın altında kalan yazılı düğmeler (wikipedia,
 guessiron, zangbundel, pocketcheck). Sınırı daraltmak daha çok gerçek bulguyu (libresudoku, bloodpressure, saber) götürürdü.
 Görüntü ağaçtan sonra alındığı için çerçeve bazen değişmiş ekranın üstüne düşer (malarm, mushotoku).
+
+Bilerek konan hata (X16, AegisTarget "Profil" ekranı): sürüm matrisinde 3/3 (koşu 53014239310), adı olan komşu düğme bildirilmedi.
