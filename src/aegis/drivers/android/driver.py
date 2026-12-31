@@ -125,6 +125,7 @@ BASE_CAPABILITIES = frozenset(
         Capability.SCROLL,
         Capability.BACK,
         Capability.KEY_EVENT,
+        Capability.HARDWARE_KEYS,
         Capability.ROTATE,
         Capability.BACKGROUND_FOREGROUND,
         Capability.RAPID_TAP,

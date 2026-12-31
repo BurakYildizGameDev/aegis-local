@@ -69,6 +69,7 @@ from aegis.engine.strategies.base import (
 )
 from aegis.engine.strategies.candidates import FORM, ActionPolicy, Candidate, build_candidates, with_sideways
 from aegis.engine.strategies.coordinate_grid import CoordinateGrid
+from aegis.engine.strategies.hardware_keys import HardwareKeys
 from aegis.engine.strategies.novelty import Novelty
 
 SATURATION = 2
@@ -114,6 +115,7 @@ class UnvisitedFirst(ExplorationStrategy):
         self._retreat_from: str | None = None  # verimsizlik BACK'inin yapıldığı pencere
         self.grid = CoordinateGrid(capabilities, explore)
         self.novelty = Novelty()
+        self.keys = HardwareKeys()
         self.frontier: dict[
             str, int
         ] = {}  # ekran → son görüldüğünde denenmemiş (güvenli) gezinme adayı sayısı
@@ -126,6 +128,7 @@ class UnvisitedFirst(ExplorationStrategy):
 
     def on_device(self, device: DeviceInfo) -> None:
         self.grid.on_device(device)
+        self.keys.on_device(device)
 
     def reset_plan(self) -> None:
         self._drop_plan()
@@ -206,6 +209,11 @@ class UnvisitedFirst(ExplorationStrategy):
         candidates = with_sideways(h, candidates, graph)
         if (wait := self._wait_for_content(screen, candidates)) is not None:
             return wait
+        if (
+            Capability.HARDWARE_KEYS in self.capabilities
+            and (press := self.keys.next_action(screen, window, self._spent.get(window, 0))) is not None
+        ):
+            return press
         safe = [c for c in candidates if not c.dangerous]
         if len(safe) > 1 and leaves_app(graph, h, BACK_SIG):
             safe = [c for c in safe if c.signature != BACK_SIG]  # (W9b) BACK burada uygulamayı kapatıyor
