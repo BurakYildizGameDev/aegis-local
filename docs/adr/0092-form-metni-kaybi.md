@@ -29,6 +29,9 @@ uygulama başka bir ekranda açılmıştı. O durumda metin kaydedilmiş de olab
 
 Ekranda bu koşullara uyan alan varsa işaret metni ilk alana değil ona yazılır.
 
+Senaryo, bu koşullara uyan alanı olan her ekranı hedef alır; ekranda "Kaydet" gibi bir düğme aranmaz. Önce yalnız
+düğmeli ekranlara gidiliyordu: 24 uygulamanın 9'unda hiçbir hedefe gidilmedi (koşu 52849638463).
+
 ## Sonuçlar
 
 - Metni yitiren her form için bir ek deneme yapılır (birkaç saniye).

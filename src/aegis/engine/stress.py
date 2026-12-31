@@ -148,6 +148,7 @@ class StressEngine:
         self.queue: list[_Step] = []
         self.current: str | None = None
         self.form_screens: dict[str, bool] = {}  # gönderim adayı görülen ekran → düzenlenebilir alan var mı
+        self._text_screens: set[str] = set()  # metni saklanması beklenen alanı görülen ekranlar
         self._search_only: set[str] = set()  # gönderimi yalnız arama olan ekranlar
         self.senders: dict[str, set[str]] = {}  # ekran → sunucuda değişiklik yapan istek gönderen düğmeler
         self._form_of: dict[
@@ -222,6 +223,9 @@ class StressEngine:
         """Her hedef ekran gözleminde çağrılır: gönderim adaylı ekranları öğrenir, geri yüklemeyi ölçer."""
         if screen.is_target_app:
             self._window_of[screen.screen_hash] = screen.window_name
+            if any(e.editable and e.enabled and _keeps_text(e, screen) for e in screen.elements):
+                self._text_screens.add(screen.screen_hash)
+                self._form_of[screen.screen_hash] = form_identity(screen)
             if (submit := self._submit(screen)) is not None:
                 if is_submit(submit) and not is_submit(submit, has_fields=False):
                     self._search_only.add(screen.screen_hash)
@@ -432,15 +436,16 @@ class StressEngine:
 
     def _target_screens(self, scenario: str) -> list[str]:
         """Gönderim adaylı (form karşılaştıran senaryoda: alanlı) ekranlar, en az stres görmüş olandan
-        başlayarak. Yolda olunan hedef başta kalır."""
+        başlayarak. Yolda olunan hedef başta kalır.
+
+        Form karşılaştıran senaryo düğme aramaz: kendiliğinden kaydeden ya da düğmesinin adı olmayan ekranda
+        da metin kaybolur. Ölçüldü (52849638463): 24 uygulamanın 9'unda hiçbir hedefe gidilmedi, 109 denemenin
+        yalnız 72'sinde metin yazıldı."""
         if scenario in _NEEDS_TARGET:
             pool = [h for h in self.form_screens if self.nav_failures[h] < MAX_NAV_FAILURES]
         elif scenario in _FORM_SCENARIOS:
-            pool = [
-                h
-                for h, fields in self.form_screens.items()
-                if fields and self.nav_failures[h] < MAX_NAV_FAILURES
-            ]
+            known = {h for h, fields in self.form_screens.items() if fields} | self._text_screens
+            pool = [h for h in known if self.nav_failures[h] < MAX_NAV_FAILURES]
         else:
             return []
 
@@ -449,11 +454,11 @@ class StressEngine:
         # da "Ara"ya gitti; "Kaydet"ten hemen sonra döndürünce çöken form ikisinde hiç denenmedi (T03).
         # Form karşılaştıran senaryoda istek göndermek fark etmez ve faza 1–4 deneme sığar: her form önce bir
         # kez denenir.
-        def order(h: str) -> tuple[bool, int, bool, bool, str]:
+        def order(h: str) -> tuple[bool, int, bool, bool, bool, str]:
             sends = h in self.senders
             ahead = sends and scenario not in _FORM_SCENARIOS
             done = self.done_on[scenario, self._form_of.get(h, h)] - ahead
-            return h != self._goal, done, not sends, h in self._search_only, h
+            return h != self._goal, done, not sends, h in self._search_only, h not in self.form_screens, h
 
         return sorted(pool, key=order)
 

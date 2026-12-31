@@ -10,6 +10,7 @@ import pytest
 
 from aegis.core.config import StressSection, default_config_dir
 from aegis.core.models import (
+    Action,
     ActionResult,
     ActionType,
     Bounds,
@@ -221,3 +222,31 @@ def test_only_a_crash_during_the_tries_explains_the_loss(crash_at: int, reported
     recent.insert(crash_at, ev("device_event", event={"type": "crash_managed"}))
     event = ev("technical", name="form_text_lost", window_name=".Edit", field="", attempts=2)
     assert bool(FormStateOracle().on_event(RecentCtx(recent), event)) is reported
+
+
+@pytest.mark.parametrize("scenario", ["process_death", "setting_change"])
+def test_form_without_a_button_is_a_target(scenario: str) -> None:
+    """link-clear: düğmelerin adı yok; senaryo o an açık olan ekranda kalıyor, forma hiç gitmiyordu."""
+    home = form("", h="home").model_copy(update={"elements": (), "window_name": ".Home"})
+    graph = ScreenGraph()
+    for h, window in (("home", ".Home"), ("form", ".Edit")):
+        graph.observe(h, window_name=window, foreground_app="p")
+    opened = form("").elements[0].locator
+    tap = Action(action_id="A", type=ActionType.TAP, target=opened, origin="explorer")
+    graph.record("home", tap, "form")
+
+    engine = StressEngine(StressSection(), 1, frozenset(Capability), marker=lambda _: MARKER)
+    engine.observe(form("", h="secret", password=True))
+    engine.observe(form(""))
+    engine.observe(home)
+    assert engine._target_screens(scenario) == ["form"]
+    assert engine._target_screens("rapid_tap") == []  # basılacak düğmesi yok
+
+    engine._first_pass, engine._want = [], scenario
+    step = engine.next_action(home, graph)
+    assert step is not None
+    assert (step.type, step.params.get("stress")) == (ActionType.TAP, None)  # forma gidiyor
+    engine.observe(form(""))
+    step = engine.next_action(form(""), graph)
+    assert step is not None
+    assert (step.type, step.params["stress"]) == (ActionType.INPUT_TEXT, scenario)
