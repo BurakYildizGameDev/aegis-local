@@ -309,6 +309,18 @@
           "default": null,
           "title": "Masvs"
         },
+        "maswe": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Maswe"
+        },
         "merged": {
           "default": [],
           "items": {

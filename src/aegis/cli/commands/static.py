@@ -159,7 +159,13 @@ def _static(
     severity = load_severity_rules(default_config_dir() / "severity_rules.yaml")
     with EventWriter(run_dir.events_path, clock) as writer:
         run_static_only(
-            lambda: result, writer, config, severity, clock, run_dir.root, {"artifact": artifact.as_posix()}
+            lambda: result,
+            writer,
+            config,
+            severity,
+            clock,
+            run_dir.root,
+            {"artifact": artifact.as_posix(), "platform": platform.value},
         )
     write_hints(run_dir, result.hints)
     report = build_report(run_dir)

@@ -16,6 +16,7 @@ from typing import Any
 
 from aegis.core.events import EventReader, RunEvent
 from aegis.core.findings import Confidence, EvidenceRef, Finding, Severity
+from aegis.core.maswe import maswe_for
 from aegis.core.models import AppInfo, DeviceInfo, NetworkMode
 from aegis.core.network import CaptureStatus, netloc
 from aegis.core.report import Report, ReportRun, ReportSummary
@@ -319,10 +320,13 @@ def _findings(events: list[RunEvent], run_dir: RunDir) -> list[Finding]:
     merged: dict[str, dict[str, Any]] = {}  # (A12) birleştirmeyle değişen alanlar: origins, merged, severity
     minimized: dict[str, tuple[str, ...]] = {}  # (A10) `aegis minimize` sonucu, koşu sonrası olay
     evidence: dict[str, list[EvidenceRef]] = {}
+    platform: str | None = None
     consent = ""  # Windows replay'i açık onay ister; rapordaki komut kopyalanınca çalışmalı
     for event in events:
-        if event.kind == "run_started" and event.data.get("platform") == "windows":
-            consent = " --allow-unisolated"
+        if event.kind == "run_started":
+            platform = event.data.get("platform")
+            if platform == "windows":
+                consent = " --allow-unisolated"
         if event.kind == "evidence":
             ref = EvidenceRef.model_validate(event.data["ref"])
             refs = evidence.setdefault(str(event.data["finding_id"]), [])
@@ -360,6 +364,7 @@ def _findings(events: list[RunEvent], run_dir: RunDir) -> list[Finding]:
         f.model_copy(
             update={
                 "occurrences": occurrences.get(fid, f.occurrences),
+                "maswe": maswe_for(f.rule_id, platform),
                 "evidence": (*f.evidence, *evidence.get(fid, ())),
                 "repro": (
                     f.repro.model_copy(update={"action_ids": minimized[fid], "minimized": True})
