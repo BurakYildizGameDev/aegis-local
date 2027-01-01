@@ -57,6 +57,7 @@ _BY_WEAKNESS: Final[dict[str, tuple[str, ...]]] = {
     ),
     "MASWE-0028": ("STATIC-AND-NSC-004-EXPIRED",),  # sertifika sabitleme
     "MASWE-0029": ("DL-REDIR-001", "STATIC-AND-015", "STATIC-AND-016", "STATIC-IOS-004"),  # deep link
+    "MASWE-0032": ("STATIC-AND-CODE-013",),  # güvensiz Intent
     "MASWE-0033": ("STATIC-AND-CODE-003",),  # WebView'a açılan yerel işlev
     "MASWE-0034": ("STATIC-AND-CODE-004",),  # WebView'dan yerel dosyaya erişim
     "MASWE-0041": ("STATIC-AND-012", "STATIC-IOS-017"),  # eski işletim sistemi sürümü

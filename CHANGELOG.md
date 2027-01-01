@@ -17,12 +17,14 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 - Android: keşif her pencerede ses tuşlarını, açık menülerde yön tuşlarını da dener (ADR 0099).
 - Hazır GitHub eylemi: `uses: BurakYildizGameDev/aegis-local@main` ile APK'yı emülatörde gezer, özeti işin sayfasına yazar (ADR 0100).
 - Android ve iOS bulguları OWASP MASWE 1.0 zayıflık numarasını taşır; HTML, JSON ve SARIF çıktılarında görünür (ADR 0101).
+- Android statik analizi, başka uygulamanın değiştirebileceği hedefsiz `PendingIntent`'i bildirir (`STATIC-AND-CODE-013`, ADR 0102).
 
 ### Değişti
 - Koşu boyunca uygulamanın tek ekranı görüldüyse rapor bunu sınırlama olarak yazar.
 - HTML raporda bulgular teknik tablolardan önce gelir, koyu temada bağlantılar okunur, kod parçaları ayırt edilir.
 
 ### Düzeltildi
+- Herkese açık dosya modu (`STATIC-AND-CODE-009`) ve her adı kabul eden `HostnameVerifier` (`STATIC-AND-CODE-002`) gerçek APK'larda da bulunur; önceden yalnız testlerde çalışıyordu (ADR 0102).
 - `aegis static`, Windows ve iOS paketlerinin koşusunu olay günlüğüne Android diye yazmaz.
 - Uygulamanın ACRA ile kendi yakaladığı, sistemin kaydetmediği çökme de çökme olarak bildirilir (ADR 0099).
 - Stres fazı, çökme anına denk gelen düğmeyi "uygulamadan çıkarıyor" sayıp arkasındaki ekranlardan vazgeçmez; süreç ölümü her formu bir kez denemeden aynı forma dönmez.
