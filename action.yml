@@ -1,0 +1,120 @@
+name: AegisLocal
+description: Android uygulamasını emülatörde gezer; çökme, donma, sızıntı ve güvenlik sorunlarını raporlar.
+inputs:
+  apk:
+    description: APK yolu, çağıran deponun köküne göre.
+    required: true
+  sure:
+    description: Keşif süresi (saniye).
+    default: "600"
+  mod:
+    description: "Koşu biçimi: quick, standard ya da deep."
+    default: quick
+  esik:
+    description: "Bu önemde ya da üstünde bulgu varsa iş düşer: critical, high, medium, low ya da none."
+    default: high
+  api:
+    description: Android API seviyesi.
+    default: "34"
+  ayar:
+    description: İsteğe bağlı ayar dosyası (YAML), çağıran deponun köküne göre.
+    default: ""
+  rapor-yukle:
+    description: "Raporu iş eki olarak yükle. Rapor ekran görüntüsü içerir; açık depoda herkes indirebilir."
+    default: "true"
+  rapor-adi:
+    description: Yüklenen ekin adı. Eylem aynı iş akışında birden çok kullanılıyorsa farklı verin.
+    default: aegis-rapor
+outputs:
+  cikis-kodu:
+    description: Tarama çıkış kodu.
+    value: ${{ steps.sonuc.outputs.cikis-kodu }}
+  rapor:
+    description: Rapor klasörünün mutlak yolu.
+    value: ${{ steps.sonuc.outputs.rapor }}
+runs:
+  using: composite
+  steps:
+    - name: Linux denetimi
+      shell: bash
+      run: |
+        set -euo pipefail
+        if [[ "$RUNNER_OS" != "Linux" ]]; then
+          echo "AegisLocal yalnız Linux runner üzerinde çalışır." >&2
+          exit 1
+        fi
+    - uses: astral-sh/setup-uv@v10.4.2
+      with:
+        python-version: "3.12"
+    - name: Bağımlılıkları kur
+      shell: bash
+      run: |
+        set -euo pipefail
+        uv sync --locked --extra android --extra network --project "$GITHUB_ACTION_PATH"
+    - name: Emülatörü başlat
+      shell: bash
+      run: |
+        set -euo pipefail
+        bash "$GITHUB_ACTION_PATH/scripts/ci/emulator.sh" "$API"
+        echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+      env:
+        API: ${{ inputs.api }}
+    - name: AegisLocal taraması
+      id: sonuc
+      shell: bash
+      run: |
+        set -euo pipefail
+        report_root="$RUNNER_TEMP/aegis-rapor"
+        mkdir -p "$report_root"
+        apk_path="$APK"
+        [[ "$apk_path" = /* ]] || apk_path="$GITHUB_WORKSPACE/$APK"
+        code=0
+        if [[ ! -f "$apk_path" ]]; then
+          echo "APK dosyası bulunamadı: $apk_path" >&2
+          code=3
+        else
+          args=(run --platform android --artifact "$apk_path" --duration "$SURE" --mode "$MOD" --fail-on "$ESIK" --format json,html,junit,sarif --out "$report_root")
+          if [[ -n "$AYAR" ]]; then
+            args+=(-c "$AYAR")
+          fi
+          uv run --no-sync --project "$GITHUB_ACTION_PATH" aegis "${args[@]}" || code=$?
+        fi
+        report_dir=""
+        if [[ -d "$report_root" ]]; then
+          report_file="$(find "$report_root" -type f -name report.json -print -quit)"
+          if [[ -n "$report_file" ]]; then report_dir="$(dirname "$report_file")"; fi
+        fi
+        echo "cikis-kodu=$code" >> "$GITHUB_OUTPUT"
+        echo "rapor=$report_dir" >> "$GITHUB_OUTPUT"
+      env:
+        APK: ${{ inputs.apk }}
+        SURE: ${{ inputs.sure }}
+        MOD: ${{ inputs.mod }}
+        ESIK: ${{ inputs.esik }}
+        AYAR: ${{ inputs.ayar }}
+    - name: Özet yaz
+      if: always()
+      shell: bash
+      run: |
+        set -euo pipefail
+        # Kod yoksa koşudan önceki bir adım (kurulum, emülatör) düşmüştür: 4, "koşu başlayamadı".
+        python3 "$GITHUB_ACTION_PATH/scripts/ci/eylem_ozeti.py" "${RAPOR:-yok}" "${KOD:-4}" >> "$GITHUB_STEP_SUMMARY"
+      env:
+        RAPOR: ${{ steps.sonuc.outputs.rapor }}
+        KOD: ${{ steps.sonuc.outputs.cikis-kodu }}
+    - name: Raporu yükle
+      if: always() && inputs.rapor-yukle == 'true'
+      uses: actions/upload-artifact@v7.0.2
+      with:
+        name: ${{ inputs.rapor-adi }}
+        path: ${{ runner.temp }}/aegis-rapor
+        retention-days: 14
+        if-no-files-found: ignore
+    - name: Çıkış kodunu döndür
+      if: always()
+      shell: bash
+      run: |
+        set -euo pipefail
+        exit "${KOD:-4}"
+      env:
+        KOD: ${{ steps.sonuc.outputs.cikis-kodu }}
