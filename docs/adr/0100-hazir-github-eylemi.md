@@ -21,6 +21,11 @@ Bu adımların hepsi bu deponun kendi iş akışlarında zaten var.
 5. Eylem PR'a yorum yazmaz: bunun için depoda yazma izni gerekirdi. Özet sayfası izin istemez.
 6. Yalnız Linux makinede çalışır; öteki makinelerde Android emülatörü güvenilir açılmıyor.
 
+## Deneme
+
+Koşu 53066583451: gerçek uygulamada (Amaze 3.7.0, 180 saniye) eşik üstü bulgu işi 1 koduyla düşürdü, dört rapor dosyası da yazıldı.
+Olmayan APK'da iş emülatör açılmadan 3 koduyla düştü.
+
 ## Ölçülen ve eklenmeyen
 
 Sürümler arası "açılış yavaşladı" uyarısı düşünüldü. On uygulamanın 120 koşusunda aynı sürümün açılış süresi iki kata kadar
