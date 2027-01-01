@@ -15,6 +15,7 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 - iOS statik analizi eksik gizlilik bildirimini, eski SDK'yı ve çok eski en düşük iOS sürümünü bildirir (`STATIC-IOS-015…017`, ADR 0095).
 - Android: soğuk açılışların ortancası 5 saniye ya da üstündeyse bildirilir (`PERF-START-001`, ADR 0096).
 - Android: keşif her pencerede ses tuşlarını, açık menülerde yön tuşlarını da dener (ADR 0099).
+- Hazır GitHub eylemi: `uses: BurakYildizGameDev/aegis-local@main` ile APK'yı emülatörde gezer, özeti işin sayfasına yazar (ADR 0100).
 
 ### Değişti
 - Koşu boyunca uygulamanın tek ekranı görüldüyse rapor bunu sınırlama olarak yazar.
