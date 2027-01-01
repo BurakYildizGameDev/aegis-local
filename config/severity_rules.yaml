@@ -91,6 +91,7 @@ rules:
   STATIC-AND-CODE-010: info
   STATIC-AND-CODE-011: medium
   STATIC-AND-CODE-012: medium
+  STATIC-AND-CODE-013: medium
   # ---- Android statik: imza, native
   STATIC-AND-SIG-001: medium
   STATIC-AND-SIG-002: high

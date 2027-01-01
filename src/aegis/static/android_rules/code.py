@@ -1,4 +1,4 @@
-"""Kod kuralları — TDD-2 §8.2 `STATIC-AND-CODE-001` … `012` (yalnızca `static.depth: full`).
+"""Kod kuralları — TDD-2 §8.2 `STATIC-AND-CODE-001` … `013` (yalnızca `static.depth: full`).
 
 Kurallar androguard nesneleri yerine küçük bir ara gösterim (`MethodIR`: sınıf, metot, Dalvik komutları
 metin olarak) üzerinde çalışır; böylece birim testleri sentetik metotlarla yazılır ve analizör DEX'i
@@ -7,6 +7,9 @@ xref grafiği kurmadan (AnalyzeAPK'dan ~3–4 kat hızlı) tek geçişte okur. S
 
 Sabit argüman tespiti (`const_before`) aynı metotta geriye doğru, argüman yazmacına son yazan komuta
 bakar: dallanmaları izlemez, bu yüzden bu kuralların bir kısmı LIKELY/POSSIBLE güvendedir.
+
+androguard imzadaki argümanların arasına boşluk koyar (`(Ljava/lang/String; I)V`): birden çok argüman
+arayan desen boşluğu kabul etmelidir (ADR 0102).
 """
 
 from __future__ import annotations
@@ -179,6 +182,12 @@ def _unsafe_concat(m: MethodIR, upto: int) -> bool:
     return False
 
 
+_ALLOW_ALL = (
+    "ALLOW_ALL_HOSTNAME_VERIFIER",
+    "AllowAllHostnameVerifier;-><init>",
+    "/NoopHostnameVerifier;->INSTANCE",
+    "/NoopHostnameVerifier;-><init>",
+)
 _COMPARISONS = re.compile(
     r"->(?:equals|equalsIgnoreCase|contains|startsWith|endsWith|hashCode|compareTo|matches|areEqual|"
     r"contentEquals|regionMatches)\("
@@ -248,6 +257,68 @@ def _debug_gated(m: MethodIR) -> bool:
     return any(x.op.startswith("iget") and _APP_FLAGS in x.out for x in m.instrs)
 
 
+_PENDING_INTENT = re.compile(
+    r"Landroid/app/PendingIntent;->get(?:Activity|Broadcast|Service|ForegroundService)"
+    r"\(Landroid/content/Context; ?I ?Landroid/content/Intent; ?I"
+)
+_FLAG_IMMUTABLE = 0x04000000
+_FLAG_NO_CREATE = 0x20000000
+_INTENT = "Landroid/content/Intent;->"
+_IMPLICIT_INIT = re.compile(r"Intent;-><init>\((?:Ljava/lang/String;(?: ?Landroid/net/Uri;)?)?\)V")
+_SETS_TARGET = re.compile(r"Landroid/content/Intent;->set(?:Class|ClassName|Component|Package)\(")
+# Intent'i argüman alıp hedefini değiştirmeyen çağrılar; uygulamanın kendi yardımcısı hedef koyabilir.
+_PLATFORM_CALL = re.compile(r"(?:^|, )(?:Landroid/|Ljava/|Lkotlin/jvm/internal/Intrinsics;)[^ ]*->")
+
+
+def _implicit_intent(m: MethodIR, index: int, reg: str) -> bool:
+    """`index`'teki çağrıya verilen Intent aynı metotta hedefsiz mi kuruldu (STATIC-AND-CODE-013)?
+
+    Geriye doğru izlenir: kopyalar ve `setAction(...)` gibi zincirler aynı nesnedir. Kaynağı görülemeyen
+    (parametre, alan, başka metodun sonucu) ya da arada hedef verilen Intent için False döner."""
+    for j in range(index - 1, -1, -1):
+        x = m.instrs[j]
+        if x.op.startswith("invoke"):
+            if _SETS_TARGET.search(x.out):
+                return False
+            if reg not in x.regs:
+                continue
+            if _INTENT + "<init>(" in x.out and x.regs[0] == reg:
+                return bool(_IMPLICIT_INIT.search(x.out))
+            if not _PLATFORM_CALL.search(x.out):
+                return False
+            continue
+        if x.op.startswith(_NOT_WRITES) or x.out.split(",", 1)[0].strip() != reg:
+            continue
+        if x.op.startswith("move-result"):
+            source = m.instrs[j - 1] if j else None
+            chained = source is not None and _INTENT in source.out and source.out.endswith("Intent;")
+            if source is None or not chained or not source.regs:
+                return False
+            reg = source.regs[0]
+        elif x.op.startswith("move-object"):
+            reg = x.out.rsplit(",", 1)[-1].strip()
+        else:
+            return False
+    return False
+
+
+def _mutable_flags(m: MethodIR, index: int, flags: str | int | None) -> bool:
+    """Bayraklar kesin olarak `FLAG_IMMUTABLE` içermiyor mu? `FLAG_NO_CREATE` yeni nesne üretmez.
+
+    Android sürümüne göre iki bayraktan birini seçen kod (`SDK_INT >= 23 ? IMMUTABLE : 0`) güvenlidir:
+    metotta dallanma ve `FLAG_IMMUTABLE` taşıyan bir sabit varsa karar verilmez."""
+    if not isinstance(flags, int) or flags & (_FLAG_IMMUTABLE | _FLAG_NO_CREATE):
+        return False
+    before = m.instrs[:index]
+    if not any(x.op.startswith(("if-", "goto", "packed-switch", "sparse-switch")) for x in before):
+        return True
+    for x in before:
+        n = _INT.match(x.out) if x.op.startswith("const") else None
+        if n and int(n.group(1), 0) & _FLAG_IMMUTABLE and not int(n.group(1), 0) & 0xFFFFFF:
+            return False
+    return True
+
+
 def _body(m: MethodIR) -> list[str]:
     return [i.op for i in m.instrs if i.op != "nop"]
 
@@ -303,7 +374,9 @@ def evaluate(methods: Iterable[MethodIR]) -> list[StaticFinding]:
                 "CWE-295",
                 "MASVS-NETWORK-1",
             )
-        verifier = m.name == "verify" and m.descriptor == "(Ljava/lang/String;Ljavax/net/ssl/SSLSession;)Z"
+        verifier = m.name == "verify" and (
+            m.descriptor.replace(" ", "") == "(Ljava/lang/String;Ljavax/net/ssl/SSLSession;)Z"
+        )
         if verifier and len(body) == 2 and body[0].startswith("const") and body[1] == "return":
             value = const_before(m, len(m.instrs) - 1, m.instrs[-1].out.strip())
             if value == 1:
@@ -320,10 +393,10 @@ def evaluate(methods: Iterable[MethodIR]) -> list[StaticFinding]:
                 )
         for i, ins in enumerate(m.instrs):
             out = ins.out
-            if "ALLOW_ALL_HOSTNAME_VERIFIER" in out or "AllowAllHostnameVerifier;-><init>" in out:
+            if any(name in out for name in _ALLOW_ALL):
                 ctx.add(
                     "STATIC-AND-CODE-002",
-                    "ALLOW_ALL_HOSTNAME_VERIFIER kullanılıyor",
+                    "Her adı kabul eden HostnameVerifier kullanılıyor",
                     f"`{m.where}` ana bilgisayar adı doğrulamasını kapatıyor.",
                     m,
                     ins,
@@ -412,7 +485,7 @@ def evaluate(methods: Iterable[MethodIR]) -> list[StaticFinding]:
                     )
             elif re.search(
                 r"->(?:getSharedPreferences|openFileOutput|getDir|openOrCreateDatabase)"
-                r"\(Ljava/lang/String;I",
+                r"\(Ljava/lang/String; ?I",
                 out,
             ):
                 mode = _arg(m, i, ins, 2)
@@ -452,6 +525,26 @@ def evaluate(methods: Iterable[MethodIR]) -> list[StaticFinding]:
                         Confidence.POSSIBLE,
                         "CWE-89",
                         "MASVS-CODE-4",
+                    )
+            elif _PENDING_INTENT.search(out):
+                regs = ins.regs
+                if (
+                    len(regs) > 3
+                    and _mutable_flags(m, i, _arg(m, i, ins, 3))
+                    and _implicit_intent(m, i, regs[2])
+                ):
+                    ctx.add(
+                        "STATIC-AND-CODE-013",
+                        "Değiştirilebilir ve hedefi belirsiz PendingIntent",
+                        f"`{m.where}` hedefsiz bir Intent'i `FLAG_IMMUTABLE` olmadan PendingIntent "
+                        "yapıyor: onu alan uygulama eksik alanları doldurup işlemi bu uygulamanın kimliğiyle "
+                        "başka bir hedefe yöneltebilir. `FLAG_IMMUTABLE` ekleyin, Intent'e hedef sınıf ya da "
+                        "paket verin.",
+                        m,
+                        ins,
+                        Confidence.LIKELY,
+                        "CWE-927",
+                        "MASVS-PLATFORM-1",
                     )
             elif re.search(r"Landroid/util/Log;->[dvi]\(", out):
                 tag = _arg(m, i, ins, 0)

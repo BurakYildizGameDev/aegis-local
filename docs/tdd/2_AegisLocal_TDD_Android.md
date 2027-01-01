@@ -1364,6 +1364,7 @@ Preflight kesin karar veremez; bu yüzden **çalışma zamanı doğrulaması** y
 | `STATIC-AND-CODE-010` | `Runtime.exec` / `ProcessBuilder` | INFO | CONFIRMED |
 | `STATIC-AND-CODE-011` | `SQLiteDatabase.rawQuery/execSQL` + string birleştirme izi | MEDIUM | POSSIBLE |
 | `STATIC-AND-CODE-012` | `Log.d/v/i` çağrılarında `password|token|secret` adlı değişken/sabit string | MEDIUM | POSSIBLE (dinamik canary ile doğrulanır) |
+| `STATIC-AND-CODE-013` | Hedefsiz Intent ile, `FLAG_IMMUTABLE` olmadan kurulan `PendingIntent` (ADR 0102) | MEDIUM | LIKELY |
 | `STATIC-AND-SIG-001` | Yalnızca v1 (JAR) imzası | MEDIUM | CONFIRMED |
 | `STATIC-AND-SIG-002` | Release paketi "Android Debug" sertifikasıyla imzalı | HIGH | CONFIRMED |
 | `STATIC-SECRET-*` | Gömülü sırlar (ortak sır tarayıcı) | Desene göre | POSSIBLE/LIKELY |

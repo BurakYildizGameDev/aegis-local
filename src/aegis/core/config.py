@@ -520,6 +520,8 @@ class StaticSection(ConfigModel):
             "org.bouncycastle.",
             "org.spongycastle.",
             "org.apache.commons.",
+            # Her adı kabul eden doğrulayıcı sınıf kütüphanede hep vardır; bulgu onu kullanmaktır (ADR 0102)
+            "org.apache.http.",
         ]
     )
 
