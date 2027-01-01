@@ -115,4 +115,4 @@ denenebilsin diye debug anahtarıyla imzalanır.
 | T17 IDOR, T18 kimliksiz admin (backend) | A13 | A15 |
 | X14 kaybolan form metni | 29d | 29d |
 | X16 adsız düğme, X17 küçük dokunma alanı; yavaş açılan oyun (`oyun`, `yavas` sürümü) | 34 | 34 |
-| X18 ses artırma tuşu çökmesi | 36 | - |
+| X18 ses artırma tuşu çökmesi | 36 | 36 |

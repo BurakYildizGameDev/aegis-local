@@ -47,7 +47,7 @@ extra:      # TDD-2 §15.2 listesinde olmayan, faz kabulü için eklenmiş hatal
   - {id: X15, rule_id: STAB-STATE-001, hint: "NativeActivity: Compose alanı remember ile tutuluyor (rememberSaveable değil) → süreç ölünce metin kaybolur", match: "NativeActivity", via: stress, status: verified, inject: A6, verify: ["29e"]}
   - {id: X16, rule_id: UX-A11Y-001, hint: "ProfileActivity: fotoğraf düğmesinin contentDescription'ı yok", match: "profile_photo", via: explore, status: verified, inject: "34", verify: ["34"]}
   - {id: X17, rule_id: UX-A11Y-002, hint: "ProfileActivity: bilgi düğmesi 32×32 dp", match: "profile_info", via: explore, status: verified, inject: "34", verify: ["34"]}
-  - {id: X18, rule_id: STAB-CRASH-001, hint: "ProfileActivity: ses artırma tuşuna basınca IllegalStateException", match: "ProfileActivity.onKeyDown", via: explore, status: injected, inject: "36", verify: ["36"]}
+  - {id: X18, rule_id: STAB-CRASH-001, hint: "ProfileActivity: ses artırma tuşuna basınca IllegalStateException", match: "ProfileActivity.onKeyDown", via: explore, status: verified, inject: "36", verify: ["36"]}
 negative:   # BULUNMAMASI gerekenler (yanlış pozitif kontrolü)
   - {rule_id: NET-TLS-001, reason: "debug-overrides ile CA güvenilir olmalı", status: verified}
   - {rule_id: PRIV-STORE-001, match: "secure_prefs", location: "EncryptedSharedPreferences 'secure_prefs'", status: verified}

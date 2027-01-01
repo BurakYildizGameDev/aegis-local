@@ -47,6 +47,8 @@ Tohum 1–3'ün yeni kolu (53045774603) 3. karardan önceydi, eski kolu 53032406
   sol tuşu 80 kez gezinme yolu diye yeniden basılmıştı, 3. karar bunu kesti.
 - **ACRA:** Kayıtlı 20 günlükte yeni ayrıştırıcı yalnız kaçırılan çökmeyi ekledi, çift kayıt çıkmadı. Aynı
   çökme tohum 1'in yeni koşusunda rapora girdi.
+- **Ekili hata:** Yalnız ses tuşuyla çıkan çökme (X18, AegisTarget) sürüm matrisinde 3/3; T01–T18 üç koşuda da 18/18, yanlış bulgu
+  yok (koşu 53058174891).
 
 ## Sonuçlar
 
