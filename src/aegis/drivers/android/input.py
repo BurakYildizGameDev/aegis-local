@@ -87,6 +87,8 @@ _KEYS = {
     "escape": "escape",
     "recent": "recent",
     "app_switch": "recent",
+    "dpad_down": "down",
+    "dpad_left": "left",
 }
 _KEYCODES = {
     "recent": "KEYCODE_APP_SWITCH",
@@ -99,6 +101,10 @@ _KEYCODES = {
     "search": "KEYCODE_SEARCH",
     "space": "KEYCODE_SPACE",
     "escape": "KEYCODE_ESCAPE",
+    "down": "KEYCODE_DPAD_DOWN",
+    "left": "KEYCODE_DPAD_LEFT",
+    "volume_up": "KEYCODE_VOLUME_UP",
+    "volume_down": "KEYCODE_VOLUME_DOWN",
 }
 _ORIENTATIONS = {
     "n": "0",

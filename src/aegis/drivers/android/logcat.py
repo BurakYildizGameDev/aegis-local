@@ -71,6 +71,9 @@ _LINE = re.compile(
     r"(?P<tag>[^:]*?)\s*: ?(?P<msg>.*)$"
 )
 _PROCESS = re.compile(r"^Process: (?P<proc>\S+?),? PID: (?P<pid>\d+)")
+# ACRA'nın yakaladığı istisna. Kotlin eşyordamında istisna uygulamanın işleyicisine doğrudan verilir, sistemin
+# "FATAL EXCEPTION" satırı hiç yazılmaz; çökmenin tek kaydı budur (ADR 0099).
+_ACRA = re.compile(r"^ACRA caught an? \S+ for (?P<proc>\S+)$")
 _EXC = re.compile(r"^(?:Caused by:\s*)?(?P<cls>[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)+)(?::\s*(?P<msg>.*))?$")
 _NATIVE_PID = re.compile(r"pid: (?P<pid>\d+), tid: \d+, name: .*?>>> (?P<proc>\S+) <<<")
 _SIGNAL = re.compile(r"signal (?P<num>\d+) \((?P<sig>SIG\w+)\)")
@@ -265,7 +268,7 @@ class PidTracker:
 # ---------------------------------------------------------------- birleştirici
 @dataclass
 class _Block:
-    kind: str  # java | native | anr
+    kind: str  # java | acra | native | anr
     pid: int
     tid: int
     tag: str
@@ -305,6 +308,7 @@ class EventAssembler:
         self._trimmed: set[int] = set()  # sistemin budadığı boş süreçler (CACHED_TRIM)
         self._kills: list[tuple[int, int]] = []  # (gönderen, hedef) PID, _SENT_SIGNAL
         self._libc: list[tuple[LogLine, re.Match[str]]] = []
+        self._acra: list[DeviceEvent] = []  # sistemin kendi çökme kaydını bekleyen ACRA kayıtları
         self._emitted: list[_Emitted] = []
         self._ready: list[DeviceEvent] = []
         self._watch: AhoCorasick = AhoCorasick(())
@@ -350,6 +354,7 @@ class EventAssembler:
                 del self._blocks[key]
                 self._close(block)
         self._flush_libc(now, force)
+        self._flush_acra(now, force)
         self._flush_am(now, force)
         self._flush_deaths(now, force)
         ready = sorted(self._ready, key=lambda e: (e.timestamp, e.type.value))
@@ -357,11 +362,11 @@ class EventAssembler:
         return ready
 
     def pending(self) -> bool:
-        return bool(self._blocks or self._am_pending or self._deaths or self._libc)
+        return bool(self._blocks or self._am_pending or self._deaths or self._libc or self._acra)
 
     def crash_pending(self) -> bool:
         """Tamamlanmamış çökme/ANR bloğu ya da eşleşme bekleyen am_crash/am_anr/libc kaydı var mı?"""
-        return bool(self._blocks or self._am_pending or self._libc)
+        return bool(self._blocks or self._am_pending or self._libc or self._acra)
 
     # ---- satır işleme
     def _match_watch(self, line: LogLine) -> None:
@@ -452,6 +457,8 @@ class EventAssembler:
     def _block_start(line: LogLine) -> str | None:
         if line.tag == "AndroidRuntime" and line.msg.startswith("FATAL EXCEPTION"):
             return "java"
+        if line.tag == "ACRA" and _ACRA.match(line.msg):
+            return "acra"
         if line.tag == "DEBUG" and line.msg.startswith("*** *** ***"):
             return "native"
         if line.tag == "ActivityManager" and line.msg.startswith("ANR in "):
@@ -482,6 +489,10 @@ class EventAssembler:
 
     # ---- blok → olay
     def _close(self, block: _Block) -> None:
+        if block.kind == "acra":
+            if (caught := self._java(block)) is not None:
+                self._acra.append(caught)
+            return
         event = {"java": self._java, "native": self._native, "anr": self._anr}[block.kind](block)
         if event is None:
             return
@@ -496,6 +507,9 @@ class EventAssembler:
         msgs = [line.msg for line in block.lines]
         raw = _cap("\n".join(msgs))
         process, pid = "", block.pid
+        if acra := _ACRA.match(msgs[0]) if block.kind == "acra" else None:
+            process = acra["proc"]
+            raw = _cap("\n".join(msgs[1:]))
         for msg in msgs[1:3]:
             if match := _PROCESS.match(msg):
                 process, pid = match["proc"], int(match["pid"])
@@ -515,9 +529,9 @@ class EventAssembler:
             summary=(top.strip() or "FATAL EXCEPTION")[:300],
             raw=raw,
             metadata={
-                "source": "crash_buffer",
+                "source": "acra" if acra else "crash_buffer",
                 "process": process,
-                "thread": msgs[0].partition(":")[2].strip(),
+                "thread": "" if acra else msgs[0].partition(":")[2].strip(),
                 "exception": top_match["cls"] if top_match else "",
                 "root_exception": root_match["cls"] if root_match else "",
                 "caused_by": len(causes),
@@ -636,6 +650,22 @@ class EventAssembler:
                 emitted.awaits_block = False
                 return True
         return False
+
+    def _flush_acra(self, now: float, force: bool) -> None:
+        """Aynı çökmenin sistem kaydı ayrı akıştan gelir, daha ayrıntılıdır: önce o beklenir."""
+        for event in list(self._acra):
+            ts = float(event.metadata["device_ts"])
+            known = any(
+                e.type is event.type and e.pid == event.pid and abs(e.ts - ts) <= DEDUP_WINDOW_S
+                for e in self._emitted
+            )
+            if not known and not force and ts + HOLD_S > now:
+                continue
+            self._acra.remove(event)
+            if known or self._duplicate(event):
+                continue
+            self._ready.append(event)
+            self._emitted.append(_Emitted(event.type, event.pid, str(event.metadata["process"]), ts))
 
     def _flush_am(self, now: float, force: bool) -> None:
         for am in list(self._am_pending):
@@ -777,7 +807,7 @@ class EventAssembler:
 
     @staticmethod
     def _block_pid(block: _Block) -> int | None:
-        if block.kind == "java":
+        if block.kind in ("java", "acra"):
             return block.pid
         text = "\n".join(line.msg for line in block.lines[:6])
         match = _NATIVE_PID.search(text) if block.kind == "native" else None
@@ -864,6 +894,7 @@ def _main_filter(line: str, watch: AhoCorasick) -> bool:
     return (
         "ActivityManager" in line
         or "AndroidRuntime" in line
+        or " ACRA " in line
         or "ActivityTaskManager: START " in line
         or "Sending signal. PID: " in line
         or watch.contains_any(line)

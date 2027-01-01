@@ -45,6 +45,7 @@ class Capability(StrEnum):
     SCROLL = "scroll"
     BACK = "back"
     KEY_EVENT = "key_event"
+    HARDWARE_KEYS = "hardware_keys"  # keşifte ses ve yön tuşları denenebilir (ADR 0099)
     ROTATE = "rotate"
     BACKGROUND_FOREGROUND = "background_foreground"
     RAPID_TAP = "rapid_tap"  # sürücü içinde zamanlamalı ardışık dokunma

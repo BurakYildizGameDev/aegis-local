@@ -14,12 +14,14 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 - Android: iki kenarı da 48 dp'den küçük dokunma alanları uygulama başına tek bulguda bildirilir (`UX-A11Y-002`, ADR 0097).
 - iOS statik analizi eksik gizlilik bildirimini, eski SDK'yı ve çok eski en düşük iOS sürümünü bildirir (`STATIC-IOS-015…017`, ADR 0095).
 - Android: soğuk açılışların ortancası 5 saniye ya da üstündeyse bildirilir (`PERF-START-001`, ADR 0096).
+- Android: keşif her pencerede ses tuşlarını, açık menülerde yön tuşlarını da dener (ADR 0099).
 
 ### Değişti
 - Koşu boyunca uygulamanın tek ekranı görüldüyse rapor bunu sınırlama olarak yazar.
 - HTML raporda bulgular teknik tablolardan önce gelir, koyu temada bağlantılar okunur, kod parçaları ayırt edilir.
 
 ### Düzeltildi
+- Uygulamanın ACRA ile kendi yakaladığı, sistemin kaydetmediği çökme de çökme olarak bildirilir (ADR 0099).
 - Stres fazı, çökme anına denk gelen düğmeyi "uygulamadan çıkarıyor" sayıp arkasındaki ekranlardan vazgeçmez; süreç ölümü her formu bir kez denemeden aynı forma dönmez.
 - Kaybolan form metni, "Kaydet" gibi bir düğmesi olmayan ya da düğmesinin adı bulunmayan ekranlarda da aranır (ADR 0092).
 - Bellekte kalan ekran görülünce kanıt başka dokunuştan önce toplanır; uygulama hemen ardından çökerse sızıntı artık kaybolmaz (ADR 0084).

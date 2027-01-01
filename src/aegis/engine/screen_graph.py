@@ -24,7 +24,15 @@ from aegis.core.models import Action, ActionType
 # sonucu "yol" saymak keşfi sonsuz döngüye soktu).
 RELIABLE_EDGE = 0.5
 # Ekran değiştirmesi beklenmeyen, yol planında kullanılmayan aksiyonlar.
-_NON_NAVIGATING = frozenset({ActionType.WAIT, ActionType.ROTATE, ActionType.RESET, ActionType.LAUNCH})
+_NON_NAVIGATING = frozenset(
+    {
+        ActionType.KEY,  # menüyü kapatabilir ama ancak seçili satır varken (ADR 0099)
+        ActionType.WAIT,
+        ActionType.ROTATE,
+        ActionType.RESET,
+        ActionType.LAUNCH,
+    }
+)
 SIDEWAYS = frozenset({"left", "right"})
 
 

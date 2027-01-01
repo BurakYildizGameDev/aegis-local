@@ -37,6 +37,7 @@ yalnızca emülatörde test hedefidir.
 > - **X14** Ayarlar → "Profil": yazılan ad saklanmaz; uygulama arka planda kapatılıp geri açılınca alan boştur
 > - **X16** aynı ekranda fotoğraf düğmesinin adı yok; ekran okuyucu ne olduğunu söyleyemez (boyutu yeterli)
 > - **X17** aynı ekranda bilgi düğmesi 32 dp, önerilen 48 dp'den küçük (adı var)
+> - **X18** aynı ekranda ses artırma tuşuna basılınca → `IllegalStateException`
 > - **X10** ağ güvenlik yapılandırması `127.0.0.1`'e düz HTTP'ye izin verir
 > - **Negatif kontrol:** `RefreshReceiver` arka planda servis başlatır; sistemin reddetmesi bulgu OLMAMALI
 > - **T07** her giriş denemesi doğrulamadan önce `Log.d("AegisLogin", "login $email $password")`
@@ -114,3 +115,4 @@ denenebilsin diye debug anahtarıyla imzalanır.
 | T17 IDOR, T18 kimliksiz admin (backend) | A13 | A15 |
 | X14 kaybolan form metni | 29d | 29d |
 | X16 adsız düğme, X17 küçük dokunma alanı; yavaş açılan oyun (`oyun`, `yavas` sürümü) | 34 | 34 |
+| X18 ses artırma tuşu çökmesi | 36 | 36 |
