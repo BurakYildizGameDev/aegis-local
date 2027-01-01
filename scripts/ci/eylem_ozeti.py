@@ -15,7 +15,7 @@ SEVIYELER = (
     ("info", "Bilgi"),
 )
 UZUNLUK = 140
-# Başlık uygulamadan gelen metin taşıyabilir: tablo, bağlantı, resim ve HTML kuramasın, kimseye bildirim gitmesin.
+# Başlık uygulamadan gelen metin taşıyabilir: tablo, bağlantı ve HTML kuramasın, kimseye bildirim gitmesin.
 KACIS = {
     "&": "&amp;",
     "<": "&lt;",

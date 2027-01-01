@@ -1,0 +1,65 @@
+name: Eylem
+
+# Hazır GitHub eyleminin (action.yml, ADR 0100) denemesi: gerçek bir uygulamayla koşu ve hatalı APK yolu.
+on:
+  workflow_dispatch:
+  push:
+    branches: ["tur/eylem-**"]
+
+concurrency:
+  group: eylem-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  kosu:
+    name: gerçek uygulama
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.12"
+      - id: apk
+        env:
+          GERCEK_LISTE: themis
+        run: uv run --no-project --with pyyaml python scripts/ci/gercek/indir.py amaze-3-7-0 deneme-apk
+      - id: aegis
+        continue-on-error: true
+        uses: ./
+        with:
+          apk: ${{ steps.apk.outputs.apk }}
+          sure: "180"
+          api: "30"
+      - name: eşik üstü bulgu işi düşürdü, rapor tam
+        env:
+          SONUC: ${{ steps.aegis.outcome }}
+          KOD: ${{ steps.aegis.outputs.cikis-kodu }}
+          RAPOR: ${{ steps.aegis.outputs.rapor }}
+        run: |
+          echo "sonuç=$SONUC kod=$KOD rapor=$RAPOR"
+          [ "$SONUC" = failure ] && [ "$KOD" = 1 ]
+          for dosya in report.json report.html report.sarif junit.xml; do test -s "$RAPOR/$dosya"; done
+          python3 scripts/ci/eylem_ozeti.py "$RAPOR" "$KOD" | grep -F "Eşik üstü bulgu var."
+
+  yanlis-yol:
+    name: olmayan APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - id: aegis
+        continue-on-error: true
+        uses: ./
+        with:
+          apk: yok.apk
+      - env:
+          SONUC: ${{ steps.aegis.outcome }}
+          KOD: ${{ steps.aegis.outputs.cikis-kodu }}
+        run: |
+          echo "sonuç=$SONUC kod=$KOD"
+          [ "$SONUC" = failure ] && [ "$KOD" = 3 ]
+          ! pgrep -f qemu-system

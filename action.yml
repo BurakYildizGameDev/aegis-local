@@ -8,7 +8,7 @@ inputs:
     description: Keşif süresi (saniye).
     default: "600"
   mod:
-    description: "Koşu biçimi: quick, standard ya da deep."
+    description: "Koşu biçimi: quick, standard ya da aggressive."
     default: quick
   esik:
     description: "Bu önemde ya da üstünde bulgu varsa iş düşer: critical, high, medium, low ya da none."
@@ -28,21 +28,31 @@ inputs:
 outputs:
   cikis-kodu:
     description: Tarama çıkış kodu.
-    value: ${{ steps.sonuc.outputs.cikis-kodu }}
+    value: ${{ steps.sonuc.outputs.cikis-kodu || steps.hazir.outputs.kod || '4' }}
   rapor:
     description: Rapor klasörünün mutlak yolu.
     value: ${{ steps.sonuc.outputs.rapor }}
 runs:
   using: composite
   steps:
-    - name: Linux denetimi
+    - name: Ön denetim
+      id: hazir
       shell: bash
+      env:
+        APK: ${{ inputs.apk }}
       run: |
         set -euo pipefail
         if [[ "$RUNNER_OS" != "Linux" ]]; then
           echo "AegisLocal yalnız Linux runner üzerinde çalışır." >&2
           exit 1
         fi
+        [[ "$APK" = /* ]] || APK="$GITHUB_WORKSPACE/$APK"
+        if [[ ! -f "$APK" ]]; then  # emülatör boşuna açılmasın
+          echo "APK dosyası bulunamadı: $APK" >&2
+          echo "kod=3" >> "$GITHUB_OUTPUT"
+          exit 1
+        fi
+        echo "apk=$APK" >> "$GITHUB_OUTPUT"
     - uses: astral-sh/setup-uv@v10.4.2
       with:
         python-version: "3.12"
@@ -66,19 +76,13 @@ runs:
         set -euo pipefail
         report_root="$RUNNER_TEMP/aegis-rapor"
         mkdir -p "$report_root"
-        apk_path="$APK"
-        [[ "$apk_path" = /* ]] || apk_path="$GITHUB_WORKSPACE/$APK"
-        code=0
-        if [[ ! -f "$apk_path" ]]; then
-          echo "APK dosyası bulunamadı: $apk_path" >&2
-          code=3
-        else
-          args=(run --platform android --artifact "$apk_path" --duration "$SURE" --mode "$MOD" --fail-on "$ESIK" --format json,html,junit,sarif --out "$report_root")
-          if [[ -n "$AYAR" ]]; then
-            args+=(-c "$AYAR")
-          fi
-          uv run --no-sync --project "$GITHUB_ACTION_PATH" aegis "${args[@]}" || code=$?
+        args=(run --platform android --artifact "$APK" --duration "$SURE" --mode "$MOD" --fail-on "$ESIK")
+        args+=(--format json,html,junit,sarif --out "$report_root")
+        if [[ -n "$AYAR" ]]; then
+          args+=(-c "$AYAR")
         fi
+        code=0
+        uv run --no-sync --project "$GITHUB_ACTION_PATH" aegis "${args[@]}" || code=$?
         report_dir=""
         if [[ -d "$report_root" ]]; then
           report_file="$(find "$report_root" -type f -name report.json -print -quit)"
@@ -87,7 +91,7 @@ runs:
         echo "cikis-kodu=$code" >> "$GITHUB_OUTPUT"
         echo "rapor=$report_dir" >> "$GITHUB_OUTPUT"
       env:
-        APK: ${{ inputs.apk }}
+        APK: ${{ steps.hazir.outputs.apk }}
         SURE: ${{ inputs.sure }}
         MOD: ${{ inputs.mod }}
         ESIK: ${{ inputs.esik }}
@@ -101,7 +105,7 @@ runs:
         python3 "$GITHUB_ACTION_PATH/scripts/ci/eylem_ozeti.py" "${RAPOR:-yok}" "${KOD:-4}" >> "$GITHUB_STEP_SUMMARY"
       env:
         RAPOR: ${{ steps.sonuc.outputs.rapor }}
-        KOD: ${{ steps.sonuc.outputs.cikis-kodu }}
+        KOD: ${{ steps.sonuc.outputs.cikis-kodu || steps.hazir.outputs.kod }}
     - name: Raporu yükle
       if: always() && inputs.rapor-yukle == 'true'
       uses: actions/upload-artifact@v7.0.2
@@ -117,4 +121,4 @@ runs:
         set -euo pipefail
         exit "${KOD:-4}"
       env:
-        KOD: ${{ steps.sonuc.outputs.cikis-kodu }}
+        KOD: ${{ steps.sonuc.outputs.cikis-kodu || steps.hazir.outputs.kod }}
