@@ -95,6 +95,8 @@ def _rule(finding: Finding) -> dict[str, Any]:
         tags.append(f"external/cwe/{finding.cwe.lower()}")
     if finding.masvs:
         tags.append(finding.masvs)
+    if finding.maswe:
+        tags.append(finding.maswe)
     tags.append("security" if finding.category.value != "stability" else "reliability")
     return {
         "id": finding.rule_id,

@@ -109,14 +109,14 @@ body{background:#fff;color:#000}.finding,.stat{break-inside:avoid}pre{max-height
 </div>
 <div id="findings">
 {% for card in cards %}{% set f = card.finding %}
-<article class="finding" id="{{ f.finding_id }}" data-severity="{{ f.severity.value }}" data-category="{{ f.category.value }}" data-masvs="{{ card.masvs_group }}" data-search="{{ (f.rule_id ~ ' ' ~ f.title ~ ' ' ~ f.finding_id) | lower }}">
+<article class="finding" id="{{ f.finding_id }}" data-severity="{{ f.severity.value }}" data-category="{{ f.category.value }}" data-masvs="{{ card.masvs_group }}" data-search="{{ (f.rule_id ~ ' ' ~ f.title ~ ' ' ~ f.finding_id ~ ' ' ~ (f.maswe or '')) | lower }}">
   <header>
     <span class="badge sev-{{ f.severity.value }}">{{ card.severity_label }}</span>
     <span class="badge plain" title="güven">{{ {"confirmed": "doğrulandı", "likely": "güçlü belirti", "possible": "olası"}.get(f.confidence.value, f.confidence.value) }}</span>
     {% if card.minimal %}<span class="badge plain" title="aegis minimize">küçültüldü</span>{% endif %}
     <h3>{{ f.finding_id }} · {{ f.title }}</h3>
   </header>
-  <div class="meta mono">{{ f.rule_id }} · {{ f.category.value }}{% if f.occurrences > 1 %} · ×{{ f.occurrences }}{% endif %}{% if f.cwe %} · {{ f.cwe }}{% endif %}{% if f.masvs %} · {{ f.masvs }}{% endif %}{% for m in f.merged %} · +{{ m.rule_id }}{% endfor %}</div>
+  <div class="meta mono">{{ f.rule_id }} · {{ f.category.value }}{% if f.occurrences > 1 %} · ×{{ f.occurrences }}{% endif %}{% if f.cwe %} · {{ f.cwe }}{% endif %}{% if f.masvs %} · {{ f.masvs }}{% endif %}{% if f.maswe %} · {{ f.maswe }}{% endif %}{% for m in f.merged %} · +{{ m.rule_id }}{% endfor %}</div>
   {% if f.origins %}<div class="meta">Görüldüğü yol: {% for o in f.origins %}{{ {"ui": "arayüz", "launch": "başlatma", "component": "dışa açık bileşen", "deep_link": "deep link", "network": "bozuk sunucu yanıtı"}.get(o, o) }}{% if not loop.last %}, {% endif %}{% endfor %}</div>{% endif %}
   {% if f.linked %}<div class="meta">Aynı bileşen: {% for other in f.linked %}<a href="#{{ other }}">{{ other }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</div>{% endif %}
   <p>{{ f.description | code_spans }}</p>

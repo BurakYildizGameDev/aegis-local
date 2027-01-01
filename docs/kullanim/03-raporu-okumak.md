@@ -37,7 +37,8 @@ Bu durumlarda "0 bulgu", "sorun yok" anlamına gelmez. Bu bölümü atlamayın.
   - *doğrulandı*: kanıt kesin, ör. stack trace;
   - *güçlü belirti*;
   - *olası*: sezgisel, ör. bellek trendi.
-- **Kural kimliği** (ör. `STAB-CRASH-001`), CWE ve OWASP MASVS eşlemesi.
+- **Kural kimliği** (ör. `STAB-CRASH-001`), CWE ve OWASP MASVS eşlemesi. Android ve iOS bulgularında, karşılığı
+  varsa OWASP MASWE zayıflık numarası da yazar (ör. `MASWE-0026`); arama kutusu bu numarayla da bulur.
 - **Görüldüğü yol:** aynı çökme hem arayüzden hem dışarıdan (dışa açık bileşen, deep link) tetiklendiyse tek
   kartta birleşir; diğer kural `+STAB-CRASH-001` gibi yazılır ve yüksek olan şiddet geçerlidir.
 - **Kanıtlar:** bulgu anındaki ve hemen öncesindeki ekran görüntüleri (tıklayınca tam boyut), ham kayıt

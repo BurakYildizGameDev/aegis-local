@@ -90,6 +90,7 @@ class Finding(ContractModel):
     evidence: tuple[EvidenceRef, ...] = ()
     cwe: str | None = None  # "CWE-639"
     masvs: str | None = None  # "MASVS-NETWORK-1"
+    maswe: str | None = None  # "MASWE-0026"; rapor kurulurken eklenir (core/maswe.py)
     remediation: str | None = None
     llm_notes: str | None = None  # opsiyonel LLM yorumu; ASLA şiddet/doğruluk belirlemez
     # (A12) Hatanın görüldüğü yollar: "ui" | "component" | "deep_link"; bilinmiyorsa boş.

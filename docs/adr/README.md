@@ -95,6 +95,7 @@ hiçbir ADR değişmezse CI başarısız olur (`scripts/check_schema_adr.py`).
 | [0098](0098-dis-olcum.md) | Araç, başkasının seçtiği bilinen çökmelerde Monkey ile karşılaştırılır | Önerildi | 35 |
 | [0099](0099-donanim-tuslari-ve-acra.md) | Keşif donanım tuşlarını dener, ACRA'nın yakaladığı çökme günlükten okunur | Önerildi | 36 |
 | [0100](0100-hazir-github-eylemi.md) | Başka projeler aracı hazır GitHub eylemiyle çalıştırır | Önerildi | 37 |
+| [0101](0101-maswe-numaralari.md) | Bulgular OWASP MASWE numarası taşır | Önerildi | 38 |
 | [0093](0093-ayar-degistir-geri-al.md) | Stres fazı sistem ayarını değiştirip geri alır | Önerildi | 29c |
 | [0095](0095-ios-magaza-denetimi.md) | iOS paketinde gizlilik bildirimi, SDK ve en düşük sürüm denetlenir (`STATIC-IOS-015…017`) | Önerildi | 31 |
 | [0096](0096-yavas-acilis.md) | Yavaş soğuk açılış bildirilir (`PERF-START-001`) | Önerildi | 32 |
