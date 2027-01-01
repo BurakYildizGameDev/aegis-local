@@ -4,19 +4,18 @@ Android, Windows ve iOS uygulamalarını kendi bilgisayarınızda otomatik deney
 gezer, alanlara beklenmedik girdiler yazar ve stres uygular. Bulduğu her hatayı kanıtı ve tekrar üretme komutuyla
 raporlar. Hiçbir veriyi dışarı göndermez.
 
-**Son sürüm:** v1.5.1 (Android ve Windows masaüstü; iOS'ta statik analiz ve simülatör).
+**Son sürüm:** v1.6.0 (Android ve Windows masaüstü; iOS'ta statik analiz ve simülatör).
 
-Sıradaki sürüm için hazır olanlar (`main` dalında, henüz yayınlanmadı):
+1.6 ile gelenler:
 
-- **Keşif (Android):** yana kayan sayfalar gezilir, kaydırma uygulamayı kapatıp ana ekrana dönmez, boş ekranda içerik beklenir.
-- **Takılan keşif (Android):** araç, uygulamanın dışarıdan açılabilen ve henüz gezilmemiş bir sayfasından sürer.
-- **Sistem pencereleri (Android):** fotoğraf seçiciden ve Bluetooth sorusundan geçilir.
-- **Formlar:** gönder düğmesi alanlar doldurulduktan sonra seçilir.
-- **Oyunlar:** iki ölçümün arasına düşen ya da yavaşlayarak gelen donma da bulunur.
-- **Kilitlenen cihaz:** koşu normal bitmiş görünmez; çıkış kodu 2 olur ve rapor bunu yazar.
-- **Daha az yanlış uyarı:** klavyenin logladığı metin ve kapalı bileşenler bildirilmez, tek donma iki kez yazılmaz.
-- **Stres:** kısa koşuda senaryolar arama kutusundan önce veri kaydeden formda denenir; uygulamanın zaten aldığı bellek
-  bildirimi yeniden gönderilmez.
+- **Hazır GitHub eylemi:** birkaç satırla APK'yı emülatörde gezer, özeti işin sayfasına yazar ([CI kılavuzu](docs/kullanim/09-ci.md)).
+- **Form kaybı (Android):** arka planda kapatılınca ya da tema ve yazı boyutu değişince silinen form metni bulunur.
+- **Erişilebilirlik (Android):** ekran okuyucunun adını okuyamadığı düğmeler ve çok küçük dokunma alanları bildirilir.
+- **Keşif (Android):** önce hiç denenmemiş öğeye dokunulur; basılı tutma, yana kaydırma ve ses tuşları da denenir.
+- **Kendi çizen uygulamalar (Android):** dokunulabilir öğe bildirmeyen ekranlara da dokunulur.
+- **Çökmeler (Android):** uygulamanın kendi yakaladığı çökme de bulunur; başlıkta koddaki yeri yazar.
+- **Statik analiz:** Android'de 16 KB bellek sayfası ve değiştirilebilir `PendingIntent`, iOS'ta gizlilik bildirimi ve eski SDK.
+- **Rapor:** bulgular önce gelir; Android ve iOS bulguları OWASP MASWE numarası taşır.
 
 1.5.1 ile gelenler:
 
