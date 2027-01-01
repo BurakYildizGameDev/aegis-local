@@ -234,6 +234,15 @@ def test_pending_intent_explicit_target_is_safe(intent_lines: tuple[str, ...]) -
             ),
             "v2",
         ),
+        (
+            (
+                _INTENT_NEW,
+                *_INTENT_ACTION_INIT,
+                "invoke-static v2, Lcom/x/H;->wrap(Landroid/content/Intent;)Landroid/content/Intent;",
+                "move-result-object v5",
+            ),
+            "v5",
+        ),
     ],
 )
 def test_pending_intent_unknown_intent_origin_is_safe(setup_lines: tuple[str, ...], intent_reg: str) -> None:
