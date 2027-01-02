@@ -24,6 +24,7 @@ def rid(name: str):
 
 def fresh() -> None:
     sh("pm", "clear", PKG)
+    sh("pm", "grant", PKG, "android.permission.POST_NOTIFICATIONS")
     subprocess.run(["adb", "logcat", "-b", "all", "-c"], timeout=30)
     sh("monkey", "-p", PKG, "-c", "android.intent.category.LAUNCHER", "1")
     time.sleep(5)
@@ -48,13 +49,10 @@ def sync(url: str, tag: str) -> None:
     fresh()
     rid("btn_setup_sync").click(timeout=15)
     time.sleep(2)
-    d.dump_hierarchy()
-    if tag.endswith("1"):
-        (OUT / f"{tag}-saglayici.xml").write_text(d.dump_hierarchy(), encoding="utf-8")
-        d.screenshot(str(OUT / f"{tag}-saglayici.png"))
-    row = d(textContains="WebDAV")
-    (row if row.exists else d(className="android.widget.LinearLayout", clickable=True)).click(timeout=10)
+    d(text="Set up backup sync").click(timeout=10)
     time.sleep(2)
+    d(text="WebDAV").click(timeout=10)
+    time.sleep(3)
     typed("edt_url", url)
     typed("edt_user_name", "deneme")
     typed("edt_password", "Deneme123")
