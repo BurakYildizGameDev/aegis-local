@@ -45,28 +45,11 @@ def typed(name: str, text: str) -> None:
     time.sleep(1)
 
 
-def sync(url: str, tag: str) -> None:
-    fresh()
-    rid("btn_setup_sync").click(timeout=15)
-    time.sleep(2)
-    d(text="Set up backup sync").click(timeout=10)
-    time.sleep(2)
-    d(text="WebDAV").click(timeout=10)
-    time.sleep(3)
-    typed("edt_url", url)
-    typed("edt_user_name", "deneme")
-    typed("edt_password", "Deneme123")
-    d.screenshot(str(OUT / f"{tag}-dolu.png"))
-    if not rid("btn_ok").exists:
-        d.press("back")
-        time.sleep(1)
-    rid("btn_ok").click(timeout=10)
-    time.sleep(6)
-    d.screenshot(str(OUT / f"{tag}-sonra.png"))
-    print(f"{tag} | {url} | {crash() or 'çökme yok'} | önde: {d.app_current().get('package')}", flush=True)
+def ime() -> str:
+    return sh("dumpsys", "input_method")
 
 
-def date_field() -> None:
+def probe() -> None:
     fresh()
     rid("btn_create_car").click(timeout=15)
     time.sleep(2)
@@ -77,30 +60,43 @@ def date_field() -> None:
     time.sleep(2)
     rid("fab_add_other_expenditure").click(timeout=10)
     time.sleep(3)
-    (OUT / "gider.xml").write_text(d.dump_hierarchy(), encoding="utf-8")
-    info = rid("edt_date").info
-    print("tarih alanı focusable:", info.get("focusable"), "metin:", info.get("text"), flush=True)
-    rid("edt_date").click()
-    time.sleep(2)
-    d.screenshot(str(OUT / "tarih-dokununca.png"))
-    d.press("back")
-    time.sleep(1)
-    sh("input", "text", "12345")
-    time.sleep(1)
-    print("klavyeden sonra tarih:", rid("edt_date").info.get("text"), flush=True)
+    (OUT / "once.txt").write_text(ime(), encoding="utf-8")
+    for name in ("edt_title", "edt_mileage", "edt_price", "edt_note"):
+        el = rid(name)
+        if not el.exists:
+            d.swipe(500, 1500, 500, 700, 0.3)
+            time.sleep(1)
+        if not el.exists:
+            print(name, "yok", flush=True)
+            continue
+        el.set_text("Ab1,2-c3.4x")
+        print(name, "| set_text:", repr(el.get_text()), flush=True)
+        el.click()
+        for wait in (0.0, 0.3, 1.0):
+            time.sleep(wait)
+            t = time.perf_counter()
+            dump = ime()
+            dt = time.perf_counter() - t
+            lines = [x.strip()[:200] for x in dump.splitlines() if "inputType" in x]
+            print(f"  bekle {wait} dumpsys {dt * 1000:.0f} ms", lines, flush=True)
+        (OUT / f"{name}.txt").write_text(dump, encoding="utf-8")
+        for text in ("Ab1,2-c3.4x", "-12.5", "99999999999999999999"):
+            t = time.perf_counter()
+            d.clear_text()
+            d.send_keys(text, clear=False)
+            dt = time.perf_counter() - t
+            time.sleep(0.3)
+            print(f"  send_keys {text!r} -> {el.get_text()!r} {dt * 1000:.0f} ms", flush=True)
+        dump = ime()
+        print("  u2 IME sonrasi", [x.strip()[:200] for x in dump.splitlines() if "inputType" in x], flush=True)
+        if "mInputShown=true" in dump:
+            d.press("back")
+            time.sleep(1)
 
 
-def guarded(fn, *args) -> None:
-    try:
-        fn(*args)
-    except Exception as exc:
-        d.screenshot(str(OUT / f"hata-{time.time():.0f}.png"))
-        print("HATA", fn.__name__, args, type(exc).__name__, str(exc)[:200], flush=True)
-
-
-for i in range(1, 6):
-    guarded(sync, "bulut.example.com/dav", f"adressiz{i}")
-for i in range(1, 3):
-    guarded(sync, "https://bulut.example.com/dav", f"https{i}")
-guarded(date_field)
+try:
+    probe()
+except Exception as exc:
+    d.screenshot(str(OUT / "hata.png"))
+    print("HATA", type(exc).__name__, str(exc)[:300], flush=True)
 sys.exit(0)
