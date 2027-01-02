@@ -178,6 +178,11 @@ def load_script(
                     pin = ChaosPin(**{name: cause[name] for name in ChaosPin.model_fields})
                 repro = finding.get("repro") or {}
                 recorded = tuple(repro.get("action_ids") or ())
+                if finding.get("repro") is None and not full:
+                    raise ConfigError(
+                        f"{until} ({target.rule_id}) adım adım yinelenemez: bulgu tek bir adıma bağlı değil. "
+                        "Kanıtı raporda; koşunun tamamını oynatmak için --full verin"
+                    )
                 done = tuple(a.action_id for a, _ in actions)
                 at_launch = finding.get("repro") is not None and not recorded
                 if full:

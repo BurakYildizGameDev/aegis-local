@@ -18,6 +18,8 @@ from typing import Any
 TOKEN_RE = re.compile(r"\*\*\*REDACTED:[0-9a-f]{8}\*\*\*")
 MIN_SECRET_LENGTH = 4  # daha kısa "sırlar" her yerde eşleşip metni bozar; yok sayılır
 
+PLACEHOLDER = "{canary}"  # `fuzz.valid_values` yer tutucusu; sır değildir, maskelenirse replay onu kaybeder
+
 SENSITIVE_KEYS = frozenset(
     {
         "password",
@@ -97,7 +99,8 @@ class Redactor:
             out: dict[Any, Any] = {}
             for key, value in obj.items():
                 if isinstance(key, str) and key.lower() in SENSITIVE_KEYS and isinstance(value, str):
-                    out[key] = value if TOKEN_RE.fullmatch(value) or not value else redaction_token(value)
+                    keep = not value or value == PLACEHOLDER or TOKEN_RE.fullmatch(value)
+                    out[key] = value if keep else redaction_token(value)
                 else:
                     out[key] = self.redact_obj(value)
             return out

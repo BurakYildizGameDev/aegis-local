@@ -15,6 +15,8 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 - `aegis replay --config`, koşunun açtığı AVD'yi yine açar; cihaz yoksa "yeniden üretilmedi" yerine engeli yazar (çıkış 4).
 - Emülatör açılamazsa neden ekrana yazılır: bulunamayan AVD, eksik sistem kütüphanesi.
 - Kurulum belgesi sıfırdan izlenebilir; Windows betiği Android Studio'nun Java'sını kullanır, yoksa kurulum komutunu yazar.
+- `aegis replay`, adımı olmayan bulguya (ör. erişilebilirlik) "0/5 yeniden üretildi" demez, nedenini yazar. `--config`'siz
+  tekrar artık boşuna "yapılandırma farklı" uyarısı vermez.
 
 ## [1.6.0] - 2027-01-02
 
