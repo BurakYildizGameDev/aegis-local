@@ -21,6 +21,7 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 - Kurulum belgesi sıfırdan izlenebilir; Windows betiği Android Studio'nun Java'sını kullanır, yoksa kurulum komutunu yazar.
 - `aegis replay`, adımı olmayan bulguya (ör. erişilebilirlik) "0/5 yeniden üretildi" demez, nedenini yazar. `--config`'siz
   tekrar artık boşuna "yapılandırma farklı" uyarısı vermez.
+- Android: yalnız sayı kabul eden alana harf konmaz; metin klavye yolundan girer, neyin yazılacağına Android karar verir (ADR 0105).
 
 ## [1.6.0] - 2027-01-02
 

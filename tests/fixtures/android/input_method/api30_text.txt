@@ -1,0 +1,35 @@
+    inputType=0x0 imeOptions=0x0 fieldId=0xffffffff fieldName=null actionId=0 actionLabel=null
+    inputType=0x0 imeOptions=0x0 fieldId=0xffffffff fieldName=null actionId=0 actionLabel=null
+    inputType=0x0 imeOptions=0x0 fieldId=0xffffffff fieldName=null actionId=0 actionLabel=null
+    inputType=0x0 imeOptions=0x0 fieldId=0xffffffff fieldName=null actionId=0 actionLabel=null
+  mShowRequested=true mShowExplicitlyRequested=true mShowForced=false mInputShown=true
+  mServedView=com.google.android.material.textfield.MaterialAutoCompleteTextView{264a99d VFED..CL. .F...... 0,0-996,147 #7f09015d app:id/edt_title aid=1073741824}
+  mNextServedView=com.google.android.material.textfield.MaterialAutoCompleteTextView{264a99d VFED..CL. .F...... 0,0-996,147 #7f09015d app:id/edt_title aid=1073741824}
+  mServedConnecting=false
+  mCurrentTextBoxAttribute:
+    inputType=0x10001 imeOptions=0x8000005 privateImeOptions=null
+    actionLabel=null actionId=0
+    initialSelStart=0 initialSelEnd=0 initialCapsMode=0x0
+    hintText=null label=null
+    packageName=com.ornek.app autofillId=1073741824 fieldId=2131296605 fieldName=null
+    extras=null
+    hintLocales=null
+    contentMimeTypes=null
+  mServedInputConnectionWrapper=ControlledInputConnectionWrapper{connection=za0@49993e1 finished=false mParentInputMethodManager.mActive=true mServedView=com.google.android.material.textfield.MaterialAutoCompleteTextView{264a99d VFED..CL. .F...... 0,0-996,147 #7f09015d app:id/edt_title aid=1073741824}}
+  mCompletions=null
+  mCursorRect=Rect(0, 0 - 0, 0)
+  mCursorSelStart=11 mCursorSelEnd=11 mCursorCandStart=-1 mCursorCandEnd=-1
+ 
+Input method service state for com.android.inputmethod.latin.LatinIME@2c12fdc:
+  mViewsCreated=true
+  mDecorViewVisible=true mDecorViewWasVisible=true mWindowVisible=true mInShowWindow=false
+  Configuration={1.0 310mcc260mnc [en_US] ldltr sw411dp w411dp h842dp 420dpi nrml long port finger qwerty/v/v -nav/h winConfig={ mBounds=Rect(0, 0 - 1080, 2400) mAppBounds=Rect(0, 0 - 1080, 2274) mWindowingMode=fullscreen mDisplayWindowingMode=fullscreen mActivityType=undefined mAlwaysOnTop=undefined mRotation=ROTATION_0} s.9}
+  mToken=android.os.BinderProxy@8bc5958
+  mInputBinding=InputBinding{android.os.BinderProxy@b335fb3 / uid 10167 / pid 6205}
+  mInputConnection=InputConnectionWrapper{idHash=#37a7970 mMissingMethods=}
+  mStartedInputConnection=InputConnectionWrapper{idHash=#d3e0c52 mMissingMethods=}
+  mInputStarted=true mInputViewStarted=true mCandidatesViewStarted=false
+  mInputEditorInfo:
+    inputType=0x10001 imeOptions=0x8000005 privateImeOptions=null
+    actionLabel=null actionId=0
+    initialSelStart=0 initialSelEnd=0 initialCapsMode=0x0

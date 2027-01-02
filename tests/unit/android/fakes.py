@@ -81,6 +81,11 @@ class FakeSelector:
     def exists(self) -> bool:
         return "resourceId" not in self.query or self.query["resourceId"] not in self.device.missing_ids
 
+    def click(self, timeout: float | None = None) -> None:
+        self.device.log.append(("click_selector", self.query.get("resourceId")))
+        if self.device.set_text_error:
+            raise self.device.set_text_error
+
     def set_text(self, text: str, timeout: float | None = None) -> None:
         self.device.log.append(("set_text", len(text)))
         if self.device.set_text_error:

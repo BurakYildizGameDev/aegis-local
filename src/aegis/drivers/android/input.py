@@ -23,10 +23,19 @@ from aegis.core.clock import Clock
 from aegis.core.config import AndroidInputConfig
 from aegis.core.errors import AegisError, DriverError, NotLaunchable
 from aegis.core.intents import IntentExtra, padded_uri
-from aegis.core.models import TRIM_LEVEL_SPENT, Action, ActionResult, ActionType, Bounds, ScreenState
+from aegis.core.models import (
+    TRIM_LEVEL_SPENT,
+    Action,
+    ActionResult,
+    ActionType,
+    Bounds,
+    ScreenState,
+    UIElement,
+)
 from aegis.drivers.android.adb import AdbClient
 from aegis.drivers.android.components import ComponentError, ComponentLauncher
 from aegis.drivers.android.device_state import DeviceStateGuard
+from aegis.drivers.android.input_type import describe, is_filtered, parse_input_type
 from aegis.drivers.android.saves import SaveWatch
 from aegis.drivers.base import UNSUPPORTED
 from aegis.drivers.locator import LocatorResolver as LocatorResolver
@@ -39,6 +48,7 @@ TARGET_IN_FOREGROUND = "TARGET_IN_FOREGROUND"  # kill_background: hedef önde �
 RECENTS_SETTLE_S = 1.0
 RESTORE_WAIT_S = 4.0
 KILL_WAIT_S = 2.0
+INPUT_TYPE_TRIES = 2  # odak klavyeye geç bildirilebilir
 # Başlatıcının gönderdiği intent: eylem + kategori (-n ile birlikte bileşen yine açıkça seçilir).
 LAUNCHER_INTENT = ("-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER")
 # `am start` hiçbir şey açmadı: görevin üstünde başka uygulamanın ekranı (ör. VPN onayı) varsa ölü hedef
@@ -154,6 +164,14 @@ def summarize_text(text: str) -> str:
     return f"len={len(text)};sha1={hashlib.sha1(text.encode('utf-8')).hexdigest()}"
 
 
+def _digits(text: str) -> bool:
+    return text.isascii() and (text.isdigit() or not text)
+
+
+def _field_key(element: UIElement, window: str) -> tuple[str, str]:
+    return window, element.locator.resource_id or element.locator.structural_path or ""
+
+
 # ---------------------------------------------------------------- performer
 class U2Input(Protocol):
     def click(self, x: int | float, y: int | float) -> Any: ...
@@ -213,6 +231,7 @@ class InputPerformer:
         self._step_s = NOMINAL_STEP_S  # bir kaydırma adımının ölçülen süresi
         self.save_watch = save_watch  # süreç ölümünde bozulan kayıt dosyası (ADR 0060)
         self._saves: SaveWatch | None = None  # süren senaryonunki
+        self._input_types: dict[tuple[str, str], int | None] = {}  # (ekran, alan) → klavye türü (ADR 0105)
         self.changed_settings: set[str] = set()  # değiştirilmiş, henüz geri alınmamış sistem ayarları
         self.before_kill = before_kill  # arka plandaki süreç öldürülmeden önce kanıt toplanır
         self.on_tool_kill = on_tool_kill  # süreç ölümü bulgu sayılmasın diye PID'ler önceden işaretlenir
@@ -392,23 +411,27 @@ class InputPerformer:
         payload = action.payload or ""
         found = self._resolve(action, screen)
         target = self._text_target(found, screen)
-        method = "set_text"
-        try:
-            if target is None:
-                raise LookupError("odaklı metin alanı yok")
-            target.set_text(payload, timeout=GONE_TIMEOUT_S)
-        except Exception:
-            if target is not None:  # None: ağaca az önce bakıldı
+        input_type = self._input_type(found, target, screen, payload)
+        if is_filtered(input_type) and not _digits(payload):
+            # `set_text` Android'in süzgecini atlar, sayı alanına kullanıcının giremeyeceği harfleri koyardı.
+            method = "keyboard"
+            try:
+                if target is not None:
+                    target.click(timeout=GONE_TIMEOUT_S)
+            except Exception:
                 self._require_present(found)
-            method = "send_keys"
-            if self.on_ime_needed:
-                self.on_ime_needed()  # IME değişikliği önce guard'a yazılır
-            x, y = found.bounds.center
-            self.d.click(x, y)
-            self.d.clear_text()
-            chunk = self.cfg.long_text_chunk
-            for start in range(0, len(payload), chunk):
-                self.d.send_keys(payload[start : start + chunk], clear=False)
+            self._type_keys(found, payload)
+        else:
+            method = "set_text"
+            try:
+                if target is None:
+                    raise LookupError("odaklı metin alanı yok")
+                target.set_text(payload, timeout=GONE_TIMEOUT_S)
+            except Exception:
+                if target is not None:  # None: ağaca az önce bakıldı
+                    self._require_present(found)
+                method = "send_keys"
+                self._type_keys(found, payload)
         text_after: str | None = None
         if target is not None:
             try:
@@ -424,7 +447,62 @@ class InputPerformer:
         if text_after is not None:
             extra["text_after"] = summarize_text(text_after)
             extra["achieved"]["text_after_length"] = len(text_after)  # < length → alan kesti
+        if input_type is not None and (name := describe(input_type)):
+            extra["achieved"]["input_type"] = name
         return extra
+
+    def _type_keys(self, found: Resolution, payload: str) -> None:
+        """Alana dokunur, metni klavye yolundan (IME) yazar."""
+        if self.on_ime_needed:
+            self.on_ime_needed()  # IME değişikliği önce guard'a yazılır
+        x, y = found.bounds.center
+        self.d.click(x, y)
+        self.d.clear_text()
+        chunk = self.cfg.long_text_chunk
+        for start in range(0, len(payload), chunk):
+            self.d.send_keys(payload[start : start + chunk], clear=False)
+
+    def _input_type(
+        self, found: Resolution, target: Any | None, screen: ScreenState, payload: str
+    ) -> int | None:
+        """Alanın klavye türü. Öğrenmek için alana bir kez dokunulur; yalnız rakamda gerek yoktur.
+
+        Yatayda klavye bütün ekranı kaplayıp alanı gizleyebilir: orada bilinmeyen tür sorulmaz."""
+        if found.element is None or target is None:
+            return None
+        key = _field_key(found.element, screen.window_name)
+        if key in self._input_types:
+            return self._input_types[key]
+        if _digits(payload) or self.screen_size[0] > self.screen_size[1]:
+            return None
+        rid = found.element.locator.resource_id
+        if rid:  # kimliksiz alana `_text_target` zaten dokundu
+            try:
+                target.click(timeout=GONE_TIMEOUT_S)  # koordinatla değil: alan gittiyse başka yere dokunulmaz
+            except Exception:
+                return None
+        value: int | None = None
+        for _ in range(INPUT_TYPE_TRIES):
+            self.clock.sleep(0.15)
+            out = self.adb.query("dumpsys", "input_method", check=False, timeout_s=10).stdout
+            value = parse_input_type(out, rid)
+            if value is not None:
+                break
+        self._input_types[key] = value
+        return value
+
+    def with_input_types(self, elements: tuple[UIElement, ...], window: str) -> tuple[UIElement, ...]:
+        """Türü öğrenilmiş alanlara `input_type` ekler: motor o alana uygun değer seçer."""
+        if not any(self._input_types.values()):
+            return elements
+        out = []
+        for e in elements:
+            value = self._input_types.get(_field_key(e, window)) if e.editable else None
+            name = describe(value) if value is not None else None
+            out.append(
+                e.model_copy(update={"attributes": {**e.attributes, "input_type": name}}) if name else e
+            )
+        return tuple(out)
 
     def _clear_text(self, action: Action, screen: ScreenState) -> dict[str, Any]:
         found = self._resolve(action, screen)

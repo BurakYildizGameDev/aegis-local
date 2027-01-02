@@ -138,7 +138,7 @@ def test_input_text_direct_selector_unicode_and_long() -> None:
         "packageName": PKG,
         "instance": 0,
     }
-    assert not any(entry[0] == "click" for entry in device.log)  # dokunmadan, klavyesiz
+    assert not any(entry[0] == "click" for entry in device.log)  # koordinata dokunulmaz
     assert result.achieved["method"] == "set_text"
     assert result.achieved["text_after_length"] == len(text)
     assert result.text_after is not None

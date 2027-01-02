@@ -733,7 +733,9 @@ class AndroidDriver(BaseDriver):
             foreground_app=raw.package,
             window_name=window,
             is_target_app=raw.package == package,
-            elements=parsed.elements,
+            elements=self.performer.with_input_types(parsed.elements, window)
+            if self.performer
+            else parsed.elements,
             tree_available=parsed.tree_available,
             secure_window=window in self._secure_windows,
             captured_at=self.clock.now(),
