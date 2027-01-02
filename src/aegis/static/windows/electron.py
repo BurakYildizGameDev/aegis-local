@@ -153,7 +153,7 @@ def _parse_asar_header(
 
     try:
         header: Any = json.loads(data[16 : 16 + json_len].decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError, RecursionError) as exc:
+    except (ValueError, RecursionError) as exc:  # çok uzun tam sayı da ValueError verir
         report.skipped.append(f"{rel_path}: ASAR JSON başlığı ayrıştırılamadı: {exc}")
         return None
 
