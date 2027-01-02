@@ -5,6 +5,10 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 
 ## [Unreleased]
 
+## [1.6.0] - 2027-01-02
+
+Android'de daha çok ekran gezilir, form kaybı ve erişilebilirlik sorunları da bulunur, tarama hazır GitHub eylemiyle çalışır.
+
 ### Eklendi
 - Android: aracın başlattığı emülatör koşu sırasında kapanırsa nedeni ve çözümü yazılır; çizim yolu `platform.android.emulator_gpu` ile seçilir (ADR 0087).
 - Android: arka planda kapatılan uygulama geri açılınca formda yazılan metin kaybolduysa bildirilir (`STAB-STATE-001`, ADR 0092).
@@ -15,7 +19,7 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 - iOS statik analizi eksik gizlilik bildirimini, eski SDK'yı ve çok eski en düşük iOS sürümünü bildirir (`STATIC-IOS-015…017`, ADR 0095).
 - Android: soğuk açılışların ortancası 5 saniye ya da üstündeyse bildirilir (`PERF-START-001`, ADR 0096).
 - Android: keşif her pencerede ses tuşlarını, açık menülerde yön tuşlarını da dener (ADR 0099).
-- Hazır GitHub eylemi: `uses: BurakYildizGameDev/aegis-local@main` ile APK'yı emülatörde gezer, özeti işin sayfasına yazar (ADR 0100).
+- Hazır GitHub eylemi: `uses: BurakYildizGameDev/aegis-local@v1.6.0` ile APK'yı emülatörde gezer, özeti işin sayfasına yazar (ADR 0100).
 - Android ve iOS bulguları OWASP MASWE 1.0 zayıflık numarasını taşır; HTML, JSON ve SARIF çıktılarında görünür (ADR 0101).
 - Android statik analizi, başka uygulamanın değiştirebileceği hedefsiz `PendingIntent`'i bildirir (`STATIC-AND-CODE-013`, ADR 0102).
 
