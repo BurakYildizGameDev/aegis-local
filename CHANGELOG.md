@@ -12,6 +12,8 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 - Farklı imzalı eski uygulama kaldırılamazsa neden doğru yazılır; zaten açık olan ayarı açın denmez.
 - `--device` ve `--avd`, Android dışındaki platformlarda sessizce yok sayılmaz, reddedilir.
 - Windows: Electron paketinin başlığındaki aşırı uzun sayı analizi durdurmaz; .NET'te boş yöntem başvurusu yanlış yönteme bağlanmaz.
+- Android: koşu sonunda uygulama durdurulamasa da cihaz ayarları geri yüklenir; önceden temizliğin kalanı atlanıyordu.
+- `adb` yanıt vermezse `aegis doctor` çökmez, sorunu yazar. iOS: kaldırılamayan uygulama simülatör seçimini kilitlemez.
 
 ## [1.6.0] - 2027-01-02
 
