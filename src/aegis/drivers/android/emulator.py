@@ -8,6 +8,7 @@ yalnızca adb.py çalıştırır).
 
 from __future__ import annotations
 
+import re
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
@@ -163,6 +164,18 @@ def boot_status(adb: AdbClient) -> BootStatus:
     )
 
 
+def _log_error(log_path: Path | None) -> str:
+    """Emülatör logundaki ilk hata satırı (ör. bulunamayan AVD, eksik sistem kütüphanesi); yoksa boş."""
+    try:
+        text = log_path.read_text("utf-8", errors="replace") if log_path else ""
+    except OSError:
+        return ""
+    for line in text.splitlines():
+        if re.search(r"^(ERROR|FATAL)\b|error while loading shared libraries", line):
+            return re.sub(r"^(ERROR|FATAL)\s*\|\s*", "", line.strip())[:300]
+    return ""
+
+
 def wait_boot(
     adb: AdbClient,
     timeout_s: float = 180.0,
@@ -178,8 +191,17 @@ def wait_boot(
     while clock.now() < deadline:
         if handle and handle.process and handle.process.poll() is not None:
             hint = f" (log: {handle.log_path})" if handle.log_path else ""
+            reason = _log_error(handle.log_path)
+            if "Unknown AVD name" in reason:
+                raise DeviceUnavailable(
+                    f"'{handle.avd}' adlı AVD bulunamadı; kurulu olanları `aegis devices` listeler. AVD'yi "
+                    "oluşturduysanız başka klasöre yazılmış olabilir: ANDROID_AVD_HOME ortam değişkenini "
+                    f"<ev dizini>/.android/avd yapıp yeniden oluşturun{hint}"
+                )
             raise DeviceUnavailable(
-                f"emülatör süreci açılırken kapandı, çıkış kodu {handle.process.returncode}{hint}"
+                f"emülatör süreci açılırken kapandı, çıkış kodu {handle.process.returncode}"
+                + (f": {reason}" if reason else "")
+                + hint
             )
         status = boot_status(adb)
         if status.ready:

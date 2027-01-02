@@ -19,6 +19,7 @@ from typer.testing import CliRunner
 
 from aegis.cli.app import app
 from aegis.core.clock import FakeClock
+from aegis.core.errors import ConfigError
 from aegis.core.events import EventReader, EventWriter, RunEvent
 from aegis.core.models import Action, ActionOrigin, ActionType, Bounds, Locator
 from aegis.core.rundir import RunDir
@@ -223,8 +224,9 @@ def test_relaunch_at_end_reflects_repro_action_ids_and_none(tmp_path: Path) -> N
     empty_short = load_script(tmp_path, "F-0001")
     empty_wide = load_script(tmp_path, "F-0001", since_wipe=True)
     nonempty = load_script(tmp_path, "F-0002")
-    none_short = load_script(tmp_path, "F-0003")
-    none_wide = load_script(tmp_path, "F-0003", since_wipe=True)
+    for since_wipe in (False, True):
+        with pytest.raises(ConfigError, match="adım adım yinelenemez"):
+            load_script(tmp_path, "F-0003", since_wipe=since_wipe)
 
     assert empty_short.relaunch_at_end is True
     assert empty_short.steps == ()
@@ -232,10 +234,6 @@ def test_relaunch_at_end_reflects_repro_action_ids_and_none(tmp_path: Path) -> N
     assert empty_wide.action_ids == ("A000001",)
     assert nonempty.relaunch_at_end is False
     assert nonempty.action_ids == ("A000001",)
-    assert none_short.relaunch_at_end is False
-    assert none_short.steps == ()
-    assert none_wide.relaunch_at_end is False
-    assert none_wide.steps == ()
 
 
 # ------------------------------------------------------------------ 6-8: Orkestratör
