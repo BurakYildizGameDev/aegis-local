@@ -1,0 +1,65 @@
+name: Örnek rapor (geçici)
+on:
+  push:
+    branches: ["tur/ornek-rapor**"]
+permissions:
+  contents: read
+jobs:
+  kos:
+    name: tohum ${{ matrix.tohum }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        tohum: [elle, 1, 21]
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.12"
+      - run: uv sync --locked --extra android
+      - name: APK
+        run: |
+          curl -sfL --retry 3 -o app.apk https://f-droid.org/repo/org.juanro.autumandu_611.apk
+          echo "38bd1c124b63d8857f03ab59e1516cf9d7782bfb7b863101ab091ac7c25079c8  app.apk" | sha256sum -c
+      - run: |
+          bash scripts/ci/emulator.sh 34
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+      - run: bash scripts/ci/speed.sh
+      - run: bash scripts/ci/gercek/agi_kapat.sh
+      - name: Elle yineleme
+        if: matrix.tohum == 'elle'
+        run: |
+          adb install -g app.apk
+          uv run --no-sync python scripts/gecici/elle.py | tee elle.txt
+          cat elle.txt >> "$GITHUB_STEP_SUMMARY"
+      - name: Koşu (15 dk)
+        if: matrix.tohum != 'elle'
+        run: |
+          uv run --no-sync aegis run -p android -a app.apk -c scripts/ci/gercek/cevrimdisi.yaml -d 900 --mode standard \
+            --seed ${{ matrix.tohum }} --fail-on none --format json,html --out kosu
+      - name: Her bulguyu beş kez yinele
+        if: matrix.tohum != 'elle'
+        run: |
+          d=$(ls -d kosu/*/ | head -1)
+          python3 -c "
+          import json,sys
+          for f in json.load(open(sys.argv[1]))['findings']:
+              if f['rule_id'].startswith('STAB'): print(f['finding_id'], f['rule_id'])
+          " "$d/report.json" | while read -r id kural; do
+            echo "::group::$id $kural"
+            timeout 900 uv run --no-sync aegis replay "$d" --until "$id" --attempts 5 --out tekrar < /dev/null 2>&1 | tee "tekrar-$id.txt"
+            echo "::endgroup::"
+            echo "- $kural $(tail -1 "tekrar-$id.txt")" >> "$GITHUB_STEP_SUMMARY"
+          done
+      - if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: ornek-${{ matrix.tohum }}
+          path: |
+            kosu
+            tekrar-*.txt
+            elle
+            elle.txt
+          retention-days: 5
