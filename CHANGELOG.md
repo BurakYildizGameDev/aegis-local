@@ -5,7 +5,7 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 
 ## [Unreleased]
 
-## [1.6.0] - 2027-01-01
+## [1.6.0] - 2027-01-02
 
 Android'de daha çok ekran gezilir, form kaybı ve erişilebilirlik sorunları da bulunur, tarama hazır GitHub eylemiyle çalışır.
 
