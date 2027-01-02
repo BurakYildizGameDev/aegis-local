@@ -65,6 +65,7 @@ echo no | avdmanager create avd -n aegis34 -k "system-images;android-34;google_a
 Üç `export` satırını `~/.bashrc` ya da `~/.zshrc` dosyanıza da ekleyin; yoksa yeni terminalde kaybolur. Java yoksa
 Studio'nunki kullanılabilir: `export JAVA_HOME=<Android Studio klasörü>/jbr`. Apple Silicon Mac'te `x86_64` yerine
 `arm64-v8a` yazın. Linux'ta `/dev/kvm` erişimi gerekir: `sudo usermod -aG kvm "$USER"`, sonra oturumu kapatıp açın.
+Masaüstü olmayan Linux'ta emülatör `libpulse.so.0` bulamayabilir: `sudo apt install libpulse0`.
 
 Ayrıntılar ve elle kurulum: [dev-setup-android.md](../dev-setup-android.md).
 

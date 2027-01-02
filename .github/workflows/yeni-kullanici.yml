@@ -19,7 +19,7 @@ jobs:
       - name: Belgelerdeki adımlar
         shell: bash
         run: |
-          set +e -u  # GitHub kabuğu ilk hatada durur; burada her adım denenir
+          set +e +o pipefail -u  # GitHub kabuğu ilk hatada durur; burada her adım denenir
           cd "$HOME"
           dustu=0
           adim() {  # adim "ad" komut: süreyi ve çıkış kodunu özete yazar
@@ -51,6 +51,10 @@ jobs:
           adim "sistem imajı" imaj || dustu=1
           avd() { echo no | avdmanager create avd -n aegis34 -k "system-images;android-34;google_apis;x86_64" -d pixel_6; }
           adim "AVD oluştur" avd || dustu=1
+          # Masaüstü Linux'ta hazır gelen kütüphaneler; koşucuda yok.
+          kutuphane() { sudo apt-get update -q > /dev/null && sudo apt-get install -qy libpulse0 > /dev/null; }
+          adim "libpulse0" kutuphane || dustu=1
+          ldd "$ANDROID_HOME/emulator/qemu/linux-x86_64/qemu-system-x86_64" | grep "not found"
           adim "doctor (emülatör kapalı)" uv run aegis doctor --platform android
           case $? in 0|4) ;; *) dustu=1 ;; esac
           apk() { curl -fsSLO "https://github.com/$GITHUB_REPOSITORY/releases/latest/download/aegis-target-debug.apk"; }
