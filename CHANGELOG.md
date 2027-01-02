@@ -5,6 +5,15 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 
 ## [Unreleased]
 
+### Düzeltildi
+- Hazır GitHub eylemi: `uses: BurakYildizGameDev/aegis-local@main` ile APK'yı emülatörde gezer, özeti işin sayfasına yazar (ADR 0100).
+- APK'daki bozuk bir native kütüphane statik analizi durdurmaz; okunamayan dosya raporda sınırlama olarak yazar.
+- Kod analizi hatayla durduğunda rapor bunu zaman aşımı diye yazmaz.
+- Dizini bozuk APK, `--model` dosyası bozuk uzak ajan ve okunamayan iOS oturum yanıtı anlaşılır hata verir; önceden araç çöküyordu.
+- Farklı imzalı eski uygulama kaldırılamazsa neden doğru yazılır; zaten açık olan ayarı açın denmez.
+- `--device` ve `--avd`, Android dışındaki platformlarda sessizce yok sayılmaz, reddedilir.
+- Windows: Electron paketinin başlığındaki aşırı uzun sayı analizi durdurmaz; .NET'te boş yöntem başvurusu yanlış yönteme bağlanmaz.
+
 ## [1.6.0] - 2027-01-02
 
 Android'de daha çok ekran gezilir, form kaybı ve erişilebilirlik sorunları da bulunur, tarama hazır GitHub eylemiyle çalışır.
@@ -28,12 +37,6 @@ Android'de daha çok ekran gezilir, form kaybı ve erişilebilirlik sorunları d
 - HTML raporda bulgular teknik tablolardan önce gelir, koyu temada bağlantılar okunur, kod parçaları ayırt edilir.
 
 ### Düzeltildi
-- APK'daki bozuk bir native kütüphane statik analizi durdurmaz; okunamayan dosya raporda sınırlama olarak yazar.
-- Kod analizi hatayla durduğunda rapor bunu zaman aşımı diye yazmaz.
-- Dizini bozuk APK, `--model` dosyası bozuk uzak ajan ve okunamayan iOS oturum yanıtı anlaşılır hata verir; önceden araç çöküyordu.
-- Farklı imzalı eski uygulama kaldırılamazsa neden doğru yazılır; zaten açık olan ayarı açın denmez.
-- `--device` ve `--avd`, Android dışındaki platformlarda sessizce yok sayılmaz, reddedilir.
-- Windows: Electron paketinin başlığındaki aşırı uzun sayı analizi durdurmaz; .NET'te boş yöntem başvurusu yanlış yönteme bağlanmaz.
 - `aegis replay` ve `aegis minimize`, daha önceki bir başlatmada kaydedilen ayara ya da dosyaya bağlı hataları ve açılışta görülen çökmeleri de yeniden üretir (ADR 0103).
 - Herkese açık dosya modu (`STATIC-AND-CODE-009`) ve her adı kabul eden `HostnameVerifier` (`STATIC-AND-CODE-002`) gerçek APK'larda da bulunur; önceden yalnız testlerde çalışıyordu (ADR 0102).
 - `aegis static`, Windows ve iOS paketlerinin koşusunu olay günlüğüne Android diye yazmaz.
