@@ -27,11 +27,11 @@ from aegis.cli.metrics import slower
 from aegis.cli.network import build_capture, capture_wanted, first_party_hosts
 from aegis.core.clock import Clock, FakeClock, SystemClock
 from aegis.core.config import RunConfig, config_sha256, default_config_dir, load_config
-from aegis.core.errors import AegisError, ConfigError, ExitCode, exit_code_for
+from aegis.core.errors import AegisError, ConfigError, ExitCode, PreflightFailed, exit_code_for
 from aegis.core.events import EventWriter, append_annotation
 from aegis.core.findings import Finding
 from aegis.core.fingerprint import FINGERPRINT_VERSION
-from aegis.core.models import Platform, ResetLevel, TargetSpec
+from aegis.core.models import Platform, PreflightReport, ResetLevel, TargetSpec
 from aegis.core.redaction import TOKEN_RE
 from aegis.core.report import Report
 from aegis.core.rundir import RunDir, create_run_dir
@@ -103,10 +103,13 @@ def _source(run_dir: Path, config_file: Path | None, artifact: Path | None, out:
     mode = (recorded.get("run") or {}).get("mode")
     network = recorded.get("network") or {}
     chaos = network.get("chaos") or {}
+    android = (recorded.get("platform") or {}).get("android") or {}
     overrides = {
         "run.master_seed": seed,
         "run.output_dir": str(out) if out else (recorded.get("run") or {}).get("output_dir"),
-        # Proxy ve kaos seçenekleri komut satırından verilmiş olabilir; --config dosyasında görünmez.
+        # Süre, AVD, proxy ve kaos komut satırından verilmiş olabilir; --config dosyasında görünmez.
+        "run.duration_s": (recorded.get("run") or {}).get("duration_s"),
+        "platform.android.avd_name": android.get("avd_name"),
         "network.enabled": network.get("enabled"),
         "network.chaos.enabled": chaos.get("enabled"),
         "network.chaos.rules_file": chaos.get("rules_file"),
@@ -263,6 +266,8 @@ class _Session:
                 capture=capture,
             )
             result = orchestrator.run()
+        if result.preflight_blocked:  # hiçbir adım oynatılmadı; "yeniden üretilmedi" demek yanlış olur
+            raise PreflightFailed(f"replay başlayamadı: {_preflight_blocks(run_dir)}")
         return result, run_dir
 
     def _driver(self, ctx: RunContext, run_dir: RunDir) -> BaseDriver:
@@ -290,6 +295,21 @@ class _Session:
                 typer.echo(f"uyarı: {note}", err=True)
             typer.echo(f"emülatör kapatılıyor ({self._emulator.serial}, araç başlatmıştı)", err=True)
             kill(AdbClient(_adb_path()).for_serial(self._emulator.serial), self._emulator)
+
+
+def _preflight_blocks(run_dir: RunDir) -> str:
+    """Koşuyu engelleyen denetimler, ipuçlarıyla."""
+    blocks: list[str] = []
+    for line in run_dir.events_path.read_text(encoding="utf-8").splitlines():
+        data = json.loads(line).get("data") or {}
+        if data.get("name") == "preflight":
+            report = PreflightReport.model_validate(data["report"])
+            blocks += [
+                f"{check.detail} ({check.fix_hint})" if check.fix_hint else check.detail
+                for check in report.checks
+                if check.severity == "blocker" and not check.ok
+            ]
+    return "; ".join(blocks) or "ön denetim engelledi"
 
 
 def _guard(body: Callable[[], int]) -> None:
