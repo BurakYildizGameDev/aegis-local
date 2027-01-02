@@ -81,7 +81,8 @@ Rapor neyin **denenemediğini** de yazar. Her hata her koşuda bulunmaz; temiz b
 
 ## Hızlı başlangıç
 
-[uv](https://docs.astral.sh/uv/) kurulu olmalı; Python 3.12'yi kendisi indirir.
+[uv](https://docs.astral.sh/uv/) kurulu olmalı; Python 3.12'yi kendisi indirir. İlk kez kuruyorsanız
+[kurulum belgesini](docs/kullanim/01-kurulum.md) izleyin.
 
 ```bash
 git clone https://github.com/BurakYildizGameDev/aegis-local.git

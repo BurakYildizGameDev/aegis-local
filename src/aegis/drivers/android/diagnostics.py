@@ -226,8 +226,13 @@ def collect(
         return DoctorFacts(tools=tools, unrestored_runs=tuple(unrestored_runs))
     adb = AdbClient(tools.adb)
     errors: list[str] = []
-    version = adb.version()
-    devices = tuple(adb.list_devices())
+    version: tuple[int, int, int] | None = None
+    devices: tuple[DeviceSummary, ...] = ()
+    try:
+        version = adb.version()
+        devices = tuple(adb.list_devices())
+    except AegisError as exc:
+        errors.append(f"adb yanıt vermiyor: {exc}")
     online = [d for d in devices if d.online and (serial is None or d.serial == serial)]
     device = locale = None
     if len(online) == 1:

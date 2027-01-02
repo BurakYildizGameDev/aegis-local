@@ -669,19 +669,22 @@ class AndroidDriver(BaseDriver):
             return
         self._torn_down = True
         errors: list[str] = []
-        if self._app is not None:
-            self._force_stop(self._app.app_id)
+        steps: list[tuple[str, Callable[[], object]]] = []
+        if (app := self._app) is not None:
+            steps.append(("uygulama", lambda: self._force_stop(app.app_id)))
         if self._hub is not None:
-            self._hub.stop()
+            steps.append(("logcat", self._hub.stop))
         if self._system_ca is not None:
-            self._system_ca.stop_watcher()
+            steps.append(("sertifika izleyicisi", self._system_ca.stop_watcher))
         if self.reader is not None:
-            self.reader.close()
+            steps.append(("ekran okuyucu", self.reader.close))
         if self._u2 is not None:
+            steps.append(("uiautomator", self._u2.stop_uiautomator))
+        for name, stop in steps:
             try:
-                self._u2.stop_uiautomator()
-            except Exception as exc:
-                errors.append(f"uiautomator durdurulamadı: {exc}")
+                stop()
+            except Exception as exc:  # bir adım düşse de cihaz ayarları geri yüklenir
+                errors.append(f"{name} durdurulamadı: {exc}")
         if self.guard is not None:
             errors += [
                 f"#{e.entry.seq} {e.entry.key or e.entry.spec}: {e.error}" for e in self.guard.restore_all()
