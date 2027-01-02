@@ -205,7 +205,13 @@ def _element(node: ElementTree.Element, bounds: Bounds, path: str) -> UIElement 
         or node.get("editable") == "true"
         or ("Edit" in class_name and node.get("focusable") == "true")
     )
-    if editable:
+    # Uygulama alanı elle yazmaya kapatmış (ör. dokununca takvim açan tarih alanı): kullanıcı buraya yazamaz.
+    # Erişilebilirlikle metin yazmak, kimsenin yaşamayacağı çökmeler üretiyordu (ADR 0104).
+    picker = editable and node.get("focusable") == "false"
+    if picker:
+        editable = False
+        element_type = ElementType.BUTTON if flags["clickable"] else ElementType.TEXT
+    elif editable:
         element_type = ElementType.INPUT
     text = node.get("text", "")
     hint = node.get("hint", "")
@@ -234,7 +240,7 @@ def _element(node: ElementTree.Element, bounds: Bounds, path: str) -> UIElement 
         resource_id=resource_id,
         content_desc=desc or None,
         # Girdiyle değişen metin kimlik olamaz: düzenlenebilir alanların metni locator'a yazılmaz.
-        text=None if editable or flags["password"] or not text else text,
+        text=None if editable or picker or flags["password"] or not text else text,
         class_name=class_name,
         structural_path=path,
         bounds=bounds,
