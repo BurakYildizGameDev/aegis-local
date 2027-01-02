@@ -6,7 +6,6 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 ## [Unreleased]
 
 ### Düzeltildi
-- Hazır GitHub eylemi: `uses: BurakYildizGameDev/aegis-local@main` ile APK'yı emülatörde gezer, özeti işin sayfasına yazar (ADR 0100).
 - APK'daki bozuk bir native kütüphane statik analizi durdurmaz; okunamayan dosya raporda sınırlama olarak yazar.
 - Kod analizi hatayla durduğunda rapor bunu zaman aşımı diye yazmaz.
 - Dizini bozuk APK, `--model` dosyası bozuk uzak ajan ve okunamayan iOS oturum yanıtı anlaşılır hata verir; önceden araç çöküyordu.
