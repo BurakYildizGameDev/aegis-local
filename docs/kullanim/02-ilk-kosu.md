@@ -76,8 +76,9 @@ TEST_EMAIL=test@ornek.com TEST_PASSWORD='...' \
   uv run aegis run --platform android --artifact uygulamam.apk --config giris.yaml --duration 600
 ```
 
-Öğelerin kimliklerini (`resource_id`) Android Studio'nun Layout Inspector'ı ya da
-`adb shell uiautomator dump` ile bulabilirsiniz.
+`resource_id`, ekrandaki öğenin Android kimliğidir (ör. `com.ornek.app:id/login_button`). Android Studio'nun Layout
+Inspector'ında `id` olarak görünür. Komutla bakmak için ekran açıkken `adb shell uiautomator dump /sdcard/ekran.xml` ve
+`adb pull /sdcard/ekran.xml` çalıştırın; dosyadaki `resource-id` değerlerini kullanın.
 
 - **`secret: true` olan değerler** olaylara ve rapora maskelenerek yazılır.
 - AegisLocal bu değerleri ayrıca **izler**: parolanız loga ya da düz metin olarak diske düşerse bu

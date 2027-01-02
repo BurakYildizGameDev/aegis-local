@@ -315,9 +315,11 @@ class IosDriver(BaseDriver):
             (self.run_root / SIMULATOR_RECORD).unlink(missing_ok=True)
         elif app is not None:
             self.simctl.udid = udid
-            self.simctl.terminate(app.bundle_id)
-            self.simctl.uninstall(app.bundle_id)
-            self.simctl.udid = ""
+            try:
+                self.simctl.terminate(app.bundle_id)
+                self.simctl.uninstall(app.bundle_id)
+            finally:
+                self.simctl.udid = ""
 
     def _target(self) -> SimulatorApp:
         if self._app is None:

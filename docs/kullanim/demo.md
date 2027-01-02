@@ -7,7 +7,8 @@ AegisTarget, hataları bilerek eklenmiş küçük bir not uygulamasıdır. Kendi
 ## 1. Uygulamayı alın
 
 Derlenmiş APK, sürüm sayfasındaki `aegis-target-debug.apk` dosyasıdır:
-<https://github.com/BurakYildizGameDev/aegis-local/releases/latest>. Depo klasörüne indirin.
+<https://github.com/BurakYildizGameDev/aegis-local/releases/latest>. "Assets" bölümünden indirip `aegis-local` klasörüne
+taşıyın; aşağıdaki komutlar o klasörde çalışır.
 
 ## 2. Koşun
 
