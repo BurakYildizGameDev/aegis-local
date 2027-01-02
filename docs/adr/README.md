@@ -98,6 +98,7 @@ hiçbir ADR değişmezse CI başarısız olur (`scripts/check_schema_adr.py`).
 | [0101](0101-maswe-numaralari.md) | Bulgular OWASP MASWE numarası taşır | Önerildi | 38 |
 | [0102](0102-pendingintent-ve-imza-boslugu.md) | Değiştirilebilir `PendingIntent` bildirilir; kod kuralları gerçek DEX imzasını tanır | Önerildi | 39 |
 | [0103](0103-replay-kalici-durum.md) | Replay, hatanın bağlı olduğu kayıtlı veriyi de yeniden kurar | Önerildi | 40 |
+| [0104](0104-yazilamayan-alan.md) | Elle yazmaya kapalı alana metin yazılmaz | Önerildi | 44 |
 | [0093](0093-ayar-degistir-geri-al.md) | Stres fazı sistem ayarını değiştirip geri alır | Önerildi | 29c |
 | [0095](0095-ios-magaza-denetimi.md) | iOS paketinde gizlilik bildirimi, SDK ve en düşük sürüm denetlenir (`STATIC-IOS-015…017`) | Önerildi | 31 |
 | [0096](0096-yavas-acilis.md) | Yavaş soğuk açılış bildirilir (`PERF-START-001`) | Önerildi | 32 |

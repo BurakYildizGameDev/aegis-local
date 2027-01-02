@@ -12,6 +12,8 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 - Farklı imzalı eski uygulama kaldırılamazsa neden doğru yazılır; zaten açık olan ayarı açın denmez.
 - `--device` ve `--avd`, Android dışındaki platformlarda sessizce yok sayılmaz, reddedilir.
 - Windows: Electron paketinin başlığındaki aşırı uzun sayı analizi durdurmaz; .NET'te boş yöntem başvurusu yanlış yönteme bağlanmaz.
+- Android: dokununca takvim ya da saat açan, elle yazılamayan alana metin yazılmaz; kullanıcının göremeyeceği çökmeler
+  bildirilmez (ADR 0104).
 
 ## [1.6.0] - 2027-01-02
 
