@@ -227,6 +227,8 @@ class _Assembly:
 
     def call(self, token: int) -> tuple[str, str] | None:
         table, index = token >> 24, token & 0xFFFFFF
+        if index == 0:  # boş token (ECMA-335 II.22): `rows[-1]` son satırı verirdi
+            return None
         try:
             if table == 0x2B:  # MethodSpec → genel yöntemin kendisi
                 spec = self.tables.MethodSpec.rows[index - 1]

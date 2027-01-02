@@ -64,11 +64,12 @@ class WdaClient:
             parsed = json.loads(raw)
         except ValueError as exc:
             raise DriverError(f"WebDriverAgent yanıtı okunamadı: {path}") from exc
-        value = parsed.get("value") if isinstance(parsed, dict) else None
+        envelope = as_dict(parsed)
+        value = envelope.get("value")
         if isinstance(value, dict) and isinstance(value.get("error"), str):
             raise WdaError(value["error"], str(value.get("message") or ""))
         if method == "POST" and path == "/session":
-            self.session = str(parsed.get("sessionId") or as_dict(value).get("sessionId") or "")
+            self.session = str(envelope.get("sessionId") or as_dict(value).get("sessionId") or "")
         return value
 
     def ready(self) -> bool:

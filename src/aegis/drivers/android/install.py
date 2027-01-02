@@ -79,9 +79,13 @@ def detect_artifact_kind(path: Path) -> ArtifactKind:
         return ArtifactKind.ARCHIVE
     if not zipfile.is_zipfile(path):
         raise ConfigError(f"{path}: ZIP/APK değil")
-    with zipfile.ZipFile(path) as archive:
-        if "AndroidManifest.xml" not in archive.namelist():
-            raise ConfigError(f"{path}: AndroidManifest.xml yok (APK değil)")
+    try:
+        with zipfile.ZipFile(path) as archive:
+            names = archive.namelist()
+    except (zipfile.BadZipFile, OSError) as exc:
+        raise ConfigError(f"{path}: ZIP dizini okunamadı, dosya bozuk olabilir: {exc}") from exc
+    if "AndroidManifest.xml" not in names:
+        raise ConfigError(f"{path}: AndroidManifest.xml yok (APK değil)")
     return ArtifactKind.APK
 
 
@@ -320,8 +324,19 @@ def install(
             and package
             and not uninstalled
         ):
-            uninstall(adb, package)
+            if not uninstall(adb, package):
+                raise InstallFailed(
+                    "cihazda aynı paket farklı imzayla kurulu ve kaldırılamadı; "
+                    "uygulamayı cihazdan elle kaldırın",
+                    code=code,
+                )
             uninstalled = True
+        elif code == "INSTALL_FAILED_UPDATE_INCOMPATIBLE" and uninstalled:
+            raise InstallFailed(
+                "eski sürüm kaldırıldı ama cihaz imzayı yine reddediyor; uygulama başka bir kullanıcı "
+                "profilinde kurulu olabilir",
+                code=code,
+            )
         elif code == "INSTALL_FAILED_UPDATE_INCOMPATIBLE":
             raise InstallFailed(
                 "cihazda aynı paket farklı imzayla kurulu; verisini silmemek için kaldırılmadı "

@@ -328,6 +328,8 @@ def _run(
     formats = parse_formats(fmt)
     if app_id is not None and platform is not Platform.WINDOWS:
         raise ConfigError("--app-id yalnızca --platform windows ile kullanılabilir")
+    if platform is not Platform.ANDROID and (device or avd):
+        raise ConfigError("--device ve --avd yalnızca --platform android ile kullanılabilir")
     if platform is not Platform.WINDOWS and (allow_unisolated or allow_clear_data or allow_install):
         raise ConfigError(
             "--allow-unisolated, --allow-clear-data ve --allow-install yalnızca --platform windows ile "
