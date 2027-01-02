@@ -43,15 +43,16 @@ jobs:
           adim "sürüm" uv run aegis --version || dustu=1
           adim "emülatörsüz demo" uv run aegis run --platform fake --artifact tests/fixtures/fake_apps/notes.yaml --duration 60
           [ $? -le 1 ] || dustu=1
+          # Koşucuda SDK ve JDK hazır; Android Studio kurmuş kullanıcının durumu. Kalanı belgedeki komutlar.
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          mkdir -p "$ANDROID_AVD_HOME"
+          imaj() { yes 2>/dev/null | sdkmanager --install platform-tools emulator "system-images;android-34;google_apis;x86_64" > /dev/null; }
+          adim "sistem imajı" imaj || dustu=1
           avd() { echo no | avdmanager create avd -n aegis34 -k "system-images;android-34;google_apis;x86_64" -d pixel_6; }
-          if ! adim "AVD oluştur (belgedeki hâliyle)" avd; then
-            dustu=1
-            export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
-            imaj() { yes | sdkmanager --install platform-tools emulator "system-images;android-34;google_apis;x86_64" > /dev/null; }
-            adim "ek: sistem imajı indir" imaj
-            adim "ek: AVD oluştur" avd
-          fi
-          adim "doctor" uv run aegis doctor --platform android || dustu=1
+          adim "AVD oluştur" avd || dustu=1
+          adim "doctor (emülatör kapalı)" uv run aegis doctor --platform android
+          case $? in 0|4) ;; *) dustu=1 ;; esac
           apk() { curl -fsSLO "https://github.com/$GITHUB_REPOSITORY/releases/latest/download/aegis-target-debug.apk"; }
           adim "demo APK'sı" apk || dustu=1
           export AEGIS_TARGET_EMAIL=demo@aegis.test AEGIS_TARGET_PASSWORD=Aegis-2026
@@ -107,6 +108,8 @@ jobs:
           Adim 'emulatorsuz demo' { uv run aegis run --platform fake --artifact tests/fixtures/fake_apps/notes.yaml --duration 60 } @(0, 1)
           # Kullanıcıda bunlar tanımlı değildir; belge JDK istemiyor.
           Remove-Item Env:ANDROID_HOME, Env:ANDROID_SDK_ROOT, Env:JAVA_HOME -ErrorAction SilentlyContinue
+          Adim 'SDK betigi, Java yok (acik hata beklenir)' { & .\scripts\setup-android-sdk.ps1 } @(99)
+          $env:JAVA_HOME = $env:JAVA_HOME_17_X64
           Adim 'SDK betigi' { & .\scripts\setup-android-sdk.ps1 -AcceptLicenses }
           Adim 'doctor' { uv run aegis doctor --platform android } @(0, 4)  # kosucuda emulator hizlandirmasi yok
           exit $script:dustu

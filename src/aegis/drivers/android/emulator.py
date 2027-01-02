@@ -163,6 +163,14 @@ def boot_status(adb: AdbClient) -> BootStatus:
     )
 
 
+def _unknown_avd(log_path: Path | None) -> bool:
+    """Emülatör, adı verilen AVD'yi bulamadığı için mi kapandı?"""
+    try:
+        return log_path is not None and "Unknown AVD name" in log_path.read_text("utf-8", errors="replace")
+    except OSError:
+        return False
+
+
 def wait_boot(
     adb: AdbClient,
     timeout_s: float = 180.0,
@@ -178,6 +186,12 @@ def wait_boot(
     while clock.now() < deadline:
         if handle and handle.process and handle.process.poll() is not None:
             hint = f" (log: {handle.log_path})" if handle.log_path else ""
+            if _unknown_avd(handle.log_path):
+                raise DeviceUnavailable(
+                    f"'{handle.avd}' adlı AVD bulunamadı; kurulu olanları `aegis devices` listeler. AVD'yi "
+                    "oluşturduysanız başka klasöre yazılmış olabilir: ANDROID_AVD_HOME ortam değişkenini "
+                    f"<ev dizini>/.android/avd yapıp yeniden oluşturun{hint}"
+                )
             raise DeviceUnavailable(
                 f"emülatör süreci açılırken kapandı, çıkış kodu {handle.process.returncode}{hint}"
             )
