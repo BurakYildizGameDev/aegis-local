@@ -24,6 +24,7 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 - HTML raporda bulgular teknik tablolardan önce gelir, koyu temada bağlantılar okunur, kod parçaları ayırt edilir.
 
 ### Düzeltildi
+- `aegis replay` ve `aegis minimize`, daha önceki bir başlatmada kaydedilen ayara ya da dosyaya bağlı hataları ve açılışta görülen çökmeleri de yeniden üretir (ADR 0103).
 - Herkese açık dosya modu (`STATIC-AND-CODE-009`) ve her adı kabul eden `HostnameVerifier` (`STATIC-AND-CODE-002`) gerçek APK'larda da bulunur; önceden yalnız testlerde çalışıyordu (ADR 0102).
 - `aegis static`, Windows ve iOS paketlerinin koşusunu olay günlüğüne Android diye yazmaz.
 - Uygulamanın ACRA ile kendi yakaladığı, sistemin kaydetmediği çökme de çökme olarak bildirilir (ADR 0099).

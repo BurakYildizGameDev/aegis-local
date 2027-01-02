@@ -162,7 +162,7 @@ def load_script(
             actions.append((action, is_target.get(before or "", True)))
         elif event.kind == "recovery" and data.get("step") in _RELAUNCH_STEPS:
             relaunched.add(len(actions))
-        elif event.kind == "recovery" and data.get("step") in _WIPE_STEPS and target is None:
+        elif event.kind == "recovery" and data.get("step") in _WIPE_STEPS:
             wiped = len(actions)
         elif event.kind == "finding" and until is not None and target is None and data.get("new"):
             finding = data.get("finding") or {}
