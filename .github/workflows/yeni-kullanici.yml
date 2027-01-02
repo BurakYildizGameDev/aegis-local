@@ -19,7 +19,7 @@ jobs:
       - name: Belgelerdeki adımlar
         shell: bash
         run: |
-          set -u
+          set +e -u  # GitHub kabuğu ilk hatada durur; burada her adım denenir
           cd "$HOME"
           dustu=0
           adim() {  # adim "ad" komut: süreyi ve çıkış kodunu özete yazar
@@ -105,7 +105,8 @@ jobs:
           Adim 'uv sync' { uv sync --extra android }
           Adim 'surum' { uv run aegis --version }
           Adim 'emulatorsuz demo' { uv run aegis run --platform fake --artifact tests/fixtures/fake_apps/notes.yaml --duration 60 } @(0, 1)
-          Remove-Item Env:ANDROID_HOME, Env:ANDROID_SDK_ROOT -ErrorAction SilentlyContinue
+          # Kullanıcıda bunlar tanımlı değildir; belge JDK istemiyor.
+          Remove-Item Env:ANDROID_HOME, Env:ANDROID_SDK_ROOT, Env:JAVA_HOME -ErrorAction SilentlyContinue
           Adim 'SDK betigi' { & .\scripts\setup-android-sdk.ps1 -AcceptLicenses }
           Adim 'doctor' { uv run aegis doctor --platform android } @(0, 4)  # kosucuda emulator hizlandirmasi yok
           exit $script:dustu
