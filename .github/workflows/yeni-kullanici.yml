@@ -1,0 +1,120 @@
+name: Yeni kullanıcı denemesi
+
+# Temiz bir makinede yalnız belgelerdeki komutlar çalışır: docs/kullanim/01-kurulum.md ve demo.md. Deponun CI betikleri
+# ve önbellek kullanılmaz. Her adım ayrı ölçülür; biri düşse de sonrakiler denenir, takılan yerlerin hepsi görünür.
+on:
+  workflow_dispatch:
+  push:
+    branches: ["tur/yeni-kullanici**"]
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    name: Linux · kurulumdan ilk rapora
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Belgelerdeki adımlar
+        shell: bash
+        run: |
+          set +e +o pipefail -u  # GitHub kabuğu ilk hatada durur; burada her adım denenir
+          cd "$HOME"
+          dustu=0
+          adim() {  # adim "ad" komut: süreyi ve çıkış kodunu özete yazar
+            local ad="$1" bas=$SECONDS kod=0; shift
+            echo "::group::$ad"
+            "$@" || kod=$?
+            echo "::endgroup::"
+            echo "$ad: çıkış $kod, $((SECONDS - bas)) sn"
+            echo "| $ad | $kod | $((SECONDS - bas)) |" >> "$GITHUB_STEP_SUMMARY"
+            return $kod
+          }
+          printf '| Adım | Çıkış | Süre (sn) |\n|---|---|---|\n' >> "$GITHUB_STEP_SUMMARY"
+          # Kendi bilgisayarında KVM'i açık olan kullanıcıyla aynı durum; koşucuda aygıt yalnız root'a açık.
+          sudo chmod 666 /dev/kvm
+          uv_kur() { curl -LsSf https://astral.sh/uv/install.sh | sh; }
+          adim "uv kurulumu" uv_kur || dustu=1
+          export PATH="$HOME/.local/bin:$PATH"
+          adim "depoyu indir" git clone -q -b "$DAL" "https://github.com/$GITHUB_REPOSITORY" aegis-local || dustu=1
+          cd aegis-local
+          adim "uv sync" uv sync --extra android || dustu=1
+          adim "sürüm" uv run aegis --version || dustu=1
+          adim "emülatörsüz demo" uv run aegis run --platform fake --artifact tests/fixtures/fake_apps/notes.yaml --duration 60
+          [ $? -le 1 ] || dustu=1
+          # Koşucuda SDK ve JDK hazır; Android Studio kurmuş kullanıcının durumu. Kalanı belgedeki komutlar.
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          mkdir -p "$ANDROID_AVD_HOME"
+          imaj() { yes 2>/dev/null | sdkmanager --install platform-tools emulator "system-images;android-34;google_apis;x86_64" > /dev/null; }
+          adim "sistem imajı" imaj || dustu=1
+          avd() { echo no | avdmanager create avd -n aegis34 -k "system-images;android-34;google_apis;x86_64" -d pixel_6; }
+          adim "AVD oluştur" avd || dustu=1
+          # Masaüstü Linux'ta hazır gelen kütüphaneler; koşucuda yok.
+          kutuphane() { sudo apt-get update -q > /dev/null && sudo apt-get install -qy libpulse0 > /dev/null; }
+          adim "libpulse0" kutuphane || dustu=1
+          adim "doctor (emülatör kapalı)" uv run aegis doctor --platform android
+          case $? in 0|4) ;; *) dustu=1 ;; esac
+          apk() { curl -fsSLO "https://github.com/$GITHUB_REPOSITORY/releases/latest/download/aegis-target-debug.apk"; }
+          adim "demo APK'sı" apk || dustu=1
+          export AEGIS_TARGET_EMAIL=demo@aegis.test AEGIS_TARGET_PASSWORD=Aegis-2026
+          adim "ilk koşu" xvfb-run -a uv run aegis run --platform android --artifact aegis-target-debug.apk --avd aegis34 \
+            --duration 180 --config test-targets/android/AegisTarget/aegis_setup_flows.yaml
+          [ $? -le 1 ] || dustu=1
+          rapor=$(find reports -name report.html -path '*aegis.target*' | head -1)
+          echo "rapor: ${rapor:-YOK}" | tee -a "$GITHUB_STEP_SUMMARY"
+          for kural in PRIV-LOG-001 PRIV-STORE-001 STATIC-SECRET-AWS STATIC-AND-007; do
+            grep -q "$kural" "$(dirname "${rapor:-/yok/x}")/report.json" || { echo "belgedeki bulgu çıkmadı: $kural"; dustu=1; }
+          done
+          cokme=$(python3 -c "import json,sys; print(next((f['finding_id'] for f in json.load(open(sys.argv[1])) if f['rule_id']=='STAB-CRASH-001'),''))" "$(dirname "$rapor")/findings.json")
+          if [ -n "$cokme" ]; then
+            adim "bulguyu tekrar üret ($cokme)" xvfb-run -a uv run aegis replay "$(dirname "$rapor")" --until "$cokme" \
+              --config test-targets/android/AegisTarget/aegis_setup_flows.yaml || dustu=1
+          fi
+          echo "toplam: $((SECONDS / 60)) dk" | tee -a "$GITHUB_STEP_SUMMARY"
+          exit $dustu
+        env:
+          DAL: ${{ github.ref_name }}
+      - uses: actions/upload-artifact@v7.0.2
+        if: always()
+        with:
+          name: ilk-rapor
+          path: ~/aegis-local/reports
+          if-no-files-found: warn
+
+  windows:
+    name: Windows · kurulum ve emülatörsüz demo
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - name: Belgelerdeki adımlar
+        shell: powershell  # yeni Windows kullanıcısındaki kabuk
+        run: |
+          Set-Location $HOME
+          $script:dustu = 0
+          function Adim([string]$Ad, [scriptblock]$Komut, [int[]]$Olur = @(0)) {
+            $bas = Get-Date; $global:LASTEXITCODE = 0
+            try { & $Komut; $kod = $LASTEXITCODE } catch { Write-Host "$_"; $kod = 99 }
+            $sn = [int]((Get-Date) - $bas).TotalSeconds
+            Write-Host "== ${Ad}: cikis $kod, $sn sn"
+            Add-Content -Encoding utf8 $env:GITHUB_STEP_SUMMARY "| $Ad | $kod | $sn |"
+            if ($Olur -notcontains $kod) { $script:dustu = 1 }
+          }
+          Add-Content -Encoding utf8 $env:GITHUB_STEP_SUMMARY "| Adim | Cikis | Sure (sn) |`n|---|---|---|"
+          Adim 'uv kurulumu' { powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex" }
+          $env:Path = "$HOME\.local\bin;$env:Path"
+          Adim 'depoyu indir' { git clone -q -b $env:DAL "https://github.com/$env:GITHUB_REPOSITORY" aegis-local }
+          Set-Location aegis-local
+          Adim 'uv sync' { uv sync --extra android }
+          Adim 'surum' { uv run aegis --version }
+          Adim 'emulatorsuz demo' { uv run aegis run --platform fake --artifact tests/fixtures/fake_apps/notes.yaml --duration 60 } @(0, 1)
+          # Kullanıcıda bunlar tanımlı değildir; belge JDK istemiyor.
+          Remove-Item Env:ANDROID_HOME, Env:ANDROID_SDK_ROOT, Env:JAVA_HOME -ErrorAction SilentlyContinue
+          Adim 'SDK betigi, Java yok (acik hata beklenir)' { & .\scripts\setup-android-sdk.ps1 } @(99)
+          $env:JAVA_HOME = $env:JAVA_HOME_17_X64
+          Adim 'SDK betigi' { & .\scripts\setup-android-sdk.ps1 -AcceptLicenses }
+          Adim 'doctor' { uv run aegis doctor --platform android } @(0, 4)  # kosucuda emulator hizlandirmasi yok
+          exit $script:dustu
+        env:
+          DAL: ${{ github.ref_name }}

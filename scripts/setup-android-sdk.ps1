@@ -46,7 +46,16 @@ function Write-Step([string]$Text) { Write-Host "`n==> $Text" -ForegroundColor C
 # ---------------------------------------------------------------- 0. Java
 Write-Step 'Java (JDK 17+) kontrolü'
 if (-not $env:JAVA_HOME -or -not (Test-Path (Join-Path $env:JAVA_HOME 'bin\java.exe'))) {
-    throw 'JAVA_HOME bir JDK 17+ kurulumunu göstermiyor. SDK araçları ve Gradle için gerekli.'
+    # Android Studio kendi JDK'sını getirir; kuruluysa ayrıca JDK istenmez (yalnız bu betik için ayarlanır).
+    $studioJdk = @($env:ProgramFiles, (Join-Path $env:LOCALAPPDATA 'Programs')) | Where-Object { $_ } |
+        ForEach-Object { Join-Path $_ 'Android\Android Studio\jbr' } |
+        Where-Object { Test-Path (Join-Path $_ 'bin\java.exe') } | Select-Object -First 1
+    if (-not $studioJdk) {
+        throw ('Java (JDK 17 veya üzeri) bulunamadı. Kurmak için: winget install EclipseAdoptium.Temurin.17.JDK ' +
+               '--override "ADDLOCAL=FeatureMain,FeatureJavaHome /passive" ; sonra yeni bir terminal açıp betiği ' +
+               'yeniden çalıştırın. Kuruluysa JAVA_HOME ortam değişkeni JDK klasörünü göstermeli.')
+    }
+    $env:JAVA_HOME = $studioJdk
 }
 # `java -version` stderr'e yazar; PS 5.1'de yönlendirmek hata kaydı üretir. JDK'nın `release` dosyası daha güvenilir.
 $releaseFile = Join-Path $env:JAVA_HOME 'release'
