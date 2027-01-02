@@ -3,7 +3,7 @@
 AegisLocal'da bugüne kadar tamamlanan işler. Faz ayrıntıları Android sürümünü (A0–A17) anlatır. Plan: [Doküman 4 — Android yol haritası](tdd/4_AegisLocal_Yol_Haritasi_Android.md).
 Her faz tek bir PR olarak `main`'e birleşiyor. Ayrıntılı değişiklik listesi için [CHANGELOG](../CHANGELOG.md).
 
-Son güncelleme: 2 Ocak 2027. Son sürüm **v1.6.0** (26–39); W13, 19a–19b, 21, 22 ve A18–A26 v1.3.0 ile çıktı.
+Son güncelleme: 2 Ocak 2027. Son sürüm **v1.6.0** (26–40); W13, 19a–19b, 21, 22 ve A18–A26 v1.3.0 ile çıktı.
 
 ## Durum özeti
 
@@ -61,7 +61,7 @@ Son güncelleme: 2 Ocak 2027. Son sürüm **v1.6.0** (26–39); W13, 19a–19b, 
 | 29 | 16 KB bellek sayfası, kaybolan form metni, tema ve yazı boyutu değişimi → v1.6.0 | #161–#165 | birleşti |
 | 30–33 | Adsız düğmeler, iOS gizlilik bildirimi, yavaş açılış, küçük dokunma alanları → v1.6.0 | #166–#169 | birleşti |
 | 34–36 | Test uygulamasına yeni hatalar, Themis'te Monkey ile karşılaştırma, donanım tuşları ve ACRA çökmeleri → v1.6.0 | #170–#172 | birleşti |
-| 37–39 | Hazır GitHub eylemi, OWASP MASWE numaraları, değiştirilebilir `PendingIntent` → v1.6.0 | #173–#177 | birleşti |
+| 37–40 | Hazır GitHub eylemi, OWASP MASWE numaraları, değiştirilebilir `PendingIntent`, kayıtlı veriye bağlı hatanın yeniden oynatılması → v1.6.0 | #173–#177 | birleşti |
 
 ## Şu an çalışanlar
 
