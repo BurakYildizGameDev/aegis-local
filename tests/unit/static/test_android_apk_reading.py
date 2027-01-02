@@ -1040,6 +1040,23 @@ def test_corrupt_native_library_entry_does_not_crash_analysis(
 
     result = AndroidApkAnalyzer().analyze(apk_path, StaticContext())
     assert result.app.app_id == "com.ornek.uyg"
+    assert any("Okunamayan native kütüphaneler" in lim and "libapp.so" in lim for lim in result.limitations)
+
+
+def test_valid_native_library_does_not_record_unreadable_limitation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Sağlam `.so` girdisi okunduğunda okunamayan native kütüphane sınırlaması yazılmaz."""
+    _install_fake_androguard(monkeypatch)
+    apk_path = _write_zip(
+        tmp_path / "saglam_so.apk",
+        {"lib/arm64-v8a/libapp.so": _elf64_rodata("yerel")},
+    )
+
+    result = AndroidApkAnalyzer().analyze(apk_path, StaticContext())
+    assert result.app.app_id == "com.ornek.uyg"
+    assert any(c.value == "yerel" and c.source == "native" for c in result.hints.input_constants)
+    assert not any("Okunamayan native kütüphaneler" in lim for lim in result.limitations)
 
 
 def test_full_depth_code_error_does_not_report_timeout_limitation(

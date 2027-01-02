@@ -695,8 +695,28 @@ def test_update_incompatible_after_failed_uninstall_reports_actual_cause() -> No
     with pytest.raises(InstallFailed) as exc_info:
         install(adb, [Path("app.apk")], package="com.example.demo", allow_uninstall_existing=True)
     assert exc_info.value.code == "INSTALL_FAILED_UPDATE_INCOMPATIBLE"
+    assert "kaldırılamadı" in str(exc_info.value)
     assert "kaldırılmadı" not in str(exc_info.value)
     assert "allow_uninstall_existing: true" not in str(exc_info.value)
+    install_calls = [call for call in adb.calls if call and call[0] == "install"]
+    assert len(install_calls) == 1
+
+
+def test_update_incompatible_persisting_after_uninstall_reports_profile_hint() -> None:
+    """Kaldırma başarılı olup ikinci kurulum yine imza uyumsuzluğu verirse profil ipucu verilir."""
+    adb = _FakeAdb()
+    incompatible = "Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE: signatures do not match]\n"
+    adb.responses["install"] = [_done(incompatible, rc=1), _done(incompatible, rc=1)]
+    adb.responses["uninstall"] = [_done("Success\n", rc=0)]
+    with pytest.raises(InstallFailed) as exc_info:
+        install(adb, [Path("app.apk")], package="com.example.demo", allow_uninstall_existing=True)
+    message = str(exc_info.value)
+    assert exc_info.value.code == "INSTALL_FAILED_UPDATE_INCOMPATIBLE"
+    assert "kaldırıldı" in message
+    assert "profil" in message
+    assert "allow_uninstall_existing" not in message
+    uninstall_calls = [call for call in adb.calls if call and call[0] == "uninstall"]
+    assert uninstall_calls == [("uninstall", "com.example.demo")]
 
 
 # ------------------------------------------------ bölünmüş APK
