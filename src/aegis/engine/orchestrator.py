@@ -409,6 +409,7 @@ class Orchestrator:
         self._plain_crashes: set[str] = set()  # bozuk yanıt olmadan da görülen çökmeler
         # ---- A10: replay
         self._replay_done = 0  # uygulanan betik adımı
+        self._replay_relaunched = -1  # öncesindeki yeniden başlatması yapılmış adım
         self._divergences: list[dict[str, Any]] = []
         if replay is not None:
             for canary in replay.script.canaries:
@@ -1002,6 +1003,8 @@ class Orchestrator:
             except DriverError as exc:
                 self._pending = None
                 self._recover(Problem.DRIVER, error=f"{type(exc).__name__}: {exc}"[:300])
+        if plan.script.relaunch_at_end:
+            self._replay_last_launch()
         if self._stop_reason:
             return self._stop_reason
         # Son adımdan sonra: gecikmeli gelen çökme/ANR (A5: çökme bloğu ~1 sn sonra tamamlanır) ve ekrandan
@@ -1017,11 +1020,32 @@ class Orchestrator:
             self._drain(context=None)
         return "replay_reproduced" if self._reproduced() else "replay_complete"
 
+    def _replay_last_launch(self) -> None:
+        """Hata uygulama açılırken görülmüştü: kalıcı durum adımlarla kuruldu, uygulama yeniden başlatılır.
+        Çökme döngüsü bulgusu art arda açılış çökmesi ister; kurtarma merdiveni onları sayar."""
+        try:
+            self._drain(context=None)
+            if self._reproduced():
+                return
+            self._reset(ResetLevel.RESTART)
+            for _ in range(self.ladder.threshold):
+                if self._reproduced() or self._stop_reason or self._stop_requests:
+                    return
+                if self.driver.collect_telemetry().process_alive:
+                    return
+                self._recover(Problem.APP_DIED)
+        except DriverError as exc:
+            self._emit("technical", {"name": "replay_launch_failed", "error": str(exc)[:300]})
+
     def _replay_tick(self, step: ReplayStep) -> None:
         plan = self.replay
         assert plan is not None
         if self.evidence is not None:
             self.evidence.flush()
+        if step.relaunch and self._replay_relaunched != self._replay_done:
+            self._replay_relaunched = self._replay_done
+            self._reset(ResetLevel.RESTART)
+            return  # açılışta çöktüyse sonraki tur kurtarır; aynı adım yeniden denenir
         self._maybe_scan()
         if self._rerun_flows:
             self._rerun_flows = False
@@ -1029,6 +1053,9 @@ class Orchestrator:
         screen = self._screen()
         # Bileşen başlatma önceki ekrana bağlı değildir: ekran karşılaştırması ve kurtarma gerekmez.
         standalone = step.action.type in _DIRECT_STARTS
+        if step.same_screen_only and screen.screen_hash != step.action.screen_hash_before:
+            self._replay_done += 1  # replay o ekranda takılı değil: geri tuşu başka bir ekranı kapatırdı
+            return
         if not screen.is_target_app and step.expect_target and not standalone:
             alive = self.driver.collect_telemetry().process_alive
             self._recover(

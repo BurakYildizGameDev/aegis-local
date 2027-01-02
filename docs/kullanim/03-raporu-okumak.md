@@ -51,6 +51,8 @@ Bu durumlarda "0 bulgu", "sorun yok" anlamına gelmez. Bu bölümü atlamayın.
   `aegis replay <koşu> --until F-000N`. Uygulamayı sıfırlar, giriş akışını çalıştırır ve yalnızca bu
   bulguya giden aksiyonları oynatır; yeni bir koşu dizini ve raporu yazar ("Replay" bölümü: yeniden
   üretildi mi, hangi adımda saptı).
+  - Bu aksiyonlar bulguyu hiç üretmezse, uygulama verisinin son silinmesinden beri yapılan bütün adımlar
+    denenir; hata daha önce kaydedilen bir ayara ya da dosyaya bağlı olabilir.
   - Karttaki koşu yolu, raporun üretildiği klasöre göredir. Koşu o klasörün dışındaysa yalnız koşu klasörünün adı
     yazar; komutu onun bir üst klasöründe çalıştırın. Rapor böylece bilgisayarınızdaki tam yolu göstermez.
   - Setup flow'da `${env:...}` sır varsa özgün yapılandırmayı da verin: `--config <dosya>`.
