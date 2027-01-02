@@ -5,9 +5,15 @@ fazında, uygulamayı aynı başlangıç durumuna getirdikten (sıfırlama + set
 
 - Alınan aksiyonlar: `origin ∈ {explorer, fuzzer, stress, chaos, static, llm}`. Setup flow aksiyonları
   alınmaz: flow'lar sıfırlama/başlatma tetikleriyle kendiliğinden yeniden çalışır (sırlar maskelidir).
-  Kurtarma aksiyonları da alınmaz; replay sırasında gerekirse kurtarma yeniden tetiklenir.
+  Kurtarma aksiyonları da alınmaz; replay sırasında gerekirse kurtarma yeniden tetiklenir. Tek ayrık durum
+  hedef uygulamanın içindeki geri tuşudur: replay takılmayı ölçmez, geri tuşu atlanırsa ekranda kalır. Bu
+  adım yalnız kayıttaki ekran hâlâ açıksa oynatılır (ADR 0103).
 - Zincir: `--until F-xxxx` verilirse bulgunun İLK görüldüğü andaki repro zinciri (son başlatmadan beri);
-  `full=True` ile koşu başından bulgu anına kadar her şey. `--until` yoksa koşunun tamamı.
+  `since_wipe=True` ile uygulama verisinin son silinmesinden beri olanlar (ADR 0103: hata, önceki bir
+  başlatmada kaydedilen ayara ya da dosyaya bağlı olabilir); `full=True` ile koşu başından bulgu anına kadar
+  her şey. `--until` yoksa koşunun tamamı.
+- Aracın uygulamayı yeniden başlattığı yerler adımlarda durur (`relaunch`): sonraki aksiyonlar açılış
+  ekranından kaydedildi.
 - Olay günlüğünde kısaltılmış uzun payload'lar `payload_id` + ana tohumdan yeniden üretilir; içlerindeki
   canary kayıttaki değerle doldurulur. Canary'ler aynı değerleriyle izlemeye alınır (`adopt`), böylece
   gizlilik oracle'ları replay'de de aynı sızıntıyı tanır.
@@ -17,7 +23,7 @@ fazında, uygulamayı aynı başlangıç durumuna getirdikten (sıfırlama + set
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from itertools import pairwise
 from pathlib import Path
@@ -26,13 +32,16 @@ from typing import Any, cast
 from aegis.core.canary import CanaryKind, CanaryOrigin
 from aegis.core.errors import ConfigError
 from aegis.core.events import EventReader
-from aegis.core.models import Action, ResetLevel
+from aegis.core.models import Action, ActionType, ResetLevel
 from aegis.core.network import ChaosPin
 from aegis.core.redaction import TOKEN_RE
 from aegis.engine.payloads import PayloadLibrary, generate
 
 REPLAY_ORIGINS = frozenset({"explorer", "fuzzer", "stress", "chaos", "static", "llm"})
 _CANARY_KINDS = frozenset({"password", "email", "phone", "number", "free_text", "search", "url", "other"})
+# `recovery` olayının adımı: uygulama yeniden başlatıldı / verisi silindi.
+_RELAUNCH_STEPS = frozenset({"launch", ResetLevel.RESTART.value})
+_WIPE_STEPS = frozenset({ResetLevel.CLEAR_DATA.value, ResetLevel.REINSTALL.value, ResetLevel.SNAPSHOT.value})
 _COMPACT_KEYS = ("payload_len", "payload_truncated")
 
 
@@ -48,6 +57,8 @@ class ReplayStep:
     # Özgün koşuda bu aksiyondan hemen sonra (araya kurtarma/flow girmeden) gelen aksiyonun öncesi ekranı:
     # aksiyonun kayıtlı etkisi. Minimizasyon adaylarının gezinme grafiği buradan kurulur.
     screen_after: str | None = None
+    relaunch: bool = False  # özgün koşuda bu aksiyondan hemen önce uygulama yeniden başlatıldı
+    same_screen_only: bool = False  # kurtarmanın geri tuşu: yalnız kayıttaki ekran açıksa oynatılır
 
 
 @dataclass(frozen=True)
@@ -76,6 +87,7 @@ class ReplayScript:
     skipped: tuple[str, ...] = ()  # geri üretilemeyen (ör. maskeli) aksiyonların özgün kimlikleri
     app: dict[str, Any] = field(default_factory=dict)  # özgün koşunun `launch` fazındaki uygulama bilgisi
     chaos: ChaosPin | None = None  # bulguya bozuk bir yanıt yol açtıysa: aynı yanıt yine öyle bozulur
+    relaunch_at_end: bool = False  # bulgu uygulama açılırken görüldü: adımlardan sonra yeniden başlatılır
 
     @property
     def action_ids(self) -> tuple[str, ...]:
@@ -84,16 +96,15 @@ class ReplayScript:
     def subset(self, action_ids: tuple[str, ...] | list[str]) -> ReplayScript:
         """Yalnızca verilen özgün kimliklerdeki adımlar (sıra korunur) — minimizasyon için."""
         keep = set(action_ids)
-        return ReplayScript(
-            source=self.source,
-            master_seed=self.master_seed,
-            steps=tuple(s for s in self.steps if s.action.action_id in keep),
-            target=self.target,
-            canaries=self.canaries,
-            skipped=self.skipped,
-            app=self.app,
-            chaos=self.chaos,
-        )
+        steps: list[ReplayStep] = []
+        relaunch = False
+        for step in self.steps:
+            relaunch = relaunch or step.relaunch
+            if step.action.action_id in keep:
+                # Atılan adımın yeniden başlatması sonrakine geçer; ilk adımda uygulama zaten yeni açıktır.
+                steps.append(replace(step, relaunch=relaunch and bool(steps)))
+                relaunch = False
+        return replace(self, steps=tuple(steps))
 
 
 @dataclass(frozen=True)
@@ -113,6 +124,7 @@ def load_script(
     until: str | None = None,
     *,
     full: bool = False,
+    since_wipe: bool = False,
     payloads: PayloadLibrary | None = None,
 ) -> ReplayScript:
     """Koşu dizininden betiği çıkarır. `until` bilinmeyen bir bulguysa `ConfigError`."""
@@ -128,6 +140,9 @@ def load_script(
     last_screen: str | None = None
     disrupted: dict[int, dict[str, Any]] = {}  # olay sırası → o olaya yol açan bozuk yanıt
     pin: ChaosPin | None = None
+    relaunched: set[int] = set()  # bu sıradaki aksiyondan önce uygulama yeniden başlatıldı
+    wiped = 0  # uygulama verisinin son silinmesinden sonraki ilk aksiyonun sırası
+    at_launch = False
     for event in EventReader(events_path).iter():
         data = event.data
         if data.get("chaos"):
@@ -145,6 +160,10 @@ def load_script(
             action = Action.model_validate(data["action"])
             before = action.screen_hash_before or last_screen
             actions.append((action, is_target.get(before or "", True)))
+        elif event.kind == "recovery" and data.get("step") in _RELAUNCH_STEPS:
+            relaunched.add(len(actions))
+        elif event.kind == "recovery" and data.get("step") in _WIPE_STEPS and target is None:
+            wiped = len(actions)
         elif event.kind == "finding" and until is not None and target is None and data.get("new"):
             finding = data.get("finding") or {}
             if finding.get("finding_id") == until:
@@ -160,7 +179,13 @@ def load_script(
                 repro = finding.get("repro") or {}
                 recorded = tuple(repro.get("action_ids") or ())
                 done = tuple(a.action_id for a, _ in actions)
-                chain = done if full else recorded
+                at_launch = finding.get("repro") is not None and not recorded
+                if full:
+                    chain = done
+                elif since_wipe and finding.get("repro") is not None:
+                    chain = done[wiped:]
+                else:
+                    chain = recorded
     if master_seed is None:
         raise ConfigError(f"{events_path}: run_started olayı yok")
     if until is not None and target is None:
@@ -173,16 +198,28 @@ def load_script(
     for (prev, _), (nxt, _) in pairwise(actions):
         if nxt.screen_hash_before is not None:
             after[prev.action_id] = nxt.screen_hash_before
-    for action, before_target in actions:
-        if action.origin not in REPLAY_ORIGINS or (wanted is not None and action.action_id not in wanted):
+    relaunch = False
+    for index, (action, before_target) in enumerate(actions):
+        relaunch = bool(steps) and (relaunch or index in relaunched)
+        back = action.origin == "recovery" and action.type is ActionType.BACK and before_target
+        if not (back or action.origin in REPLAY_ORIGINS) or (
+            wanted is not None and action.action_id not in wanted
+        ):
             continue
         restored = _restore_payload(action, master_seed, payloads)
         if restored is None:
             skipped.append(action.action_id)
             continue
         steps.append(
-            ReplayStep(action=restored, expect_target=before_target, screen_after=after.get(action.action_id))
+            ReplayStep(
+                action=restored,
+                expect_target=before_target,
+                screen_after=after.get(action.action_id),
+                relaunch=relaunch,
+                same_screen_only=back,
+            )
         )
+        relaunch = False
         adopted = _canary_of(restored)
         if adopted is not None:
             canaries.setdefault(adopted.value, adopted)
@@ -195,6 +232,7 @@ def load_script(
         skipped=tuple(skipped),
         app=app,
         chaos=pin,
+        relaunch_at_end=at_launch,
     )
 
 

@@ -5,7 +5,8 @@ Kullanım (yalnız tek kullanımlık makinede; fareyi ve klavyeyi kullanır):
 
 1. Hatalı derlemede koşu; keşifte bulunan çökmelerden zinciri en kısa olan seçilir.
 2. Replay: çökme `--attempts` denemenin en az yarısında yeniden üretilir.
-3. Küçültme: zincir yeniden üretilir ve uzamaz.
+3. Küçültme: zincir yeniden üretilir ve uzamaz. Bulgunun kendi zinciri üretmezse araç daha uzun zinciri
+   dener (ADR 0103); o zaman ölçü odur.
 4. Aynı zincir düzeltilmiş derlemede çökme üretmez (en az bir deneme gerçekten çalışır).
 5. Düzeltilmiş derlemede koşu; `aegis diff` çökmeyi "kapanan" sayar, "süren" saymaz.
 """
@@ -102,9 +103,10 @@ def main(argv: list[str] | None = None) -> int:
     prints = {key: {row["fingerprint"] for row in diff[key]} for key in ("closed", "persisting")}
 
     minimal = len(record["minimal_action_ids"])
+    tried = max(before, int(record["original_steps"]))
     checks = {
         f"replay çökmeyi yeniden üretti ({again[0]}/{again[1]})": again[0] > 0 and again[0] * 2 >= again[1],
-        f"küçültme ({before} -> {minimal} adım)": bool(record["reproduced"]) and minimal <= before,
+        f"küçültme ({tried} -> {minimal} adım)": bool(record["reproduced"]) and minimal <= tried,
         f"düzeltilmiş derlemede üretilmedi ({healed[0]}/{healed[1]})": healed[0] == 0 and healed[1] > 0,
         "diff çökmeyi kapanan saydı": finding["fingerprint"] in prints["closed"]
         and finding["fingerprint"] not in prints["persisting"],

@@ -305,6 +305,22 @@ def _reproduced(result: RunResult) -> bool:
     return bool(result.replay and result.replay.get("reproduced"))
 
 
+def _wider(src: _Source, session: _Session, script: ReplayScript, reset: ResetChoice) -> ReplayScript | None:
+    """Bulgunun zinciri son başlatmadan başlar; replay ise uygulama verisini siler. Hata daha önceki bir
+    başlatmada kaydedilen ayara ya da dosyaya bağlıysa o adımlar da gerekir (ADR 0103)."""
+    if script.target is None or reset is ResetChoice.NONE:
+        return None
+    wider = load_script(src.run.root, script.target.finding_id, since_wipe=True, payloads=session.payloads)
+    return wider if len(wider.steps) > len(script.steps) else None
+
+
+def _wider_note(script: ReplayScript) -> str:
+    return (
+        "hata daha önce kaydedilen veriye bağlı olabilir: uygulama verisinin son silinmesinden beri yapılan "
+        f"{len(script.steps)} adım oynatılıyor"
+    )
+
+
 # ------------------------------------------------------------------ replay
 def replay(
     run_dir: Annotated[Path, typer.Argument(help="Özgün koşu dizini.")],
@@ -345,13 +361,18 @@ def replay(
         session = _Session(src, device, allow_unisolated, allow_clear_data)
         script = load_script(src.run.root, until, full=full, payloads=session.payloads)
         session.note_script(script)
-        if script.skipped:
-            typer.echo(f"uyarı: {len(script.skipped)} aksiyon geri üretilemedi, atlanıyor", err=True)
-        plan = ReplayPlan(
-            script=script, mode=mode, reset=_reset_level(reset), run_id=src.manifest.get("run_id")
-        )
-        hits = failed = 0
-        try:
+        wider = None if full else _wider(src, session, script, reset)
+        if wider is not None and not script.steps:
+            script, wider = wider, None  # açılışta görülen bulgu: kendi zinciri boş
+            typer.echo(_wider_note(script))
+
+        def play(script: ReplayScript, first: int) -> tuple[int, int]:
+            if script.skipped:
+                typer.echo(f"uyarı: {len(script.skipped)} aksiyon geri üretilemedi, atlanıyor", err=True)
+            plan = ReplayPlan(
+                script=script, mode=mode, reset=_reset_level(reset), run_id=src.manifest.get("run_id")
+            )
+            hits = failed = 0
             for index in range(attempts):
                 result, rd = session.attempt(plan)
                 info = result.replay or {}
@@ -362,9 +383,16 @@ def replay(
                 state = "evet" if ok else ("hayır" if script.target and not broken else "-")
                 steps = f"{info.get('performed', 0)}/{info.get('steps', 0)} adım"
                 typer.echo(
-                    f"deneme {index + 1}/{attempts}: {result.reason}, yeniden üretildi: {state}, "
-                    f"{steps}, {info.get('divergences', 0)} sapma - {rd.root}"
+                    f"deneme {first + index}/{first + attempts - 1}: {result.reason}, "
+                    f"yeniden üretildi: {state}, {steps}, {info.get('divergences', 0)} sapma - {rd.root}"
                 )
+            return hits, failed
+
+        try:
+            hits, failed = play(script, 1)
+            if wider is not None and not hits and failed < attempts:
+                typer.echo(_wider_note(wider))
+                hits, failed = play(wider, attempts + 1)
         finally:
             session.close()
         if script.target is None:
@@ -413,11 +441,15 @@ def minimize(
         assert script.target is not None
         workdir = create_run_dir(session.base, f"{session.app_id}_minimize", datetime.now(UTC))
         counter = iter(range(1, max_attempts + 2))
+        wider = _wider(src, session, script, reset)
+        if wider is not None and not script.steps:
+            script, wider = wider, None
+            typer.echo(_wider_note(script))
 
-        def attempt(subset: tuple[str, ...]) -> bool:
+        def attempt(source: ReplayScript, subset: tuple[str, ...]) -> bool:
             n = next(counter)
             plan = ReplayPlan(
-                script=script.subset(subset),
+                script=source.subset(subset),
                 mode=mode,
                 reset=_reset_level(reset),
                 run_id=src.manifest.get("run_id"),
@@ -429,14 +461,29 @@ def minimize(
 
         clock = FakeClock() if src.platform is Platform.FAKE else SystemClock()
         started = time.monotonic()
-        try:
-            outcome = Minimizer(
-                attempt,
+
+        def shorten(source: ReplayScript, attempts: int, seconds: float | None) -> MinimizeResult:
+            return Minimizer(
+                lambda subset: attempt(source, subset),
                 clock,
-                max_attempts=max_attempts,
-                time_budget_s=time_budget,
-                hints=minimization_hints(script),
-            ).run(script.action_ids)
+                max_attempts=attempts,
+                time_budget_s=seconds,
+                hints=minimization_hints(source),
+            ).run(source.action_ids)
+
+        try:
+            outcome = shorten(script, max_attempts, time_budget)
+            left = max_attempts - outcome.attempts
+            seconds = None if time_budget is None else time_budget - outcome.elapsed_s
+            if wider is not None and not outcome.reproduced and left > 0 and (seconds is None or seconds > 0):
+                typer.echo(_wider_note(wider))
+                second = shorten(wider, left, seconds)
+                second.attempts += outcome.attempts
+                second.log = [*outcome.log, *second.log]
+                if second.reproduced:
+                    script, outcome = wider, second
+                else:
+                    outcome.attempts, outcome.log = second.attempts, second.log
         finally:
             session.close()
         _record_minimization(src.run, script, outcome, workdir, time.monotonic() - started)
