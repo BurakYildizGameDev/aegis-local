@@ -12,7 +12,7 @@ from typing import Annotated
 
 import typer
 
-from aegis.core.errors import ExitCode
+from aegis.core.errors import ConfigError, ExitCode
 from aegis.core.models import Platform
 from aegis.drivers.android.agent import AndroidDriverFactory
 from aegis.drivers.fake.app_model import load_app_model
@@ -100,19 +100,23 @@ def serve(
     if len(token) < TOKEN_MIN_LENGTH:
         typer.echo(f"token en az {TOKEN_MIN_LENGTH} karakter olmalı: {token_file}", err=True)
         raise typer.Exit(int(ExitCode.CONFIG_ERROR))
+    active_driver: FakeDriver | None = None
+    clock = AgentClock()
+    if driver == "fake":
+        assert model is not None
+        try:
+            active_driver = FakeDriver(load_app_model(model), clock)
+        except ConfigError as exc:
+            typer.echo(f"hata: {exc}", err=True)
+            raise typer.Exit(int(ExitCode.CONFIG_ERROR)) from exc
     temporary_work_dir = work_dir_option is None
     work_dir = work_dir_option or Path(tempfile.mkdtemp(prefix="aegis-agent-"))
     work_dir.mkdir(parents=True, exist_ok=True)
-    clock = AgentClock()
     factory: AndroidDriverFactory | WindowsDriverFactory | None = None
     if driver == "android":
         factory = AndroidDriverFactory(work_dir, clock)
     elif driver == "windows":
         factory = WindowsDriverFactory(work_dir, clock, allow_unisolated, allow_install)
-    active_driver: FakeDriver | None = None
-    if driver == "fake":
-        assert model is not None
-        active_driver = FakeDriver(load_app_model(model), clock)
     server = RpcDriverServer(
         active_driver,
         token,

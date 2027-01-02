@@ -163,7 +163,18 @@ class AndroidApkAnalyzer(StaticAnalyzer):
             )
 
         sources = list(resources.secret_sources(files))
-        native_constants = constants.native(files, apk.get_file)
+        unreadable: list[str] = []
+
+        def read_library(name: str) -> bytes:
+            try:
+                return bytes(apk.get_file(name))
+            except Exception as exc:  # bozuk ZIP girdisi: kalan analiz sürer
+                unreadable.append(f"{name} ({type(exc).__name__})")
+                return b""
+
+        native_constants = constants.native(files, read_library)
+        if unreadable:
+            limitations.append("Okunamayan native kütüphaneler: " + ", ".join(unreadable[:5]))
         compared: dict[str, InputConstant] = {}
         manifest_s = time.monotonic() - started
         stats: dict[str, Any] = {"files": len(files), "unpacked_bytes": unpacked, "dex": 0, "methods": 0}
@@ -187,14 +198,16 @@ class AndroidApkAnalyzer(StaticAnalyzer):
                 complete = False
                 left = [d for d in code.names if d not in code.done]
                 rest = ", ".join(left[:5]) + (" …" if len(left) > 5 else "")
+                cause = (
+                    f"hatayla durdu ({code.error})"
+                    if code.error
+                    else f"{cfg.timeout_s:g} sn zaman sınırını aştı"
+                )
                 limitations.append(
-                    f"Kod analizi {cfg.timeout_s:g} sn zaman sınırını aştı; "
+                    f"Kod analizi {cause}; "
                     f"{len(code.done)}/{len(code.names)} DEX dosyası incelendi (kalan: {rest}). "
                     "Kod kuralları ve DEX sır taraması kısmi."
                 )
-            if code.error:
-                complete = False
-                limitations.append(f"Kod analizi hatası: {code.error}")
         else:
             limitations.append(
                 "Derinlik `manifest`: kod kuralları (STATIC-AND-CODE-*) ve DEX dizelerinde sır taraması "
