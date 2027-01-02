@@ -1,66 +1,72 @@
-# A-Faz 17 — gerçek uygulama turu. F-Droid'den, sürüm ve SHA-256 sabit (aynı APK her turda).
-# Adres: https://f-droid.org/repo/<paket>_<surum_kodu>.apk
-# ag: uygulamanın çalışmak için ağa ihtiyacı (bilgi; iki biçim de koşar).
-# ekran_agaci: false → uygulama erişilebilirlik ağacı vermiyor; kapsam ölçütü yerine sınırlama beklenir.
+# gecici
 uygulamalar:
-  markor:
-    paket: net.gsantner.markor
-    surum_kodu: 164
-    sha256: c29412e02d03e4f0511746a1bcef48c6b73fc1f70c1024fbf04903b0b3f4c485
-    arayuz: "Views (Java), düzenleyici"
+  arity:
+    paket: org.woheller69.arity
+    surum_kodu: 159
+    dosya: org.woheller69.arity_159.apk
+    sha256: 2de601e6710e92369f6165fa6e394ab6d1b37f959d5ed6ad1d235e91c8b46387
+    arayuz: Calculator
     ag: false
-  fossify-notes:
-    paket: org.fossify.notes
-    surum_kodu: 13
-    sha256: 5a56e0e39cc488e1f3b947d3801006d3b7450ec73c67f03195c64c5fd3b6bced
-    arayuz: "Views (Kotlin)"
+  loophabit:
+    paket: org.isoron.uhabits
+    surum_kodu: 20302
+    dosya: org.isoron.uhabits_20302.apk
+    sha256: 8a702f85afe83385d5fb61cbcf40536411376f64bbb1712910d4ed00182b8303
+    arayuz: Habit Tracker
     ag: false
-  antennapod:
-    paket: de.danoeh.antennapod
-    surum_kodu: 3130095
-    sha256: 61ebc5e7fba80c671e227363dd43b62ee0a1b572a5dcb66593877a9131765b95
-    arayuz: "Views, karmaşık gezinme"
-    ag: true
-  fdroid:
-    paket: org.fdroid.fdroid
-    surum_kodu: 2000053
-    sha256: dac55a0d17b1edf7e7286b48cfbd70c7c52fbb32a00af062c68830a437c47959
-    arayuz: "Views + Compose"
-    ag: true
-  feeder:
-    paket: com.nononsenseapps.feeder
-    surum_kodu: 4191
-    sha256: 6f52c11138b230d81ccaf2a73ffa1d8fcf036e6be90be8622dfa3ae2d8aee2f8
-    arayuz: "Compose"
-    ag: true
-  libresudoku:
-    paket: com.kaajjo.libresudoku
-    surum_kodu: 22
-    sha256: 1e93d2be2e234cdb2e38c79c539542a72cbe0330a0d1da1eeb0c8ce544e12d57
-    arayuz: "Compose, ızgara"
+  dartchecker:
+    paket: com.DartChecker
+    surum_kodu: 49
+    dosya: com.DartChecker_49.apk
+    sha256: 28eef30a698c442736b2434ee9fce5806edbaea5e97ba424859e0e36f1824b15
+    arayuz: Game Helper
     ag: false
-  wikipedia:
-    paket: org.wikipedia
-    surum_kodu: 50622
-    sha256: 16741bce50de62cd50dee015d4ff1d48708aabd5233760d36b3601903e37212f
-    arayuz: "Views + WebView"
+  ftpclient:
+    paket: de.qwerty287.ftpclient
+    surum_kodu: 31
+    dosya: de.qwerty287.ftpclient_31.apk
+    sha256: e8c490db2a56c54157f0f36a196a05eebfbc0636b16423d662d7b2abf70ef8fc
+    arayuz: Cloud Storage & File Sync
     ag: true
-  keepassdx:
-    paket: com.kunzisoft.keepass.libre
-    surum_kodu: 46001
-    sha256: cde526a573655712f2de40103bf42933d2379157416438f2ef6b3e8dbb4d4ea4
-    arayuz: "Views; gizlilik negatif kontrolü"
+  paseo:
+    paket: ca.chancehorizon.paseo
+    surum_kodu: 10801
+    dosya: ca.chancehorizon.paseo_10801.apk
+    sha256: d14085e8a7db405c84348813628c4777525e8b48610fda24145da9d9f8286203
+    arayuz: Sports & Health
     ag: false
-  localsend:
-    paket: org.localsend.localsend_app
-    surum_kodu: 651
-    sha256: 6eabd6a6074b2f03632cf521244d4d972bfdd4b9e9dfd201002cb9240930359b
-    arayuz: "Flutter"
-    ag: true
-  puzzles:
-    paket: name.boyle.chris.sgtpuzzles
-    surum_kodu: 149
-    sha256: 6b36d5537984523c57984a784156eb853a92c940fded286483687484f3d652e4
-    arayuz: "Özel çizim (canvas)"
+  basic-cash-flow:
+    paket: org.eagsoftware.basiccashflow
+    surum_kodu: 3
+    dosya: org.eagsoftware.basiccashflow_3.apk
+    sha256: 1739b54535ea6984f6d98c9dccfcc19bb7858fe679152e44a7e8f35de174c165
+    arayuz: Finance Manager
     ag: false
-    ekran_agaci: false
+  password-generator-pfa:
+    paket: org.secuso.privacyfriendlypasswordgenerator
+    surum_kodu: 100
+    dosya: org.secuso.privacyfriendlypasswordgenerator_100.apk
+    sha256: ac6f106229cf23b20aef9d0654eea6d0969a2cd20e702904d2640618dbb67187
+    arayuz: Password & 2FA
+    ag: false
+  paridroid:
+    paket: fr.ubordeaux.math.paridroid
+    surum_kodu: 31
+    dosya: fr.ubordeaux.math.paridroid_31.apk
+    sha256: f39c5d3c002718a5dc9f5b709947a5f495996eba9e1344a5349528981ea39a3c
+    arayuz: Calculator
+    ag: false
+  tape-measure-privacy-friendly:
+    paket: org.secuso.privacyfriendlytapemeasure
+    surum_kodu: 100
+    dosya: org.secuso.privacyfriendlytapemeasure_100.apk
+    sha256: 2f7a7daa7b3c5211f84143929e5cca7d7f77ae30bf7516a9b711e62f98f73f1d
+    arayuz: Multimedia
+    ag: false
+  lexica:
+    paket: com.serwylo.lexica
+    surum_kodu: 30018
+    dosya: com.serwylo.lexica_30018.apk
+    sha256: 255d26352ab1247c42736402af15e3ad4ec33951ac385817666a67dcc5c0f858
+    arayuz: Android
+    ag: false
