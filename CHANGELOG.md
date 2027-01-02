@@ -12,6 +12,9 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr/1.1.0/) ve
 - Farklı imzalı eski uygulama kaldırılamazsa neden doğru yazılır; zaten açık olan ayarı açın denmez.
 - `--device` ve `--avd`, Android dışındaki platformlarda sessizce yok sayılmaz, reddedilir.
 - Windows: Electron paketinin başlığındaki aşırı uzun sayı analizi durdurmaz; .NET'te boş yöntem başvurusu yanlış yönteme bağlanmaz.
+- `aegis replay --config`, koşunun açtığı AVD'yi yine açar; cihaz yoksa "yeniden üretilmedi" yerine engeli yazar (çıkış 4).
+- Emülatör açılamazsa neden ekrana yazılır: bulunamayan AVD, eksik sistem kütüphanesi.
+- Kurulum belgesi sıfırdan izlenebilir; Windows betiği Android Studio'nun Java'sını kullanır, yoksa kurulum komutunu yazar.
 
 ## [1.6.0] - 2027-01-02
 
