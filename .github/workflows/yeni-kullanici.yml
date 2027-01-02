@@ -54,7 +54,6 @@ jobs:
           # Masaüstü Linux'ta hazır gelen kütüphaneler; koşucuda yok.
           kutuphane() { sudo apt-get update -q > /dev/null && sudo apt-get install -qy libpulse0 > /dev/null; }
           adim "libpulse0" kutuphane || dustu=1
-          ldd "$ANDROID_HOME/emulator/qemu/linux-x86_64/qemu-system-x86_64" | grep "not found"
           adim "doctor (emülatör kapalı)" uv run aegis doctor --platform android
           case $? in 0|4) ;; *) dustu=1 ;; esac
           apk() { curl -fsSLO "https://github.com/$GITHUB_REPOSITORY/releases/latest/download/aegis-target-debug.apk"; }
