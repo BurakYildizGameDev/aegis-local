@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from click import unstyle
 from typer.testing import CliRunner
 
 from aegis.cli.app import app
@@ -171,7 +172,7 @@ def test_agent_serve_requires_token_file() -> None:
     """`--token-file` verilmediğinde kullanım hatasıyla (çıkış kodu 2) reddedilir."""
     result = RUNNER.invoke(app, ["agent", "serve"], env=HELP_ENV)
     assert result.exit_code == 2
-    assert "token-file" in result.output
+    assert "token-file" in unstyle(result.output)  # GitHub Actions çıktıyı renklendirir
 
 
 @pytest.mark.parametrize(
