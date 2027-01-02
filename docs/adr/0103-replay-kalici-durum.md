@@ -35,7 +35,15 @@ Rapordaki zinciri baştan uzun yazmak seçilmedi: bulguların çoğu kısa zinci
 
 ## Ölçüm
 
-@@OLCUM@@
+v1.6.0 kabulünde kalan işin aynısı (aynı tohum, aynı çökme) bu değişiklikle koşuldu:
+
+| | Önce | Sonra |
+|---|---|---|
+| Replay, hatalı uygulama | 0/3 | 3/3 (12 adım 0/3, 62 adım 3/3, 0 sapma) |
+| Küçültme | üretilmedi | 62 → 22 adım (toplam 12 deneme) |
+| Replay, düzeltilmiş uygulama | 0/3 | 0/3 (iki zincir de denendi) |
+
+Uzun zincirin bir denemesi yaklaşık bir dakika sürdü.
 
 ## Sınırlar
 
